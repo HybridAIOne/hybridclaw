@@ -1,7 +1,9 @@
 /**
  * Gateway claims coordinate human responses across transports, never tool consent.
- * A failed or interrupted dispatch retains its claim until expiry; restart cannot
- * turn an ambiguous handoff into a retry. The worker validates executable facts.
+ * Execution that settles without accepting dispatched nothing, so its claim rolls
+ * back and the answer can be resent. After acceptance a failure keeps the claim
+ * handed off, and a restart mid-window retains it until expiry: neither turns an
+ * ambiguous handoff into a retry. The worker validates executable facts.
  */
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import type { GatewayChatRequest, GatewayChatResult } from './gateway-types.js';
@@ -11,6 +13,7 @@ import {
   handoffPendingApprovalClaim,
   isPendingApprovalClaim,
   type PendingApprovalClaim,
+  rollbackPendingApprovalClaim,
 } from './pending-approvals.js';
 
 export function claimApprovalResponse(
@@ -60,12 +63,18 @@ export function coordinateGatewayApproval(
           request.approvalClaim,
         )
       : null;
-    return execute(request, () => {
-      if (claim && !handoffPendingApprovalClaim(claim))
-        throw new GatewayRequestError(
-          409,
-          'This approval is no longer pending.',
-        );
-    });
+    let accepted = false;
+    try {
+      return await execute(request, () => {
+        if (claim && !handoffPendingApprovalClaim(claim))
+          throw new GatewayRequestError(
+            409,
+            'This approval is no longer pending.',
+          );
+        accepted = true;
+      });
+    } finally {
+      if (claim && !accepted) rollbackPendingApprovalClaim(claim);
+    }
   };
 }
