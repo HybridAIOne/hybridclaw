@@ -311,9 +311,9 @@ export async function runBrowserTakeOver(
       const status =
         asRecord(await deps.gateway('/api/browser/take-over/status', { id })) ??
         {};
-      state = text(status.state, 16) || 'finished';
+      state = text(status.state, 16) || 'expired';
       remember = status.remember === true;
-      if (state === 'finished') break;
+      if (state === 'finished' || state === 'expired') break;
       const elapsed = deps.now() - started;
       if (state === 'waiting' && elapsed > CONNECT_TIMEOUT_MS) break;
       if (elapsed > TAKE_OVER_TIMEOUT_MS) break;
@@ -341,12 +341,14 @@ export async function runBrowserTakeOver(
       next: 'The user did not open the browser. Tell them in one short sentence that the page is waiting for them, and stop.',
     };
   }
+  // Expired, replaced by a newer take-over, lost in a gateway restart, or out
+  // of time here: the user never said they were done.
   if (state !== 'finished') {
     return {
       taken_over: true,
-      timed_out: true,
+      expired: true,
       ...page,
-      next: 'The take-over ran out of time. Look at the page with browser_snapshot before you continue.',
+      next: 'The take-over ended before the user said they were done; they may still be in the middle of it. Look at the page with browser_snapshot. Continue only if it shows the step is done; otherwise tell the user in one short sentence and stop.',
     };
   }
   if (!remember) {
