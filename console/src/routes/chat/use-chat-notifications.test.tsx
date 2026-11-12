@@ -19,6 +19,7 @@ vi.mock('../../lib/web-push', () => ({
 }));
 
 let enqueue: (state: WebNotificationState) => void;
+let enqueueRaw: (frame: string) => void;
 let visible = false;
 let permission: NotificationPermission;
 const requestPermission = vi.fn();
@@ -67,12 +68,10 @@ beforeEach(() => {
   enablePush.mockRejectedValue(new Error('Push unavailable'));
   const body = new ReadableStream({
     start(controller) {
+      enqueueRaw = (frame) =>
+        controller.enqueue(new TextEncoder().encode(frame));
       enqueue = (state) =>
-        controller.enqueue(
-          new TextEncoder().encode(
-            `event: notifications\ndata: ${JSON.stringify(state)}\n\n`,
-          ),
-        );
+        enqueueRaw(`event: notifications\ndata: ${JSON.stringify(state)}\n\n`);
     },
   });
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, body }));
@@ -196,4 +195,28 @@ test('permission is requested only by the explicit enable control and push avoid
   expect(hook.onMessage).toHaveBeenCalledWith('session-a');
   await act(async () => hook.result.current.toggle());
   expect(disablePush).toHaveBeenCalledWith('test-token');
+});
+
+test('delegate job progress replaces the running jobs without touching unread state', async () => {
+  const hook = mount();
+  await act(async () => enqueue(snapshot(['session-b'])));
+  const job = {
+    sessionId: 'session-a',
+    jobId: 'dlg_a',
+    startedAt: 1,
+    entries: [
+      { title: 'Poster', model: 'test-model', status: 'running', toolUses: 2 },
+    ],
+  };
+  await act(async () =>
+    enqueueRaw(
+      `event: delegations\ndata: ${JSON.stringify({ jobs: [job] })}\n\n`,
+    ),
+  );
+  expect(hook.result.current.delegations).toEqual([job]);
+  expect(hook.result.current.unreadSessions).toEqual(new Set(['session-b']));
+  await act(async () =>
+    enqueueRaw(`event: delegations\ndata: ${JSON.stringify({ jobs: [] })}\n\n`),
+  );
+  expect(hook.result.current.delegations).toEqual([]);
 });

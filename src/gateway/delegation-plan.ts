@@ -8,6 +8,7 @@
  * `gateway-delegation.ts` schedules plans and returns their results.
  */
 import { randomUUID } from 'node:crypto';
+import type { DelegationRunStatus } from '@hybridclaw/shared/delegation-status';
 import type { FileWriteGuardContext } from '@hybridclaw/shared/file-write-guard';
 import type { WorkspaceOverrides } from '../agent/executor-types.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
@@ -23,14 +24,15 @@ import type {
 } from '../types/side-effects.js';
 import { abbreviateForUser } from './gateway-formatting.js';
 
+export type {
+  DelegationRunStatus,
+  DelegationStatusEntry,
+  DelegationStatusSnapshot,
+} from '@hybridclaw/shared/delegation-status';
+
 const MAX_DELEGATION_TASKS = 6;
 
 export type DelegationMode = 'single' | 'parallel' | 'chain';
-export type DelegationRunStatus =
-  | 'completed'
-  | 'failed'
-  | 'timeout'
-  | 'blocked';
 
 export interface NormalizedDelegationTask {
   prompt: string;
@@ -61,26 +63,6 @@ export interface DelegationRunResult {
 export interface DelegationCompletionEntry {
   title: string;
   run: DelegationRunResult;
-}
-
-export interface DelegationStatusEntry {
-  title: string;
-  model: string;
-  status: 'queued' | 'running' | DelegationRunStatus;
-  toolUses: number;
-  tokenCount?: number;
-  currentTool?: string;
-  currentToolDetail?: string;
-  lastTool?: string;
-  lastToolDetail?: string;
-}
-
-/** One delegate batch's progress; a later snapshot of a job supersedes earlier ones. */
-export interface DelegationStatusSnapshot {
-  jobId: string;
-  startedAt: number;
-  parentModel?: string;
-  entries: DelegationStatusEntry[];
 }
 
 export interface DelegationTaskRunInput extends FileWriteGuardContext {

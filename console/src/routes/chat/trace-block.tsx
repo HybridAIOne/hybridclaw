@@ -6,7 +6,7 @@ import type { TraceChatMessage, TraceStep } from './chat-ui-message';
 
 const MEMORY_RECALL_ACTIVITY_TOOL_NAME = 'memory_recall';
 
-function formatDuration(ms: number): string {
+export function formatDuration(ms: number): string {
   if (ms < 1000) return `${Math.max(0, Math.round(ms))}ms`;
   const seconds = ms / 1000;
   if (seconds < 10) return `${seconds.toFixed(1)}s`;

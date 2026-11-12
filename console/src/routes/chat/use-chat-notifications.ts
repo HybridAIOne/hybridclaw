@@ -1,9 +1,11 @@
 /**
  * Unread state comes from the gateway, scoped to its authenticated operator.
  * Unlike chat streaming, this connection survives session navigation and can
- * refresh reminders; desktop alerts never include message contents.
+ * refresh reminders; desktop alerts never include message contents. It also
+ * carries the running delegate jobs, which the gateway replays on connect.
  */
 
+import type { WebDelegationJob } from '@hybridclaw/shared/delegation-status';
 import type {
   WebNotificationPreferences,
   WebNotificationState,
@@ -38,6 +40,7 @@ export function useChatNotifications(options: {
       return false;
     }
   });
+  const [delegations, setDelegations] = useState<WebDelegationJob[]>([]);
   const [pushEnabled, setPushEnabled] = useState(false);
   const pushEnabledRef = useRef(false);
   const browserEnabledRef = useRef(browserEnabled);
@@ -94,7 +97,12 @@ export function useChatNotifications(options: {
             const data = frame
               .split('\n')
               .find((line) => line.startsWith('data: '));
-            if (data) {
+            if (data && frame.startsWith('event: delegations')) {
+              setDelegations(
+                (JSON.parse(data.slice(6)) as { jobs: WebDelegationJob[] })
+                  .jobs,
+              );
+            } else if (data) {
               const snapshot = JSON.parse(
                 data.slice(6),
               ) as WebNotificationState;
@@ -263,6 +271,7 @@ export function useChatNotifications(options: {
   );
   return {
     unreadSessions,
+    delegations,
     state,
     supported,
     browserEnabled,

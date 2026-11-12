@@ -84,6 +84,7 @@ import { ChatSidebarPanel, ChatSidebarProvider } from './chat-sidebar';
 import type { ChatUiMessage } from './chat-ui-message';
 import { Composer } from './composer';
 import { ContextRing } from './context-ring';
+import { DelegationStatus } from './delegation-status';
 import { reviewedEmailInstruction } from './email-draft-card';
 import { EditInline, MessageBlock } from './message-block';
 import { NotificationSettings } from './notification-settings';
@@ -1545,6 +1546,10 @@ export function ChatPage() {
                     />
                   ),
                 )}
+                <DelegationStatus
+                  jobs={notifications.delegations}
+                  sessionId={sessionId}
+                />
               </div>
             </div>
           )}

@@ -3,9 +3,17 @@
  * Unlike chat delivery, notification failures never fail an already stored
  * reply. Push payloads contain routing metadata, never conversation content;
  * only a phone reminder carries its text (web-scheduled-delivery.ts).
+ *
+ * The same stream carries live delegate job progress (`delegations` events).
+ * That progress is gateway memory only: a job does not outlive a restart
+ * either, and a page that connects later gets the running jobs replayed.
  */
 import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
+import type {
+  DelegationStatusSnapshot,
+  WebDelegationJob,
+} from '@hybridclaw/shared/delegation-status';
 import type {
   MobilePushDevice,
   WebNotification,
@@ -34,6 +42,7 @@ import {
   deleteWebPushSubscription,
   readWebNotificationState,
   recordWebNotification,
+  webNotificationSessionOperator,
 } from './web-notification-store.js';
 
 const listeners = new Map<string, Set<ServerResponse>>();
@@ -42,6 +51,8 @@ const titles: Record<WebNotificationKind, string> = {
   reminder: 'HybridClaw reminder',
   approval: 'HybridClaw needs your approval',
 };
+// Running delegate jobs by operator, then job id.
+const delegationJobs = new Map<string, Map<string, WebDelegationJob>>();
 const SIGN_IN_TITLE = 'HybridClaw needs you to sign in';
 
 export function trackWebNotificationSession(
@@ -77,6 +88,38 @@ export function closeWebNotificationStreams(): void {
     for (const response of subscribers) response.end();
   }
   listeners.clear();
+  delegationJobs.clear();
+}
+
+function writeDelegationJobs(
+  operatorId: string,
+  responses: Iterable<ServerResponse>,
+): void {
+  const jobs = [...(delegationJobs.get(operatorId)?.values() ?? [])];
+  const payload = `event: delegations\ndata: ${JSON.stringify({ jobs })}\n\n`;
+  for (const response of responses) {
+    if (!response.destroyed && !response.writableEnded) response.write(payload);
+  }
+}
+
+/**
+ * Shows a delegate job's progress in the web chat it was started from, or
+ * with `snapshot: null` removes the finished job. Sessions no operator owns
+ * (other channels) are ignored.
+ */
+export function publishWebDelegationStatus(
+  sessionId: string,
+  jobId: string,
+  snapshot: DelegationStatusSnapshot | null,
+): void {
+  const operatorId = webNotificationSessionOperator(sessionId);
+  if (!operatorId) return;
+  const jobs = delegationJobs.get(operatorId) ?? new Map();
+  if (snapshot) jobs.set(jobId, { ...snapshot, sessionId });
+  else if (!jobs.delete(jobId)) return;
+  if (jobs.size) delegationJobs.set(operatorId, jobs);
+  else delegationJobs.delete(operatorId);
+  writeDelegationJobs(operatorId, listeners.get(operatorId) ?? []);
 }
 
 export function broadcastWebNotifications(
@@ -103,6 +146,8 @@ export function streamWebNotifications(
   listeners.set(operatorId, subscribers);
   subscribers.add(response);
   broadcastWebNotifications(operatorId);
+  // Also when none run: a reconnecting page drops jobs that ended meanwhile.
+  writeDelegationJobs(operatorId, [response]);
   const timer = setInterval(() => response.write(': keepalive\n\n'), 25_000);
   response.on('close', () => {
     clearInterval(timer);

@@ -63,10 +63,16 @@ import type {
   GatewayChatApprovalEvent,
   GatewayChatResult,
 } from './gateway-types.js';
-import { notifyWebSession } from './web-notifications.js';
+import {
+  notifyWebSession,
+  publishWebDelegationStatus,
+} from './web-notifications.js';
 
 const MAX_QUEUED_DELEGATION_MESSAGES = 500;
 const DELEGATION_STREAM_DELTA_FLUSH_CHARS = 96;
+// 6 (2026-11-12): enough to show what a delegate has been doing without
+// turning the status into a transcript.
+const MAX_RECENT_DELEGATION_TOOLS = 6;
 
 function queueDelegationProactiveMessage(params: {
   parentSessionId: string;
@@ -176,6 +182,15 @@ async function publishDelegationLifecycleMessage(params: {
     message: ProactiveMessagePayload,
   ) => void | Promise<void>;
 }): Promise<void> {
+  // Web chat shows the snapshot live; nothing drains a web proactive queue.
+  if (params.delegationStatus && params.channelId === 'web') {
+    publishWebDelegationStatus(
+      params.parentSessionId,
+      params.delegationStatus.jobId,
+      params.delegationStatus,
+    );
+    return;
+  }
   const text = params.text.trim();
   if (!text) return;
   const artifactCount = params.artifacts?.length || 0;
@@ -302,6 +317,15 @@ async function runDelegationPlans(params: {
           statusEntry.toolUses += 1;
           statusEntry.lastTool = statusEntry.currentTool ?? event.toolName;
           statusEntry.lastToolDetail = statusEntry.currentToolDetail;
+          statusEntry.recentTools = [
+            ...(statusEntry.recentTools ?? []),
+            {
+              tool: statusEntry.lastTool,
+              ...(statusEntry.lastToolDetail
+                ? { detail: statusEntry.lastToolDetail }
+                : {}),
+            },
+          ].slice(-MAX_RECENT_DELEGATION_TOOLS);
           statusEntry.currentTool = undefined;
           statusEntry.currentToolDetail = undefined;
           void publishStatus();
@@ -605,6 +629,9 @@ export function enqueueDelegationBatchFromSideEffects(
           'Delegation batch failed',
         );
       } finally {
+        if (channelId === 'web') {
+          publishWebDelegationStatus(parentSessionId, publicId, null);
+        }
         const row = getDelegationJob(publicId);
         if (row?.status === 'queued' || row?.status === 'in_progress') {
           failDelegationJob(publicId, 'unknown_termination');
