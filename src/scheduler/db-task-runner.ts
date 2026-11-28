@@ -5,8 +5,8 @@
  * A task in an app's data chat skips its runs while nobody reads them.
  * This module never chooses a routine's schedule or policy.
  */
+import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
 import { logger } from '../logger.js';
-import { isAppDataChat } from '../memory/agent-main-session.js';
 import {
   deleteJob,
   disableJobWithError,
