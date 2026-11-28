@@ -6,11 +6,9 @@
  */
 
 import { createHash } from 'node:crypto';
+import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
 import { logger } from '../logger.js';
-import {
-  getAgentMainSession,
-  isAppDataChat,
-} from '../memory/agent-main-session.js';
+import { getAgentMainSession } from '../memory/agent-main-session.js';
 import { withMemoryDatabase } from '../memory/database.js';
 import { setMessageEmailDraft } from '../memory/db.js';
 import { claimMemoryValue } from '../memory/kv.js';

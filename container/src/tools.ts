@@ -13,6 +13,7 @@ import {
   MESSAGE_TOOL_ACTIONS,
   type MessageActionRequest,
 } from '@hybridclaw/contracts/message-action';
+import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
 import { describeBashStatePersistence } from '@hybridclaw/shared/bash-state';
 import type { BoostAnswer } from '@hybridclaw/shared/boost-offer';
 import { throwIfExecutionDeadlineExceeded } from '@hybridclaw/shared/execution-deadline';
@@ -3637,7 +3638,9 @@ async function executeToolInternal(
         .flatMap((dir) =>
           fs
             .readdirSync(dir)
-            .filter((name) => name.endsWith('.jsonl'))
+            // The apps' data chats repeat their own prompts every run and
+            // outrank the user's conversations on any word in them.
+            .filter((name) => name.endsWith('.jsonl') && !isAppDataChat(name))
             .map((name) => path.join(dir, name)),
         )
         .map((filePath) => ({
