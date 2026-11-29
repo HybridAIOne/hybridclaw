@@ -1,10 +1,10 @@
 /**
  * Turns that HybridAI refused because the account is out of credit. The chat
- * that sent the message is told so, with the way to add credit, in place of
- * the provider's error.
+ * that sent the message is told so, with the plans that keep it going, in
+ * place of the provider's error.
  *
  * Scheduled runs refused this way are not broken routines: they run again once
- * the free allowance resets or credit is added, so they never count toward the
+ * the free allowance resets or a plan brings credit, so they never count toward the
  * auto-pause, and each chat hears about it once instead of once per run.
  *
  * The provider error crosses the container as text, so this reads the two
@@ -18,9 +18,9 @@ const OUT_OF_CREDIT =
 const RESETS_AT = /after (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC/;
 // Without a reset time, say it again a day later at the earliest.
 const REPEAT_MS = 86_400_000;
-// HybridAI's account page, where credit is added. The apps open their own
+// HybridAI's account page, where a plan is chosen. The apps open their own
 // plans screen for it instead.
-const ADD_CREDIT_PATH = '/app/admin/account';
+const PLANS_PATH = '/app/admin/account';
 
 export interface OutOfCredit {
   resetsAt?: number;
@@ -34,8 +34,8 @@ export function outOfCredit(error: unknown): OutOfCredit | null {
   return Number.isFinite(resetsAt) ? { resetsAt } : {};
 }
 
-function addCreditLink(): string {
-  return `[Add credit](${HYBRIDAI_BASE_URL.replace(/\/+$/, '')}${ADD_CREDIT_PATH})`;
+function plansLink(): string {
+  return `[See plans](${HYBRIDAI_BASE_URL.replace(/\/+$/, '')}${PLANS_PATH})`;
 }
 
 function resetTime(resetsAt: number, timeZone?: string | null): string {
@@ -57,8 +57,8 @@ export function outOfCreditReply(
   timeZone?: string | null,
 ): string {
   if (!credit.resetsAt)
-    return `Hy is out of credit. ${addCreditLink()} to keep going.`;
-  return `Hy's free use is used up until ${resetTime(credit.resetsAt, timeZone)}. ${addCreditLink()} to keep going now.`;
+    return `Hy is out of credit. ${plansLink()} to keep going.`;
+  return `Hy's free use is used up until ${resetTime(credit.resetsAt, timeZone)}. ${plansLink()} to keep going now.`;
 }
 
 // Chat → until when it has been told.
@@ -77,8 +77,8 @@ export function outOfCreditNotice(
   if ((told.get(chat) ?? 0) > now) return null;
   told.set(chat, credit.resetsAt ?? now + REPEAT_MS);
   if (!credit.resetsAt)
-    return `Hy is out of credit, so your routines are waiting. ${addCreditLink()} and they run again.`;
-  return `Hy's free use is used up until ${resetTime(credit.resetsAt, timeZone)}, so your routines wait until then. ${addCreditLink()} to keep them going now.`;
+    return `Hy is out of credit, so your routines are waiting. ${plansLink()} to get them running again.`;
+  return `Hy's free use is used up until ${resetTime(credit.resetsAt, timeZone)}, so your routines wait until then. ${plansLink()} to keep them going now.`;
 }
 
 export function resetOutOfCreditNotices(): void {

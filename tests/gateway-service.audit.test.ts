@@ -948,7 +948,7 @@ test.each([
   );
 });
 
-test('a message HybridAI refused for lack of credit says so, with the way to add credit', async () => {
+test('a message HybridAI refused for lack of credit says so, with the plans that keep it going', async () => {
   setupHome();
   runAgentMock.mockResolvedValue({
     status: 'error',
@@ -976,7 +976,7 @@ test('a message HybridAI refused for lack of credit says so, with the way to add
   });
 
   expect(result.error).toBe(
-    "Hy's free use is used up until Sat, Nov 28, 05:00 UTC. [Add credit](https://hybridai.one/app/admin/account) to keep going now.",
+    "Hy's free use is used up until Sat, Nov 28, 05:00 UTC. [See plans](https://hybridai.one/app/admin/account) to keep going now.",
   );
 });
 

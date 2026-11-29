@@ -72,7 +72,7 @@ test('a failed run tells its delivery target in one line and still fails', async
   expect(deps.deliverProactiveMessage).toHaveBeenCalledWith('discord_webhook:default', '⚠️ Scheduled run daily-report failed: Provider API error 429: Rate limit exceeded.', 'schedule-job:daily-report:failure');
 });
 
-test('runs refused for lack of credit tell each chat once, with the way to add credit', async () => {
+test('runs refused for lack of credit tell each chat once, with the plans that keep them going', async () => {
   // A notice lasts until the reset; a reset already past would notify every run.
   vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-27T12:00:00Z') });
   onTestFinished(() => vi.useRealTimers());
@@ -85,7 +85,7 @@ test('runs refused for lack of credit tell each chat once, with the way to add c
   expect(mocks.deliverWeb).toHaveBeenCalledTimes(1);
   expect(mocks.deliverWeb).toHaveBeenCalledWith(
     'main:a',
-    "Hy's free use is used up until Sat, Nov 28, 05:00 UTC, so your routines wait until then. [Add credit](https://hybridai.one/app/admin/account) to keep them going now.",
+    "Hy's free use is used up until Sat, Nov 28, 05:00 UTC, so your routines wait until then. [See plans](https://hybridai.one/app/admin/account) to keep them going now.",
     'schedule-job:daily:failure',
   );
   await expect(runScheduledTask({ ...job, agentId: 'b' }, dependencies())).rejects.toThrow('Free usage limit');
