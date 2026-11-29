@@ -107,6 +107,7 @@ import {
 } from '../providers/model-routing.js';
 import { recordWorkerRoutingLatency } from '../routing/latency.js';
 import { selectRoutingPolicy } from '../routing/policy.js';
+import { outOfCredit, outOfCreditReply } from '../scheduler/out-of-credit.js';
 import { getLinkedConnectorDirectory } from '../scopes/scope-connectors.js';
 import {
   isScopeRunError,
@@ -159,6 +160,7 @@ import { recordWorkerAuxiliaryUsage } from '../usage/worker-model-usage.js';
 import { parseJsonObject } from '../utils/json-object.js';
 import {
   ensureBootstrapFiles,
+  readUserTimezone,
   resolveStartupBootstrapFile,
 } from '../workspace.js';
 import {
@@ -2806,6 +2808,8 @@ async function handleGatewayMessageInner(
 
     if (output.status === 'error') {
       const errorMessage = output.error || 'Unknown agent error.';
+      // The chat is told in plain words; the records keep the provider's.
+      const credit = provider === 'hybridai' ? outOfCredit(errorMessage) : null;
       const durationMs = Date.now() - startedAt;
       logger.warn(
         {
@@ -2906,7 +2910,9 @@ async function handleGatewayMessageInner(
         artifacts: output.artifacts,
         toolExecutions,
         tokenUsage: output.tokenUsage,
-        error: errorMessage,
+        error: credit
+          ? outOfCreditReply(credit, readUserTimezone(agentId))
+          : errorMessage,
         errorCode: output.errorCode,
         userMessageId: storedErrorTurn.userMessageId,
         assistantMessageId: storedErrorTurn.assistantMessageId,
