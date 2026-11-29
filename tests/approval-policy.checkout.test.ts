@@ -246,6 +246,50 @@ describe('browser checkout classification', () => {
 });
 
 describe('checkout approvals', () => {
+  test('a changed reviewed order needs a new approval and cannot reuse the first one', () => {
+    const runtime = createRuntime('full');
+    const args = {
+      toolName: 'browser_click',
+      argsJson: '{"selector":"#place_order"}',
+      latestUserPrompt: 'Order a notebook',
+    };
+    const firstOrder = {
+      status: 'ready' as const,
+      url: 'https://shop.example/checkout',
+      label: 'Place order',
+      digest: 'first-cart',
+      review: {
+        items: [{ name: 'Notebook', quantity: 1, amount: '€12.00' }],
+        total: '€12.00',
+        deliveryMethod: 'Standard shipping',
+        destination: '10115 Berlin, DE',
+      },
+    };
+    runtime.setApprovalMode({ mode: 'learning' });
+    const first = runtime.evaluateToolCall({ ...args, checkoutOrder: firstOrder });
+    expect(first).toMatchObject({ decision: 'required', pinned: true });
+    runtime.setApprovalMode({ mode: 'full' });
+    const initialReplay = runtime.handleApprovalResponse([userMessage(`yes ${first.requestId}`)])
+      ?.approvedToolCall;
+    expect(initialReplay?.reviewedOrderFingerprint).toBe(first.fingerprint);
+
+    const changed = { ...firstOrder, digest: 'second-cart' };
+    const second = runtime.evaluateToolCall({ ...args, ...initialReplay, checkoutOrder: changed });
+    expect(second.decision).toBe('required');
+    expect(second.requestId).not.toBe(first.requestId);
+    expect(runtime.evaluateToolCall({ ...args, checkoutOrder: firstOrder }).decision).toBe('required');
+
+    const newReplay = runtime.handleApprovalResponse([userMessage(`yes ${second.requestId}`)])
+      ?.approvedToolCall;
+    expect(runtime.evaluateToolCall({
+      ...args, ...newReplay, checkoutOrder: changed,
+    }).decision).toBe('approved_once');
+    expect(runtime.evaluateToolCall({ ...args, checkoutOrder: changed }).decision).toBe('required');
+    expect(runtime.evaluateToolCall({
+      ...args, ...newReplay, checkoutOrder: { status: 'unavailable' },
+    }).decision).toBe('denied');
+  });
+
   test('a purchase click asks, even in full mode', () => {
     for (const mode of ['auto', 'full'] as const) {
       onCheckout();

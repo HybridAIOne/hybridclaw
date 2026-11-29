@@ -279,6 +279,17 @@ approval requirements while preserving unconditional denials.
 | Workspace fence and pinned-sensitive targets | Red | writes outside workspace, including relative targets that climb out (`> ../out.txt`, `cd .. && touch x`) or start outside after an earlier call's `cd` (`cd /etc`, then `echo x >> hosts`), and `~/` targets, also when the command's own output is discarded (`rm -f /opt/data/x 2>/dev/null`), but not reads from outside it (`cat /usr/share/dict/words > words.txt`); reads, searches, writes, shell commands, or `browser_upload` and `browser_evaluate` files touching `.env*`, `~/.ssh/**`, `/etc/**`; `force_push` | Both prompt even in full-auto; pinned targets never gain durable trust. `dir/**` also covers `dir` itself, and `~/` also matches the expanded home path. Shell commands are checked word by word, as described below |
 | Approval policy and trust files | Red, pinned, explicit | `write`, `edit`, or `delete` of `.hybridclaw/**` (policy, trust grants, pending approvals), `approval-trust.json`, or `.hybridclaw-runtime/sessions/**`; any bash command that names one | Full-auto never approves it, and every approval covers one call. Reads keep their tier. See below |
 
+For a classic WooCommerce checkout with one shipping selection and a two-decimal euro
+total, the checkout approval includes an `orderReview` with the cart, total, and a
+masked delivery destination. The worker checks the cart again at the final button and
+asks again when the reviewed order changes. If the review is incomplete, finish checkout
+on the store's website. Other checkouts use the standard purchase approval.
+The browser keeps the full street address and payment fields. The worker sends
+only the order summary and masks the destination before relaying it. It checks
+the same order in the page immediately before clicking. The store still owns
+the final response. A missing submission result requires checking the store
+before trying again.
+
 Literal navigation, command lookup, file-format display, PDF metadata and byte
 inspection can run as read-only shell diagnostics, including after a filename
 conflict. Only recognized argument forms qualify; compilation, timestamp

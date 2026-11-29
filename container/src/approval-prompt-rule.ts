@@ -21,6 +21,7 @@ export function observeLearningApproval(
 ): ToolApprovalEvaluation {
   if (
     mode !== 'learning' ||
+    evaluation.checkoutOrder ||
     (evaluation.decision !== 'required' && evaluation.decision !== 'implicit')
   )
     return evaluation;
@@ -101,6 +102,7 @@ export function resolveApprovalPrompt(
     commandPreview: evaluation.commandPreview,
     originalPrompt: context.params.latestUserPrompt,
     pinned: evaluation.pinned,
+    ...(evaluation.checkoutOrder ? { reviewedOrder: true } : {}),
   });
   return {
     ...evaluation,

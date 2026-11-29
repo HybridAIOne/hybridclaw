@@ -41,6 +41,7 @@ import {
   BROWSER_CACHE_DIRS,
   cleanupAllBrowserSessions,
   getBrowserProviderLogLabel,
+  inspectCheckoutOrder,
 } from './browser-tools.js';
 import {
   approvalOutputPresentation,
@@ -637,6 +638,41 @@ interface PreparedToolCallExecution {
   call: ToolCall;
   approval: ToolApprovalEvaluation;
   boost?: BoostAnswer;
+  checkoutSession?: string;
+}
+
+const ORDER_CHANGED = 'The order changed. Review it again.';
+const ORDER_UNCONFIRMED =
+  'Check the store’s checkout or order history before trying again. I could not confirm that the order was submitted.';
+
+async function executeReviewedOrder(
+  prepared: PreparedToolCallExecution,
+): Promise<ToolRunResult> {
+  const { approval, call, checkoutSession } = prepared;
+  if (
+    approval.decision === 'approved_once' &&
+    approval.checkoutOrder &&
+    checkoutSession
+  ) {
+    const result = await inspectCheckoutOrder(
+      checkoutSession,
+      call.function.name,
+      call.function.arguments,
+      true,
+      approval.checkoutOrder.digest,
+    );
+    if (result.status === 'submitted') {
+      return {
+        isError: false,
+        output:
+          'Clicked the approved Place order button. Check the store’s confirmation before reporting that the order was placed.',
+      };
+    }
+    if (result.status === 'changed') {
+      return { isError: true, output: ORDER_CHANGED, errorCode: 'ABORTED' };
+    }
+  }
+  return { isError: true, output: ORDER_UNCONFIRMED, errorCode: 'ABORTED' };
 }
 
 interface CompletedToolCallExecution {
@@ -794,7 +830,9 @@ async function executePreparedToolCall(
         (await withToolActivityHeartbeat(
           () =>
             turnToolHistory.checkpointExecution(call.id, () =>
-              executeToolWithMetadata(toolName, argsJson, prepared.boost),
+              approval.checkoutOrder
+                ? executeReviewedOrder(prepared)
+                : executeToolWithMetadata(toolName, argsJson, prepared.boost),
             ),
           emitStreamActivity,
         )));
@@ -1403,20 +1441,27 @@ async function processRequestInner(
         };
       }
     }
-    const approval = await resolveToolApproval({
+    const approvalInput = {
       toolName: approvedToolCall.toolName,
       argsJson: approvedToolCall.argsJson,
-    });
-    // A boost answer repeats a call that already passed approval.
-    if (approval.decision === 'required' && !approvedToolCall.boost) {
+    };
+    const waitingForReview = (
+      approval: ToolApprovalEvaluation,
+    ): ContainerOutput => {
       dropPendingBoost(sessionId);
-      const prompt = approvalRuntime.formatApprovalRequest(approval);
+      const changed =
+        !!approvedToolCall.reviewedOrderFingerprint && !!approval.checkoutOrder;
+      const formatted = approvalRuntime.formatApprovalRequest(approval);
+      const prompt = changed ? `${ORDER_CHANGED}\n\n${formatted}` : formatted;
       const pendingApproval = buildPendingApproval(
         approval,
         prompt,
         approvedToolCall.toolName,
         approvedToolCall.argsJson,
+        undefined,
+        changed,
       );
+      emitApprovalProgress(pendingApproval);
       return {
         status: 'success',
         result: prompt,
@@ -1434,6 +1479,14 @@ async function processRequestInner(
         tokenUsage: finalizeTokenUsage(tokenUsage),
         effectiveUserPrompt,
       };
+    };
+    const approval = await resolveToolApproval({
+      ...approvalInput,
+      reviewedOrderFingerprint: approvedToolCall.reviewedOrderFingerprint,
+    });
+    // A boost answer repeats a call that already passed approval.
+    if (approval.decision === 'required' && !approvedToolCall.boost) {
+      return waitingForReview(approval);
     }
     if (approval.decision === 'denied') {
       return {
@@ -1464,13 +1517,39 @@ async function processRequestInner(
     turnToolHistory.recordAssistant(approvedMessage);
     history.push(approvedMessage);
     const completed = await executePreparedToolCall(
-      { call: approvedCall, approval, boost: approvedToolCall.boost },
+      {
+        call: approvedCall,
+        approval,
+        boost: approvedToolCall.boost,
+        checkoutSession: sessionId,
+      },
       toolCallHistory,
       toolCatalog,
     );
     if (completed.connectorApproval)
       return askConnector(completed, completed.connectorApproval);
     if (completed.boostOffer) return askBoost(completed, completed.boostOffer);
+    if (approval.checkoutOrder && completed.isError) {
+      let result = completed.result;
+      if (completed.result === ORDER_CHANGED) {
+        const refreshed = await resolveToolApproval({
+          ...approvalInput,
+          recheckOrder: true,
+        });
+        if (refreshed.decision === 'required')
+          return waitingForReview(refreshed);
+        result =
+          'The order changed and I couldn’t verify the updated details. Review and finish checkout on the store’s website.';
+      }
+      return {
+        status: 'success',
+        result,
+        toolsUsed,
+        toolExecutions: [completed.execution],
+        tokenUsage: finalizeTokenUsage(tokenUsage),
+        effectiveUserPrompt,
+      };
+    }
     appendCompletedToolCall({
       turnToolHistory,
       completed,
