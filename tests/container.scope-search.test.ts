@@ -99,6 +99,26 @@ test("the main chat's session_search covers every scope's transcripts", async ()
   ]);
 });
 
+test("session_search finds the user's conversations, not the apps' data chats", async () => {
+  const root = agentWorkspace();
+  const prompt = 'Write ideas from my work, interests, hobbies and plans. '.repeat(20);
+  for (const sessionId of ['ideas-1', 'ideas-1-now', 'feed-2-ideas'])
+    write(root, `.session-transcripts/${sessionId}.jsonl`, transcript(sessionId, prompt));
+  write(
+    root,
+    '.session-transcripts/main-b.jsonl',
+    transcript('main-b', 'My hobbies: climbing.'),
+  );
+  const { executeTool } = await loadTools(root);
+
+  const result = await executeTool(
+    'session_search',
+    JSON.stringify({ query: 'interests hobbies plans', limit: 3 }),
+  );
+
+  expect(searchedSessions(result)).toEqual(['main-b']);
+});
+
 test.each([false, true])(
   'session_search stays in owner state with a separate execution directory (scoped=%s)',
   async (scoped) => {
