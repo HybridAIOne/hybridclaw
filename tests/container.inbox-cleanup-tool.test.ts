@@ -358,12 +358,9 @@ describe('inbox_cleanup', () => {
     expect(card(plan.preselected)).toMatchObject({
       rule: { older_than_days: 2 },
       total: 10,
-      left_alone: { replied: 2, people: 2, recent: 2 },
     });
-    expect(card(['g1', 'g3'])).toMatchObject({
-      total: 9,
-      left_alone: { replied: 2, people: 0 },
-    });
+    expect(card(plan.preselected)).not.toHaveProperty('left_alone');
+    expect(card(['g1', 'g3'])).toMatchObject({ total: 9 });
 
     const { json: applied } = await run({
       action: 'apply',

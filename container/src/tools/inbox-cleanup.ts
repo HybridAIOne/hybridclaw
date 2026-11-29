@@ -679,10 +679,6 @@ export function inboxCleanupReview(argsJson: string): string | undefined {
     if (args.action !== 'apply') return undefined;
     const plan = readPlan(args.plan_id);
     const groups = chosenGroups(plan, args.groups);
-    const leftAlone = { ...plan.protected };
-    for (const g of groups) {
-      if (g.kept) leftAlone[g.kept] -= g.count;
-    }
     return JSON.stringify({
       kind: 'inbox_cleanup',
       plan_id: plan.id,
@@ -696,7 +692,9 @@ export function inboxCleanupReview(argsJson: string): string | undefined {
         unread: g.unread,
         samples: g.samples,
       })),
-      left_alone: leftAlone,
+      // Cards word these counts as "anything that isn't bulk mail stays",
+      // which a rule's plan does not promise.
+      ...(plan.rule ? {} : { left_alone: plan.protected }),
     });
   } catch {
     return undefined;
