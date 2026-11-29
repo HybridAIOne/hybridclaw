@@ -57,8 +57,10 @@ class FakeMailbox {
     if (tool === 'list_message_headers') {
       const folder = this.folders[String(args.folder)];
       const before = Number(args.before_uid ?? Number.MAX_SAFE_INTEGER);
+      // Like IMAP's FROM: a substring of the whole From header.
+      const sender = String(args.sender ?? '');
       const all = folder.mail
-        .filter((m) => m.uid < before)
+        .filter((m) => m.uid < before && m.from.toLowerCase().includes(sender))
         .sort((a, b) => b.uid - a.uid);
       const page = all.slice(0, Number(args.limit));
       return {
@@ -299,6 +301,165 @@ describe('inbox_cleanup', () => {
       to: 'inbox',
     });
     expect(mailbox.folders.Archiv.mail).toEqual([]);
+  });
+
+  test('a rule by age plans all older mail, then applies and undoes', async () => {
+    const { run, mailbox, cleanup } = await setup();
+    const yesterday = 'Thu, 08 Oct 2026 20:00:00 +0200';
+    mailbox.folders.INBOX.mail.push(newsletter(18, { date: yesterday }), {
+      uid: 33,
+      from: 'Kanzlei Weber <weber@kanzlei.test>',
+      subject: 'Third offer',
+      date: yesterday,
+    });
+
+    const { json: plan } = await run({ action: 'plan', older_than_days: 2 });
+
+    expect(plan).toMatchObject({
+      rule: { older_than_days: 2 },
+      inbox_total: 17,
+      looked_at: 17,
+      not_looked_at: 0,
+      archivable: 14,
+      // People's mail is offered unselected and still counts as left alone.
+      preselected: ['g1', 'g4', 'g5'],
+      left_alone: { starred: 1, replied: 2, people: 2, recent: 2, not_bulk: 0 },
+    });
+    expect(
+      plan.groups.map((g: Record<string, unknown>) => [
+        g.sender,
+        g.count,
+        g.kept,
+      ]),
+    ).toEqual([
+      // This week's mail older than the two days is in; the starred one is not.
+      ['news@shop.test', 7, undefined],
+      ['hello@club.test', 2, 'replied'],
+      // Yesterday's mail is not older than two days, whoever sent it.
+      ['weber@kanzlei.test', 2, 'people'],
+      ['promo@deals.test', 2, undefined],
+      // One mail from a person, no bulk headers: the rule asks for it.
+      ['anna@example.com', 1, undefined],
+    ]);
+    // The oldest mail is what a short scan does not reach, and the plan says so.
+    const { json: cut } = await run({
+      action: 'plan',
+      older_than_days: 2,
+      max_messages: 5,
+    });
+    expect(cut).toMatchObject({ inbox_total: 17, looked_at: 5, not_looked_at: 12 });
+
+    const card = (groups: string[]) =>
+      JSON.parse(
+        cleanup.inboxCleanupReview(
+          JSON.stringify({ action: 'apply', plan_id: plan.plan_id, groups }),
+        ) ?? 'null',
+      );
+    expect(card(plan.preselected)).toMatchObject({
+      rule: { older_than_days: 2 },
+      total: 10,
+      left_alone: { replied: 2, people: 2, recent: 2 },
+    });
+    expect(card(['g1', 'g3'])).toMatchObject({
+      total: 9,
+      left_alone: { replied: 2, people: 0 },
+    });
+
+    const { json: applied } = await run({
+      action: 'apply',
+      plan_id: plan.plan_id,
+      groups: plan.preselected,
+    });
+    expect(mailbox.moves).toEqual([
+      {
+        folder: 'INBOX',
+        uidvalidity: 42,
+        uids: [10, 11, 12, 13, 14, 15, 17, 20, 21, 30],
+        to: 'archive',
+      },
+    ]);
+    expect(applied).toMatchObject({ archived: 10, not_moved: 0 });
+
+    const { json: undone } = await run({
+      action: 'undo',
+      plan_id: plan.plan_id,
+    });
+    expect(undone).toMatchObject({ back_in_inbox: 10, not_found: 0 });
+    expect(mailbox.folders.INBOX.mail).toHaveLength(17);
+  });
+
+  test('a rule by sender plans that sender’s mail and says what it did not read', async () => {
+    const { run, mailbox } = await setup();
+    mailbox.folders.INBOX.mail.push(
+      // The server finds "shop.test" in both; only the second is at that domain.
+      { uid: 50, from: 'Fan <fan@notshop.test>', subject: 'Hi', date: OLD },
+      {
+        uid: 51,
+        from: 'Shop Service <service@mail.shop.test>',
+        subject: 'Your order',
+        date: OLD,
+      },
+    );
+    const senders = (plan: { groups: Record<string, unknown>[] }) =>
+      plan.groups.map((g) => [g.sender, g.count]);
+
+    for (const rule of [{ sender: 'Shop News' }, { older_than_days: 0 }]) {
+      const invalid = await run({ action: 'plan', ...rule });
+      expect(invalid.isError, JSON.stringify(rule)).toBe(true);
+    }
+    expect(mailbox.callToolDetailed).not.toHaveBeenCalled();
+
+    const { json: all } = await run({ action: 'plan', sender: '@Shop.test' });
+    expect(mailbox.callToolDetailed).toHaveBeenCalledWith(
+      'hybridai__mailbox__list_message_headers',
+      { folder: 'INBOX', limit: 1000, sender: 'shop.test' },
+    );
+    // All of the sender's mail, this week's too; never the starred one.
+    expect(senders(all)).toEqual([
+      ['news@shop.test', 7],
+      ['service@mail.shop.test', 1],
+    ]);
+    expect(all).toMatchObject({
+      rule: { sender: 'shop.test' },
+      looked_at: 9,
+      not_looked_at: 0,
+      preselected: ['g1', 'g2'],
+      left_alone: { starred: 1, recent: 0, not_bulk: 0 },
+    });
+    expect(all.inbox_total).toBeUndefined();
+
+    const { json: older } = await run({
+      action: 'plan',
+      sender: 'shop.test',
+      older_than_days: 14,
+    });
+    expect(senders(older)).toEqual([
+      ['news@shop.test', 6],
+      ['service@mail.shop.test', 1],
+    ]);
+    expect(older.left_alone).toMatchObject({ starred: 1, recent: 1 });
+
+    const { json: cut } = await run({
+      action: 'plan',
+      sender: 'shop.test',
+      max_messages: 4,
+    });
+    expect(cut).toMatchObject({ looked_at: 3, not_looked_at: 6 });
+
+    // A person the user writes to, named by address: offered, never preselected.
+    const { json: person } = await run({
+      action: 'plan',
+      sender: 'weber@kanzlei.test',
+    });
+    expect(person).toMatchObject({
+      groups: [{ id: 'g1', count: 2, sure: false, kept: 'people' }],
+      preselected: [],
+      left_alone: { people: 2 },
+    });
+    await run({ action: 'apply', plan_id: person.plan_id, groups: ['g1'] });
+    expect(mailbox.moves).toEqual([
+      { folder: 'INBOX', uidvalidity: 42, uids: [31, 32], to: 'archive' },
+    ]);
   });
 
   test('a plan file outside the agent’s reach holds the uids, and old plans expire', async () => {
