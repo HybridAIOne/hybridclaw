@@ -4,12 +4,11 @@
  * requires gateway-owned visual-data permission, independent of model capability.
  * Unlike browser providers this owns tool lifecycle and artifact placement.
  */
-import { execFile, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
 import { assertBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
 import { BROWSER_PROFILE_CHROMIUM_ARGS } from '@hybridclaw/shared/browser-profile';
@@ -21,6 +20,7 @@ import {
   TWO_FACTOR_SELECTOR_HINTS_SCRIPT,
   type TwoFactorDetectionResult,
 } from '@hybridclaw/shared/two-factor-detection';
+import { runAgentBrowserCommand } from './agent-browser-command.js';
 import {
   currentBrowserPage,
   pauseBrowserFramesUntilNavigation,
@@ -46,8 +46,6 @@ import {
   WORKSPACE_STATE_ROOT,
 } from './runtime-paths.js';
 import type { ToolDefinition } from './types.js';
-
-const execFileAsync = promisify(execFile);
 
 const BROWSER_SOCKET_ROOT = '/tmp/hybridclaw-browser';
 const BROWSER_ARTIFACT_ROOT = path.join(WORKSPACE_ROOT, '.browser-artifacts');
@@ -510,7 +508,7 @@ function setNestedValue(
   current[keys[keys.length - 1] || ''] = value;
 }
 
-function configureChromeDownloadDirectory(
+function configureChromeProfile(
   profileDir: string | undefined,
   downloadDir: string,
 ): void {
@@ -518,6 +516,8 @@ function configureChromeDownloadDirectory(
   try {
     const preferencesPath = path.join(profileDir, 'Default', 'Preferences');
     const prefs = readJsonObject(preferencesPath) ?? {};
+    // Website passwords are handed through Hy's sign-in form.
+    prefs.credentials_enable_service = false;
     setNestedValue(prefs, ['download', 'default_directory'], downloadDir);
     setNestedValue(prefs, ['download', 'prompt_for_download'], false);
     setNestedValue(prefs, ['download', 'directory_upgrade'], true);
@@ -526,7 +526,7 @@ function configureChromeDownloadDirectory(
     fs.writeFileSync(preferencesPath, JSON.stringify(prefs, null, 2));
   } catch (err) {
     process.stderr.write(
-      `[browser-tools] Warning: failed to configure Chrome download directory: ${err}\n`,
+      `[browser-tools] Warning: failed to configure Chrome profile: ${err}\n`,
     );
   }
 }
@@ -2146,6 +2146,7 @@ async function runAgentBrowser(
     timeoutMs?: number;
     cdpUrl?: string;
     headed?: boolean;
+    privateInput?: boolean;
     /** agent-browser's own limit for a wait, below its 25 s default. */
     actionTimeoutMs?: number;
   } = {},
@@ -2173,14 +2174,12 @@ async function runAgentBrowser(
     resolvePlaywrightBrowsersPath(),
   );
   const downloadPath = ensureWritableDir(BROWSER_DOWNLOAD_ROOT);
-  configureChromeDownloadDirectory(session.profileDir, downloadPath);
+  configureChromeProfile(session.profileDir, downloadPath);
   const args = [...runner.prefixArgs];
   const cdpUrl = resolveCdpUrl(options.cdpUrl);
   if (cdpUrl) {
     args.push('--cdp', cdpUrl);
   }
-  args.push('--json', command, ...commandArgs);
-
   const browserEnv: NodeJS.ProcessEnv = {
     ...process.env,
     AGENT_BROWSER_SOCKET_DIR: session.socketDir,
@@ -2220,63 +2219,15 @@ async function runAgentBrowser(
     browserEnv.AGENT_BROWSER_EXECUTABLE_PATH = executablePath;
   }
 
-  try {
-    const { stdout, stderr } = await execFileAsync(runner.cmd, args, {
-      timeout: timeoutMs,
-      maxBuffer: 2 * 1024 * 1024,
-      env: browserEnv,
-    });
-
-    const output = String(stdout || '').trim();
-    if (!output) {
-      if (stderr?.trim()) {
-        return { success: false, error: stderr.trim() };
-      }
-      return { success: true, data: {} };
-    }
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(output);
-    } catch {
-      return { success: true, data: { raw: output } };
-    }
-
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const parsedRecord = parsed as Record<string, unknown>;
-      if (parsedRecord.success === false) {
-        return {
-          success: false,
-          error: String(parsedRecord.error || 'browser command failed'),
-        };
-      }
-      if ('data' in parsedRecord) {
-        return { success: true, data: parsedRecord.data };
-      }
-    }
-    return { success: true, data: parsed };
-  } catch (err: unknown) {
-    const errorRecord = err as {
-      stderr?: unknown;
-      stdout?: unknown;
-      code?: unknown;
-      message?: unknown;
-    };
-    const stderr =
-      typeof errorRecord.stderr === 'string' ? errorRecord.stderr.trim() : '';
-    const stdout =
-      typeof errorRecord.stdout === 'string' ? errorRecord.stdout.trim() : '';
-    const timeoutHint =
-      errorRecord.code === 'ETIMEDOUT' ||
-      /timed out/i.test(String(errorRecord.message || ''))
-        ? ` (timeout ${timeoutMs}ms)`
-        : '';
-    const msg = stderr || stdout || String(errorRecord.message || err);
-    return {
-      success: false,
-      error: `browser command failed${timeoutHint}: ${msg}`,
-    };
-  }
+  return runAgentBrowserCommand({
+    executable: runner.cmd,
+    runnerArgs: args,
+    command,
+    commandArgs,
+    timeoutMs,
+    env: browserEnv,
+    privateInput: options.privateInput,
+  });
 }
 
 function success(payload: Record<string, unknown>): string {
@@ -2740,6 +2691,7 @@ export async function executeBrowserTool(
   name: string,
   args: Record<string, unknown>,
   sessionId: string,
+  privateInput = false,
 ): Promise<string> {
   // A gateway browser types the secret itself; no live frame or page script
   // until the page changes.
@@ -2750,7 +2702,7 @@ export async function executeBrowserTool(
       'A secret was typed into this page, so pictures of it are off until the browser leaves it. Use browser_snapshot here.',
     );
   }
-  let output = await runBrowserTool(name, args, sessionId);
+  let output = await runBrowserTool(name, args, sessionId, privateInput);
   const result = asRecord(safeJsonParse(output));
   const sessionKey = normalizeSessionKey(sessionId || 'default');
   if (
@@ -2785,6 +2737,7 @@ async function runBrowserTool(
   name: string,
   args: Record<string, unknown>,
   sessionId: string,
+  privateInput = false,
 ): Promise<string> {
   try {
     const effectiveSessionId = normalizeSessionKey(sessionId || 'default');
@@ -3284,10 +3237,12 @@ async function runBrowserTool(
         if (preFill.parked === true) {
           return success(preFill);
         }
-        const result = await runAgentBrowser(effectiveSessionId, 'fill', [
-          target,
-          text,
-        ]);
+        const result = await runAgentBrowser(
+          effectiveSessionId,
+          'fill',
+          [target, text],
+          { privateInput },
+        );
         if (!result.success)
           return failure(result.error || `failed to fill ${target}`);
         return success(

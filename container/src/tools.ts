@@ -1424,7 +1424,7 @@ async function callGatewaySecretInject(
   return new ContainerSecretHandle(value);
 }
 
-async function resolveCurrentBrowserPage(): Promise<{
+async function resolveCurrentBrowserPage(frame?: 'main'): Promise<{
   url: string;
   title: string;
   host: string;
@@ -1432,7 +1432,7 @@ async function resolveCurrentBrowserPage(): Promise<{
   try {
     const snapshot = await executeBrowserTool(
       'browser_snapshot',
-      { mode: 'interactive' },
+      { mode: 'interactive', ...(frame ? { frame } : {}) },
       currentSessionId || 'default',
     );
     const structured = parseStructuredToolOutput(snapshot);
@@ -1450,20 +1450,19 @@ async function resolveCurrentBrowserPage(): Promise<{
   }
 }
 
-async function resolveCurrentBrowserHost(): Promise<string> {
-  return (await resolveCurrentBrowserPage()).host;
-}
-
 async function executeBrowserSecretType(
   args: Record<string, unknown>,
+  oneTimeSignIn = false,
 ): Promise<string> {
   const selector = String(args.selector || '').trim();
   const ref = String(args.ref || '').trim();
   if (!selector && !ref) {
     return failTool('Error: ref or selector is required.');
   }
-  const host = await resolveCurrentBrowserHost();
-  if (!host) {
+  const { host, url } = await resolveCurrentBrowserPage(
+    oneTimeSignIn ? 'main' : undefined,
+  );
+  if (!host || (oneTimeSignIn && !url.startsWith('https://'))) {
     return failTool(
       'Error: browser_secret_type requires an active browser page with a resolvable host.',
     );
@@ -1476,13 +1475,18 @@ async function executeBrowserSecretType(
     selector: selector || (ref.startsWith('@') ? ref : `@${ref}`),
     host,
   });
-  return injectIntoElement(handle, {
-    ...(selector ? { selector } : { ref }),
-    ...(typeof args.frame === 'string' ? { frame: args.frame } : {}),
-  });
+  return injectIntoElement(
+    handle,
+    {
+      ...(selector ? { selector } : { ref }),
+      ...(typeof args.frame === 'string' ? { frame: args.frame } : {}),
+    },
+    oneTimeSignIn,
+  );
 }
 
 type SavedBrowserSignIn = {
+  once: boolean;
   usernameSecret?: string;
   passwordSecret: string;
 };
@@ -1494,7 +1498,7 @@ type SavedBrowserSignIn = {
 async function lookupBrowserSecretNames(
   toolName: string,
   path: string,
-  host: string,
+  payload: { host: string; sessionId?: string },
 ): Promise<Record<string, unknown> | null> {
   const url = resolveGatewayUrl(path);
   if (!url) {
@@ -1513,7 +1517,7 @@ async function lookupBrowserSecretNames(
     const response = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ host }),
+      body: JSON.stringify(payload),
     });
     const rawText = await response.text();
     parsed = parseStructuredToolOutput(rawText);
@@ -1539,7 +1543,7 @@ async function lookupBrowserSignIn(
   const parsed = await lookupBrowserSecretNames(
     'browser_sign_in',
     '/api/browser/sign-in',
-    host,
+    { host, sessionId: currentSessionId || undefined },
   );
   if (typeof parsed?.passwordSecret !== 'string') return null;
   return {
@@ -1547,6 +1551,7 @@ async function lookupBrowserSignIn(
       ? { usernameSecret: parsed.usernameSecret }
       : {}),
     passwordSecret: parsed.passwordSecret,
+    once: parsed.once === true,
   };
 }
 
@@ -1564,6 +1569,7 @@ async function typeSavedSecret(
   secretName: string,
   locator: { ref?: string; selector?: string },
   frame: unknown,
+  oneTimeSignIn = false,
 ): Promise<void> {
   const args = {
     ...locator,
@@ -1576,7 +1582,7 @@ async function typeSavedSecret(
         args,
         currentSessionId || 'default',
       )
-    : await executeBrowserSecretType(args);
+    : await executeBrowserSecretType(args, oneTimeSignIn);
   if (parseStructuredToolOutput(output)?.success === false) failTool(output);
 }
 
@@ -1603,10 +1609,19 @@ async function executeBrowserSignIn(
         success: true,
         host: page.host,
         sign_in_requested: true,
-        next: `No ${replace ? 'working ' : ''}sign-in is saved for ${page.host}. The user's chat now shows a Sign in card for ${page.host}, which saves it without you seeing it. Stop here and tell the user in one short sentence that you need their sign-in for ${page.host} to continue. Never ask for a username, password or code in chat. When the user says it is saved, call browser_sign_in again.`,
+        next: `No ${replace ? 'working ' : ''}sign-in is saved for ${page.host}. The user's chat now shows a Sign in card for ${page.host}, which lets them provide it without you seeing it. Stop here and tell the user in one short sentence that you need their sign-in for ${page.host} to continue. Never ask for a username, password or code in chat. When the user says they provided it, call browser_sign_in again without replace.`,
       },
       null,
       2,
+    );
+  }
+  const frame = signIn.once ? 'main' : args.frame;
+  if (
+    signIn.once &&
+    (!page.url.startsWith('https://') || (args.frame && args.frame !== frame))
+  ) {
+    return failTool(
+      'Error: a one-time sign-in can only fill the main document of the requested HTTPS site.',
     );
   }
   // Element refs and selectors, never values.
@@ -1630,11 +1645,11 @@ async function executeBrowserSignIn(
   }
   const filled: string[] = [];
   if (userField && signIn.usernameSecret) {
-    await typeSavedSecret(signIn.usernameSecret, userField, args.frame);
+    await typeSavedSecret(signIn.usernameSecret, userField, frame, signIn.once);
     filled.push('username');
   }
   if (passField) {
-    await typeSavedSecret(signIn.passwordSecret, passField, args.frame);
+    await typeSavedSecret(signIn.passwordSecret, passField, frame, signIn.once);
     filled.push('password');
   }
   return JSON.stringify(
@@ -1690,7 +1705,7 @@ async function executeBrowserFillPayment(
             await lookupBrowserSecretNames(
               'browser_fill_payment',
               '/api/browser/payment-card',
-              page.host,
+              { host: page.host },
             )
           )?.secrets,
         );
@@ -1731,6 +1746,7 @@ async function executeBrowserFillPayment(
 async function injectIntoElement(
   handle: ContainerSecretHandle,
   locator: { ref?: string; selector?: string; frame?: string },
+  privateInput: boolean,
 ): Promise<string> {
   try {
     recordTypedSecret(handle.unsafeReadStringForInjection());
@@ -1743,6 +1759,7 @@ async function injectIntoElement(
         ...(locator.frame ? { frame: locator.frame } : {}),
       },
       currentSessionId || 'default',
+      privateInput,
     );
     const structured = parseStructuredToolOutput(output);
     if (structured?.success === false) return output;

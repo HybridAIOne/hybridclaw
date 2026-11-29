@@ -4,6 +4,11 @@ import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import {
+  isOneTimeSignInSecretName,
+  ONE_TIME_SIGN_IN_TTL_MS,
+  resolveOneTimeBrowserSignInSecret,
+} from '../security/browser-one-time-sign-ins.js';
+import {
   isPaymentCardSecretName,
   resolveBrowserPaymentCardSecret,
 } from '../security/browser-payment-cards.js';
@@ -111,6 +116,7 @@ export function recordSecretResolved(params: {
   skillName?: string;
   secretSource:
     | 'store'
+    | 'one-time-sign-in'
     | 'payment-card'
     | 'google-oauth'
     | 'hubspot-oauth'
@@ -188,6 +194,30 @@ export function resolveStoredSecretForInjection(params: {
   }
   if (isPaymentCardSecretName(secretName)) {
     return resolvePaymentCardForInjection({ ...params, secretName });
+  }
+  if (isOneTimeSignInSecretName(secretName)) {
+    const value =
+      params.sinkKind === 'dom'
+        ? resolveOneTimeBrowserSignInSecret({ ...params, name: secretName })
+        : null;
+    if (value === null) {
+      throw new GatewayRequestError(
+        403,
+        'The one-time sign-in is unavailable for this page and chat. Ask for the sign-in again.',
+      );
+    }
+    recordSecretResolved({
+      ...params,
+      secretSource: 'one-time-sign-in',
+      secretId: secretName,
+    });
+    rememberResolvedSecretForLeakScan({
+      sessionId: normalizeSecretSessionId(params.sessionId),
+      secretId: secretName,
+      value,
+      ttlMs: ONE_TIME_SIGN_IN_TTL_MS,
+    });
+    return value;
   }
   assertSecretResolveAllowed({
     sessionId: params.sessionId,
