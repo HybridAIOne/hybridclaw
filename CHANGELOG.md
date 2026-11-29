@@ -2,6 +2,69 @@
 
 ## Unreleased
 
+## [0.45.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.45.0) - 2026-11-29
+
+### Added
+
+- Connect Microsoft Teams through a HybridAI relay. HybridAI owns the bot
+  registration and relays activities, replies, and bot-only attachments. To
+  use the relay on a HybridAI-connected gateway, enable Teams and leave
+  `msteams.appId`, `msteams.tenantId`, and `MSTEAMS_APP_PASSWORD` unset
+  (#2359).
+- Non-alert Feed and Ideas tasks in Hy apps skip runs after a week without a
+  results read. Opening the app resumes the normal schedule (#2380).
+
+### Changed
+
+- **Plugin installation migration.** Update install and reinstall commands
+  that relied on bare npm names to use `npm:<package>`, for example
+  `hybridclaw plugin install npm:my-plugin`. Registry and remote-source
+  installs ask for confirmation. For unattended CLI installs, pass `--yes`
+  after verifying the source (#2350).
+- **Worker capacity migration.** When the pool is full, container-mode turns
+  wait up to 15 seconds for a worker. Background runs can wait up to five
+  minutes. The turn deadline can end either wait sooner. Update callers that
+  expect an immediate busy response to allow for the wait. Both sandbox modes
+  discard interrupted workers and pick up worker environment changes on the
+  next turn. Host mode preserves agent-local `node_modules` and creates
+  owner-only browser profiles (#2365, #2376).
+- For WhatsApp requests to `/api/chat` with a peer ID as `sessionId`, the
+  request's `agentId` selects the agent. Requests without it use the current
+  default. Use a stable `agentId` to keep conversations with the same agent
+  after the default changes. Each agent has its own conversation for a peer
+  (#2349).
+- Scheduled and heartbeat messages reach the agent's main web chat with a
+  live notification. Teams can receive proactive messages after the bot
+  receives a message in the conversation. Move any schedules targeting an
+  A2A session to a supported delivery destination (#2355).
+
+### Fixed
+
+- Owner-bound proactive mail checks report each evidenced message once and
+  stay quiet when they have no new evidence. Session search omits hidden Hy
+  app data chats (#2345, #2381).
+- Console live events authenticate with the API token. Admin edits to
+  config-backed agents persist across restarts and reloads, and the admin
+  console protects the default and channel-bound agents from deletion
+  (#2353, #2354).
+- The gateway closes cloud browser sessions on shutdown, plugin unload, and
+  relevant browser configuration changes. Managed cloud leases follow their
+  configured lifetime independently of the launch timeout (#2351).
+- Nebius preserves reasoning across tool calls and worker replacement.
+  GLM-5.3 uses its documented 1,048,576-token context window when discovery
+  omits it. Container workers route MLX task models through the gateway relay,
+  including when a worker is reused (#2342, #2347, #2374).
+- Vision requests identify supported image formats from the file contents,
+  avoiding provider errors caused by mismatched metadata (#2362).
+- Unattended turns can continue with permitted work after an approval denial.
+  Shell tasks handle bounded file searches and optional package diagnostics
+  with fewer unnecessary prompts. Persistent shell commands preserve
+  inherited file permissions, and URL format parameters no longer trigger
+  disk-format checks (#2339, #2341, #2346, #2348, #2357).
+- Existing audit logs from releases before v0.42.2 are adopted on first use
+  when the gateway owns their legacy directory, preserving the visible audit
+  chain on direct upgrades (#2378).
+
 ## [0.44.1](https://github.com/HybridAIOne/hybridclaw/tree/v0.44.1) - 2026-11-24
 
 ### Changed
