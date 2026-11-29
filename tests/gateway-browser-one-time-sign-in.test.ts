@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { recordAuditEvent } from '../src/audit/audit-events.js';
+import { fillBrowserField } from '../src/browser/playwright-utils.js';
 import {
   handleApiBrowserSignInLookup,
   handleApiSignIns,
@@ -150,4 +151,36 @@ test('a replacement invalidates stale handles and unused credentials expire', as
   ).toThrow(/unavailable/);
   vi.advanceTimersByTime(ONE_TIME_SIGN_IN_TTL_MS);
   expect(await lookup()).toEqual({ host, saved: false });
+});
+
+test('the managed browser fills once through its HTTPS locator', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  await provide();
+  const signIn = await lookup();
+  const evaluate = vi.fn(async () => {});
+  const locator = vi.fn(() => ({ evaluate, fill: vi.fn() }));
+  const url = vi.fn(() => `http://${host}/sign-in`);
+  const page = { url, locator, fill: vi.fn() };
+  const ref = { source: 'store', id: signIn.passwordSecret } as const;
+  const fill = () =>
+    fillBrowserField(page, '#password', ref, undefined, {
+      sessionId,
+      agentId: 'hy',
+      auditRunId: 'test-run',
+      skillName: 'browser',
+    });
+
+  await expect(fill()).rejects.toThrow(/HTTPS/);
+  url.mockReturnValue('https://other.example.com/sign-in');
+  await expect(fill()).rejects.toThrow(/unavailable/);
+  expect(evaluate).not.toHaveBeenCalled();
+  url.mockReturnValue(`https://${host}/sign-in`);
+  await fill();
+  expect(locator).toHaveBeenCalledWith('#password');
+  expect(evaluate).toHaveBeenCalledExactlyOnceWith(expect.any(Function), {
+    origin: `https://${host}`,
+    value: password,
+  });
+  expect(page.fill).not.toHaveBeenCalled();
+  await expect(fill()).rejects.toThrow(/unavailable/);
 });
