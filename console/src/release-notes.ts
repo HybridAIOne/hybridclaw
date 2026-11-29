@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.44.1',
+  version: '0.45.0',
   highlights: [
-    'Manage personal agents in Teams settings',
-    'Choose a supported HybridAI reasoning level',
-    'Run headed Chrome in hosted sandboxes',
-    'Receive scheduled reports directly in web chat',
+    'Connect Microsoft Teams through HybridAI',
+    'Receive scheduled messages in Teams',
+    'Pause unread Feed and Ideas tasks',
+    'Wait for a busy container worker',
   ],
 } as const;
 
