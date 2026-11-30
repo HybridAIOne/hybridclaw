@@ -24,7 +24,7 @@ test('speech shows a realtime status block', async () => {
 
   expect(result.kind).toBe('info');
   expect(result.title).toBe('Speech');
-  expect(result.text).toContain('Realtime model: gpt-realtime');
+  expect(result.text).toContain('Realtime model: gpt-realtime-2.1');
   expect(result.text).toContain('speech provider auto|hybridai|openai');
 });
 
