@@ -5,6 +5,7 @@
  * receive a mutable reference to gateway configuration.
  */
 import path from 'node:path';
+import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
 import { stripSilentToken } from '../agent/silent-reply.js';
 import { createSilentReplyStreamFilter } from '../agent/silent-reply-stream.js';
 import {
@@ -21,13 +22,17 @@ import {
 import { resolvePublicGatewayBaseUrl } from '../gateway/gateway-url-utils.js';
 import { notifySessionPhones } from '../gateway/mobile-push.js';
 import { releaseSessionWorker } from '../gateway/session-worker-release.js';
+import { notifyWebSession } from '../gateway/web-notifications.js';
 import { deliverWebScheduledMessage } from '../gateway/web-scheduled-delivery.js';
 import { resolveInstallRoot } from '../infra/install-root.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import { logger } from '../logger.js';
 import { getAgentMainSession } from '../memory/agent-main-session.js';
+import { withMemoryDatabase } from '../memory/database.js';
 import { getRecentMessages, getSessionById } from '../memory/db.js';
 import type { EmbeddingProviderRegistration } from '../memory/embeddings.js';
+import { memoryService } from '../memory/memory-service.js';
+import { queryOne } from '../memory/sqlite.js';
 import { callAuxiliaryModel } from '../providers/auxiliary.js';
 import { inferProviderFromModelPrefix } from '../providers/provider-ids.js';
 import type { AIProvider } from '../providers/types.js';
@@ -376,6 +381,45 @@ export function createPluginApi(params: {
       const main = getAgentMainSession(agentId);
       if (!main) return false;
       deliverWebScheduledMessage(main.id, text, `${params.pluginId}:${source}`);
+      return true;
+    },
+    postToWebChat(sessionId: string, text: string, source: string): boolean {
+      const session = getSessionById(sessionId);
+      if (
+        session?.id !== sessionId ||
+        session.channel_id !== 'web' ||
+        session.is_current !== 1 ||
+        isAppDataChat(session.session_key)
+      ) {
+        return false;
+      }
+      const messageSource = `${params.pluginId}:${source}`;
+      const messageId = withMemoryDatabase((db) =>
+        db.transaction(() => {
+          const existing = queryOne<{ id: number }>(
+            db,
+            "SELECT id FROM messages WHERE session_id = ? AND source = ? AND role = 'assistant' LIMIT 1",
+            session.id,
+            messageSource,
+          );
+          return (
+            existing?.id ??
+            memoryService.storeMessage({
+              sessionId: session.id,
+              userId: params.pluginId,
+              username: null,
+              role: 'assistant',
+              content: text,
+              agentId: session.agent_id,
+              source: messageSource,
+            })
+          );
+        })(),
+      );
+      notifyWebSession(session.id, 'reminder', String(messageId), undefined, {
+        phone: false,
+        webPush: false,
+      });
       return true;
     },
   });
