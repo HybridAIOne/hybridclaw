@@ -3699,7 +3699,7 @@ export const BROWSER_TOOL_DEFINITIONS: ToolDefinition[] = [
     function: {
       name: TAKE_OVER_TOOL_NAME,
       description:
-        'Hand the open browser page to the user, who drives it from their phone, and wait until they are done (up to 10 minutes). Use it when the user asks to take over, to do something in your browser themselves, or to show you how to do a task; and when a page needs a person: a 2FA or identity check, a CAPTCHA. For a username and password, use browser_sign_in instead. It needs the paired phone of the owner and fails right away without one. Open the page first with browser_navigate. Before calling, say in one short sentence that the browser is theirs. The result says whether the user handed it back, or showed you a task to remember, with the steps they took.',
+        'Open a Take over card in chat for the current browser page and wait for the user to hand it back (up to 10 minutes). Use it when the user asks for control, wants to show you a task, or needs to complete a 2FA, identity check, or CAPTCHA in the browser. Before calling, tell the user to tap Take over in chat and name the action they need to take. If the browser cannot use their passkey, direct them to an available verification method they can complete. Use browser_sign_in for username and password. Requires an open page and an owner-paired phone. The result tells you whether the user took control, handed it back, or asked you to remember the steps.',
       parameters: {
         type: 'object',
         properties: {
@@ -3718,7 +3718,7 @@ export const BROWSER_TOOL_DEFINITIONS: ToolDefinition[] = [
     function: {
       name: 'browser_await_two_factor',
       description:
-        'Park the active browser session when a human must complete a 2FA or interactive challenge. Captures page context and screenshot, then asks the gateway to create a durable suspended session. Use this instead of trying to solve TOTP, push, QR, SMS, or recovery-code challenges automatically.',
+        'Park the active browser session for an operator response through a configured operator channel. It captures the page context and creates a durable suspended session. If the user needs to operate the page from their phone and live browser control is available, use browser_take_over to open a Take over card in chat. Leave every 2FA or interactive verification challenge for the user to complete.',
       parameters: {
         type: 'object',
         properties: {

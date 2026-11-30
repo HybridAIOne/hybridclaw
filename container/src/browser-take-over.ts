@@ -338,7 +338,7 @@ export async function runBrowserTakeOver(
     return {
       taken_over: false,
       ...page,
-      next: 'The user did not open the browser. Tell them in one short sentence that the page is waiting for them, and stop.',
+      next: 'The handoff expired before the browser was opened. Tell the user it expired and they can ask to take over again.',
     };
   }
   if (state !== 'finished') {

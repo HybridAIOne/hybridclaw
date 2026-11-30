@@ -1657,7 +1657,7 @@ async function executeBrowserSignIn(
       success: true,
       host: page.host,
       filled,
-      next: 'Click the form’s sign-in button. Inspect the resulting page for a successful sign-in, a verification step, or an explicit error. If the site rejects the login, explain what the page says before asking for a replacement with browser_sign_in.',
+      next: 'Click the form’s sign-in button. Inspect the resulting page for a successful sign-in, a verification step, or an explicit error. If the user needs to complete verification in the browser, open the Take over card with browser_take_over when available. If the site rejects the login, explain the error before asking for a replacement with browser_sign_in.',
     },
     null,
     2,
