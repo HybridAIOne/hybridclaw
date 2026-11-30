@@ -178,12 +178,16 @@ async function dispatchEvent(
   }
 }
 
+// Each loop owns the abort signal it was started with: shutdown clears the
+// module-level controller, and a later init installs a new one, so reading the
+// module variable here would let a stopped loop keep resubscribing.
 async function runEventLoop(
   messageHandler: SignalMessageHandler,
+  signal: AbortSignal,
 ): Promise<void> {
   let backoffMs: number | null = null;
 
-  while (!shutdownController?.signal.aborted) {
+  while (!signal.aborted) {
     const config = resolveActiveSignalConfig();
     const reconnectBaseMs = resolveReconnectBaseMs(config);
     backoffMs ??= reconnectBaseMs;
@@ -204,7 +208,7 @@ async function runEventLoop(
         });
       },
       onError: (error) => {
-        if (!shutdownController?.signal.aborted) {
+        if (!signal.aborted) {
           logger.warn({ error }, 'Signal event stream error');
         }
       },
@@ -217,12 +221,12 @@ async function runEventLoop(
       activeSubscription = null;
     }
 
-    if (shutdownController?.signal.aborted) return;
+    if (signal.aborted) return;
 
     const reconnectDelayMs = backoffMs ?? reconnectBaseMs;
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, reconnectDelayMs);
-      shutdownController?.signal.addEventListener(
+      signal.addEventListener(
         'abort',
         () => {
           clearTimeout(timer);
@@ -262,11 +266,12 @@ export async function initSignal(
   activeSignalConfig = signalConfig;
   activeDaemonUrl = daemonUrl;
   activeAccount = account;
-  shutdownController = new AbortController();
+  const controller = new AbortController();
+  shutdownController = controller;
   runtimeInitialized = true;
 
-  void runEventLoop(messageHandler).catch((error) => {
-    if (!shutdownController?.signal.aborted) {
+  void runEventLoop(messageHandler, controller.signal).catch((error) => {
+    if (!controller.signal.aborted) {
       logger.warn({ error }, 'Signal runtime stopped unexpectedly');
     }
   });

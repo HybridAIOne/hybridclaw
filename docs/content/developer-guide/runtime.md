@@ -2064,7 +2064,9 @@ authority for exact executable arguments, approving identity, and trust scope.
 Claims, rollbacks, expiry, and cleanup are guarded by session ID, approval ID,
 and a rotating claim identity. Replacement is durable before any asynchronous
 button cleanup, which only touches the captured old prompt. Cleanup failure
-cannot restore an actionable card or remove its replacement. A restart retains
+cannot restore an actionable card or remove its replacement. A response turned
+away before handoff (the shutdown drain, or a connector save that fails or times
+out) rolls its claim back, so the same answer can be resent. A restart retains
 claimed prompts without authorizing or replaying them; request the action again
 when a response was interrupted before handoff. Dispatch failures after handoff
 also require a fresh request rather than automatic approval retry.

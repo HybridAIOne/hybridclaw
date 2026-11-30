@@ -75,6 +75,9 @@ type DispatchOutcome =
 let a2aInboxDispatchProcessorTimer: ReturnType<typeof setInterval> | null =
   null;
 let a2aInboxDispatchProcessorRunning = false;
+// A `running` item started before this process loaded was interrupted by a
+// crash or restart: no dispatch of this process owns it.
+const PROCESS_LOADED_AT = new Date().toISOString();
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -588,6 +591,38 @@ export async function processA2AInboxDispatchQueue(
   return result;
 }
 
+/**
+ * Settles items an earlier process left `running`. They fail rather than
+ * retry (implementation call, 2026-11-09; owner review pending): the
+ * interrupted turn may already have acted, and a dispatch is not retry-safe
+ * once it started.
+ */
+export function failInterruptedA2AInboxDispatches(now = new Date()): number {
+  const interrupted = listA2AInboxDispatchItems({ status: 'running' }).filter(
+    (item) => (item.startedAt ?? '') < PROCESS_LOADED_AT,
+  );
+  const reason = 'Dispatch was interrupted by a gateway restart.';
+  for (const item of interrupted) {
+    const failedAt = now.toISOString();
+    const failed: A2AInboxDispatchItem = {
+      ...item,
+      status: 'failed',
+      updatedAt: failedAt,
+      nextAttemptAt: failedAt,
+      failedAt,
+      lastError: reason,
+    };
+    persistA2AInboxDispatchItem(failed);
+    recordDispatchAudit({
+      item: failed,
+      eventType: 'a2a.dispatch.failed',
+      reason,
+      attempts: failed.attempts,
+    });
+  }
+  return interrupted.length;
+}
+
 async function drainA2AInboxDispatch(
   source: 'startup' | 'interval',
   dispatch: A2AInboxDispatchHandler,
@@ -601,6 +636,7 @@ async function drainA2AInboxDispatch(
   }
   a2aInboxDispatchProcessorRunning = true;
   try {
+    if (source === 'startup') failInterruptedA2AInboxDispatches();
     const result = await processA2AInboxDispatchQueue({ dispatch });
     if (result.processed > 0) {
       logger.info({ source, ...result }, 'A2A inbox dispatch queue drained');

@@ -188,7 +188,9 @@ type ManagerInternals = {
   configs: Map<string, McpServerConfig>;
   clients: Map<string, McpClientHandle>;
   rebuildToolIndex(): void;
-  rebuildClient(name: string): Promise<void>;
+  rebuildClient(name: string, failed: McpClientHandle): Promise<void>;
+  connectClient(name: string, config: McpServerConfig): Promise<void>;
+  runWithLock(name: string, operation: () => Promise<void>): Promise<void>;
   attachTransportHandlers(
     name: string,
     transport: { onerror?: (error: unknown) => void; onclose?: () => void },
@@ -395,11 +397,12 @@ describe('McpClientManager when the server answers with an error', () => {
 
 describe('McpClientManager transport events', () => {
   test('a recoverable transport error keeps the tools; a close drops them', () => {
-    const manager = managerWith(makeHandle('mail', 'send'));
-    const transport: {
+    const handle = makeHandle('mail', 'send');
+    const manager = managerWith(handle);
+    const transport = handle.transport as {
       onerror?: (error: unknown) => void;
       onclose?: () => void;
-    } = {};
+    };
     manager.attachTransportHandlers('mail', transport);
 
     transport.onerror?.(new Error('SSE stream disconnected'));
@@ -407,6 +410,69 @@ describe('McpClientManager transport events', () => {
 
     transport.onclose?.();
     expect(manager.isKnownTool('mail__send')).toBe(false);
+  });
+
+  test('a replaced connection closing late keeps the current tools', () => {
+    const manager = managerWith(makeHandle('mail', 'send'));
+    const replaced: { onclose?: () => void } = {};
+    manager.attachTransportHandlers('mail', replaced);
+
+    replaced.onclose?.();
+    expect(manager.isKnownTool('mail__send')).toBe(true);
+  });
+});
+
+describe('McpClientManager per-server lock', () => {
+  test('runs operations one at a time in call order, past a failure', async () => {
+    const manager = managerWith(makeHandle('mail', 'send'));
+    const events: string[] = [];
+    const step = (label: string, fail = false) => async () => {
+      events.push(`${label}:start`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      events.push(`${label}:end`);
+      if (fail) throw new Error(`${label} failed`);
+    };
+
+    const results = await Promise.allSettled([
+      manager.runWithLock('mail', step('a', true)),
+      manager.runWithLock('mail', step('b')),
+      manager.runWithLock('mail', step('c')),
+    ]);
+
+    expect(events).toEqual([
+      'a:start',
+      'a:end',
+      'b:start',
+      'b:end',
+      'c:start',
+      'c:end',
+    ]);
+    expect(results.map((result) => result.status)).toEqual([
+      'rejected',
+      'fulfilled',
+      'fulfilled',
+    ]);
+  });
+
+  test('calls failing on one connection share a single reconnect', async () => {
+    const callTool = vi.fn().mockRejectedValue(new Error('socket hang up'));
+    const failed = makeHandle('mail', 'send');
+    failed.client = { callTool } as never;
+    const manager = managerWith(failed);
+    const connectClient = vi.fn(async (name: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      manager.clients.set(name, makeHandle(name, 'send'));
+    });
+    manager.connectClient = connectClient;
+
+    await Promise.all([
+      manager.rebuildClient('mail', failed),
+      manager.rebuildClient('mail', failed),
+      manager.rebuildClient('mail', failed),
+    ]);
+
+    expect(connectClient).toHaveBeenCalledOnce();
+    expect(manager.clients.get('mail')).not.toBe(failed);
   });
 });
 
