@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## [0.45.1](https://github.com/HybridAIOne/hybridclaw/tree/v0.45.1) - 2026-11-30
+
+### Added
+
+- Inbox cleanup can plan an archive by sender address, domain, message age,
+  or a combination. The user approves the archive and can undo it for 30
+  days. Starred mail stays in the inbox, and groups from people the user
+  writes to or has replied to require explicit selection (#2386).
+
+### Changed
+
+- Realtime voice defaults to `gpt-realtime-2.1`. On upgrade, stored
+  `gpt-realtime` and `gpt-realtime-mini` settings migrate to their 2.1
+  equivalents. To keep using an older model until OpenAI retires it on
+  January 20, 2027, set `speech.realtime.model` again after upgrading (#2387).
+
+### Fixed
+
+- HybridAI chats explain when credit runs out, show the free allowance reset
+  in the user's time zone when available, and link to plans. Scheduled
+  routine notices also link to plans (#2385).
+
 ## [0.45.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.45.0) - 2026-11-29
 
 ### Added
