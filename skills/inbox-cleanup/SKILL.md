@@ -1,6 +1,6 @@
 ---
 name: inbox-cleanup
-description: Tidy a crowded inbox by archiving newsletters, promotions and notifications in bulk, with a card the user approves and undo for 30 days. Use when the user wants to clean up, declutter or sort their inbox, get rid of newsletters or promotions, or has thousands of unread emails.
+description: Tidy a crowded inbox by archiving newsletters, promotions and notifications in bulk, or all mail from a sender or older than an age the user names, with a card the user approves and undo for 30 days. Use when the user wants to clean up, declutter or sort their inbox, get rid of newsletters or promotions, archive a sender's mail or old mail, or has thousands of unread emails.
 user-invocable: false
 metadata:
   hybridclaw:
@@ -33,6 +33,23 @@ you never try to.
    say what moved before it stopped.
 5. When the user wants it back, call `action: undo` with the same `plan_id`.
 
+## A sender or an age the user names
+
+When the user asks to archive a sender's mail, or mail older than some age,
+call `plan` with `sender`, `older_than_days` or both, then go on as above.
+
+- Pass only what the user said. `sender` is an address or a domain: take it from
+  an earlier plan's groups or from the mailbox, never make it up from a name.
+- This plan holds all mail that matches, bulk or not, so say what it covers.
+  Starred mail stays out.
+- Groups marked `kept` are from people the user writes to or replied to. They
+  are not preselected and count in `left_alone`. Say how many emails that is,
+  and add such a group only when the user asks for that sender's mail.
+- When the user wants something kept, leave out its groups. If the plan has more
+  groups than it shows, say that the card lists every sender.
+- `not_looked_at` above 0 means the plan did not reach that many older emails.
+  Say so. Another plan after `apply`, or a higher `max_messages`, reaches them.
+
 ## Rules
 
 - Mail moves only through `inbox_cleanup`. Never use the browser, a script or
@@ -47,9 +64,9 @@ you never try to.
 - Never say you read or checked emails you did not open. Say you sorted them
   "by sender and mail headers", because that is what the plan does.
 - Numbers come from tool results. If the plan says 2,140, don't round it.
-- The plan leaves alone mail from people the user writes to, starred mail,
-  senders the user replied to, this week's mail and mail without bulk headers.
-  Don't offer to include them.
+- A plan without a sender or an age leaves alone mail from people the user
+  writes to, starred mail, senders the user replied to, this week's mail and
+  mail without bulk headers. Don't offer to include them.
 - A weekly tidy-up is a scheduled task that runs `plan` and tells the user what
   it found. It never archives without the user approving the card.
 - If `plan` or `apply` says the mailbox can't do it (no Archive folder, a server
