@@ -3,7 +3,8 @@
  * Execution that settles without accepting dispatched nothing, so its claim rolls
  * back and the answer can be resent. After acceptance a failure keeps the claim
  * handed off, and a restart mid-window retains it until expiry: neither turns an
- * ambiguous handoff into a retry. The worker validates executable facts.
+ * ambiguous handoff into a retry. OpenAI pauses retain gateway-selected dispatch
+ * context; HTTP answers cannot replace it. The worker validates tools.
  */
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import type { GatewayChatRequest, GatewayChatResult } from './gateway-types.js';
@@ -14,6 +15,7 @@ import {
   isPendingApprovalClaim,
   type PendingApprovalClaim,
   rollbackPendingApprovalClaim,
+  setPendingApproval,
 } from './pending-approvals.js';
 
 export function claimApprovalResponse(
@@ -63,9 +65,16 @@ export function coordinateGatewayApproval(
           request.approvalClaim,
         )
       : null;
+    const executionContext = claim
+      ? getPendingApproval(request.sessionId)?.executionContext
+      : undefined;
+    const resumed = executionContext
+      ? { ...request, ...executionContext }
+      : request;
     let accepted = false;
+    let result: GatewayChatResult;
     try {
-      return await execute(request, () => {
+      result = await execute(resumed, () => {
         if (claim && !handoffPendingApprovalClaim(claim))
           throw new GatewayRequestError(
             409,
@@ -76,5 +85,25 @@ export function coordinateGatewayApproval(
     } finally {
       if (claim && !accepted) rollbackPendingApprovalClaim(claim);
     }
+    // OpenAI callers resume via structured /api/chat answers in the same session.
+    if (request.channelId === 'openai' && result.pendingApproval) {
+      const approval = result.pendingApproval;
+      await setPendingApproval(result.sessionId || request.sessionId, {
+        approvalId: approval.approvalId,
+        prompt: approval.prompt,
+        approval,
+        userId: request.userId,
+        createdAt: Date.now(),
+        expiresAt: approval.expiresAt ?? Number.MAX_SAFE_INTEGER,
+        executionContext: {
+          executionSessionId: resumed.executionSessionId,
+          workspacePathOverride: resumed.workspacePathOverride,
+          workspaceDisplayRootOverride: resumed.workspaceDisplayRootOverride,
+          autoApproveTools: resumed.autoApproveTools,
+          executionDeadlineAtMs: resumed.executionDeadlineAtMs,
+        },
+      });
+    }
+    return result;
   };
 }

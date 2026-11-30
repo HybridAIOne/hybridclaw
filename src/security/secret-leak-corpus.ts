@@ -32,6 +32,7 @@ export function rememberResolvedSecretForLeakScan(params: {
   sessionId: string;
   secretId: string;
   value: string;
+  ttlMs?: number;
 }): void {
   const value = params.value.trim();
   if (value.length < MIN_TRACKED_SECRET_LENGTH) return;
@@ -48,7 +49,7 @@ export function rememberResolvedSecretForLeakScan(params: {
     return;
   }
   if (current.rules.length >= MAX_RULES_PER_SESSION) current.rules.shift();
-  current.rules.push({
+  const rule: ConfidentialRule = {
     id: `runtime_secret_${current.nextRuleId}`,
     kind: 'keyword',
     label: `resolved secret ${params.secretId}`,
@@ -56,7 +57,17 @@ export function rememberResolvedSecretForLeakScan(params: {
     literal: value,
     literalAliases: [],
     caseInsensitive: false,
-  });
+  };
+  current.rules.push(rule);
+  if (params.ttlMs !== undefined) {
+    setTimeout(() => {
+      const state = resolvedSecretRulesBySession.get(sessionId);
+      if (state !== current) return;
+      state.rules = state.rules.filter((candidate) => candidate !== rule);
+      if (state.rules.length === 0)
+        resolvedSecretRulesBySession.delete(sessionId);
+    }, params.ttlMs).unref();
+  }
   current.nextRuleId += 1;
   resolvedSecretRulesBySession.set(sessionId, current);
   evictOldestSessionIfNeeded();

@@ -1,9 +1,8 @@
-import {
-  inferProviderFromModelPrefix,
-  type RuntimeProviderId,
-} from '../../shared/provider-ids.js';
+import type { RuntimeProviderId } from '@hybridclaw/contracts/provider-ids';
+import { inferProviderFromModelPrefix } from '@hybridclaw/shared/provider-ids';
 
-export * from '../../shared/provider-ids.js';
+export * from '@hybridclaw/contracts/provider-ids';
+export * from '@hybridclaw/shared/provider-ids';
 
 export function resolveRuntimeProviderContext(
   provider: RuntimeProviderId | undefined,

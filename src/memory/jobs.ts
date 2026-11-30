@@ -3,8 +3,9 @@
  * Failure bookkeeping may pause a job, never resume it; dispatch belongs to
  * the scheduler rather than this persistence layer.
  */
+
+import { isValidTimezone } from '@hybridclaw/shared/workspace-time';
 import type Database from 'better-sqlite3';
-import { isValidTimezone } from '../../container/shared/workspace-time.js';
 import type { RuntimeSchedulerJob } from '../config/runtime-config.js';
 import { currentTurnUser } from '../session/turn-user.js';
 import type {
@@ -54,7 +55,7 @@ export interface TaskExecutionOptions {
   title?: string | null;
   model?: string | null;
   effort?:
-    | import('../../container/shared/reasoning-effort.js').ReasoningEffort
+    | import('@hybridclaw/contracts/reasoning-effort').ReasoningEffort
     | null;
   freshSession?: boolean;
 }
@@ -87,6 +88,7 @@ interface JobRow {
   last_status: string | null;
   last_error: string | null;
   consecutive_errors: number;
+  results_read_at: string | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -191,7 +193,7 @@ function addOptionsOf(rawAction: string): {
   title?: string | null;
   model?: string | null;
   effort?:
-    | import('../../container/shared/reasoning-effort.js').ReasoningEffort
+    | import('@hybridclaw/contracts/reasoning-effort').ReasoningEffort
     | null;
   freshSession?: boolean;
   trigger?: TaskTrigger;
@@ -209,7 +211,7 @@ function addOptionsOf(rawAction: string): {
     title?: string | null;
     model?: string | null;
     effort?:
-      | import('../../container/shared/reasoning-effort.js').ReasoningEffort
+      | import('@hybridclaw/contracts/reasoning-effort').ReasoningEffort
       | null;
     freshSession?: boolean;
   } | null>(rawAction, null);
@@ -303,6 +305,7 @@ function scheduledJobFromRow(row: JobRow): ScheduledTask {
         : null,
     last_error: row.last_error?.trim() || null,
     consecutive_errors: Math.max(0, Math.floor(row.consecutive_errors || 0)),
+    results_read_at: row.results_read_at,
     created_at: row.created_at,
     updated_at: row.updated_at,
     alert: options.alert ?? null,
@@ -322,7 +325,7 @@ function rowSelectClause(): string {
   return `SELECT id, kind, legacy_task_id, session_id, channel_id, name, description,
                  agent_id, board_status, max_retries, schedule, action, delivery,
                  enabled, last_run, last_status, last_error, consecutive_errors,
-                 sort_order, created_at, updated_at
+                 results_read_at, sort_order, created_at, updated_at
           FROM jobs`;
 }
 
@@ -768,6 +771,15 @@ export function markJobRunStarted(jobId: string | number): void {
   });
 }
 
+// The scheduler's clock, not SQLite's: it is compared with a run's due time.
+export function markTaskResultsRead(taskId: number): void {
+  withMemoryDatabase((database) => {
+    database
+      .prepare('UPDATE jobs SET results_read_at = ? WHERE id = ?')
+      .run(new Date().toISOString(), normalizeJobId(taskId));
+  });
+}
+
 export function markJobSuccess(jobId: string | number): void {
   withMemoryDatabase((database) => {
     database
@@ -797,6 +809,8 @@ export function markJobFailure(
   jobId: string | number,
   maxConsecutiveErrors = 5,
   reason?: unknown,
+  // false: the failure is recorded but does not bring the pause closer.
+  { counts = true }: { counts?: boolean } = {},
 ): { disabled: boolean; consecutiveErrors: number } {
   return withMemoryDatabase((database) => {
     const normalizedJobId = normalizeJobId(jobId);
@@ -809,7 +823,8 @@ export function markJobFailure(
       return { disabled: false, consecutiveErrors: 0 };
     }
 
-    const nextCount = Math.max(0, Math.floor(row.consecutive_errors || 0)) + 1;
+    const nextCount =
+      Math.max(0, Math.floor(row.consecutive_errors || 0)) + (counts ? 1 : 0);
     const shouldDisable =
       nextCount >= Math.max(1, Math.floor(maxConsecutiveErrors));
     database

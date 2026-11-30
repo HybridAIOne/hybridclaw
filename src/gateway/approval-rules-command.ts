@@ -10,9 +10,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ApprovalActionCategory } from '@hybridclaw/contracts/approval-rules';
 import {
   APPROVAL_TRUST_STORE_FILES,
-  type ApprovalActionCategory,
   type ApprovalTrustScope,
   type ApprovalTrustStore,
   describeApprovalAction,
@@ -20,8 +20,8 @@ import {
   parseApprovalTrustStore,
   revokeApprovalTrust,
   serializeApprovalTrustStore,
-} from '../../container/shared/approval-rules.js';
-import { writeFileAtomic } from '../../container/shared/atomic-write.js';
+} from '@hybridclaw/shared/approval-rules';
+import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
 import { APPROVALS_RULES_USAGE } from '../approval-commands.js';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import type { Session } from '../types/session.js';

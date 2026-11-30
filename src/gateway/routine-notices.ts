@@ -9,8 +9,8 @@
  * NOT the run history: `task-runs.ts` keeps it and decides when a notice is
  * due. The apps' hidden data chats never get one; their routines answer JSON.
  */
+import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
 import { logger } from '../logger.js';
-import { isAppDataChat } from '../memory/agent-main-session.js';
 import { memoryService } from '../memory/memory-service.js';
 import type { RoutineProblem } from '../scheduler/task-runs.js';
 import type { ScheduledTask } from '../types/scheduler.js';

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 
 import Database from 'better-sqlite3';
 import { expect, test, vi } from 'vitest';
+import { createTokenUsageStats } from '@hybridclaw/shared/token-usage';
 import type { StructuredAuditEntry } from '../src/types/audit.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
@@ -947,6 +948,38 @@ test.each([
   );
 });
 
+test('a message HybridAI refused for lack of credit says so, with the plans that keep it going', async () => {
+  setupHome();
+  runAgentMock.mockResolvedValue({
+    status: 'error',
+    result: null,
+    toolsUsed: [],
+    error:
+      'Provider API error 429: Free usage limit reached; add credits or try again after 2026-11-28 05:00 UTC.',
+  });
+
+  const { initDatabase } = await import('../src/memory/db.ts');
+  const { handleGatewayMessage } = await import(
+    '../src/gateway/gateway-chat-service.ts'
+  );
+
+  initDatabase({ quiet: true });
+  const result = await handleGatewayMessage({
+    sessionId: 'session-out-of-credit',
+    guildId: null,
+    channelId: 'web',
+    userId: 'user-1',
+    username: 'alice',
+    content: 'hello',
+    model: 'gpt-4o-mini',
+    chatbotId: 'bot-1',
+  });
+
+  expect(result.error).toBe(
+    "Hy's free use is used up until Sat, Nov 28, 05:00 UTC. [See plans](https://hybridai.one/app/admin/account) to keep going now.",
+  );
+});
+
 test('handleGatewayMessage persists the user message and an assistant placeholder for error turns', async () => {
   setupHome();
 
@@ -968,7 +1001,20 @@ test('handleGatewayMessage persists the user message and an assistant placeholde
         durationMs: 3,
         isError: true,
       },
+      {
+        name: 'web_fetch',
+        arguments: '{"url":"https://example.com/report"}',
+        result: 'HTTP 404',
+        durationMs: 5,
+        isError: true,
+        errorCode: 'NOT_FOUND',
+      },
     ],
+    tokenUsage: {
+      ...createTokenUsageStats(),
+      modelCalls: 4,
+      modelRetries: 2,
+    },
     error: 'Model request failed: HTTP 502',
   });
 
@@ -1011,14 +1057,34 @@ test('handleGatewayMessage persists the user message and an assistant placeholde
   expect(result.assistantMessageId).toBe(assistantMessage?.id);
 
   await flushAudit();
-  const turnEnd = getRecentStructuredAuditForSession(sessionId, 20).find(
-    (row) => row.event_type === 'turn.end',
-  );
+  const rows = getRecentStructuredAuditForSession(sessionId, 40).reverse();
+  const turnEnd = rows.find((row) => row.event_type === 'turn.end');
   expect(JSON.parse(turnEnd?.payload || '{}')).toMatchObject({
     type: 'turn.end',
     finishReason: 'error',
     assistantMessageId: assistantMessage?.id,
+    toolCalls: 3,
+    failedToolCalls: 2,
+    toolNames: ['send_email', 'bash', 'web_fetch'],
   });
+  const payloads = (type: string) =>
+    rows
+      .filter((row) => row.event_type === type)
+      .map((row) => JSON.parse(row.payload));
+  // Only a failure its path coded carries a code; nothing quotes the result.
+  expect(
+    payloads('tool.result').map(({ toolName, errorCode }) => ({
+      toolName,
+      errorCode,
+    })),
+  ).toEqual([
+    { toolName: 'send_email', errorCode: undefined },
+    { toolName: 'bash', errorCode: undefined },
+    { toolName: 'web_fetch', errorCode: 'NOT_FOUND' },
+  ]);
+  expect(payloads('model.usage')).toMatchObject([
+    { modelCalls: 4, modelRetries: 2 },
+  ]);
 });
 
 test('handleGatewayMessage records streamed tool calls when a timeout output carries no executions', async () => {
@@ -1137,12 +1203,18 @@ test('handleGatewayMessage persists the user message when the agent run throws',
   expect(result.assistantMessageId).toBe(assistantMessage?.id);
 
   await flushAudit();
-  const sessionEnd = getRecentStructuredAuditForSession(sessionId, 20).find(
-    (row) => row.event_type === 'session.end',
-  );
+  const rows = getRecentStructuredAuditForSession(sessionId, 20);
+  const sessionEnd = rows.find((row) => row.event_type === 'session.end');
   expect(JSON.parse(sessionEnd?.payload || '{}')).toMatchObject({
     reason: 'error',
     stats: { userMessages: 1, assistantMessages: 1, toolCalls: 1 },
+  });
+  const turnEnd = rows.find((row) => row.event_type === 'turn.end');
+  expect(JSON.parse(turnEnd?.payload || '{}')).toMatchObject({
+    finishReason: 'error',
+    toolCalls: 1,
+    failedToolCalls: 0,
+    toolNames: ['write'],
   });
 });
 
@@ -1387,14 +1459,32 @@ test('handleGatewayMessage skips request logs when request logging is disabled',
   expect(rowCount.count).toBe(0);
 });
 
-test('handleGatewayMessage records the stored assistant message id on successful turn end', async () => {
+test('handleGatewayMessage records the stored message and tool use on successful turn end', async () => {
   setupHome();
 
   runAgentMock.mockResolvedValue({
     status: 'success',
     result: 'Stored assistant response.',
-    toolsUsed: [],
-    toolExecutions: [],
+    toolsUsed: ['read', 'bash', 'send_email'],
+    toolExecutions: [
+      { name: 'read', arguments: '{}', result: 'ok', durationMs: 1 },
+      {
+        name: 'bash',
+        arguments: '{"command":"false"}',
+        result: 'exit 1',
+        durationMs: 2,
+        isError: true,
+      },
+      { name: 'read', arguments: '{}', result: 'ok', durationMs: 1 },
+      {
+        name: 'send_email',
+        arguments: '{"to":"pat@example.com"}',
+        result: '',
+        durationMs: 0,
+        blocked: true,
+        blockedReason: 'denied by policy',
+      },
+    ],
   });
 
   const {
@@ -1434,6 +1524,9 @@ test('handleGatewayMessage records the stored assistant message id on successful
     type: 'turn.end',
     finishReason: 'completed',
     assistantMessageId: assistantMessage?.id,
+    toolCalls: 4,
+    failedToolCalls: 2,
+    toolNames: ['read', 'bash', 'send_email'],
   });
 });
 

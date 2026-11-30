@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import { expect, test, vi } from 'vitest';
-import { createTokenUsageStats } from '../container/shared/token-usage.js';
-import { isRetrySafeRun } from '../container/shared/retry-safety.js';
+import { createTokenUsageStats } from '@hybridclaw/shared/token-usage';
+import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
 import {
   checkpointOutput,
   readTurnCheckpoint,
   TurnCheckpoint,
   turnCheckpointPath,
-} from '../container/shared/turn-checkpoint.js';
+} from '@hybridclaw/shared/turn-checkpoint';
 import { buildInterruptedShutdownOutput } from '../container/src/shutdown-output.js';
 import { TurnToolHistory } from '../container/src/turn-tool-history.js';
 import { recoverWorkerOutput } from '../src/infra/worker-recovery.js';
@@ -73,6 +73,48 @@ test('recovers known usage without tool calls and keeps snapshots separate from 
       'other',
     ),
   ).not.toHaveProperty('tokenUsage');
+});
+
+test('recovers a v0.43 checkpoint without retry counters and replaces it on the next run', () => {
+  const root = temp();
+  new TurnCheckpoint(root, 'usage', 'run-a');
+  const file = turnCheckpointPath(root, 'usage');
+  const data = readTurnCheckpoint(root, 'usage');
+  const { modelRetries: _modelRetries, ...counters } = {
+    ...usage(),
+    modelCalls: 1,
+  };
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      ...data,
+      tokenUsage: {
+        ...counters,
+        modelUsage: [
+          {
+            provider: 'vllm',
+            model: 'vllm/sample',
+            status: 'success',
+            durationMs: 1,
+            usage: counters,
+          },
+        ],
+      },
+    }),
+  );
+
+  expect(checkpointOutput(readTurnCheckpoint(root, 'usage')!).tokenUsage)
+    .toMatchObject({
+      modelRetries: 0,
+      modelUsage: [{ usage: { modelRetries: 0 } }],
+    });
+  const next = new TurnCheckpoint(root, 'usage', 'run-b');
+  expect(next.recovered).toBeNull();
+  next.usage(usage());
+  expect(readTurnCheckpoint(root, 'usage')).toMatchObject({
+    turnId: 'run-b',
+    tokenUsage: { modelRetries: 0 },
+  });
 });
 
 test('graceful shutdown retains a parallel completion before batch assembly and distinguishes unstarted work', async () => {
@@ -148,6 +190,7 @@ test.each([
     },
   ],
   ['invalid availability', { apiUsageAvailable: 'true' }],
+  ['invalid retry count', { modelRetries: null }],
   ['invalid samples', { performanceSamples: {} }],
   ['invalid sample', { performanceSamples: [null] }],
   [

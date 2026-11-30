@@ -12,6 +12,22 @@ HybridClaw configuration and state live under the separate per-task data root.
 A built image or an offline contract check is not a successful benchmark smoke
 test. Keep measurements and raw evidence outside this source tree.
 
+## Reasoning
+
+Like the pinned Hermes adapter, `--thinking` is optional. Omitting it leaves
+the native runtime and provider defaults in control; it does not disable
+reasoning or force `high`. An explicit `on`/`enabled`/`true` selects `medium`,
+`minimal` selects `low`, and `off`/`none`/`disabled`/`false` selects `none`.
+Other levels go through the gateway's canonical reasoning-effort validation.
+Use `--thinking medium` for a run with that explicit effort. Provider support
+still determines whether it can honor the requested level.
+
+The adapter sends no `max_tokens` override. HybridClaw's native model-aware
+request budget applies; reasoning and visible output share that budget.
+Provenance records the requested thinking value and normalized effort, and the
+60-task exporter rejects mixed reasoning settings. The task prompts, graders,
+deadlines and approval mode stay unchanged.
+
 ## Provenance
 
 [manifest.json](manifest.json) records the exact source commits, dataset
@@ -19,7 +35,7 @@ revision, base-image identity, archive checksum, output image tag, and model
 names. The original baseline is **v0.41.5**. Builds require a clean descendant
 checkout and label the image with its actual source commit; results record both
 that revision and the original baseline. Patched runs must be labeled as such.
-Images use the Node 22 minimum in `package.json` and npm 11.10.0. This adapter does
+Images use the Node 22 minimum in `package.json` and npm 11.21.1. This adapter does
 not use the operator's installed binary or running gateway.
 
 The benchmark is pinned to its original **2026-05-12 v2 snapshot**, where the
@@ -74,6 +90,12 @@ official archive after checking the official SHA-256 list. Docker credentials,
 host API keys, and task data are not build inputs. The root `.dockerignore` is
 unchanged, and explicit `COPY` statements exclude `.env` files.
 
+The `python-tools` build stage installs the standard agent helper libraries from
+`container/tools/requirements.txt` with hash verification, plus Poppler for PDF
+rendering. An offline build check creates, extracts and renders a PDF, then
+checks image and spreadsheet round trips. Package pins stay in the shared
+requirements file used by the normal HybridClaw runtime images.
+
 Download `workspace/**` from the dataset at `dataset_commit` in the manifest,
 then run the unchanged preparation script:
 
@@ -107,6 +129,11 @@ Check both `/api/v1/key` and `/api/v1/credits`: an unused key limit does not
 mean its parent account has funded credit.
 
 ## Smoke and full runs
+
+The [GLM-5.3/Nebius smoke report](smoke-results-glm53-nebius.json) records
+calibration and holdout attempts with scores, time, cost and execution status.
+It retains approval stops and incomplete billing; the smoke sample is not a
+full-suite score or a passing readiness gate.
 
 The planned smoke set uses three categories on GLM 5. Run each once, inspect
 `agent.log`, `chat.jsonl`, `score.json`, `usage.json`, `execution.json`, and
@@ -239,3 +266,9 @@ Pending approvals retain partial-artifact grading, elapsed time and billing.
 Usage includes `execution_status`; exports count `approval_blocked` separately
 from infrastructure failures, preserving the official score and 60-task denominator.
 The adapter never approves a blocked call automatically.
+
+Noninteractive runs answer native protected-action approvals with a structured
+`no`, then continue the original task in the same execution context and deadline.
+The adapter records these denials in the gateway evidence directory. It never
+grants an approval. Repeated approval IDs, missing session identity and
+non-native approval types stop the launcher.

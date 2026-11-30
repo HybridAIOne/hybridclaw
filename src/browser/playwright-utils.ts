@@ -1,11 +1,13 @@
 import { Buffer } from 'node:buffer';
-import { assertBrowserNavigationUrl } from '../../container/shared/browser-navigation.js';
+import { assertBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import {
   assertSecretResolveAllowed,
   recordSecretResolved,
   recordSecretUnsafeEscaped,
+  resolveDomSecretForInjection,
 } from '../gateway/gateway-secret-injection.js';
+import { isOneTimeSignInSecretName } from '../security/browser-one-time-sign-ins.js';
 import type { SecretHandle } from '../security/secret-handles.js';
 import {
   isSecretHandle,
@@ -98,6 +100,10 @@ export const noopSecretAudit = () => {};
 export type PlaywrightSecretFillLocator = {
   fill(value: string): Promise<void>;
   pressSequentially?(value: string): Promise<void>;
+  evaluate?<TArg>(
+    fn: (element: Element, arg: TArg) => void,
+    arg: TArg,
+  ): Promise<void>;
 };
 
 export class PlaywrightBrowserSession<
@@ -276,13 +282,13 @@ export function normalizeScrollDelta(opts: ScrollOptions): {
   }
 }
 
-function resolvePageHost(page: PlaywrightFillPage, selector: string): string {
+function resolvePageUrl(page: PlaywrightFillPage, selector: string): URL {
   try {
     const url = page.url();
     if (!url) {
       throw new Error('page URL is empty');
     }
-    return new URL(url).hostname;
+    return new URL(url);
   } catch (error) {
     const cause = error instanceof Error ? error.message : String(error);
     throw new Error(
@@ -420,7 +426,7 @@ async function fillBrowserCredentialField(
   secretAudit?: (handle: SecretHandle, reason: string) => void,
   context?: BrowserSessionMeteringContext,
 ): Promise<void> {
-  const host = resolvePageHost(page, selector);
+  const { hostname: host, origin, protocol } = resolvePageUrl(page, selector);
   const hardenedRef = hardenSecretRef(ref);
   const params = resolveCredentialFillParams({
     selector,
@@ -428,6 +434,59 @@ async function fillBrowserCredentialField(
     context,
     ref: hardenedRef,
   });
+  if (
+    hardenedRef.source === 'store' &&
+    isOneTimeSignInSecretName(hardenedRef.id)
+  ) {
+    const locator = page.locator(selector);
+    if (protocol !== 'https:' || !locator.evaluate) {
+      throw new Error('A one-time sign-in requires a top-level HTTPS form.');
+    }
+    const value = resolveDomSecretForInjection({
+      secretName: hardenedRef.id,
+      sessionId: context?.sessionId,
+      agentId: context?.agentId,
+      skillName: params.skillName,
+      host,
+      selector,
+    });
+    try {
+      // Check the document in the same browser call that changes the field.
+      await locator.evaluate(
+        (element, { origin, value }) => {
+          const view = element.ownerDocument.defaultView;
+          if (!view || view !== view.top || view.location.origin !== origin) {
+            throw new Error('The browser left the requested top-level form.');
+          }
+          const field =
+            element instanceof HTMLInputElement ||
+            element instanceof HTMLTextAreaElement
+              ? element
+              : null;
+          if (!field || field.disabled || field.readOnly) {
+            throw new Error('The sign-in field is not editable.');
+          }
+          const prototype =
+            field instanceof HTMLInputElement
+              ? HTMLInputElement.prototype
+              : HTMLTextAreaElement.prototype;
+          const setValue = Object.getOwnPropertyDescriptor(
+            prototype,
+            'value',
+          )?.set;
+          if (!setValue) throw new Error('The sign-in field is not editable.');
+          setValue.call(field, value);
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          field.dispatchEvent(new Event('change', { bubbles: true }));
+        },
+        { origin, value },
+      );
+    } catch {
+      throw new Error('The browser could not fill the sign-in field.');
+    }
+    recordCredentialFilled(params);
+    return;
+  }
   assertCredentialFillAllowed(params);
   const handle = resolveSecretHandleInput(hardenedRef, {
     path: `browser.fill(${selector})`,
@@ -458,7 +517,7 @@ export async function fillBrowserField(
   if (isSecretHandle(value)) {
     await injectSecretIntoElement(page.locator(selector), value, {
       selector,
-      host: resolvePageHost(page, selector),
+      host: resolvePageUrl(page, selector).hostname,
       context,
       secretAudit,
     });

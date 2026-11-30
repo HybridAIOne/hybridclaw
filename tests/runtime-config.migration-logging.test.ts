@@ -165,6 +165,67 @@ describe('runtime config migration logging', () => {
     },
   );
 
+  it.each([
+    { version: 42, tokenBudget: 100_000, expected: 100_000 },
+    { version: 42, tokenBudget: 150_000, expected: 150_000 },
+    { version: 43, tokenBudget: 100_000, expected: 100_000 },
+  ])(
+    'loads a v$version session token cap of $tokenBudget as $expected',
+    async ({ version, tokenBudget, expected }) => {
+      const homeDir = makeTempHome();
+      writeRuntimeConfig(homeDir, (config) => {
+        config.version = version;
+        config.sessionCompaction.tokenBudget = tokenBudget;
+      });
+
+      const runtimeConfig = await importFreshRuntimeConfig(homeDir);
+      const stored = JSON.parse(
+        fs.readFileSync(
+          path.join(homeDir, '.hybridclaw', 'config.json'),
+          'utf-8',
+        ),
+      ) as RuntimeConfig;
+
+      expect(
+        runtimeConfig.getRuntimeConfig().sessionCompaction.tokenBudget,
+      ).toBe(expected);
+      expect(stored.sessionCompaction.tokenBudget).toBe(expected);
+    },
+  );
+
+  it.each([
+    { version: 43, model: 'gpt-realtime', expected: 'gpt-realtime-2.1' },
+    {
+      version: 43,
+      model: 'gpt-realtime-mini',
+      expected: 'gpt-realtime-2.1-mini',
+    },
+    // Picked again after the move: OpenAI still serves it until the shutdown.
+    { version: 44, model: 'gpt-realtime', expected: 'gpt-realtime' },
+  ])(
+    'loads the v$version realtime voice model $model as $expected',
+    async ({ version, model, expected }) => {
+      const homeDir = makeTempHome();
+      writeRuntimeConfig(homeDir, (config) => {
+        config.version = version;
+        config.speech.realtime.model = model;
+      });
+
+      const runtimeConfig = await importFreshRuntimeConfig(homeDir);
+      const stored = JSON.parse(
+        fs.readFileSync(
+          path.join(homeDir, '.hybridclaw', 'config.json'),
+          'utf-8',
+        ),
+      ) as RuntimeConfig;
+
+      expect(runtimeConfig.getRuntimeConfig().speech.realtime.model).toBe(
+        expected,
+      );
+      expect(stored.speech.realtime.model).toBe(expected);
+    },
+  );
+
   it('keeps GPT-5.6 Luna when a current config picks it', async () => {
     const homeDir = makeTempHome();
     writeRuntimeConfig(homeDir, (config) => {

@@ -6,11 +6,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { DAILY_MEMORY_MAX_CHARS } from '../../container/shared/daily-memory.js';
+import { DAILY_MEMORY_MAX_CHARS } from '@hybridclaw/shared/daily-memory';
+import {
+  estimateMessageTokens,
+  estimateTextTokens,
+} from '@hybridclaw/shared/token-estimate';
 import {
   currentDateStampInTimezone,
   readUserTimezoneFile,
-} from '../../container/shared/workspace-time.js';
+} from '@hybridclaw/shared/workspace-time';
 import { runAgent } from '../agent/agent.js';
 import type { PromptMode } from '../agent/prompt-hooks.js';
 import { buildSystemPromptFromHooks } from '../agent/prompt-hooks.js';
@@ -22,7 +26,7 @@ import {
   SESSION_COMPACTION_KEEP_RECENT,
   SESSION_COMPACTION_THRESHOLD,
 } from '../config/config.js';
-import { stopSessionHostProcess } from '../infra/host-runner.js';
+import { hostRunner } from '../infra/host-runner.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import { logger } from '../logger.js';
 import { NoCompactableMessagesError } from '../memory/compaction.js';
@@ -44,10 +48,6 @@ import type { CompactionResult } from '../types/memory.js';
 import type { Session, StoredMessage } from '../types/session.js';
 import { resolveHistoryBudgetTokens } from './context-budget.js';
 import { memoryFlushExcerpts, verifiedMemoryFlush } from './memory-flush.js';
-import {
-  estimateTokenCountFromMessages,
-  estimateTokenCountFromText,
-} from './token-efficiency.js';
 import { expandStoredMessage } from './tool-history.js';
 
 // Half the history budget stays verbatim after compaction (owner call,
@@ -56,7 +56,7 @@ import { expandStoredMessage } from './tool-history.js';
 const RETAINED_HISTORY_SHARE = 0.5;
 
 function estimateStoredMessageTokens(message: StoredMessage): number {
-  return estimateTokenCountFromMessages(expandStoredMessage(message));
+  return estimateMessageTokens(expandStoredMessage(message));
 }
 
 /**
@@ -315,7 +315,7 @@ export async function runPreCompactionMemoryFlush(params: {
     );
     return false;
   } finally {
-    stopSessionHostProcess(flushSessionId);
+    hostRunner.stopSession(flushSessionId);
   }
 }
 
@@ -358,8 +358,8 @@ function planCompaction(
   );
   const promptOverheadTokens =
     params.promptOverheadTokens ??
-    estimateTokenCountFromText(session.session_summary) +
-      estimateTokenCountFromText(
+    estimateTextTokens(session.session_summary) +
+      estimateTextTokens(
         buildSystemPrompt(
           params.agentId,
           session.session_summary,

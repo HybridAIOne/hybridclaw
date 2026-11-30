@@ -1,10 +1,11 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 import { afterEach, expect, test, vi } from 'vitest';
 
-let tempRoot = '';
+import { useTempDir } from './test-utils.js';
+
+const makeTempDir = useTempDir('hybridclaw-sign-in-tool-');
 
 // agent-browser stand-in: every page is the login page; typing is logged.
 function createAgentBrowserStub(root: string, logPath: string): string {
@@ -18,6 +19,15 @@ const args = process.argv.slice(2);
 const jsonIndex = args.indexOf('--json');
 const command = jsonIndex >= 0 ? args[jsonIndex + 1] : '';
 const commandArgs = jsonIndex >= 0 ? args.slice(jsonIndex + 2) : [];
+if (command === 'batch') {
+  const [[action, target, text]] = JSON.parse(fs.readFileSync(0, 'utf8'));
+  fs.appendFileSync(
+    ${JSON.stringify(logPath)},
+    JSON.stringify({ command, commandArgs, action, target, text }) + '\\n',
+  );
+  process.stdout.write(JSON.stringify([{ command: [action, target, text], success: true }]));
+  process.exit(0);
+}
 fs.appendFileSync(
   ${JSON.stringify(logPath)},
   JSON.stringify({ command, commandArgs }) + '\\n',
@@ -50,7 +60,7 @@ function typedTexts(logPath: string): string[] {
 }
 
 async function loadTools(saved: Record<string, unknown>) {
-  tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hybridclaw-sign-in-tool-'));
+  const tempRoot = makeTempDir();
   const logPath = path.join(tempRoot, 'agent-browser.jsonl');
   vi.stubEnv('HYBRIDCLAW_AGENT_WORKSPACE_ROOT', tempRoot);
   vi.stubEnv('AGENT_BROWSER_BIN', createAgentBrowserStub(tempRoot, logPath));
@@ -89,10 +99,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.resetModules();
-  if (tempRoot) {
-    fs.rmSync(tempRoot, { recursive: true, force: true });
-    tempRoot = '';
-  }
 });
 
 test('without a saved sign-in the tool asks the app for one and says to stop', async () => {
@@ -111,7 +117,7 @@ test('without a saved sign-in the tool asks the app for one and says to stop', a
   expect(requests).toEqual([
     {
       url: 'http://gateway.test/api/browser/sign-in',
-      body: { host: 'hybridai.one' },
+      body: { host: 'hybridai.one', sessionId: 'chat-1' },
     },
   ]);
   expect(output).toMatchObject({
@@ -195,4 +201,43 @@ test('replace asks again even when a sign-in is saved', async () => {
   expect(output.sign_in_requested).toBe(true);
   expect(String(output.next)).toContain('No working sign-in');
   expect(requests).toEqual([]);
+});
+
+test('a one-time sign-in stays in the main document even when a frame is requested', async () => {
+  const { tools, requests, logPath } = await loadTools({
+    saved: true,
+    host: 'hybridai.one',
+    once: true,
+    passwordSecret: 'ONCE_SIGNIN_TEST_PASSWORD',
+  });
+
+  await expect(
+    tools.executeTool(
+      'browser_sign_in',
+      JSON.stringify({ password_ref: 'e2', frame: 'iframe' }),
+    ),
+  ).resolves.toMatch(/main document/);
+  expect(requests.some(({ url }) => url.endsWith('/api/secret/inject'))).toBe(false);
+  expect(typedTexts(logPath)).toEqual([]);
+
+  const filled = await tools.executeTool(
+    'browser_sign_in',
+    JSON.stringify({ password_selector: '#password' }),
+  );
+  expect(JSON.parse(filled)).toMatchObject({ success: true, filled: ['password'] });
+  expect(filled).not.toContain('pw-cleartext-secret');
+  expect(typedTexts(logPath)).toEqual([]);
+  const batch = fs
+    .readFileSync(logPath, 'utf-8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+    .find((entry) => entry.command === 'batch');
+  expect(batch).toEqual({
+    command: 'batch',
+    commandArgs: ['--bail'],
+    action: 'fill',
+    target: '#password',
+    text: 'pw-cleartext-secret',
+  });
 });

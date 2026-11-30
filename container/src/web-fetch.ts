@@ -1,6 +1,6 @@
 /**
  * Fetch public text within one timeout and the existing SSRF boundary.
- * Body read failures propagate; only explicit size limits allow partial output.
+ * Body failures retain HTTP status and error causes; only size limits allow partial output.
  * HTML comments and non-content elements stay out of readable output.
  * Short heading groups retain structure; leading main-page context is bounded.
  * Extraction hints distinguish visible challenges from browser-only pages.
@@ -9,8 +9,12 @@
 
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
-import { isPrivateNetworkAddress } from '../shared/private-network.js';
-import { decodeEntities, stripTags } from './search-utils.js';
+import { isPrivateNetworkAddress } from '@hybridclaw/shared/private-network';
+import {
+  decodeEntities,
+  normalizeWhitespace,
+  stripTags,
+} from '@hybridclaw/shared/provider-wire/web-search-parsers';
 import {
   type FetchText,
   readYouTubeVideo,
@@ -182,15 +186,6 @@ function removeNonContentHtml(value: string): string {
     cursor = closeEnd + 1;
   }
   return output + value.slice(cursor);
-}
-
-function normalizeWhitespace(value: string): string {
-  return value
-    .replace(/\r/g, '')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim();
 }
 
 function htmlToMarkdown(
@@ -414,6 +409,34 @@ async function readResponseText(
   maxBytes: number,
   signal: AbortSignal,
 ): Promise<{ text: string; truncated: boolean }> {
+  try {
+    return await readResponseBody(res, maxBytes, signal);
+  } catch (error) {
+    if (signal.aborted) throw abortError(signal);
+    const details: string[] = [];
+    const seen = new Set<Error>();
+    let current = error;
+    while (current instanceof Error && !seen.has(current)) {
+      seen.add(current);
+      const code =
+        'code' in current && typeof current.code === 'string'
+          ? ` [${current.code}]`
+          : '';
+      details.push(`${current.message}${code}`);
+      current = current.cause;
+    }
+    throw new Error(
+      `Web fetch response body failed (HTTP ${res.status}): ${details.join('; caused by: ') || String(error)}`,
+      { cause: error },
+    );
+  }
+}
+
+async function readResponseBody(
+  res: Response,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<{ text: string; truncated: boolean }> {
   const body = res.body;
   if (body && typeof body === 'object' && 'getReader' in body) {
     const reader = (body as ReadableStream<Uint8Array>).getReader();
@@ -582,8 +605,8 @@ function includesAny(haystack: string, needles: readonly string[]): boolean {
   return false;
 }
 
-// Readability drops pagination wrappers as unlikely content, so paginated
-// lists (e.g. Webflow "Load more") would look complete to the model.
+// Readability drops navigation wrappers. Keep next links visible, but rel=next
+// can point to a sibling document rather than another page of the same list.
 function findNextPageUrl(html: string, baseUrl: string): string | undefined {
   for (const [tag] of html.matchAll(/<(?:a|link)\b[^>]*>/gi)) {
     const isNext =

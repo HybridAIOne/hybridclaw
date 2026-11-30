@@ -1,9 +1,12 @@
-import type { ApprovalMode } from '../../container/shared/approval-mode.js';
-import type { ApprovalReplyContext } from '../../container/shared/approval-reply.js';
-import type { FileWriteGuardContext } from '../../container/shared/file-write-guard.js';
-import type { ReasoningEffort } from '../../container/shared/reasoning-effort.js';
-import type { SessionAttachmentAccess } from '../../container/shared/session-attachment-access.js';
-import type { ToolCallLimits } from '../../container/shared/tool-call-limits.js';
+import type {
+  ApprovalReplyContext,
+  ExecutionDeadline,
+} from '@hybridclaw/contracts/agent-io';
+import type { ApprovalMode } from '@hybridclaw/contracts/approval-mode';
+import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
+import type { SessionAttachmentAccess } from '@hybridclaw/contracts/session-attachment-access';
+import type { ToolCallLimits } from '@hybridclaw/contracts/tool-call-limits';
+import type { FileWriteGuardContext } from '@hybridclaw/shared/file-write-guard';
 import type { RuntimeBrowserProviderKind } from '../config/runtime-config.js';
 import type { SteerInbox } from '../infra/steer-inbox.js';
 import type { ChatMessage } from '../types/api.js';
@@ -25,6 +28,7 @@ export interface ExecutorRequest
   extends SessionAttachmentAccess,
     ApprovalReplyContext,
     FileWriteGuardContext,
+    ExecutionDeadline,
     ToolCallLimits {
   sessionId: string;
   runId?: string;
@@ -61,6 +65,8 @@ export interface ExecutorRequest
   browserProvider?: RuntimeBrowserProviderKind;
   ralphMaxIterations?: number | null;
   approvalMode?: ApprovalMode;
+  /** Tools that change or send anything are refused; see `ContainerInput`. */
+  dryRun?: boolean;
   fullAutoNeverApproveTools?: string[];
   scheduleSideEffectsEnabled?: boolean;
   /**

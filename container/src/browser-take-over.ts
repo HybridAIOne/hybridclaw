@@ -11,7 +11,7 @@
  * never written down, only that something was typed. The steps reach the
  * model only when the user asks it to remember how they did it.
  */
-import { asRecord } from '../shared/primitive-values.js';
+import { asRecord } from '@hybridclaw/shared/primitive-values';
 
 export const TAKE_OVER_TOOL_NAME = 'browser_take_over';
 
@@ -338,7 +338,7 @@ export async function runBrowserTakeOver(
     return {
       taken_over: false,
       ...page,
-      next: 'The user did not open the browser. Tell them in one short sentence that the page is waiting for them, and stop.',
+      next: 'The handoff expired before the browser was opened. Tell the user it expired and they can ask to take over again.',
     };
   }
   // Expired, replaced by a newer take-over, lost in a gateway restart, or out
@@ -355,7 +355,7 @@ export async function runBrowserTakeOver(
     return {
       taken_over: true,
       ...page,
-      next: 'The user is done and handed the browser back. Read the page with browser_snapshot and continue the task from there.',
+      next: 'The user handed the browser back. Check the page with browser_snapshot. If the same verification step remains, name the available options and wait for the user to request another handoff. Otherwise continue the task.',
     };
   }
   return {

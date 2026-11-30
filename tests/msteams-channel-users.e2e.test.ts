@@ -9,17 +9,17 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { AdminMSTeamsUser } from '../console/src/api/types.js';
+import { MSTEAMS_RATING_TARGETS_KEY } from '../src/channels/msteams/utils.js';
 import {
   getAvailablePort,
   waitForHealth,
 } from './helpers/docker-test-setup.js';
 import { cleanupTrackedTempDirs } from './test-utils.js';
 
-// The compiled gateway (dist/cli.js) receives Bot Framework activities on its
-// real Teams webhook and records senders in channel_users. Faked: Microsoft's
-// Bot Connector and the LLM (an LM Studio-compatible server), both local; Bot
-// Framework auth runs in botbuilder's own "authentication disabled" mode via a
-// preload. Gated behind HYBRIDCLAW_RUN_MSTEAMS_E2E=1; needs `npm run build`.
+// The compiled gateway receives real Teams SDK activities and persists channel users.
+// Connector and model endpoints are local. The preload stubs SDK authentication
+// and token acquisition; msteams-sdk.integration.test.ts exercises the real JWT
+// and MSAL boundary separately. Requires HYBRIDCLAW_RUN_MSTEAMS_E2E=1 and a build.
 const RUN = process.env.HYBRIDCLAW_RUN_MSTEAMS_E2E === '1';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
@@ -277,15 +277,18 @@ async function startGateway(): Promise<void> {
       },
     }),
   );
-  const botbuilder = createRequire(path.join(REPO, 'package.json')).resolve(
-    'botbuilder',
+  const hosting = createRequire(path.join(REPO, 'package.json')).resolve(
+    '@microsoft/agents-hosting',
   );
   const preload = path.join(root, 'teams-auth-off.cjs');
   fs.writeFileSync(
     preload,
-    `require(${JSON.stringify(
-      createRequire(botbuilder).resolve('botframework-connector'),
-    )}).PasswordServiceClientCredentialFactory.prototype.isAuthenticationDisabled = async () => true;\n`,
+    `const sdk = require(${JSON.stringify(hosting)});
+sdk.CloudAdapter.prototype.authorizeRequest = async (req, _res, next) => {
+  req.user = { aud: '00000000-0000-4000-8000-000000000001', iss: 'https://api.botframework.com', serviceurl: ${JSON.stringify(`${connectorUrl}/`)} };
+  next();
+};
+sdk.MsalTokenProvider.prototype.getAccessToken = async () => 'example-access-token';\n`,
   );
   runtimeEnv = {
     PATH: process.env.PATH ?? '',
@@ -462,4 +465,76 @@ describe.skipIf(!RUN)('Teams senders in channel_users on a live gateway', () => 
     },
     3 * TURN_TIMEOUT_MS,
   );
+  test('rejects a substituted reply path before routing the sender', async () => {
+    const before = usageAgents().length;
+    expect(
+      await sendActivity({
+        type: 'message',
+        text: 'hello',
+        serviceUrl: `${connectorUrl}/other/`,
+      }),
+    ).toBe(401);
+    expect(usageAgents()).toHaveLength(before);
+  });
+
+  test('records and clears a reaction to a reply in a canonical session', async () => {
+    await sendMessage('rate this reply');
+    const [reply] = query<{ id: number; session_id: string }>(
+      'SELECT id, session_id FROM messages WHERE role = ? AND content = ? ORDER BY id DESC LIMIT 1',
+      'assistant',
+      'Hello from the fake model.',
+    );
+    expect(reply.session_id).toMatch(/^sess_/);
+    const deliveredActivityId = () =>
+      query<{ id: string }>(
+        `SELECT target.value ->> 'activityId' AS id
+         FROM kv_store, json_each(CAST(kv_store.value AS TEXT)) AS target
+         WHERE kv_store.agent_id = ? AND kv_store.key = ?
+           AND target.value ->> 'messageId' = ?
+         LIMIT 1`,
+        reply.session_id,
+        MSTEAMS_RATING_TARGETS_KEY,
+        reply.id,
+      )[0]?.id;
+    await expect.poll(deliveredActivityId).toMatch(/^bot-activity-/);
+    const activityId = deliveredActivityId();
+    const ratings = () =>
+      query(
+        'SELECT session_id, message_id, operator_user_id, rating FROM response_ratings',
+      );
+
+    expect(
+      await sendActivity({
+        type: 'messageReaction',
+        replyToId: 'unknown-activity',
+        reactionsAdded: [{ type: 'like' }],
+      }),
+    ).toBe(200);
+    expect(ratings()).toEqual([]);
+
+    expect(
+      await sendActivity({
+        type: 'messageReaction',
+        replyToId: activityId,
+        reactionsAdded: [{ type: 'like' }],
+      }),
+    ).toBe(200);
+    await expect.poll(ratings).toEqual([
+      {
+        session_id: reply.session_id,
+        message_id: reply.id,
+        operator_user_id: ERIKA.aadObjectId,
+        rating: 'up',
+      },
+    ]);
+
+    expect(
+      await sendActivity({
+        type: 'messageReaction',
+        replyToId: activityId,
+        reactionsRemoved: [{ type: 'like' }],
+      }),
+    ).toBe(200);
+    await expect.poll(ratings).toEqual([]);
+  }, TURN_TIMEOUT_MS);
 });

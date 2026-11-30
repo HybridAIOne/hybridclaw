@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   MobilePushDevice,
   WebNotification,
-} from '../../container/shared/web-notifications.js';
+} from '@hybridclaw/shared/web-notifications';
 import { isA2ALocalModeEnabled } from '../a2a/local-mode.js';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import { readHybridAIApiKey } from '../auth/hybridai-auth.js';
@@ -481,6 +481,7 @@ const REPLY_BODIES: Partial<Record<string, string>> = {
   turn: 'Done. Your reply is ready.',
   approval: 'Waiting for your approval to go on.',
   sign_in: 'Waiting for you to sign in.',
+  payment_card: 'Waiting for your card details.',
 };
 
 /**

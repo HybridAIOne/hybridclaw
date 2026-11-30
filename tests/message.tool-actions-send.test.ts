@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { fakeWhatsAppRegistration } from './helpers/fake-channel-transport.js';
 
 async function importFreshMessageToolActions(
   a2aLocalMode = false,
@@ -88,8 +89,8 @@ async function importFreshMessageToolActions(
       },
     };
   });
-  const sendEmailAttachmentTo = vi.fn(async () => {});
-  const sendToEmail = vi.fn(async () => {});
+  const sendEmailAttachmentTo = vi.fn(async () => 'agent@example.com');
+  const sendToEmail = vi.fn(async () => 'agent@example.com');
   const sendToSignalChat = vi.fn(async () => {});
   const sendToSlackWebhookTarget = vi.fn(async () => {});
   const sendToDiscordWebhookTarget = vi.fn(async () => {});
@@ -253,10 +254,6 @@ async function importFreshMessageToolActions(
   );
   const agentWorkspaceDir = vi.fn(() => '/tmp/hybridclaw-agent-workspace');
 
-  vi.doMock('../src/channels/whatsapp/auth.js', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    getWhatsAppAuthStatus,
-  }));
   vi.doMock('../src/channels/plugin-channel/host.js', () => ({
     createChannelTransportHost: () => ({}),
   }));
@@ -311,20 +308,29 @@ async function importFreshMessageToolActions(
   }));
 
   const module = await import('../src/channels/message/tool-actions.js');
-  // The released WhatsApp plugin registers the create-only shape; core's
-  // compat adapter supplies the target, auth, and send-description hooks.
   if (whatsappPluginLoaded) {
     (
       await import('../src/channels/channel-transport.js')
     ).registerChannelTransport({
-      kind: 'whatsapp',
-      create: () => ({
+      ...fakeWhatsAppRegistration({
         init: async () => {},
         shutdown: async () => {},
         sendText: sendToWhatsAppChat,
         sendMedia: sendWhatsAppMediaToChat,
       }),
-    } as never);
+      getAuthStatus: getWhatsAppAuthStatus,
+      describeSend: ({ target, auth }) => {
+        const recipient = '+' + target.split('@')[0];
+        const sentFrom = typeof auth.jid === 'string'
+          ? '+' + auth.jid.split(/[:@]/)[0]
+          : 'the linked WhatsApp account';
+        return {
+          recipient,
+          sentFrom,
+          ...(sentFrom === recipient ? { note: 'fixture self-chat advisory' } : {}),
+        };
+      },
+    });
   }
   const loaders = await import('../src/channels/channel-runtime-loaders.js');
   if (channelsRunning) {
@@ -835,6 +841,18 @@ test('send action queues local targets like tui', async () => {
   });
 });
 
+test.each([
+  'teams:conversation',
+  'web',
+])('send action never queues %s around channel send rules', async (channelId) => {
+  const state = await importFreshMessageToolActions();
+
+  await expect(
+    state.runMessageToolAction({ action: 'send', channelId, content: 'hi' }),
+  ).rejects.toThrow();
+  expect(state.enqueueProactiveMessage).not.toHaveBeenCalled();
+});
+
 test('send action rejects unknown targets instead of defaulting to Discord', async () => {
   const state = await importFreshMessageToolActions();
 
@@ -913,6 +931,7 @@ test('send action routes email targets through email transport', async () => {
     action: 'send',
     channelId: 'ops@example.com',
     transport: 'email',
+    from: 'agent@example.com',
     subject: 'Quarterly update',
     cc: ['finance@example.com'],
     bcc: ['audit@example.com'],
@@ -975,6 +994,7 @@ test('send action routes email attachments through email delivery', async () => 
     action: 'send',
     channelId: 'ops@example.com',
     transport: 'email',
+    from: 'agent@example.com',
     attachmentCount: 1,
     subject: 'Quarterly update',
     cc: ['finance@example.com'],
@@ -1701,7 +1721,7 @@ test('WhatsApp send results warn when the recipient is the linked account itself
     sentFrom: '+491234567890',
     recipient: '+491234567890',
   });
-  expect(String(result.note)).toContain('does not send a push notification');
+  expect(result.note).toBe('fixture self-chat advisory');
 });
 
 

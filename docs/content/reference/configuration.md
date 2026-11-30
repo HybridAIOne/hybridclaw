@@ -67,6 +67,12 @@ Its API endpoint is `https://api.tokenfactory.nebius.com/v1`; model IDs use the
 uses the authenticated `/models` endpoint. Nebius is a cloud provider and uses
 the same confidentiality and routing boundaries as other remote providers.
 
+Nebius GLM-5 agent requests use 131,072 output tokens when no model output
+limit is discovered. Discovered output limits are honored directly. This
+operational fallback is separate from the provider's output ceiling and model
+context window. Other Nebius models retain the service default when no output
+limit is known. Explicit auxiliary task budgets retain their configured limits.
+
 See the [Token Factory documentation](https://docs.tokenfactory.nebius.com/)
 for model availability and billing.
 
@@ -322,7 +328,10 @@ saved revision history directly.
   read time, so editing the parent changes every child at once. Identity,
   display name, workspace, archived state, and org-chart links never inherit.
   Lists replace rather than merge, inheritance is one level deep, and a parent
-  cannot be archived or deleted while active children extend it.
+  cannot be archived or deleted while active children extend it. A child
+  that a channel user is assigned to is that person's personal agent: only
+  their own chat reaches it, and `@name`, `@team`, `@all` and `/agent` in other
+  chats skip it.
 - `agents.list[].proxy` for agents that forward their turns to a hosted
   HybridAI chatbot instead of running the local agent loop. Proxy agents
   require `kind: "hybridai"`, an HTTPS `baseUrl`, `chatbotId`, and a

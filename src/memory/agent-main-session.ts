@@ -5,13 +5,15 @@
  * so it stays the main chat across resets that give it a new instance id.
  * Side chats (`ios-<uuid>` and the like) and console chats never use `main-`.
  * The apps also keep hidden data chats (`feed-<uuid>`, `ideas-<uuid>`) whose
- * scheduled tasks write JSON the app reads with `/schedule results`.
+ * scheduled tasks write JSON the app reads with `/schedule results`
+ * (`@hybridclaw/shared/app-data-chat`).
  *
  * NOT `sessions.main_session_key`, which is the routing scope a session's
  * context is shared under; this module only names which web chat is the main one.
  */
 import type { Session } from '../types/session.js';
 import { withMemoryDatabase } from './database.js';
+import { getOrCreateSession, getSessionById } from './sessions.js';
 import { queryOne } from './sqlite.js';
 
 /**
@@ -36,11 +38,19 @@ export function getAgentMainSession(agentId: string): Session | undefined {
   );
 }
 
-/**
- * A hidden chat the apps fill their For you and Ideas screens from. Its tasks
- * reply with JSON for the app, not a message for the user, so their replies
- * must stay in that chat and never reach the main chat.
- */
-export function isAppDataChat(sessionKey: string): boolean {
-  return /^(?:feed|ideas)-/.test(sessionKey);
+/** A mobile user can enable delivery in Settings before sending their first message. */
+export function ensureAgentMainSession(
+  agentId: string,
+  mobileThread: string,
+): void {
+  if (getAgentMainSession(agentId)) return;
+  if (
+    typeof mobileThread !== 'string' ||
+    !/^main-[0-9a-f]{32}-[a-zA-Z0-9_-]{1,128}$/.test(mobileThread)
+  )
+    throw new Error('A mobile main chat is required.');
+  const existing = getSessionById(mobileThread);
+  if (existing && existing.agent_id !== agentId)
+    throw new Error('This chat belongs to another agent.');
+  getOrCreateSession(mobileThread, null, 'web', agentId, { touch: false });
 }

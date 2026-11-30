@@ -5,9 +5,9 @@ import path from 'node:path';
 
 import { expect, test, vi } from 'vitest';
 
-import { ipcOutputFileName } from '../container/shared/ipc-output-files.js';
-import { isRetrySafeRun } from '../container/shared/retry-safety.js';
-import { steerInboxDirName } from '../container/shared/steer-inbox.js';
+import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
+import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
+import { steerInboxDirName } from '@hybridclaw/shared/steer-inbox';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
 const makeTempDir = useTempDir('hybridclaw-runner-interrupt-');
@@ -55,10 +55,10 @@ const RUNNERS = [
     // `docker stop` is a separate process; the `docker run` client stays alive.
     isAgentSpawn: (args: string[]) => args[0] === 'run',
     createExecutor: async () => {
-      const { ContainerExecutor } = await import(
+      const { containerRunner } = await import(
         '../src/infra/container-runner.js'
       );
-      return new ContainerExecutor();
+      return containerRunner;
     },
   },
   {
@@ -71,8 +71,8 @@ const RUNNERS = [
           args: ['agent.js'],
         }),
       }));
-      const { HostExecutor } = await import('../src/infra/host-runner.js');
-      return new HostExecutor();
+      const { hostRunner } = await import('../src/infra/host-runner.js');
+      return hostRunner;
     },
   },
 ];

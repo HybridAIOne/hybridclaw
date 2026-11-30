@@ -3,6 +3,8 @@
  * Explicit learning mode observes approvals, including pinned prompts, without
  * granting trust; other modes enforce the pinned approval floor. Fetched-code
  * history must load and persist successfully before a download is allowed.
+ * Verified OS-identification reads bypass only default path pins, never
+ * explicit operator rules.
  * The loop must unwrap catalog calls first; only list/describe are read-only
  * discovery here, never the underlying action requested through the catalog.
  * Replay retains full stored request and draft text; scoped consent still grants execution.
@@ -13,37 +15,36 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { URL } from 'node:url';
-import YAML from 'yaml';
+import type { ApprovalReplyInterpretation } from '@hybridclaw/contracts/agent-io';
 import type {
   ApprovalObservation,
   ApprovalMode as SessionApprovalMode,
-} from '../shared/approval-mode.js';
-import type { ApprovalReplyInterpretation } from '../shared/approval-reply.js';
+} from '@hybridclaw/contracts/approval-mode';
+import type { ApprovalPauseCause } from '@hybridclaw/contracts/approval-rules';
 import {
   APPROVAL_TRUST_STORE_FILES,
-  type ApprovalPauseCause,
   type ApprovalTrustStore,
   grantApprovalTrust,
   LEGACY_AGENT_TRUST_STORE_FILE,
   parseApprovalTrustStore,
   serializeApprovalTrustStore,
-} from '../shared/approval-rules.js';
-import { writeFileAtomic } from '../shared/atomic-write.js';
-import type { BoostAnswer } from '../shared/boost-offer.js';
-import { isAllowedHostlessBrowserNavigationUrl } from '../shared/browser-navigation.js';
+} from '@hybridclaw/shared/approval-rules';
+import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
+import type { BoostAnswer } from '@hybridclaw/shared/boost-offer';
+import { isAllowedHostlessBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
 import {
   type BrowserStealthPolicyAccessEvaluation,
   type BrowserStealthPolicyState,
   evaluateBrowserStealthPolicyAccess,
   readBrowserStealthPolicyStateFromDocument,
-} from '../shared/browser-stealth-policy.js';
-import type { ConnectorApproval } from '../shared/connector-approval.js';
-import type { ClassifierMiddlewareSkill } from '../shared/middleware-contract.js';
-import { applyClassifierMiddlewareSync } from '../shared/middleware-runner.js';
+} from '@hybridclaw/shared/browser-stealth-policy';
+import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
+import type { ClassifierMiddlewareSkill } from '@hybridclaw/shared/middleware-contract';
+import { applyClassifierMiddlewareSync } from '@hybridclaw/shared/middleware-runner';
 import type {
   NetworkPolicyAction,
   NetworkRule,
-} from '../shared/network-policy.js';
+} from '@hybridclaw/shared/network-policy';
 import {
   DEFAULT_NETWORK_DEFAULT,
   DEFAULT_NETWORK_RULES,
@@ -51,8 +52,9 @@ import {
   normalizeNetworkHostScope,
   normalizeNetworkPort,
   readNetworkPolicyState,
-} from '../shared/network-policy.js';
-import { asRecord } from '../shared/primitive-values.js';
+} from '@hybridclaw/shared/network-policy';
+import { asRecord } from '@hybridclaw/shared/primitive-values';
+import YAML from 'yaml';
 import {
   type ApprovalDirective,
   parseApprovalUserResponse,
@@ -65,6 +67,7 @@ import {
 import { approvalReason } from './approval-reason.js';
 import {
   messageToolEmailTarget,
+  messageToolOutsideTarget,
   messageToolTarget,
   ownMailboxRefusal,
 } from './approval-review.js';
@@ -82,6 +85,18 @@ import {
   shellCommandsRun,
 } from './bash-commands.js';
 import { fenceCandidates } from './bash-fence.js';
+import { GREP_FILE_SEARCH_REPLAN } from './bash-grep-files.js';
+import {
+  inferBashHttpMethod,
+  isHttpClientCommand,
+  isReadOnlyHttpMethod,
+  normalizeHttpMethod,
+} from './bash-http-method.js';
+import {
+  isPipConfigDiagnostic,
+  PIP_CONFIG_DIAGNOSTIC_REPLAN,
+  PIP_CONFIG_PATH,
+} from './bash-package-diagnostics.js';
 import { findBashPinnedReach } from './bash-pinned-reach.js';
 import {
   isReadOnlyBashSurface,
@@ -90,6 +105,7 @@ import {
 } from './bash-read-only.js';
 import { findFetchedCode } from './bash-remote-code.js';
 import { runsScript } from './bash-script-run.js';
+import { hasBashWriteIntent } from './bash-write-intent.js';
 import {
   type BehaviorAnomalyInput,
   BehaviorAnomalyReranker,
@@ -104,6 +120,7 @@ import { buildConnectorApproval } from './connector-approvals.js';
 import { guardFileWriteConflict } from './file-write-conflicts.js';
 import { classifyMcpAction } from './mcp/approval-classifier.js';
 import type { McpToolBehavior } from './mcp/types.js';
+import { osReleaseReadPath } from './os-release-read.js';
 import {
   loadSessionPendingApprovals,
   type PendingApproval,
@@ -114,6 +131,7 @@ import {
   matchesPathPattern,
   normalizePathValue,
 } from './pinned-paths.js';
+import { quotedPythonStdinCommands } from './python-stdin-inspection.js';
 import {
   resolveCanonicalPath,
   toWorkspaceRelativePath,
@@ -145,12 +163,12 @@ import {
 export type {
   NetworkPolicyAction,
   NetworkRule,
-} from '../shared/network-policy.js';
+} from '@hybridclaw/shared/network-policy';
 export {
   DEFAULT_NETWORK_DEFAULT,
   DEFAULT_NETWORK_RULES,
   normalizeNetworkRule,
-} from '../shared/network-policy.js';
+} from '@hybridclaw/shared/network-policy';
 export { parseApprovalUserResponse } from './approval-directive.js';
 export type {
   StakesClassificationInput,
@@ -193,6 +211,7 @@ export const DEFAULT_APPROVAL_RULE_ORDER = [
   'stakes',
   'anomaly_reranker',
   'autonomy_override',
+  'dry_run',
   'red_hard_deny',
   'red_one_shot',
   'red_session_trust',
@@ -259,7 +278,6 @@ export interface ClassifiedAction {
 
 export interface ApprovalPrelude {
   interpretation?: ApprovalReplyInterpretation;
-  modelResponse?: import('./types.js').ChatCompletionResponse;
   immediateMessage?: string;
   pendingApproval?: import('./types.js').PendingApproval;
   replayPrompt?: string;
@@ -275,6 +293,7 @@ export interface ApprovalPrelude {
 
 export interface ToolApprovalEvaluation {
   approvalObservation?: ApprovalObservation;
+  approvalUnavailable?: boolean;
   baseTier: ApprovalTier;
   tier: ApprovalTier;
   autonomyLevel: AutonomyLevel;
@@ -340,6 +359,7 @@ export interface ToolCallContextHelpers {
   classifyAction(
     toolName: string,
     args: Record<string, unknown>,
+    channelId?: string,
   ): ClassifiedAction;
   isPinnedRed(input: {
     toolName: string;
@@ -362,6 +382,7 @@ export interface ToolCallContextHelpers {
   hasWorkspaceTrust(actionKey: string, fingerprint: string): boolean;
   getExplicitApprovalCount(actionKey: string): number;
   approvalMode(): SessionApprovalMode;
+  dryRun(): boolean;
   approvalUserIsBot(): boolean;
   shouldNeverAutoApprove(toolName: string, actionKey: string): boolean;
   getPendingCount(): number;
@@ -448,6 +469,7 @@ const IMPLICIT_DELAY_BROWSER_INPUT_TOOLS = new Set([
   'browser_type',
   'browser_secret_type',
   'browser_sign_in',
+  'browser_fill_payment',
   'browser_upload',
 ]);
 const NO_IMPLICIT_DELAY_TOOLS = new Set([
@@ -508,11 +530,6 @@ export const DEFAULT_POLICY: ApprovalPolicyConfig = {
 const CRITICAL_BASH_RE =
   /\b(sudo|mkfs(?:\.[a-z0-9_+-]+)?|shutdown|reboot|poweroff)\b|:\(\)\s*\{.*\};\s*:|\bchmod\s+777\b/i;
 const FORCE_PUSH_RE = /\bgit\s+push\s+--force(?:-with-lease)?\b/i;
-// `2>&1`, `>&2`, and `2>&-` duplicate or close a descriptor, and a redirect to
-// /dev/null discards output. None writes a file, so adding one never changes
-// the tier (owner calls, 2026-09-27 and 2026-09-29).
-const WRITE_INTENT_RE =
-  /\b(mkdir|touch|mv|cp|chmod|chown|tee)\b|(^|[^>])>>?(?!(?:&(?:\d+|-)|&?\s*\/dev\/null)(?:$|[\s;|&)]))[^>]|sed\s+-i|perl\s+-pi/i;
 const INSTALL_RE =
   /\b(?:npm|pnpm|yarn|bun)\s+(?:install|add)\b|\b(?:pip|pip3)\s+install\b|\bpython(?:3)?\s+-m\s+pip\s+install\b|\buv\s+pip\s+install\b/i;
 const GIT_WRITE_RE =
@@ -1035,29 +1052,6 @@ function isAllowedHostlessBrowserNavigation(rawUrl: string): boolean {
   }
 }
 
-function inferBashHttpMethod(command: string): string {
-  const explicit = command.match(/(?:^|\s)(?:-X|--request)\s+([A-Za-z]+)/);
-  if (explicit?.[1]) return explicit[1].toUpperCase();
-  if (
-    /(?:^|\s)(?:--data(?:-raw|-binary)?|-d|--form|-F)(?=\s|=|$)/.test(command)
-  ) {
-    return 'POST';
-  }
-  if (/\bwget\b/i.test(command)) return 'GET';
-  return 'GET';
-}
-
-function normalizeHttpMethod(value: unknown): string {
-  const normalized = String(value || 'GET')
-    .trim()
-    .toUpperCase();
-  return normalized || 'GET';
-}
-
-function isReadOnlyHttpMethod(method: string): boolean {
-  return ['GET', 'HEAD', 'OPTIONS'].includes(normalizeHttpMethod(method));
-}
-
 function stringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.map((item) => normalizeText(item)).filter(Boolean);
@@ -1570,6 +1564,7 @@ function safeClassifyAction(context: ToolCallContext): ClassifiedAction | null {
     return context.helpers.classifyAction(
       context.params.toolName,
       context.args,
+      context.params.channelId,
     );
   } catch {
     return null;
@@ -1601,7 +1596,11 @@ export const approvalRules: Record<ApprovalRuleName, ApprovalRule> = {
   classify_action(context) {
     context.classified = guardApprovalStateChange(
       context.params.toolName,
-      context.helpers.classifyAction(context.params.toolName, context.args),
+      context.helpers.classifyAction(
+        context.params.toolName,
+        context.args,
+        context.params.channelId,
+      ),
     );
     context.decision = 'auto';
     return nextRule();
@@ -1723,6 +1722,23 @@ export const approvalRules: Record<ApprovalRuleName, ApprovalRule> = {
     return nextRule();
   },
 
+  // Runs on the final tier, before any trust, full-auto or prompt can let a
+  // call through: a dry run changes and sends nothing, whoever trusted what.
+  dry_run(context) {
+    if (!context.helpers.dryRun()) return nextRule();
+    if (context.tier === 'green' && !requireClassified(context).writeIntent) {
+      return nextRule();
+    }
+    return decision(
+      buildEvaluation(context, {
+        decision: 'denied',
+        escalationRoute: 'policy_denial',
+        reason:
+          'this is a dry run, which only reads and changes or sends nothing',
+      }),
+    );
+  },
+
   red_hard_deny(context) {
     const classified = requireClassified(context);
     if (!isRedRuleActive(context) || !classified.hardDeny) return nextRule();
@@ -1731,6 +1747,7 @@ export const approvalRules: Record<ApprovalRuleName, ApprovalRule> = {
         tier: 'red',
         decision: 'denied',
         escalationRoute: 'policy_denial',
+        reason: classified.reason,
       }),
     );
   },
@@ -2044,6 +2061,7 @@ export class TrustedAgentApprovalRuntime {
   private readonly stakesMiddleware: ClassifierMiddlewareSkill<StakesMiddlewareContext>;
   private readonly behaviorAnomalyReranker: BehaviorAnomalyReranker;
   private approvalMode: SessionApprovalMode = 'auto';
+  private dryRun = false;
   private approvalUserIsBot = false;
   // The bound session: bash commands start where its shell stopped.
   private sessionId = '';
@@ -2137,8 +2155,10 @@ export class TrustedAgentApprovalRuntime {
     mode?: SessionApprovalMode;
     neverApproveTools?: string[];
     approvalUserIsBot?: boolean;
+    dryRun?: boolean;
   }): void {
     this.approvalMode = params?.mode ?? 'auto';
+    this.dryRun = params?.dryRun === true;
     this.approvalUserIsBot = params?.approvalUserIsBot === true;
     this.fullAutoNeverApprove.clear();
     for (const raw of params?.neverApproveTools || []) {
@@ -2148,6 +2168,10 @@ export class TrustedAgentApprovalRuntime {
       if (!value) continue;
       this.fullAutoNeverApprove.add(value);
     }
+  }
+
+  isDryRun(): boolean {
+    return this.dryRun;
   }
 
   recordAnomalyTraceJudgeResult(
@@ -2174,12 +2198,12 @@ export class TrustedAgentApprovalRuntime {
         return this.reloadPolicyIfNeeded();
       },
       cleanupExpiredPending: () => this.cleanupExpiredPending(),
-      classifyAction: (toolName, args) =>
+      classifyAction: (toolName, args, channelId) =>
         guardFileWriteConflict(
           this.sessionId,
           toolName,
           args,
-          this.classifyAction(toolName, args),
+          this.classifyAction(toolName, args, channelId),
         ),
       isPinnedRed: (input) => this.isPinnedRed(input),
       resolveAutonomyLevel: (input) => this.resolveAutonomyLevel(input),
@@ -2201,6 +2225,7 @@ export class TrustedAgentApprovalRuntime {
       getExplicitApprovalCount: (actionKey) =>
         this.explicitApprovalCounts.get(actionKey) || 0,
       approvalMode: () => this.approvalMode,
+      dryRun: () => this.dryRun,
       approvalUserIsBot: () => this.approvalUserIsBot,
       shouldNeverAutoApprove: (toolName, actionKey) =>
         this.shouldNeverAutoApprove(toolName, actionKey),
@@ -2425,7 +2450,12 @@ export class TrustedAgentApprovalRuntime {
           ].join('\n'),
         };
       return {
-        immediateMessage: `Skipped \`${target.intent}\`. I will continue without that action.`,
+        replayPrompt: [
+          '[Approval denied]',
+          `The user declined "${target.intent}". Do not execute that action or retry an equivalent action. Continue the original request using permitted actions, or explain what remains blocked.`,
+          '',
+          `Original user request: ${target.originalPrompt}`,
+        ].join('\n'),
       };
     }
 
@@ -2804,7 +2834,9 @@ export class TrustedAgentApprovalRuntime {
       commandPreview: params.commandPreview,
       pathHints: [],
       hostHints,
-      writeIntent: false,
+      writeIntent: params.targets.some(
+        (target) => !isReadOnlyHttpMethod(target.method),
+      ),
       promotableRed: false,
       stickyYellow: true,
     };
@@ -2893,6 +2925,7 @@ export class TrustedAgentApprovalRuntime {
   private classifyAction(
     toolName: string,
     args: Record<string, unknown>,
+    channelId?: string,
   ): ClassifiedAction {
     const lowerTool = toolName.toLowerCase();
     const inboxCleanup = classifyInboxCleanup(lowerTool, args);
@@ -2908,6 +2941,23 @@ export class TrustedAgentApprovalRuntime {
         reason:
           'this only writes a new file under transfers/ for the app to show; nothing is paid',
         commandPreview: normalizePreview(String(args.name ?? '')),
+        pathHints: [],
+        hostHints: [],
+        writeIntent: true,
+        promotableRed: false,
+        stickyYellow: false,
+      };
+    }
+
+    if (lowerTool === 'ask_questions') {
+      return {
+        tier: 'green',
+        actionKey: lowerTool,
+        intent: 'ask the user questions in the chat',
+        consequenceIfDenied: 'I will ask in text instead.',
+        reason:
+          'this only writes a new file under questions/ for the app to show and sends nothing',
+        commandPreview: '',
         pathHints: [],
         hostHints: [],
         writeIntent: false,
@@ -2927,7 +2977,7 @@ export class TrustedAgentApprovalRuntime {
         commandPreview: normalizePreview(String(args.title ?? '')),
         pathHints: [],
         hostHints: [],
-        writeIntent: false,
+        writeIntent: true,
         promotableRed: false,
         stickyYellow: false,
       };
@@ -2944,7 +2994,7 @@ export class TrustedAgentApprovalRuntime {
         commandPreview: normalizePreview(String(args.title ?? '')),
         pathHints: [],
         hostHints: [],
-        writeIntent: false,
+        writeIntent: true,
         promotableRed: false,
         stickyYellow: false,
       };
@@ -2960,7 +3010,7 @@ export class TrustedAgentApprovalRuntime {
       lowerTool === 'call_user' ||
       lowerTool === 'proof' ||
       lowerTool === 'estimate_cost' ||
-      // Public warning lookups; watching only saves the user's place list.
+      // Public warning lookups; watching saves the user's place list.
       lowerTool === 'public_warnings' ||
       (lowerTool === 'work' &&
         ['record', 'get', 'list'].includes(String(args.action))) ||
@@ -2985,7 +3035,14 @@ export class TrustedAgentApprovalRuntime {
         commandPreview: normalizePreview(JSON.stringify(args)),
         pathHints: pathArgHints(lowerTool, args),
         hostHints: [],
-        writeIntent: false,
+        // Still green, but these ring a phone or keep a record.
+        writeIntent:
+          lowerTool === 'call_user' ||
+          lowerTool === 'proof' ||
+          (lowerTool === 'draft_email' && args.track_id !== undefined) ||
+          (lowerTool === 'public_warnings' &&
+            ['watch', 'unwatch'].includes(String(args.action))) ||
+          (lowerTool === 'work' && args.action === 'record'),
         promotableRed: false,
         stickyYellow: false,
       };
@@ -2997,8 +3054,12 @@ export class TrustedAgentApprovalRuntime {
         action === 'read' ||
         action === 'member-info' ||
         action === 'channel-info';
-      const target = messageToolTarget(args);
       const emailTarget = messageToolEmailTarget(args);
+      // An email conversation's channel is the sender's address, and mail
+      // to it still asks first.
+      const target = emailTarget
+        ? messageToolTarget(args)
+        : messageToolOutsideTarget(args, channelId);
       // Mail to other people goes from the user's own account, never the
       // agent's mailbox (owner call, 2026-10-08).
       const ownMailboxDenied =
@@ -3012,12 +3073,19 @@ export class TrustedAgentApprovalRuntime {
       // person) asks first in the default mode too, like a connector send;
       // full access still runs it. Owner call, 2026-10-08: nothing goes out
       // without a yes on the email itself. Talking in the current
-      // conversation, the one Hy is already answering in, stays yellow. The
-      // key names the recipient, so trusting one does not trust the next.
+      // conversation, the one Hy is already answering in, stays yellow, also
+      // when the call names that channel. The key names the recipient, so
+      // trusting one does not trust the next.
       if (
         !readonlyAction &&
         (target ||
-          !['send', 'react', 'quote-reply', 'thread-reply'].includes(action))
+          ![
+            'send',
+            'react',
+            'quote-reply',
+            'thread-reply',
+            'thread-create',
+          ].includes(action))
       ) {
         return {
           tier: 'red',
@@ -3081,7 +3149,7 @@ export class TrustedAgentApprovalRuntime {
           commandPreview: normalizePreview(rawPath || 'BOOTSTRAP.md'),
           pathHints: rawPath ? [rawPath] : ['BOOTSTRAP.md'],
           hostHints: [],
-          writeIntent: false,
+          writeIntent: true,
           promotableRed: false,
           stickyYellow: false,
         };
@@ -3224,13 +3292,17 @@ export class TrustedAgentApprovalRuntime {
           stickyYellow: true,
         };
       }
-      return this.classifyNetworkTargets({
-        targets: providerTargets,
-        intent: `search the web via ${provider || 'configured providers'}`,
-        consequenceIfDenied:
-          'I will avoid external search providers and continue with local context only.',
-        commandPreview: normalizePreview(JSON.stringify(args)),
-      });
+      return {
+        ...this.classifyNetworkTargets({
+          targets: providerTargets,
+          intent: `search the web via ${provider || 'configured providers'}`,
+          consequenceIfDenied:
+            'I will avoid external search providers and continue with local context only.',
+          commandPreview: normalizePreview(JSON.stringify(args)),
+        }),
+        // Perplexity and Tavily take the query by POST; a search still reads.
+        writeIntent: false,
+      };
     }
 
     if (
@@ -3373,7 +3445,7 @@ export class TrustedAgentApprovalRuntime {
         commandPreview: normalizePreview(JSON.stringify(args)),
         pathHints: [],
         hostHints: [],
-        writeIntent: false,
+        writeIntent: true,
         promotableRed: false,
         stickyYellow: false,
       };
@@ -3554,7 +3626,7 @@ export class TrustedAgentApprovalRuntime {
         commandPreview: normalizePreview(JSON.stringify(args)),
         pathHints: [],
         hostHints: [],
-        writeIntent: false,
+        writeIntent: true,
         promotableRed: false,
         stickyYellow: false,
       };
@@ -3625,10 +3697,14 @@ export class TrustedAgentApprovalRuntime {
     // The inspection surface turns pipes into `;` and keeps `$(...)` inside its
     // segment; these checks need the commands bash actually runs, parsed once
     // from the workspace root, where every call starts.
-    const shellCommands = scriptCommands(stripHereDocBodies(command));
+    const shellScript = stripHereDocBodies(command);
+    const shellCommands =
+      quotedPythonStdinCommands(command) ?? scriptCommands(shellScript);
     const commandsRun = shellCommandsRun(shellCommands);
-    const pinnedReach = findBashPinnedReach(shellCommands, (candidate) =>
-      this.namesPinnedPath(candidate),
+    const pinnedReach = findBashPinnedReach(
+      shellCommands,
+      shellScript,
+      (candidate) => this.namesPinnedPath(candidate),
     );
     const fetchedCode = findFetchedCode(shellCommands, this.fetchedFiles);
     // Pinned rules match pathHints only; relative operands join them when
@@ -3647,10 +3723,11 @@ export class TrustedAgentApprovalRuntime {
     // Every write target the parser finds is write intent (owner call,
     // 2026-09-30), so a bare `gcc -o /opt/bin/x main.c` reaches the fence.
     const parsedWrites = commandsRun.flatMap(commandWriteTargets);
+    const opaqueWriteIntent = hasBashWriteIntent(inspectionSurface);
     const deletes =
       DELETE_RE.test(inspectionSurface) || commandsRun.some(deletesFiles);
     const writeIntent =
-      WRITE_INTENT_RE.test(inspectionSurface) ||
+      opaqueWriteIntent ||
       deletes ||
       parsedWrites.length > 0 ||
       fetchedCode.writeIntent ||
@@ -3699,6 +3776,7 @@ export class TrustedAgentApprovalRuntime {
 
     if (this.loadedPolicy.workspaceFence && writeIntent) {
       const outsideWorkspace = fenceCandidates(
+        shellScript,
         shellCommands,
         absPaths,
         isReadOnlyCommand,
@@ -3772,43 +3850,86 @@ export class TrustedAgentApprovalRuntime {
       };
     }
 
-    // Pinned red on every run (owner call, 2026-09-24): a walk that can read
-    // .env* without naming it gets the same per-call approval as `read .env`;
-    // session-trustable red was rejected and sandbox masking deferred.
-    // Excluding .env* or using the grep tool keeps the usual tier.
-    if (pinnedReach.walk) {
-      const { program, reaches } = pinnedReach.walk;
+    const canRetryDiagnostic = this.approvalMode === 'full' && !writeIntent;
+    if (
+      canRetryDiagnostic &&
+      !pinnedReach.walk &&
+      pinnedReach.namedPaths.length === 1 &&
+      pinnedReach.namedPaths[0] === PIP_CONFIG_PATH &&
+      !absPaths.some(
+        (hint) => hint !== PIP_CONFIG_PATH && this.namesPinnedPath(hint),
+      ) &&
+      isPipConfigDiagnostic(shellCommands)
+    ) {
       return {
         tier: 'red',
-        actionKey: 'bash:recursive-read',
-        intent: `run recursive read \`${normalizePreview(command)}\``,
+        actionKey: PIP_CONFIG_DIAGNOSTIC_REPLAN,
+        intent: 'inspect pip package availability',
         consequenceIfDenied:
-          'I will exclude pinned files or search with the grep tool instead.',
-        reason: `\`${program}\` can read pinned files (${reaches.join(', ')}) without naming them`,
+          'I will query package availability without reading pip configuration.',
+        reason: 'pip configuration may contain package index credentials',
         commandPreview: normalizePreview(command),
         pathHints,
         hostHints: hosts,
         writeIntent,
         promotableRed: false,
         stickyYellow: true,
+        hardDeny: true,
+      };
+    }
+
+    // Pinned red on every run (owner call, 2026-09-24): a walk that can read
+    // .env* without naming it gets the same per-call approval as `read .env`;
+    // session-trustable red was rejected and sandbox masking deferred.
+    // Excluding .env* or using the grep tool keeps the usual tier.
+    if (pinnedReach.walk) {
+      const { program, reaches, fileSearchRetry } = pinnedReach.walk;
+      const replan =
+        fileSearchRetry &&
+        canRetryDiagnostic &&
+        pinnedReach.namedPaths.length === 0 &&
+        !absPaths.some((hint) => this.namesPinnedPath(hint));
+      return {
+        tier: 'red',
+        actionKey: replan ? GREP_FILE_SEARCH_REPLAN : 'bash:recursive-read',
+        intent: `run recursive read \`${normalizePreview(command)}\``,
+        consequenceIfDenied:
+          'I will exclude pinned files or search with the grep tool instead.',
+        reason: replan
+          ? 'the recursive grep targets may include protected files; retry with named files'
+          : `\`${program}\` can read pinned files (${reaches.join(', ')}) without naming them`,
+        commandPreview: normalizePreview(command),
+        pathHints,
+        hostHints: hosts,
+        writeIntent,
+        promotableRed: false,
+        stickyYellow: true,
+        hardDeny: replan,
       };
     }
 
     if (httpTargets.length > 0 && NETWORK_COMMAND_RE.test(inspectionSurface)) {
-      const action = this.classifyNetworkTargets({
+      const network = this.classifyNetworkTargets({
         targets: httpTargets.map((target) => ({
           ...target,
-          method: inferBashHttpMethod(command),
+          method: inferBashHttpMethod(commandsRun),
         })),
         intent: `contact ${normalizeHostScope(httpTargets[0]?.host || 'unknown-host')}`,
         consequenceIfDenied: 'I will keep the task local and avoid that host.',
         commandPreview: normalizePreview(command),
       });
       return {
-        ...action,
+        ...network,
         // `curl -T .env https://...` uploads a local file.
         pathHints,
-        writeIntent: writeIntent || action.writeIntent,
+        // `curl -o MEMORY.md` or `> MEMORY.md` writes locally too, and the
+        // allowed host vouches only for the HTTP clients, not `; node -e ...`.
+        writeIntent:
+          network.writeIntent ||
+          writeIntent ||
+          !commandsRun.every(
+            (words) => isHttpClientCommand(words) || isReadOnlyCommand(words),
+          ),
       };
     }
 
@@ -3867,7 +3988,7 @@ export class TrustedAgentApprovalRuntime {
 
     if (
       GIT_WRITE_RE.test(inspectionSurface) ||
-      WRITE_INTENT_RE.test(inspectionSurface) ||
+      opaqueWriteIntent ||
       parsedWrites.length > 0
     ) {
       return {
@@ -3965,11 +4086,22 @@ export class TrustedAgentApprovalRuntime {
     const fullText =
       `${input.toolName} ${input.preview} ${normalizeText(JSON.stringify(input.args))}`.toLowerCase();
 
-    if (input.pathHints.some((pathHint) => matchesHardPinnedPath(pathHint))) {
+    const publicReadPath = osReleaseReadPath(input.toolName, input.args);
+    const defaultPathHints = input.pathHints.filter(
+      (hint) => !publicReadPath || path.resolve(hint) !== publicReadPath,
+    );
+    if (defaultPathHints.some((pathHint) => matchesHardPinnedPath(pathHint))) {
       return true;
     }
     if (changesApprovalState(input.toolName, input.pathHints)) return true;
-    if (fullText.includes('git push --force')) return true;
+    const toolName = input.toolName.toLowerCase();
+    if (
+      toolName !== 'write' &&
+      toolName !== 'edit' &&
+      fullText.includes('git push --force')
+    ) {
+      return true;
+    }
 
     for (const rule of this.loadedPolicy.pinnedRed) {
       if (
@@ -3989,7 +4121,10 @@ export class TrustedAgentApprovalRuntime {
         }
       }
       if (Array.isArray(rule.paths) && rule.paths.length > 0) {
-        for (const pathHint of input.pathHints) {
+        for (const pathHint of this.loadedPolicy.pinnedRed ===
+        DEFAULT_POLICY.pinnedRed
+          ? defaultPathHints
+          : input.pathHints) {
           if (
             rule.paths.some((pattern) => matchesPathPattern(pathHint, pattern))
           ) {

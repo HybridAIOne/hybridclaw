@@ -1,11 +1,19 @@
 /**
  * Execution paths stay within configured tool roots; state belongs to the worker's owner.
- * Display aliases translate tool paths without granting additional access.
+ * Absolute display aliases translate tool paths without granting additional access.
+ * Relative paths retain every component and start at the workspace, not shell cwd.
  * Unlike approval-policy this resolves paths, never authorizes a tool action.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+
+import { isManagedTempMediaDirName } from '@hybridclaw/shared/managed-temp-media';
+
+export const BASH_DOCKER_CONTAINER = String(
+  process.env.HYBRIDCLAW_BASH_DOCKER_CONTAINER || '',
+).trim();
+export const TASK_SANDBOX_FS_ENABLED = Boolean(BASH_DOCKER_CONTAINER);
 
 const DEFAULT_WORKSPACE_ROOT_DISPLAY = '/workspace';
 function normalizeDisplayRoot(rawValue: string | undefined): string {
@@ -23,7 +31,6 @@ export const WORKSPACE_ROOT_DISPLAY = normalizeDisplayRoot(
 );
 export const DISCORD_MEDIA_CACHE_ROOT_DISPLAY = '/discord-media-cache';
 export const UPLOADED_MEDIA_CACHE_ROOT_DISPLAY = '/uploaded-media-cache';
-const MANAGED_TEMP_MEDIA_DIR_PREFIXES = ['hybridclaw-wa-'] as const;
 
 export const WORKSPACE_ROOT = path.resolve(
   process.env.HYBRIDCLAW_AGENT_WORKSPACE_ROOT || WORKSPACE_ROOT_DISPLAY,
@@ -145,13 +152,7 @@ function resolveManagedTempMediaPath(rawPath: string): string | null {
   if (!isWithinRoot(candidate, tempRoot)) return null;
 
   const dirName = path.basename(path.dirname(candidate));
-  if (
-    !MANAGED_TEMP_MEDIA_DIR_PREFIXES.some((prefix) =>
-      dirName.startsWith(prefix),
-    )
-  ) {
-    return null;
-  }
+  if (!isManagedTempMediaDirName(dirName)) return null;
 
   return candidate;
 }
@@ -211,18 +212,7 @@ function resolveRootBoundPath(
     return null;
   }
 
-  let clean = path.posix.normalize(normalizedInput);
-  const displayBaseName = path.posix.basename(displayRoot);
-  if (
-    displayRoot !== DEFAULT_WORKSPACE_ROOT_DISPLAY &&
-    displayBaseName &&
-    displayBaseName !== '.' &&
-    displayBaseName !== '/' &&
-    (clean === displayBaseName || clean.startsWith(`${displayBaseName}/`))
-  ) {
-    clean =
-      clean === displayBaseName ? '.' : clean.slice(displayBaseName.length + 1);
-  }
+  const clean = path.posix.normalize(normalizedInput);
   if (clean === '..' || clean.startsWith('../')) return null;
   const resolved = path.resolve(actualRoot, clean);
   return isWithinRoot(resolved, actualRoot) ? resolved : null;
@@ -272,41 +262,97 @@ function isAbsoluteMediaCachePathOutsideWorkspace(rawPath: string): boolean {
   );
 }
 
+// The cache file that a path re-rooted under the workspace stands for. With the
+// caches under the workspace *display* root, a model that takes the display
+// root for its workspace turns /workspace/.data/uploaded-media-cache/f into
+// <workspace>/.data/uploaded-media-cache/f. A file really there wins.
+function resolveMediaCachePathRerootedInWorkspace(
+  rawPath: string,
+): string | null {
+  const inWorkspace = resolveRootBoundPath(
+    rawPath,
+    WORKSPACE_ROOT,
+    WORKSPACE_ROOT_DISPLAY,
+  );
+  if (!inWorkspace || !isWithinRoot(inWorkspace, WORKSPACE_ROOT)) return null;
+  const cachePath = path.resolve(
+    WORKSPACE_ROOT_DISPLAY,
+    path.relative(WORKSPACE_ROOT, inWorkspace),
+  );
+  const inCache =
+    isWithinRoot(cachePath, DISCORD_MEDIA_CACHE_ROOT) ||
+    isWithinRoot(cachePath, UPLOADED_MEDIA_CACHE_ROOT);
+  return inCache && !fs.existsSync(inWorkspace) ? cachePath : null;
+}
+
 export function resolveWorkspacePath(rawPath: string): string | null {
   // In host mode the media caches can live under the workspace *display* root
   // (for example DATA_DIR=/workspace/.data with display root /workspace).
   // Such paths belong to resolveMediaPath; remapping them through the display
   // alias would point at a non-existent file inside the actual workspace.
-  if (isAbsoluteMediaCachePathOutsideWorkspace(rawPath)) return null;
+  if (
+    isAbsoluteMediaCachePathOutsideWorkspace(rawPath) ||
+    resolveMediaCachePathRerootedInWorkspace(rawPath)
+  ) {
+    return null;
+  }
   return resolveRootBoundPath(rawPath, WORKSPACE_ROOT, WORKSPACE_ROOT_DISPLAY);
 }
 
-export function resolveWorkspaceGlobPattern(rawPattern: string): string | null {
-  const input = expandUserPath(String(rawPattern || ''));
+/** Resolve inside the task container without admitting host-only allowed roots. */
+export function resolveTaskSandboxPath(rawPath: string): string | null {
+  const input = String(rawPath || '').trim();
   if (!input) return null;
-
   const normalized = normalizeSlashes(input);
-  const firstMeta = normalized.search(/[*?[{]/);
-  if (firstMeta === -1) return resolveWorkspacePath(input);
+  const root = path.posix.normalize(WORKSPACE_ROOT_DISPLAY);
+  if (path.posix.isAbsolute(normalized)) {
+    const absolute = path.posix.normalize(normalized);
+    return absolute === root || absolute.startsWith(`${root}/`)
+      ? absolute
+      : null;
+  }
+  const clean = path.posix.normalize(normalized);
+  if (clean === '..' || clean.startsWith('../')) return null;
+  return path.posix.join(root, clean);
+}
 
-  if (!path.posix.isAbsolute(normalized)) {
-    const clean = path.posix.normalize(normalized);
-    if (clean === '..' || clean.startsWith('../')) return null;
-    return path.resolve(WORKSPACE_ROOT, clean);
+/** File tools resolve names in the filesystem that will execute the operation. */
+export const resolveFileToolPath = TASK_SANDBOX_FS_ENABLED
+  ? resolveTaskSandboxPath
+  : resolveWorkspacePath;
+
+export function resolveFileToolGlob(
+  rawPattern: string,
+): { root: string; pattern: string } | null {
+  const input = TASK_SANDBOX_FS_ENABLED
+    ? rawPattern.trim()
+    : expandUserPath(rawPattern);
+  if (!input) return null;
+  const normalized = path.posix.normalize(normalizeSlashes(input));
+  const firstMeta = normalized.search(/[*?{]/);
+  if (firstMeta === -1) {
+    const target = resolveFileToolPath(input);
+    return target ? { root: target, pattern: '' } : null;
   }
 
   const prefixEnd = normalized.lastIndexOf('/', firstMeta);
-  if (prefixEnd <= 0) return null;
-  const prefix = normalized.slice(0, prefixEnd);
-  const suffix = normalized.slice(prefixEnd);
-  const resolvedPrefix = resolveWorkspacePath(prefix);
-  if (!resolvedPrefix) return null;
-  return `${resolvedPrefix.replace(/\\/g, '/')}${suffix}`;
+  if (prefixEnd === 0) return null;
+  const prefix = prefixEnd < 0 ? '.' : normalized.slice(0, prefixEnd);
+  const resolved = resolveFileToolPath(
+    path.posix.isAbsolute(prefix) ? prefix : `./${prefix}`,
+  );
+  if (!resolved) return null;
+  return {
+    root: resolved,
+    pattern: normalized.slice(prefixEnd + 1),
+  };
 }
 
 export function resolveMediaPath(rawPath: string): string | null {
   return (
     resolveManagedTempMediaPath(rawPath) ||
+    // Before the roots below: host mode allows the workspace under each.
+    resolveMediaCachePathRerootedInWorkspace(rawPath) ||
     resolveRootBoundPath(
       rawPath,
       DISCORD_MEDIA_CACHE_ROOT,
@@ -326,32 +372,109 @@ export function toWorkspaceRelativePath(rawPath: string): string | null {
   return path.relative(WORKSPACE_ROOT, resolved).replace(/\\/g, '/');
 }
 
-function stripRootPrefix(value: string, root: string): string {
-  const normalizedValue = normalizeSlashes(value);
-  const normalizedRoot = normalizeSlashes(root).replace(/\/+$/, '');
-  if (normalizedValue === normalizedRoot) return '';
-  if (normalizedValue.startsWith(`${normalizedRoot}/`)) {
-    return normalizedValue.slice(normalizedRoot.length + 1);
-  }
-  return value;
-}
-
-export function stripWorkspaceRootPrefix(rawPath: string): string {
-  const strippedDisplay = stripRootPrefix(rawPath, WORKSPACE_ROOT_DISPLAY);
-  return stripRootPrefix(strippedDisplay, WORKSPACE_ROOT);
-}
-
-const WORKSPACE_ROOT_OUTPUT = WORKSPACE_ROOT.replace(/\\/g, '/');
-// The bare root, as `pwd` prints it there, must not reach the display-root
-// rewrite below: in host mode the display root is its prefix.
-const BARE_WORKSPACE_ROOT_RE = new RegExp(
-  `${WORKSPACE_ROOT_OUTPUT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s'"\`:;,)\\]])`,
+const escapeRegExp = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Shell output contains paths in its own filesystem. Only abbreviate a root
+// at the start of a path, once, so nested directories and other roots survive.
+const outputRoot = normalizeSlashes(
+  TASK_SANDBOX_FS_ENABLED ? WORKSPACE_ROOT_DISPLAY : WORKSPACE_ROOT,
+);
+const OUTPUT_ROOT_RE = new RegExp(
+  `(?<=^|[\\s'"\`=(\\[])${escapeRegExp(outputRoot)}(?:/|(?=$|[\\s'"\`:;,)\\]]))`,
   'gm',
 );
 
 export function replaceWorkspaceRootInOutput(text: string): string {
-  return text
-    .replaceAll(`${WORKSPACE_ROOT_OUTPUT}/`, '')
-    .replace(BARE_WORKSPACE_ROOT_RE, '.')
-    .replaceAll(`${WORKSPACE_ROOT_DISPLAY}/`, '');
+  return text.replace(OUTPUT_ROOT_RE, (match) =>
+    match.endsWith('/') ? '' : '.',
+  );
+}
+
+/**
+ * A resolved path as the file tools take it back: relative inside the
+ * workspace, since an allowed root may claim the `/workspace/...` form.
+ */
+export function toWorkspaceToolPath(resolvedPath: string): string {
+  const base = isWithinRoot(resolvedPath, WORKSPACE_ROOT)
+    ? WORKSPACE_ROOT
+    : resolveCanonicalPath(WORKSPACE_ROOT);
+  if (!isWithinRoot(resolvedPath, base)) return resolvedPath;
+  const relative = normalizeSlashes(path.relative(base, resolvedPath)) || '.';
+  // Preserve a literal top-level directory named "~" during tool re-entry.
+  return relative === '~' || relative.startsWith('~/')
+    ? `./${relative}`
+    : relative;
+}
+
+export function toFileToolPath(resolvedPath: string): string {
+  if (!TASK_SANDBOX_FS_ENABLED) return toWorkspaceToolPath(resolvedPath);
+  return isWithinRoot(resolvedPath, WORKSPACE_ROOT_DISPLAY)
+    ? path.posix.relative(WORKSPACE_ROOT_DISPLAY, resolvedPath) || '.'
+    : resolvedPath;
+}
+
+/** A task path denotes a file in the task container, regardless of host symlinks. */
+export function fileToolPathIdentity(resolved: string): string {
+  return TASK_SANDBOX_FS_ENABLED ? resolved : resolveCanonicalPath(resolved);
+}
+
+export function describeFileToolPath(rawPath: string, userRequest: string) {
+  const resolved = resolveFileToolPath(rawPath);
+  if (!resolved) throw new Error('File review path escapes workspace');
+  const identity = fileToolPathIdentity(resolved);
+  const matches = (candidate: string) => {
+    const target = resolveFileToolPath(candidate);
+    return target !== null && fileToolPathIdentity(target) === identity;
+  };
+  const relative = toFileToolPath(identity);
+  const toolPath =
+    !path.isAbsolute(relative) && matches(relative) ? relative : rawPath;
+  const aliases = new Set([rawPath]);
+  // Only repeat internal deployment paths if the request already contains them.
+  const candidates = new Set([resolved, identity]);
+  if (!path.isAbsolute(relative)) {
+    candidates.add(path.posix.join(WORKSPACE_ROOT_DISPLAY, relative));
+  }
+  if (!TASK_SANDBOX_FS_ENABLED) {
+    for (const mount of EXTRA_MOUNT_ALIASES) {
+      if (!isWithinRoot(resolved, mount.containerPath)) continue;
+      const suffix = path.relative(mount.containerPath, resolved);
+      for (const host of mount.hostPaths)
+        candidates.add(path.resolve(host, suffix));
+    }
+  }
+  for (const candidate of candidates) {
+    if (userRequest.includes(candidate) && matches(candidate))
+      aliases.add(candidate);
+  }
+  aliases.delete(toolPath);
+  return { path: toolPath, path_aliases: [...aliases] };
+}
+
+// A path that starts at the display root, up to the next shell word boundary
+// or backslash escape. A `:` does not start a path (`host:/workspace`).
+const DISPLAY_ROOT_COMMAND_PATH_RE = new RegExp(
+  `(?<=^|[\\s'"\`=;,(|&<>@{])${escapeRegExp(WORKSPACE_ROOT_DISPLAY)}(?=$|[/\\s'"\`;,)|&<>}\\\\])[^\\s'"\`:;,()|&<>{}$\\\\]*`,
+  'gm',
+);
+const SHELL_LITERAL_PATH_RE = /^[\w./-]+$/;
+
+/**
+ * A host shell sees the real filesystem, where the display root is absent or
+ * another directory. Where the file tools read `/workspace/x` from the
+ * workspace, the command gets the same path; only that prefix changes.
+ */
+export function resolveDisplayRootInCommand(command: string): string {
+  if (
+    path.resolve(WORKSPACE_ROOT_DISPLAY) === WORKSPACE_ROOT ||
+    !SHELL_LITERAL_PATH_RE.test(WORKSPACE_ROOT)
+  ) {
+    return command;
+  }
+  return command.replace(DISPLAY_ROOT_COMMAND_PATH_RE, (token) => {
+    const aliased = `${WORKSPACE_ROOT}${token.slice(WORKSPACE_ROOT_DISPLAY.length)}`;
+    return resolveWorkspacePath(token) === path.resolve(aliased)
+      ? aliased
+      : token;
+  });
 }

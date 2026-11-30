@@ -6,7 +6,8 @@ sidebar_position: 9
 
 # Microsoft Teams
 
-HybridClaw uses the Microsoft Bot Framework webhook flow for Teams. The same
+HybridClaw uses the Microsoft 365 Agents SDK to authenticate Azure Bot Service
+webhooks for Teams. The same
 single-tenant Microsoft Entra application ID connects the Entra app
 registration, HybridClaw channel, Azure Bot resource, and Teams app.
 
@@ -64,7 +65,7 @@ Keep the app page open. You need it again when creating the client secret.
 
 Use the client secret **Value**, not its **Secret ID**. On a running gateway,
 setting or rotating `MSTEAMS_APP_PASSWORD` from the Credentials page refreshes
-the Teams credential and Bot Framework adapter in process. A container restart
+the Teams credential and adapter in process. A container restart
 is not required.
 
 ## Step 4: Create the Azure Bot resource
@@ -169,33 +170,60 @@ the default agent for everyone and records no per-user data.
 
 ### Personal agents
 
-A personal agent is a child of a shared parent agent: it carries only its own
-identity, workspace, and memory, and takes model, skills, tools, chatbot, RAG,
-and budget from the parent through `extends`. Editing the parent changes every
-personal agent at once.
+A personal agent is a child of a shared parent agent that works for one
+person. It has its own `USER.md`, memory, files, and conversation history, and
+takes model, skills, tools, chatbot, RAG, and budget from the parent through
+`extends`. It reads the parent's `AGENTS.md`, `SOUL.md`, `IDENTITY.md`, and
+`TOOLS.md` on every turn, so editing the parent changes every personal agent
+at once.
 
-Pick the parent in **Parent agent for personal agents** and use **Create
-personal agent** on a user's row. The console creates
-`<parent>-<user name>`, copies the parent's `SOUL.md`, `IDENTITY.md`, and
-other workspace instructions (never `USER.md` or `MEMORY.md`), writes a
-`USER.md` with the sender's name, Entra object ID and Teams user ID, skips the
-hatching flow, and maps the user to the new agent. Creating personal agents
-requires the agents write permission.
+To give everyone a personal agent, pick the parent under **Personal agents**
+in the Teams channel settings (`msteams.personalAgentParent`). Each person
+without an assigned agent then gets one on their next direct chat, including
+people who used the bot before. To create one by hand instead, pick the parent
+in **Parent agent for personal agents** and use **Create personal agent** on a
+user's row. Creating personal agents requires the agents write permission.
 
-Set `msteams.personalAgentParent` to an agent ID to do this automatically for
-every new sender on their first direct message. Leave it empty to create
-personal agents by hand only.
+A new personal agent is named `<parent>-<user name>` and skips the hatching
+flow. Its `USER.md` holds the person's name, email, time zone, Entra object ID,
+and Teams user ID. The time zone is the one Teams reports for the person, or
+the parent's when Teams reports none.
 
-Personal agents answer their user in direct chats. In group chats and channel
-threads the parent answers instead, so one shared conversation never mixes
-several people's private agents. Usage stays attributed to the sender either
-way.
+A personal agent starts empty:
+
+- It does not see the parent's `MEMORY.md` or daily notes. Before turning
+  personal agents on for an agent that people already use, move knowledge
+  everyone needs (definitions, conventions, how to use a data source) from the
+  parent's `MEMORY.md` into its `TOOLS.md`.
+- The person's earlier direct chat with the shared agent stays with that
+  agent. The first message to the personal agent starts a fresh conversation.
+
+The shared agent keeps everyone's earlier direct chats and its `MEMORY.md`,
+and it still answers group chats and channels, where it can search those
+chats. Remove facts about individual people from its `MEMORY.md` when you turn
+personal agents on.
+
+Only the person's own direct chat reaches their personal agent. In group chats
+and channel threads the parent answers instead, so one shared conversation
+never mixes several people's private agents. Other chats cannot address it
+with `@name`, `@team`, `@all` or its full `@agent@owner@instance` id, select it
+with `/agent switch`, or see it in `/agent list`. Usage stays attributed to the
+sender either way.
+
+Turning personal agents off, or choosing a different parent, only affects
+people who have no agent yet. Existing personal agents stay assigned until you
+change their row in the user list.
+
+Personal agents separate what the agent remembers and recalls. They are not an
+access boundary for a person who tries: an agent with the shell tool can read
+files outside its own workspace.
 
 Each agent has a separate session key for a Teams conversation. Changing the
 assignment selects that agent's history; it does not copy the previous agent's
 history. Users mapped to the same agent in the same group chat or thread still
-share that conversation. A mapping is the starting agent selection, not an access
-restriction on explicit agent addressing or other existing bot commands.
+share that conversation. Assigning someone to a shared agent picks where their
+chats start; it does not limit which other shared agents they can address or
+which commands they can use.
 
 Usage tracking begins when this feature is installed. Messages exclude commands.
 Tokens and estimated costs are attributed to the initiating user, including
@@ -248,6 +276,32 @@ console chat uploads. Common image and audio formats, PDF and Office documents,
 JSON, CSV, Markdown, plain text, and XML retain their media type. Downloads are
 streamed into the managed cache with a default per-file limit of 100 MB,
 controlled by `msteams.mediaMaxMb` under **Advanced delivery settings**.
+
+## Proactive and scheduled messages
+
+Scheduled tasks, heartbeat output, and other proactive notices can be delivered
+to Teams direct messages, group chats, and team channels.
+
+- **The bot must have heard from the conversation first.** HybridClaw stores
+  the Bot Framework conversation reference when the bot receives an allowed
+  message or command in a Teams conversation, and proactive delivery only
+  reuses a stored reference. It cannot start a conversation the bot has never
+  received a message in. A target without a stored reference fails with an
+  explicit error, as does a reference Teams has since rejected; send the bot a
+  message in that conversation to store a fresh one.
+- **Team channels:** a target that names a team channel (without
+  `;messageid=`) posts a new top-level message, reusing the reference stored
+  from any thread in that channel.
+- **Agent-created tasks stay in their conversation.** A task or trigger the
+  agent creates with the `cron` or `trigger` tool can only deliver to the Teams
+  conversation it was created in, and the agent's `message` tool only sends to
+  the current Teams conversation. Escalation and browser-interaction notices
+  cannot name a Teams conversation. Admin scheduler jobs and the heartbeat
+  channel can target any conversation with a stored reference.
+- **Attachments** follow Teams bot file limits: personal chats use
+  file-consent cards (with `"supportsFiles": true` in the Teams app manifest);
+  team channels and group chats cannot receive bot file uploads, so the message
+  is sent with a note instead.
 
 ## Memory footer
 
@@ -380,6 +434,35 @@ in the message.
 If authentication fails, confirm that `MSTEAMS_APP_PASSWORD` contains the
 client secret **Value**, that the secret has not expired, and that all four
 resources use the same Application (client) ID.
+
+## Teams through a relay that owns the bot
+
+A gateway signed in to HybridAI (`HYBRIDAI_API_KEY`) can serve Teams without
+any bot credentials of its own. The platform owns the bot registration,
+verifies each request from Teams, and delivers the activity to
+`POST /api/msteams/relay`, a route behind the gateway's normal API
+authentication. The gateway acknowledges at once and runs the turn afterwards.
+
+The activity's `serviceUrl` is the relay, so every reply, edit, typing
+indicator and later proactive message goes back through it, carrying the
+gateway's HybridAI key. The relay adds the bot credentials. An activity whose
+`serviceUrl` is not under `hybridai.baseUrl` is refused, so the key never
+leaves the platform.
+
+The route takes the gateway's API token or a full API token; a console session
+cannot call it. Only an address on the relay's own path of the platform
+(`<hybridai.baseUrl>/api/hybridclaw/msteams/…`) counts as the relay.
+
+To use it, set `msteams.enabled` and leave `msteams.appId`,
+`msteams.tenantId` and `MSTEAMS_APP_PASSWORD` unset. With no tenant set the
+gateway checks no tenant itself: the relay did that before it delivered. `hybridclaw doctor`
+then reports `Teams relayed through HybridAI`. `dmPolicy` and the allowlists
+still apply on the gateway.
+
+Images that Teams serves only to the bot arrive as links below the relay and
+are downloaded there with the same key. An image uploaded for a group chat or
+channel is linked below the relay as well; the relay hands Microsoft its own
+address.
 
 ## CLI alternative
 

@@ -14,7 +14,8 @@
  * app can let a background check write into the conversation itself.
  *
  * `runs` lists when each run was due and how it ended, missed due times
- * included (`task-runs.ts`); it is read like `results`.
+ * included (`task-runs.ts`); it is read like `results`. Either read is what
+ * keeps a task in an app's data chat running (`db-task-runner.ts`).
  *
  * `update --json` validates a complete revision-bound editor payload before
  * writing. It preserves creation and delivery metadata; model, effort and
@@ -24,12 +25,9 @@
  * scheduler API, which edits every task on an operator's behalf.
  */
 
+import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
+import { isValidTimezone } from '@hybridclaw/shared/workspace-time';
 import { CronExpressionParser } from 'cron-parser';
-import {
-  getSupportedReasoningEfforts,
-  isReasoningEffort,
-} from '../../container/shared/reasoning-effort.js';
-import { isValidTimezone } from '../../container/shared/workspace-time.js';
 import { resolveAgentForRequest } from '../agents/agent-registry.js';
 import { parseIntegerArg, parseLowerArg } from '../command-parsing.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
@@ -42,11 +40,15 @@ import {
   createJob,
   deleteJob,
   getJob,
+  markTaskResultsRead,
   setJobEnabled,
   updateScheduledTask,
 } from '../memory/jobs.js';
 import { resolveModelProvider } from '../providers/factory.js';
-import { getAvailableModelList } from '../providers/model-catalog.js';
+import {
+  getAvailableModelList,
+  getSupportedModelReasoningEfforts,
+} from '../providers/model-catalog.js';
 import { formatModelForDisplay } from '../providers/model-names.js';
 import {
   createTrigger,
@@ -81,6 +83,7 @@ import type {
   GatewayCommandResult,
 } from './gateway-types.js';
 import { resolvePublicGatewayBaseUrl } from './gateway-url-utils.js';
+import { isA2ADeliveryTarget } from './proactive-delivery.js';
 import {
   handleRoutineCommand,
   routineCapabilities,
@@ -290,6 +293,12 @@ function add(
   req: GatewayCommandRequest,
   session: Session,
 ): GatewayCommandResult {
+  if (isA2ADeliveryTarget(req.channelId)) {
+    return badCommand(
+      'Unsupported Channel',
+      'A2A targets do not support proactive scheduled delivery. Create the schedule from a supported channel instead.',
+    );
+  }
   const at = spec.match(/^at\s+"([^"]+)"\s+(.+)$/is);
   const every = spec.match(/^every\s+(\d+)\s+(.+)$/is);
   const cron = spec.match(/^"([^"]+)"\s+(.+)$/s);
@@ -520,7 +529,7 @@ function taskEditor(session: Session) {
     models: models.map((id) => ({
       id,
       label: formatModelForDisplay(id),
-      efforts: getSupportedReasoningEfforts(resolveModelProvider(id), id),
+      efforts: getSupportedModelReasoningEfforts(resolveModelProvider(id), id),
     })),
   };
 }
@@ -642,7 +651,7 @@ function update(
   if (
     effort !== null &&
     (!isReasoningEffort(effort) ||
-      !getSupportedReasoningEfforts(
+      !getSupportedModelReasoningEfforts(
         resolveModelProvider(effective),
         effective,
       ).includes(effort))
@@ -740,6 +749,7 @@ export function handleScheduleCommand(
     const task = taskId ? getJob(taskId, { kind: 'scheduled_task' }) : null;
     if (!task || !canReadScheduledTaskResults(task, session, req.userId))
       return notFound(taskId);
+    markTaskResultsRead(task.id);
     return sub === 'runs' ? runs(task, options) : results(task, options);
   }
 

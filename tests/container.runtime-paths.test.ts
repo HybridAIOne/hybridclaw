@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { useTempDir } from './test-utils.js';
+
+const makeTempDir = useTempDir('hybridclaw-runtime-paths-');
 
 describe.sequential('container runtime path aliases', () => {
   afterEach(() => {
@@ -25,7 +28,7 @@ describe.sequential('container runtime path aliases', () => {
       ]),
     );
 
-    const { resolveWorkspacePath, resolveWorkspaceGlobPattern } = await import(
+    const { resolveWorkspacePath, resolveFileToolGlob } = await import(
       '../container/src/runtime-paths.ts'
     );
 
@@ -36,10 +39,10 @@ describe.sequential('container runtime path aliases', () => {
     ).toBe('/workspace/extra/buchhaltung/Rechnung.pdf');
 
     expect(
-      resolveWorkspaceGlobPattern(
+      resolveFileToolGlob(
         '/Users/example/OneDrive - Example/Buchhaltung/**/*.pdf',
       ),
-    ).toBe('/workspace/extra/buchhaltung/**/*.pdf');
+    ).toEqual({root: '/workspace/extra/buchhaltung', pattern: '**/*.pdf'});
   });
 
   test('allows host-mode absolute paths under configured allowed roots', async () => {
@@ -57,14 +60,14 @@ describe.sequential('container runtime path aliases', () => {
     vi.stubEnv('HYBRIDCLAW_AGENT_ALLOWED_ROOTS', JSON.stringify([projectRoot]));
     vi.resetModules();
 
-    const { resolveWorkspacePath, resolveWorkspaceGlobPattern } = await import(
+    const { resolveWorkspacePath, resolveFileToolGlob } = await import(
       '../container/src/runtime-paths.ts'
     );
 
     expect(resolveWorkspacePath(targetFile)).toBe(path.resolve(targetFile));
     expect(
-      resolveWorkspaceGlobPattern(path.join(projectRoot, 'docs', '*.html')),
-    ).toBe(path.join(projectRoot, 'docs', '*.html'));
+      resolveFileToolGlob(path.join(projectRoot, 'docs', '*.html')),
+    ).toEqual({ root: path.join(projectRoot, 'docs'), pattern: '*.html' });
 
     fs.rmSync(workspaceRoot, { recursive: true, force: true });
     fs.rmSync(projectRoot, { recursive: true, force: true });
@@ -100,18 +103,21 @@ describe.sequential('container runtime path aliases', () => {
     fs.rmSync(tempHome, { recursive: true, force: true });
   });
 
-  test('allows managed WhatsApp temp media paths', async () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hybridclaw-wa-'));
-    const tempFile = path.join(tempDir, 'voice-note.ogg');
+  test.each([
+    ['WhatsApp', 'hybridclaw-wa-', true],
+    ['Slack', 'hybridclaw-slack-', true],
+    ['unmanaged', 'hybridclaw-other-', false],
+  ])('%s temp media dir is readable: %s', async (_label, prefix, allowed) => {
+    const tempFile = path.join(makeTempDir(prefix), 'voice-note.ogg');
     fs.writeFileSync(tempFile, 'audio');
 
     const { resolveMediaPath } = await import(
       '../container/src/runtime-paths.ts'
     );
 
-    expect(resolveMediaPath(tempFile)).toBe(fs.realpathSync.native(tempFile));
-
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    expect(resolveMediaPath(tempFile)).toBe(
+      allowed ? fs.realpathSync.native(tempFile) : null,
+    );
   });
 
   test('maps overridden /app display root into the actual workspace root', async () => {
@@ -131,7 +137,7 @@ describe.sequential('container runtime path aliases', () => {
       path.join(workspaceRoot, 'ars.R'),
     );
     expect(resolveWorkspacePath('app/ars.R')).toBe(
-      path.join(workspaceRoot, 'ars.R'),
+      path.join(workspaceRoot, 'app', 'ars.R'),
     );
     expect(resolveWorkspacePath('ars.R')).toBe(
       path.join(workspaceRoot, 'ars.R'),
@@ -211,6 +217,65 @@ describe.sequential('container runtime path aliases', () => {
     );
   });
 
+  describe('a cache path re-rooted under the workspace', () => {
+    // Cloud sandboxes: the model is told /workspace is its workspace, so it
+    // can prepend the actual workspace to a cache path under /workspace.
+    const workspaceRoot = '/workspace/.data/data/agents/main/workspace';
+    const uploadedRoot = '/workspace/.data/data/uploaded-media-cache';
+    const discordRoot = '/workspace/.data/data/discord-media-cache';
+
+    async function hostModePaths(root = workspaceRoot) {
+      vi.stubEnv('HYBRIDCLAW_AGENT_WORKSPACE_ROOT', root);
+      vi.stubEnv('HYBRIDCLAW_AGENT_WORKSPACE_DISPLAY_ROOT', '/workspace');
+      vi.stubEnv('HYBRIDCLAW_AGENT_UPLOADED_MEDIA_ROOT', uploadedRoot);
+      vi.stubEnv('HYBRIDCLAW_AGENT_MEDIA_ROOT', discordRoot);
+      vi.stubEnv('HYBRIDCLAW_AGENT_ALLOWED_ROOTS', JSON.stringify([root]));
+      vi.resetModules();
+      return await import('../container/src/runtime-paths.ts');
+    }
+
+    test.each([
+      [
+        `${workspaceRoot}/.data/data/uploaded-media-cache/2026-11-10/photo.jpg`,
+        `${uploadedRoot}/2026-11-10/photo.jpg`,
+      ],
+      [
+        '.data/data/uploaded-media-cache/2026-11-10/photo.jpg',
+        `${uploadedRoot}/2026-11-10/photo.jpg`,
+      ],
+      [
+        `${workspaceRoot}/.data/data/discord-media-cache/2026-11-10/photo.jpg`,
+        `${discordRoot}/2026-11-10/photo.jpg`,
+      ],
+    ])('resolves %s to the cache file', async (rerooted, cacheFile) => {
+      const { resolveWorkspacePath, resolveMediaPath } = await hostModePaths();
+
+      expect(resolveWorkspacePath(rerooted)).toBeNull();
+      expect(resolveMediaPath(rerooted)).toBe(cacheFile);
+    });
+
+    test('leaves other workspace paths to the workspace', async () => {
+      const { resolveWorkspacePath, resolveMediaPath } = await hostModePaths();
+
+      const file = `${workspaceRoot}/.data/notes/photo.jpg`;
+      expect(resolveWorkspacePath(file)).toBe(file);
+      expect(resolveMediaPath(file)).toBe(file);
+    });
+
+    test('keeps a file that is in the workspace at that path', async () => {
+      const root = makeTempDir();
+      const file = path.join(
+        root,
+        '.data/data/uploaded-media-cache/2026-11-10/photo.jpg',
+      );
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'image');
+      const { resolveWorkspacePath } = await hostModePaths(root);
+
+      expect(resolveWorkspacePath(file)).toBe(file);
+    });
+  });
+
   test('resolves uploaded-media cache display paths', async () => {
     const { resolveMediaPath } = await import(
       '../container/src/runtime-paths.ts'
@@ -239,5 +304,39 @@ describe.sequential('container runtime path aliases', () => {
     expect(resolveMediaPath(uploadedFile)).toBe(path.resolve(uploadedFile));
 
     fs.rmSync(uploadedRoot, { recursive: true, force: true });
+  });
+
+  describe('display-root paths in a host shell command', () => {
+    const ws = '/workspace/.data/data/agents/main/workspace';
+
+    test.each([
+      ['cat /workspace/notes.md', `cat ${ws}/notes.md`],
+      ['cd /workspace && ls', `cd ${ws} && ls`],
+      ['cat /workspace/my\\ file.txt', `cat ${ws}/my\\ file.txt`],
+      ['echo /workspace/a\;touch x', `echo ${ws}/a\;touch x`],
+      ['cp -r /workspace/src/. dst', `cp -r ${ws}/src/. dst`],
+      ['curl -F f=@/workspace/r.pdf u', `curl -F f=@${ws}/r.pdf u`],
+      ['cat {/workspace/a,/workspace/b}', `cat {${ws}/a,${ws}/b}`],
+      ['ls "/workspace/$NAME"', `ls "${ws}/$NAME"`],
+      ['docker run -v /data:/workspace img', 'docker run -v /data:/workspace img'],
+      ['scp host:/workspace/x .', 'scp host:/workspace/x .'],
+      [`cat ${ws}/notes.md`, `cat ${ws}/notes.md`],
+      ['ls /workspace/.data/home/x', 'ls /workspace/.data/home/x'],
+      ['cat /workspace/../etc/passwd', 'cat /workspace/../etc/passwd'],
+      ['ls /workspaces /workspace.bak', 'ls /workspaces /workspace.bak'],
+    ])('%s', async (command, expected) => {
+      vi.stubEnv('HYBRIDCLAW_AGENT_WORKSPACE_ROOT', ws);
+      vi.stubEnv('HYBRIDCLAW_AGENT_WORKSPACE_DISPLAY_ROOT', '/workspace');
+      vi.stubEnv(
+        'HYBRIDCLAW_AGENT_ALLOWED_ROOTS',
+        JSON.stringify([ws, '/workspace/.data/home']),
+      );
+      vi.resetModules();
+      const { resolveDisplayRootInCommand } = await import(
+        '../container/src/runtime-paths.ts'
+      );
+
+      expect(resolveDisplayRootInCommand(command)).toBe(expected);
+    });
   });
 });

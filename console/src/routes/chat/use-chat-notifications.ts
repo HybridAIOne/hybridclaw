@@ -3,11 +3,14 @@
  * Unlike chat streaming, this connection survives session navigation and can
  * refresh reminders; desktop alerts never include message contents.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { readServerSentEvents } from '@hybridclaw/shared/provider-wire/server-sent-events';
 import type {
+  WebChatUpdate,
   WebNotificationPreferences,
   WebNotificationState,
-} from '../../../../container/shared/web-notifications.js';
+} from '@hybridclaw/shared/web-notifications';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestHeaders, requestJson } from '../../api/client';
 import { setChatUnreadCount } from '../../lib/browser-title';
 import { disableWebPush, enableWebPush } from '../../lib/web-push';
@@ -29,6 +32,7 @@ export function useChatNotifications(options: {
     token: string;
     value: WebNotificationState;
   } | null>(null);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const state = received?.token === options.token ? received.value : null;
   const [browserEnabled, setBrowserEnabled] = useState(() => {
     try {
@@ -70,6 +74,7 @@ export function useChatNotifications(options: {
     const controller = new AbortController();
     const seen = new Set<string>();
     let initialized = false;
+    let connected = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const connect = async () => {
       try {
@@ -79,60 +84,56 @@ export function useChatNotifications(options: {
         });
         if (!response.ok || !response.body)
           throw new Error('Notification stream unavailable');
+        if (connected && current.current.sessionId) {
+          deferredRefresh.current.add(current.current.sessionId);
+          setHistoryRevision((revision) => revision + 1);
+        }
+        connected = true;
         const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        while (!controller.signal.aborted) {
-          const chunk = await reader.read();
-          if (chunk.done || controller.signal.aborted) break;
-          buffer += decoder.decode(chunk.value, { stream: true });
-          let end = buffer.indexOf('\n\n');
-          while (end >= 0) {
-            const frame = buffer.slice(0, end);
-            buffer = buffer.slice(end + 2);
-            const data = frame
-              .split('\n')
-              .find((line) => line.startsWith('data: '));
-            if (data) {
-              const snapshot = JSON.parse(
-                data.slice(6),
-              ) as WebNotificationState;
-              for (const item of snapshot.notifications) {
-                if (seen.has(item.id)) continue;
-                seen.add(item.id);
-                deferredRefresh.current.add(item.sessionId);
-                if (
-                  initialized &&
-                  supported &&
-                  browserEnabledRef.current &&
-                  !pushEnabledRef.current &&
-                  snapshot.preferences[item.kind] &&
-                  Notification.permission === 'granted' &&
-                  document.visibilityState !== 'visible'
-                ) {
-                  try {
-                    const notification = new Notification(item.title, {
-                      body: 'Open the conversation to view it.',
-                      tag: item.id,
-                    });
-                    desktopNotifications.current.add(notification);
-                    notification.onclose = () =>
-                      desktopNotifications.current.delete(notification);
-                    notification.onclick = () => {
-                      window.focus();
-                      current.current.onOpenSession(item.sessionId);
-                      notification.close();
-                    };
-                  } catch {
-                    /* Unread badges remain available on browsers without desktop alerts. */
-                  }
+        for await (const frame of readServerSentEvents(() => reader.read())) {
+          if (controller.signal.aborted) break;
+          if (frame.event === 'chat-updated') {
+            const update = JSON.parse(frame.data) as WebChatUpdate;
+            if (typeof update.sessionId === 'string' && update.sessionId) {
+              deferredRefresh.current.add(update.sessionId);
+              setHistoryRevision((revision) => revision + 1);
+            }
+          } else if (frame.event === 'notifications') {
+            const snapshot = JSON.parse(frame.data) as WebNotificationState;
+            for (const item of snapshot.notifications) {
+              if (seen.has(item.id)) continue;
+              seen.add(item.id);
+              deferredRefresh.current.add(item.sessionId);
+              if (
+                initialized &&
+                supported &&
+                browserEnabledRef.current &&
+                !pushEnabledRef.current &&
+                snapshot.preferences[item.kind] &&
+                Notification.permission === 'granted' &&
+                document.visibilityState !== 'visible'
+              ) {
+                try {
+                  const notification = new Notification(item.title, {
+                    body: 'Open the conversation to view it.',
+                    tag: item.id,
+                  });
+                  desktopNotifications.current.add(notification);
+                  notification.onclose = () =>
+                    desktopNotifications.current.delete(notification);
+                  notification.onclick = () => {
+                    window.focus();
+                    current.current.onOpenSession(item.sessionId);
+                    notification.close();
+                  };
+                } catch {
+                  /* Unread badges remain available on browsers without desktop alerts. */
                 }
               }
-              initialized = true;
-              setReceived({ token: options.token, value: snapshot });
-              acknowledgeVisible(snapshot);
             }
-            end = buffer.indexOf('\n\n');
+            initialized = true;
+            setReceived({ token: options.token, value: snapshot });
+            acknowledgeVisible(snapshot);
           }
         }
       } catch {
@@ -149,7 +150,7 @@ export function useChatNotifications(options: {
   }, [options.enabled, options.token, supported, acknowledgeVisible]);
 
   useEffect(() => {
-    if (!state) return;
+    if (!state && historyRevision === 0) return;
     // A history refetch must not replace a streaming placeholder before the
     // final response reconciles it with the stored assistant message.
     for (const session of deferredRefresh.current) {
@@ -157,7 +158,7 @@ export function useChatNotifications(options: {
       deferredRefresh.current.delete(session);
       current.current.onMessage(session);
     }
-  }, [state, options.streamingSessionId]);
+  }, [state, historyRevision, options.streamingSessionId]);
 
   useEffect(() => {
     if (!state || !options.sessionId) return;

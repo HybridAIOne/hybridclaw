@@ -4,28 +4,29 @@
  * requires gateway-owned visual-data permission, independent of model capability.
  * Unlike browser providers this owns tool lifecycle and artifact placement.
  */
-import { execFile, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { parseOptionalBoolean } from '../shared/boolean-utils.js';
-import { assertBrowserNavigationUrl } from '../shared/browser-navigation.js';
-import { BROWSER_PROFILE_CHROMIUM_ARGS } from '../shared/browser-profile.js';
-import { asRecord } from '../shared/primitive-values.js';
+import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
+import { assertBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
+import { BROWSER_PROFILE_CHROMIUM_ARGS } from '@hybridclaw/shared/browser-profile';
+import { asRecord } from '@hybridclaw/shared/primitive-values';
 import {
   detectTwoFactorChallenge,
   EXTRACT_TEXT_PREVIEW_SCRIPT,
   normalizeTwoFactorModality,
   TWO_FACTOR_SELECTOR_HINTS_SCRIPT,
   type TwoFactorDetectionResult,
-} from '../shared/two-factor-detection.js';
+} from '@hybridclaw/shared/two-factor-detection';
+import { runAgentBrowserCommand } from './agent-browser-command.js';
 import {
   currentBrowserPage,
   pauseBrowserFramesUntilNavigation,
   recordBrowserPage,
   recordBrowserSnapshotRefs,
+  rememberBrowserFrame,
   resetBrowserPage,
 } from './browser-checkout.js';
 import { BROWSER_EVALUATE_TOOL_DEFINITION } from './browser-evaluate.js';
@@ -46,8 +47,6 @@ import {
   WORKSPACE_STATE_ROOT,
 } from './runtime-paths.js';
 import type { ToolDefinition } from './types.js';
-
-const execFileAsync = promisify(execFile);
 
 const BROWSER_SOCKET_ROOT = '/tmp/hybridclaw-browser';
 const BROWSER_ARTIFACT_ROOT = path.join(WORKSPACE_ROOT, '.browser-artifacts');
@@ -374,9 +373,9 @@ function resolveRunner(): BrowserRunner | null {
 }
 
 function resolveHeadedBrowserExecutable(): string | undefined {
-  const configured = String(
-    process.env.AGENT_BROWSER_EXECUTABLE_PATH || '',
-  ).trim();
+  const configured =
+    process.env.AGENT_BROWSER_HEADED_EXECUTABLE_PATH?.trim() ||
+    process.env.AGENT_BROWSER_EXECUTABLE_PATH?.trim();
   if (configured) return configured;
 
   const chromeBin = String(process.env.CHROME_BIN || '').trim();
@@ -510,7 +509,7 @@ function setNestedValue(
   current[keys[keys.length - 1] || ''] = value;
 }
 
-function configureChromeDownloadDirectory(
+function configureChromeProfile(
   profileDir: string | undefined,
   downloadDir: string,
 ): void {
@@ -518,6 +517,8 @@ function configureChromeDownloadDirectory(
   try {
     const preferencesPath = path.join(profileDir, 'Default', 'Preferences');
     const prefs = readJsonObject(preferencesPath) ?? {};
+    // Website passwords are handed through Hy's sign-in form.
+    prefs.credentials_enable_service = false;
     setNestedValue(prefs, ['download', 'default_directory'], downloadDir);
     setNestedValue(prefs, ['download', 'prompt_for_download'], false);
     setNestedValue(prefs, ['download', 'directory_upgrade'], true);
@@ -526,7 +527,7 @@ function configureChromeDownloadDirectory(
     fs.writeFileSync(preferencesPath, JSON.stringify(prefs, null, 2));
   } catch (err) {
     process.stderr.write(
-      `[browser-tools] Warning: failed to configure Chrome download directory: ${err}\n`,
+      `[browser-tools] Warning: failed to configure Chrome profile: ${err}\n`,
     );
   }
 }
@@ -2146,6 +2147,7 @@ async function runAgentBrowser(
     timeoutMs?: number;
     cdpUrl?: string;
     headed?: boolean;
+    privateInput?: boolean;
     /** agent-browser's own limit for a wait, below its 25 s default. */
     actionTimeoutMs?: number;
   } = {},
@@ -2173,14 +2175,12 @@ async function runAgentBrowser(
     resolvePlaywrightBrowsersPath(),
   );
   const downloadPath = ensureWritableDir(BROWSER_DOWNLOAD_ROOT);
-  configureChromeDownloadDirectory(session.profileDir, downloadPath);
+  configureChromeProfile(session.profileDir, downloadPath);
   const args = [...runner.prefixArgs];
   const cdpUrl = resolveCdpUrl(options.cdpUrl);
   if (cdpUrl) {
     args.push('--cdp', cdpUrl);
   }
-  args.push('--json', command, ...commandArgs);
-
   const browserEnv: NodeJS.ProcessEnv = {
     ...process.env,
     AGENT_BROWSER_SOCKET_DIR: session.socketDir,
@@ -2220,63 +2220,15 @@ async function runAgentBrowser(
     browserEnv.AGENT_BROWSER_EXECUTABLE_PATH = executablePath;
   }
 
-  try {
-    const { stdout, stderr } = await execFileAsync(runner.cmd, args, {
-      timeout: timeoutMs,
-      maxBuffer: 2 * 1024 * 1024,
-      env: browserEnv,
-    });
-
-    const output = String(stdout || '').trim();
-    if (!output) {
-      if (stderr?.trim()) {
-        return { success: false, error: stderr.trim() };
-      }
-      return { success: true, data: {} };
-    }
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(output);
-    } catch {
-      return { success: true, data: { raw: output } };
-    }
-
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const parsedRecord = parsed as Record<string, unknown>;
-      if (parsedRecord.success === false) {
-        return {
-          success: false,
-          error: String(parsedRecord.error || 'browser command failed'),
-        };
-      }
-      if ('data' in parsedRecord) {
-        return { success: true, data: parsedRecord.data };
-      }
-    }
-    return { success: true, data: parsed };
-  } catch (err: unknown) {
-    const errorRecord = err as {
-      stderr?: unknown;
-      stdout?: unknown;
-      code?: unknown;
-      message?: unknown;
-    };
-    const stderr =
-      typeof errorRecord.stderr === 'string' ? errorRecord.stderr.trim() : '';
-    const stdout =
-      typeof errorRecord.stdout === 'string' ? errorRecord.stdout.trim() : '';
-    const timeoutHint =
-      errorRecord.code === 'ETIMEDOUT' ||
-      /timed out/i.test(String(errorRecord.message || ''))
-        ? ` (timeout ${timeoutMs}ms)`
-        : '';
-    const msg = stderr || stdout || String(errorRecord.message || err);
-    return {
-      success: false,
-      error: `browser command failed${timeoutHint}: ${msg}`,
-    };
-  }
+  return runAgentBrowserCommand({
+    executable: runner.cmd,
+    runnerArgs: args,
+    command,
+    commandArgs,
+    timeoutMs,
+    env: browserEnv,
+    privateInput: options.privateInput,
+  });
 }
 
 function success(payload: Record<string, unknown>): string {
@@ -2570,30 +2522,43 @@ function newBrowserFramePath(): string {
   );
 }
 
-function emitBrowserFrame(url: string, frame: string | null): void {
+function emitBrowserFrame(
+  sessionId: string,
+  url: string,
+  frame: string | null,
+): void {
+  if (frame) rememberBrowserFrame(sessionId, frame);
+  const page = currentBrowserPage();
+  const safeFrame =
+    page.framesPaused && page.safeFrame?.sessionId === sessionId
+      ? page.safeFrame.path
+      : null;
+  const preview = frame ?? safeFrame;
   console.error(
     `${BROWSER_FRAME_LOG_PREFIX}${JSON.stringify({
       url,
-      title: currentBrowserPage().title.slice(0, 200),
-      ...(frame ? { frame } : {}),
+      title: page.title.slice(0, 200),
+      ...(preview ? { frame: preview } : {}),
     })}`,
   );
 }
 
 /**
- * Ask the user's client for a website sign-in: a frame line without a picture
- * whose `signIn` names the host, so the user's chat shows a Sign in card for it.
+ * Ask the user's client for a website sign-in or a payment card: a frame line
+ * without a picture whose `signIn` or `paymentCard` names the host, so the
+ * user's chat shows a card for it that takes the details without the model.
  * Sent with live frames off too, since it carries no image.
  */
-export function emitBrowserSignInRequest(
+export function emitBrowserUserRequest(
   page: { url: string; title: string },
+  ask: 'signIn' | 'paymentCard',
   host: string,
 ): void {
   console.error(
     `${BROWSER_FRAME_LOG_PREFIX}${JSON.stringify({
       url: displayPageUrl(page.url) || `https://${host}/`,
       title: page.title.slice(0, 200),
-      signIn: { host },
+      [ask]: { host },
     })}`,
   );
 }
@@ -2637,7 +2602,7 @@ async function observeBrowserPage(sessionId: string): Promise<void> {
         pruneBrowserFrames();
       }
     }
-    emitBrowserFrame(url, frame);
+    emitBrowserFrame(sessionId, url, frame);
   } catch {
     // A missing frame only means the client keeps showing the previous one.
   }
@@ -2649,7 +2614,7 @@ async function observeBrowserPage(sessionId: string): Promise<void> {
  * frames. The image is dropped unsaved when frames are paused for a typed
  * secret.
  */
-async function observeGatewayBrowserPage(): Promise<void> {
+async function observeGatewayBrowserPage(sessionId: string): Promise<void> {
   try {
     const payload = await callGatewayManagedBrowser('browser_frame', {
       image: liveFramesEnabled(),
@@ -2669,7 +2634,7 @@ async function observeGatewayBrowserPage(): Promise<void> {
       frame = toWorkspaceRelativePath(outPath);
       pruneBrowserFrames();
     }
-    emitBrowserFrame(url, frame);
+    emitBrowserFrame(sessionId, url, frame);
   } catch {
     // A missing frame only means the client keeps showing the previous one.
   }
@@ -2681,6 +2646,13 @@ async function observeGatewayBrowserPage(): Promise<void> {
 const BROWSER_PAGE_RESULT_TOOLS = new Set([
   'browser_navigate',
   'browser_click',
+]);
+
+// Calls that hand the model a picture or a PDF of the page.
+const PAGE_PICTURE_TOOLS = new Set([
+  'browser_screenshot',
+  'browser_pdf',
+  'browser_vision',
 ]);
 
 // Many pages fill themselves in after they load: a cart, search results, a
@@ -2731,11 +2703,18 @@ export async function executeBrowserTool(
   name: string,
   args: Record<string, unknown>,
   sessionId: string,
+  privateInput = false,
 ): Promise<string> {
   // A gateway browser types the secret itself; no live frame or page script
   // until the page changes.
   if (name === 'browser_secret_type') pauseBrowserFramesUntilNavigation();
-  let output = await runBrowserTool(name, args, sessionId);
+  // A picture or a PDF of the page would show what was typed into it.
+  if (PAGE_PICTURE_TOOLS.has(name) && currentBrowserPage().framesPaused) {
+    return failure(
+      'A secret was typed into this page, so pictures of it are off until the browser leaves it. Use browser_snapshot here.',
+    );
+  }
+  let output = await runBrowserTool(name, args, sessionId, privateInput);
   const result = asRecord(safeJsonParse(output));
   const sessionKey = normalizeSessionKey(sessionId || 'default');
   if (
@@ -2751,7 +2730,7 @@ export async function executeBrowserTool(
     if (!shouldUseGatewayManagedBrowser(name)) {
       await observeBrowserPage(sessionKey);
     } else {
-      await observeGatewayBrowserPage();
+      await observeGatewayBrowserPage(sessionKey);
     }
   }
   if (name === 'browser_close') resetBrowserPage();
@@ -2770,6 +2749,7 @@ async function runBrowserTool(
   name: string,
   args: Record<string, unknown>,
   sessionId: string,
+  privateInput = false,
 ): Promise<string> {
   try {
     const effectiveSessionId = normalizeSessionKey(sessionId || 'default');
@@ -3269,10 +3249,12 @@ async function runBrowserTool(
         if (preFill.parked === true) {
           return success(preFill);
         }
-        const result = await runAgentBrowser(effectiveSessionId, 'fill', [
-          target,
-          text,
-        ]);
+        const result = await runAgentBrowser(
+          effectiveSessionId,
+          'fill',
+          [target, text],
+          { privateInput },
+        );
         if (!result.success)
           return failure(result.error || `failed to fill ${target}`);
         return success(
@@ -3717,7 +3699,7 @@ export const BROWSER_TOOL_DEFINITIONS: ToolDefinition[] = [
     function: {
       name: TAKE_OVER_TOOL_NAME,
       description:
-        'Hand the open browser page to the user, who drives it from their phone, and wait until they are done (up to 10 minutes). Use it when the user asks to take over, to do something in your browser themselves, or to show you how to do a task; and when a page needs a person: a 2FA or identity check, a CAPTCHA. For a username and password, use browser_sign_in instead. It needs the paired phone of the owner and fails right away without one. Open the page first with browser_navigate. Before calling, say in one short sentence that the browser is theirs. The result says whether the user handed it back, or showed you a task to remember, with the steps they took.',
+        'Open a Take over card in chat for the current browser page and wait for the user to hand it back (up to 10 minutes). Use it when the user asks for control, wants to show you a task, or needs to complete a 2FA, identity check, or CAPTCHA in the browser. Before calling, tell the user to tap Take over in chat and name the action they need to take. If the browser cannot use their passkey, direct them to an available verification method they can complete. Use browser_sign_in for username and password. Requires an open page and an owner-paired phone. The result tells you whether the user took control, handed it back, or asked you to remember the steps.',
       parameters: {
         type: 'object',
         properties: {
@@ -3736,7 +3718,7 @@ export const BROWSER_TOOL_DEFINITIONS: ToolDefinition[] = [
     function: {
       name: 'browser_await_two_factor',
       description:
-        'Park the active browser session when a human must complete a 2FA or interactive challenge. Captures page context and screenshot, then asks the gateway to create a durable suspended session. Use this instead of trying to solve TOTP, push, QR, SMS, or recovery-code challenges automatically.',
+        'Park the active browser session for an operator response through a configured operator channel. It captures the page context and creates a durable suspended session. If the user needs to operate the page from their phone and live browser control is available, use browser_take_over to open a Take over card in chat. Leave every 2FA or interactive verification challenge for the user to complete.',
       parameters: {
         type: 'object',
         properties: {
@@ -3809,7 +3791,7 @@ export const BROWSER_TOOL_DEFINITIONS: ToolDefinition[] = [
     function: {
       name: 'browser_navigate',
       description:
-        'Open a URL and return the rendered page text and element refs, including content loaded by JavaScript. Use for app-like/dynamic websites, interaction, login/consent/challenge flows, or web_fetch escalation. Navigate directly when the source URL is known. Prefer web_fetch for static articles/docs and direct data endpoints. Read the returned snapshot; do not request another snapshot immediately. Use headed=true only when visible browser control is requested; it persists for the session and requires a local display. Private/loopback URLs are blocked by default.',
+        'Open a URL and return the rendered page text and element refs, including content loaded by JavaScript. Use for app-like/dynamic websites, interaction, login/consent/challenge flows, or web_fetch escalation. Navigate directly when the source URL is known. Prefer web_fetch for static articles/docs and direct data endpoints. Read the returned snapshot; do not request another snapshot immediately. Use headed=true when headed browsing is requested. It persists for the session and uses a virtual display in hosted sandboxes. Private/loopback URLs are blocked by default.',
       parameters: {
         type: 'object',
         properties: {
@@ -3820,7 +3802,7 @@ export const BROWSER_TOOL_DEFINITIONS: ToolDefinition[] = [
           headed: {
             type: 'boolean',
             description:
-              'Use a visible browser window when the user explicitly requests headful/headed browser control.',
+              'Use a headed browser when the user explicitly requests it.',
           },
           expects_2fa: {
             type: 'boolean',
@@ -4074,6 +4056,57 @@ export const BROWSER_TOOL_DEFINITIONS: ToolDefinition[] = [
             type: 'boolean',
             description:
               'Set true when the site rejected the saved sign-in, to ask the user for a new one.',
+          },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'browser_fill_payment',
+      description:
+        "Fill a payment form on the current page with the card the user entered for this site. The gateway types the details into the fields you name; you never see them. Name each card field this page shows, then check the order and place it yourself. If no card is held for the site, or replace is true, the user sees a card in their chat that takes the details, and you stop and tell them. Never ask for card details in chat. Type the cardholder's name with browser_type. Dropdowns are not filled; for those, use browser_take_over so the user picks them.",
+      parameters: {
+        type: 'object',
+        properties: {
+          number_ref: {
+            type: 'string',
+            description: 'Card number field reference from browser_snapshot.',
+          },
+          expiry_ref: {
+            type: 'string',
+            description:
+              'Reference of a single expiry field (MM/YY) from browser_snapshot.',
+          },
+          expiry_month_ref: {
+            type: 'string',
+            description: 'Expiry month text field (MM), when it is separate.',
+          },
+          expiry_year_ref: {
+            type: 'string',
+            description: 'Expiry year text field, when it is separate.',
+          },
+          expiry_year_format: {
+            type: 'string',
+            enum: ['YY', 'YYYY'],
+            description:
+              'What the separate year field takes, from its placeholder or label. Default YY.',
+          },
+          cvc_ref: {
+            type: 'string',
+            description: 'Security code (CVC/CVV) field reference.',
+          },
+          frame: {
+            type: 'string',
+            description:
+              'Optional frame selector for card fields inside a payment iframe. Use "main" to target the main document again.',
+          },
+          replace: {
+            type: 'boolean',
+            description:
+              'Set true when the site rejected the card, or the user wants another one, to ask the user again.',
           },
         },
         required: [],

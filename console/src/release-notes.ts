@@ -1,10 +1,9 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.42.4',
+  version: '0.45.1',
   highlights: [
-    'Cleaner model picker',
-    'Persistent Docker tool settings',
-    'Safer file and image handling',
-    'Long command output preserved',
+    'GPT Realtime 2.1 voice',
+    'Archive mail by sender or age',
+    'Clearer credit-limit messages',
   ],
 } as const;
 

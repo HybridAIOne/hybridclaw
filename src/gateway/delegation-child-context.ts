@@ -4,11 +4,15 @@
  * durable parent session; sibling prefixes and finished children never match.
  */
 
-import type { FileWriteGuardContext } from '../../container/shared/file-write-guard.js';
+import type { ExecutionDeadline } from '@hybridclaw/contracts/agent-io';
+import type { FileWriteGuardContext } from '@hybridclaw/shared/file-write-guard';
 import type { WorkspaceOverrides } from '../agent/executor-types.js';
 import type { RuntimeScope } from '../scopes/scope-runtime-auth.js';
+import type { ToolProgressEvent } from '../types/execution.js';
 
-export interface DelegationChildContext extends FileWriteGuardContext {
+export interface DelegationChildContext
+  extends FileWriteGuardContext,
+    ExecutionDeadline {
   channelId: string;
   chatbotId: string;
   enableRag: boolean;
@@ -16,6 +20,7 @@ export interface DelegationChildContext extends FileWriteGuardContext {
   model: string;
   runtimeScope?: RuntimeScope;
   workspaceOverrides?: WorkspaceOverrides;
+  onToolProgress?: (event: ToolProgressEvent) => void;
 }
 
 const activeChildren = new Map<string, Readonly<DelegationChildContext>>();

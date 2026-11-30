@@ -5,14 +5,17 @@
  * tool result. A background batch runs after the turn and then wakes the
  * parent with a hidden results turn, unless that session was reset meanwhile.
  * Worker aliases are resolved through the active request's conversation owner.
- * Each live child carries its own model and exact callback identity.
+ * Each child keeps its model, callback identity and trusted execution deadline.
+ * Child tool activity stays in the parent's stream or durable web progress message.
  * File-preservation intent comes from that owner, never model-authored task fields.
  *
  * NOT A2A: peer-agent delegation across instances lives in `src/a2a/`.
  */
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { FileWriteGuardContext } from '../../container/shared/file-write-guard.js';
+import type { ExecutionDeadline } from '@hybridclaw/contracts/agent-io';
+import { earliestExecutionDeadline } from '@hybridclaw/shared/execution-deadline';
+import type { FileWriteGuardContext } from '@hybridclaw/shared/file-write-guard';
 import { enqueueDelegation } from '../agent/delegation-manager.js';
 import type { WorkspaceOverrides } from '../agent/executor-types.js';
 import { isSilentReply } from '../agent/silent-reply.js';
@@ -30,7 +33,10 @@ import {
 } from '../memory/db.js';
 import { memoryService } from '../memory/memory-service.js';
 import { appendSessionTranscript } from '../session/session-transcripts.js';
-import type { ArtifactMetadata } from '../types/execution.js';
+import type {
+  ArtifactMetadata,
+  ToolProgressEvent,
+} from '../types/execution.js';
 import type { DelegationSideEffect } from '../types/side-effects.js';
 import { extractGatewayChatApprovalEvent } from './chat-approval.js';
 import {
@@ -56,6 +62,7 @@ import {
   renderDelegationTaskTitle,
 } from './delegation-plan.js';
 import { buildDelegationResultsMessage } from './delegation-results-message.js';
+import { createDelegationWebProgress } from './delegation-web-progress.js';
 import type { ProactiveMessagePayload } from './fullauto-runtime.js';
 import { readJsonBody, sendJson } from './gateway-http-utils.js';
 import { resolveGatewayRequestContext } from './gateway-request-runtime.js';
@@ -63,7 +70,10 @@ import type {
   GatewayChatApprovalEvent,
   GatewayChatResult,
 } from './gateway-types.js';
-import { notifyWebSession } from './web-notifications.js';
+import {
+  broadcastWebChatUpdate,
+  notifyWebSession,
+} from './web-notifications.js';
 
 const MAX_QUEUED_DELEGATION_MESSAGES = 500;
 const DELEGATION_STREAM_DELTA_FLUSH_CHARS = 96;
@@ -280,6 +290,7 @@ async function runDelegationPlans(params: {
   context: DelegationRunContext;
   statusEntriesByPlan: DelegationStatusEntry[][];
   publishStatus?: () => Promise<void>;
+  onToolProgress?: (event: ToolProgressEvent, title: string) => void;
 }): Promise<DelegationCompletionEntry[]> {
   const { plans, context, statusEntriesByPlan } = params;
   const publishStatus = params.publishStatus ?? (async () => {});
@@ -298,6 +309,7 @@ async function runDelegationPlans(params: {
       mode: plan.mode,
       task: prompt ? { ...task, prompt } : task,
       onToolProgress: (event) => {
+        params.onToolProgress?.(event, statusEntry.title);
         if (event.phase === 'finish') {
           statusEntry.toolUses += 1;
           statusEntry.lastTool = statusEntry.currentTool ?? event.toolName;
@@ -370,31 +382,34 @@ async function runDelegationPlans(params: {
 }
 
 /** Runs the parent turn that receives finished delegate results. */
-export type DelegationParentTurnRunner = (params: {
-  content: string;
-  onTextDelta?: (delta: string) => void;
-}) => Promise<
+export type DelegationParentTurnRunner = (
+  params: ExecutionDeadline & {
+    content: string;
+    onTextDelta?: (delta: string) => void;
+  },
+) => Promise<
   Pick<GatewayChatResult, 'status' | 'result' | 'artifacts' | 'pendingApproval'>
 >;
 
 export function enqueueDelegationBatchFromSideEffects(
-  params: FileWriteGuardContext & {
-    plans: NormalizedDelegationPlan[];
-    workspaceOverrides?: WorkspaceOverrides;
-    parentSessionId: string;
-    channelId: string;
-    chatbotId: string;
-    enableRag: boolean;
-    agentId: string;
-    parentModel?: string;
-    onProactiveMessage?: (
-      message: ProactiveMessagePayload,
-    ) => void | Promise<void>;
-    parentDepth: number;
-    runParentTurn: DelegationParentTurnRunner;
-    publicId?: string;
-    ackText?: string;
-  },
+  params: FileWriteGuardContext &
+    ExecutionDeadline & {
+      plans: NormalizedDelegationPlan[];
+      workspaceOverrides?: WorkspaceOverrides;
+      parentSessionId: string;
+      channelId: string;
+      chatbotId: string;
+      enableRag: boolean;
+      agentId: string;
+      parentModel?: string;
+      onProactiveMessage?: (
+        message: ProactiveMessagePayload,
+      ) => void | Promise<void>;
+      parentDepth: number;
+      runParentTurn: DelegationParentTurnRunner;
+      publicId?: string;
+      ackText?: string;
+    },
 ): { publicId: string } | null {
   const {
     plans,
@@ -455,6 +470,7 @@ export function enqueueDelegationBatchFromSideEffects(
   }
 
   const context: DelegationRunContext = {
+    executionDeadlineAtMs: params.executionDeadlineAtMs,
     workspaceOverrides: params.workspaceOverrides,
     fileWriteGuardSessionId: params.fileWriteGuardSessionId ?? parentSessionId,
     fileWriteGuardUserPrompt: params.fileWriteGuardUserPrompt,
@@ -465,6 +481,14 @@ export function enqueueDelegationBatchFromSideEffects(
     enableRag,
     agentId,
   };
+  const webProgress =
+    channelId === 'web'
+      ? createDelegationWebProgress({
+          jobId: publicId,
+          sessionId: parentSessionId,
+          agentId,
+        })
+      : null;
 
   const accepted = enqueueDelegation({
     id: jobId,
@@ -489,14 +513,27 @@ export function enqueueDelegationBatchFromSideEffects(
           },
           onProactiveMessage,
         });
-        await publishDelegationLifecycleMessage(statusMessage());
+        const publishMessage = async (
+          message: ReturnType<typeof statusMessage>,
+        ) => {
+          if (webProgress)
+            webProgress.update(
+              message.text,
+              message.delegationStatus.entries.some(
+                (entry) =>
+                  entry.status === 'queued' || entry.status === 'running',
+              ),
+            );
+          else await publishDelegationLifecycleMessage(message);
+        };
+        await publishMessage(statusMessage());
 
         let statusPublishChain = Promise.resolve();
         const publishStatus = (): Promise<void> => {
           const message = statusMessage();
           statusPublishChain = statusPublishChain
             .catch(() => undefined)
-            .then(() => publishDelegationLifecycleMessage(message));
+            .then(() => publishMessage(message));
           return statusPublishChain;
         };
 
@@ -505,6 +542,8 @@ export function enqueueDelegationBatchFromSideEffects(
           context,
           statusEntriesByPlan,
           publishStatus,
+          onToolProgress: (event, title) =>
+            webProgress?.recordTool(event, title),
         });
 
         if (entries.length === 0) {
@@ -546,6 +585,7 @@ export function enqueueDelegationBatchFromSideEffects(
         try {
           reply = await runParentTurn({
             content: buildDelegationResultsMessage(completion.forLLM),
+            executionDeadlineAtMs: context.executionDeadlineAtMs,
             onTextDelta: replyStream?.onTextDelta,
           });
         } catch (err) {
@@ -609,12 +649,22 @@ export function enqueueDelegationBatchFromSideEffects(
         if (row?.status === 'queued' || row?.status === 'in_progress') {
           failDelegationJob(publicId, 'unknown_termination');
         }
+        if (webProgress) broadcastWebChatUpdate(parentSessionId);
       }
     },
   });
   if (!accepted) {
     failDelegationJob(publicId, 'delegation_disabled');
     return null;
+  }
+  if (webProgress && getDelegationJob(publicId)?.status === 'queued') {
+    webProgress.update(
+      formatDelegationStatus({
+        label: batchLabel,
+        entries: statusEntries,
+        parentModel,
+      }),
+    );
   }
   return { publicId };
 }
@@ -665,6 +715,10 @@ export async function runDelegationNow(
   }
   const plans = [normalized.plan];
   const context: DelegationRunContext = {
+    executionDeadlineAtMs: earliestExecutionDeadline(
+      parent.executionDeadlineAtMs,
+      request?.executionDeadlineAtMs,
+    ),
     parentSessionId: sessionId,
     fileWriteGuardSessionId:
       params.fileWriteGuardSessionId ??
@@ -682,10 +736,20 @@ export async function runDelegationNow(
     abortSignal,
   };
   const startedAt = Date.now();
+  const onToolProgress = request?.onToolProgress ?? parent.onToolProgress;
   const entries = await runDelegationPlans({
     plans,
     context,
     statusEntriesByPlan: buildStatusEntries(plans),
+    onToolProgress: (event) =>
+      onToolProgress?.({
+        ...event,
+        sessionId,
+        toolCallId: JSON.stringify([
+          event.sessionId,
+          event.toolCallId ?? event.toolName,
+        ]),
+      }),
   });
   return {
     result: formatDelegationCompletion({

@@ -5,8 +5,8 @@ import path from 'node:path';
 
 import { expect, test, vi } from 'vitest';
 
-import { encodeFileWriteGuardContext } from '../container/shared/file-write-guard.js';
-import { readWarmWorkerFrame } from '../container/shared/warm-worker-frame.js';
+import { encodeFileWriteGuardContext } from '@hybridclaw/shared/file-write-guard';
+import { readWarmWorkerFrame } from '@hybridclaw/shared/warm-worker-frame';
 import type { ContainerInput } from '../src/types/container.js';
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
@@ -145,10 +145,10 @@ const RUNNERS = [
   {
     runner: 'ContainerExecutor',
     createExecutor: async () => {
-      const { ContainerExecutor } = await import(
+      const { containerRunner } = await import(
         '../src/infra/container-runner.js'
       );
-      return new ContainerExecutor();
+      return containerRunner;
     },
   },
   {
@@ -160,8 +160,8 @@ const RUNNERS = [
           args: ['/tmp/container/dist/index.js'],
         }),
       }));
-      const { HostExecutor } = await import('../src/infra/host-runner.js');
-      return new HostExecutor();
+      const { hostRunner } = await import('../src/infra/host-runner.js');
+      return hostRunner;
     },
   },
 ];

@@ -138,6 +138,7 @@ test('handing the browser back tells the agent to carry on, without the steps', 
   expect(result).toMatchObject({ taken_over: true });
   expect(result.steps).toBeUndefined();
   expect(String(result.next)).toContain('continue the task');
+  expect(String(result.next)).toContain('wait for the user to request another handoff');
 });
 
 test('an expired take-over is not reported as the user handing the browser back', async () => {

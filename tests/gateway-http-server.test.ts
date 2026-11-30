@@ -2397,9 +2397,6 @@ async function importFreshHealth(options?: {
   const restoreEdgeRevision = vi.fn(() => boardEdge);
   const isBlocked = vi.fn(() => true);
   const runMessageToolAction = vi.fn(async () => ({ ok: true }));
-  const normalizeDiscordToolAction = vi.fn((value: string) =>
-    value === 'reply' ? 'send' : null,
-  );
   const handleIMessageWebhook = vi.fn(async () => {});
   const handleMSTeamsWebhook = vi.fn(async () => {});
   const claimQueuedProactiveMessages = vi.fn(() => [
@@ -2880,6 +2877,10 @@ async function importFreshHealth(options?: {
     callOpenAICompatibleModelStream,
     mapOpenAICompatibleUsageToTokenStats,
   }));
+  vi.doMock('../src/usage/model-cost.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../src/usage/model-cost.js')>()),
+    resolveUsageCostUsdAfterMetadataRefresh: async () => 0,
+  }));
   vi.doMock('../src/providers/auxiliary.js', () => ({
     callAuxiliaryModel,
   }));
@@ -2902,7 +2903,6 @@ async function importFreshHealth(options?: {
     createDiscordToolActionRunner: vi.fn(() =>
       vi.fn(async () => ({ ok: true })),
     ),
-    normalizeDiscordToolAction,
   }));
   vi.doMock('../src/gateway/media-upload-quota.ts', () => ({
     consumeGatewayMediaUploadQuota,
@@ -3146,7 +3146,6 @@ async function importFreshHealth(options?: {
     handleIMessageWebhook,
     handleMSTeamsWebhook,
     runMessageToolAction,
-    normalizeDiscordToolAction,
     claimQueuedProactiveMessages,
     getDelegationJob,
     consumeGatewayMediaUploadQuota,
@@ -5303,46 +5302,46 @@ describe('gateway HTTP server', () => {
     expect(res.getHeader('x-hybridclaw-delegation-id')).toBe(payload.id);
   });
 
-  test('reuses the OpenAI executor session across repeated requests in the same conversation seed', async () => {
+  test('reuses the OpenAI executor session within one conversation, not across conversations', async () => {
     const state = await importFreshHealth();
-    const makeBody = (finalPrompt: string) => ({
-      model: 'gpt-5',
-      user: 'sdk-user',
-      messages: [
-        { role: 'system', content: 'You are concise.' },
-        { role: 'user', content: 'Task: fix the bug.' },
-        { role: 'assistant', content: 'I will inspect it.' },
-        { role: 'user', content: finalPrompt },
-      ],
-    });
+    const system = { role: 'system', content: 'You are concise.' };
+    const user = (content: string) => ({ role: 'user', content });
+    const assistant = (content: string) => ({ role: 'assistant', content });
+    const second = [
+      system,
+      user('Task: fix the bug.'),
+      assistant('I will inspect it.'),
+      user('Step 2'),
+    ];
+    const conversations = {
+      second,
+      third: [...second, assistant('Step 2 done.'), user('Step 3')],
+      fix: [system, user('Task: fix the bug.')],
+      docs: [system, user('Task: write the docs.')],
+      greetA: [system, user('hi'), assistant('Hello!'), user('Clean up build/.')],
+      greetB: [system, user('hi'), assistant('Hey there.'), user('Write docs.')],
+    };
+    const ids: Record<string, string> = {};
+    for (const [name, messages] of Object.entries(conversations)) {
+      const res = makeResponse();
+      state.handler(
+        makeRequest({
+          method: 'POST',
+          url: '/v1/chat/completions',
+          body: { model: 'gpt-5', user: 'sdk-user', messages },
+        }) as never,
+        res as never,
+      );
+      await waitForResponse(res, (next) => next.writableEnded);
+      const call = state.handleGatewayMessage.mock.calls.at(-1)?.[0];
+      expect(call?.sessionId).toMatch(OPENAI_SESSION_ID_RE);
+      expect(call?.executionSessionId).toMatch(OPENAI_EXECUTION_SESSION_ID_RE);
+      ids[name] = String(call?.executionSessionId);
+    }
 
-    const firstReq = makeRequest({
-      method: 'POST',
-      url: '/v1/chat/completions',
-      body: makeBody('Step 1'),
-    });
-    const firstRes = makeResponse();
-    state.handler(firstReq as never, firstRes as never);
-    await waitForResponse(firstRes, (next) => next.writableEnded);
-
-    const secondReq = makeRequest({
-      method: 'POST',
-      url: '/v1/chat/completions',
-      body: makeBody('Step 2'),
-    });
-    const secondRes = makeResponse();
-    state.handler(secondReq as never, secondRes as never);
-    await waitForResponse(secondRes, (next) => next.writableEnded);
-
-    const firstCall = state.handleGatewayMessage.mock.calls[0]?.[0];
-    const secondCall = state.handleGatewayMessage.mock.calls[1]?.[0];
-    expect(firstCall?.sessionId).toMatch(OPENAI_SESSION_ID_RE);
-    expect(secondCall?.sessionId).toMatch(OPENAI_SESSION_ID_RE);
-    expect(firstCall?.sessionId).not.toBe(secondCall?.sessionId);
-    expect(firstCall?.executionSessionId).toMatch(
-      OPENAI_EXECUTION_SESSION_ID_RE,
-    );
-    expect(secondCall?.executionSessionId).toBe(firstCall?.executionSessionId);
+    expect(ids.third).toBe(ids.second);
+    expect(ids.docs).not.toBe(ids.fix);
+    expect(ids.greetB).not.toBe(ids.greetA);
     expect(state.stopSessionExecution).not.toHaveBeenCalled();
   });
 
@@ -5564,6 +5563,7 @@ describe('gateway HTTP server', () => {
       ],
       fallbackModel: expect.any(String),
       agentId: 'main',
+      sessionId: expect.stringMatching(OPENAI_SESSION_ID_RE),
       temperature: 0,
       allowFallback: false,
     });
@@ -7338,6 +7338,7 @@ describe('gateway HTTP server', () => {
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.body)).toEqual({
       sessionId: 's1',
+      nextCursor: null,
       agentId: 'research',
       sessionKey: undefined,
       mainSessionKey: undefined,
@@ -10314,37 +10315,40 @@ describe('gateway HTTP server', () => {
     });
   });
 
-  test('passes null skill allowlists through admin agent update requests', async () => {
+  test('passes null field clears through admin agent update requests', async () => {
     const state = await importFreshHealth();
+    const cleared = {
+      extends: null,
+      name: null,
+      model: null,
+      skills: null,
+      tools: null,
+      chatbotId: null,
+      enableRag: null,
+      proxy: null,
+      role: null,
+      reportsTo: null,
+      delegatesTo: null,
+      peers: null,
+      workspace: null,
+    };
     const req = makeRequest({
       method: 'PUT',
       url: '/api/admin/agents/writer',
       headers: {
         'content-type': 'application/json',
       },
-      body: {
-        skills: null,
-      },
+      body: cleared,
     });
     const res = makeResponse();
 
     state.handler(req as never, res as never);
     await settle();
 
-    expect(state.updateGatewayAdminAgent).toHaveBeenCalledWith('writer', {
-      name: undefined,
-      model: undefined,
-      skills: null,
-      chatbotId: undefined,
-      enableRag: undefined,
-      archived: undefined,
-      proxy: undefined,
-      role: undefined,
-      reportsTo: undefined,
-      delegatesTo: undefined,
-      peers: undefined,
-      workspace: undefined,
-    });
+    expect(state.updateGatewayAdminAgent).toHaveBeenCalledWith(
+      'writer',
+      cleared,
+    );
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.body)).toEqual({
       agent: {
@@ -10394,18 +10398,7 @@ describe('gateway HTTP server', () => {
     await settle();
 
     expect(state.updateGatewayAdminAgent).toHaveBeenCalledWith('writer', {
-      name: undefined,
-      model: undefined,
-      skills: undefined,
-      chatbotId: undefined,
-      enableRag: undefined,
       archived: true,
-      proxy: undefined,
-      role: undefined,
-      reportsTo: undefined,
-      delegatesTo: undefined,
-      peers: undefined,
-      workspace: undefined,
     });
     expect(res.statusCode).toBe(200);
   });
@@ -12485,6 +12478,47 @@ describe('gateway HTTP server', () => {
     expect(invalid.statusCode).toBe(400);
   });
 
+  test('routes a WhatsApp conversation to the current default or the selected agent', async () => {
+    const state = await importFreshHealth({ webApiToken: 'test-web-token' });
+    const { getRuntimeConfig } = await import('../src/config/runtime-config.js');
+    const runtime = getRuntimeConfig();
+    runtime.agents = { defaultAgentId: 'first', list: [{ id: 'first' }, { id: 'second' }] };
+    state.handleGatewayMessage.mockResolvedValue({
+      status: 'success',
+      result: 'Answer',
+      toolsUsed: [],
+    });
+
+    async function send(agentId?: string) {
+      const req = makeRequest({
+        method: 'POST',
+        url: '/api/chat',
+        headers: { authorization: 'Bearer test-web-token' },
+        body: {
+          sessionId: 'whatsapp-example-binding',
+          channelId: 'whatsapp',
+          userId: 'example-owner',
+          content: 'Hello',
+          agentId,
+        },
+      });
+      const res = makeResponse();
+      state.handler(req as never, res as never);
+      await waitForResponse(res, (next) => next.writableEnded);
+      expect(res.statusCode).toBe(200);
+    }
+
+    await send();
+    runtime.agents.defaultAgentId = 'second';
+    await send();
+    await send('first');
+    expect(state.handleGatewayMessage.mock.calls.map(([turn]) => [turn.agentId, turn.sessionId])).toEqual([
+      ['first', 'agent:first:channel:whatsapp:chat:dm:peer:whatsapp-example-binding'],
+      ['second', 'agent:second:channel:whatsapp:chat:dm:peer:whatsapp-example-binding'],
+      ['first', 'agent:first:channel:whatsapp:chat:dm:peer:whatsapp-example-binding'],
+    ]);
+  });
+
   test('routes web slash commands from /api/chat through handleGatewayCommand', async () => {
     const state = await importFreshHealth();
     state.handleGatewayCommand.mockResolvedValueOnce({
@@ -13470,7 +13504,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       method: 'POST',
       url: '/api/chat',
-      body: { content: 'be direct', reasoningEffort: 'high' },
+      body: { content: 'be direct', reasoningEffort: 'max' },
     });
     const res = makeResponse();
 
@@ -13480,7 +13514,8 @@ describe('gateway HTTP server', () => {
     expect(state.handleGatewayMessage).not.toHaveBeenCalled();
     expect(res.statusCode).toBe(400);
     expect(JSON.parse(res.body)).toEqual({
-      error: 'Invalid `reasoningEffort`; expected none, low, medium, or xhigh.',
+      error:
+        'Invalid `reasoningEffort`; expected none, minimal, low, medium, high, or xhigh.',
     });
   });
 
@@ -14496,17 +14531,20 @@ describe('gateway HTTP server', () => {
     });
   });
 
-  test('normalizes message action payloads before dispatching tool actions', async () => {
+  test.each([
+    '/api/message/action',
+    '/api/discord/action',
+  ])('%s dispatches a checked request with trimmed threading headers', async (url) => {
     const state = await importFreshHealth();
     const req = makeRequest({
       method: 'POST',
-      url: '/api/message/action',
+      url,
       body: {
-        action: 'reply',
+        action: 'send',
         channelId: '123',
         content: 'hello',
         inReplyTo: ' <msg-1@example.com> ',
-        references: [' <ref-1@example.com> ', '<msg-1@example.com>'],
+        references: [' <ref-1@example.com> ', '<ref-1@example.com>'],
       },
     });
     const res = makeResponse();
@@ -14514,94 +14552,82 @@ describe('gateway HTTP server', () => {
     state.handler(req as never, res as never);
     await settle();
 
-    expect(state.normalizeDiscordToolAction).toHaveBeenCalledWith('reply');
     expect(state.runMessageToolAction).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'send',
         channelId: '123',
         content: 'hello',
         inReplyTo: '<msg-1@example.com>',
-        references: ['<ref-1@example.com>', '<msg-1@example.com>'],
+        references: ['<ref-1@example.com>'],
       }),
     );
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.body)).toEqual({ ok: true });
   });
 
-  test('rejects malformed cc email addresses for message actions', async () => {
+  test.each([
+    'sender@example.com',
+    '',
+    null,
+  ])('forwards from=%j on sends so plugin channels can refuse it', async (from) => {
     const state = await importFreshHealth();
-    const req = makeRequest({
-      method: 'POST',
-      url: '/api/message/action',
-      body: {
-        action: 'reply',
-        channelId: 'ops@example.com',
-        content: 'hello',
-        cc: ['not-an-email'],
-      },
-    });
+    const body = { action: 'send', channelId: 'chat-1', content: 'hi', from };
+    const req = makeRequest({ method: 'POST', url: '/api/message/action', body });
     const res = makeResponse();
 
     state.handler(req as never, res as never);
     await settle();
 
-    expect(state.runMessageToolAction).not.toHaveBeenCalled();
-    expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body)).toEqual({
-      error: 'Invalid `cc` email address: not-an-email',
-    });
-  });
-
-  test('rejects malformed references for message actions', async () => {
-    const state = await importFreshHealth();
-    const req = makeRequest({
-      method: 'POST',
-      url: '/api/message/action',
-      body: {
-        action: 'reply',
-        channelId: 'ops@example.com',
-        content: 'hello',
-        references: 7,
-      },
-    });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
-    await settle();
-
-    expect(state.runMessageToolAction).not.toHaveBeenCalled();
-    expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body)).toEqual({
-      error: '`references` must be a string or array of strings.',
-    });
-  });
-
-  test('keeps /api/discord/action as a compatibility alias for message actions', async () => {
-    const state = await importFreshHealth();
-    const req = makeRequest({
-      method: 'POST',
-      url: '/api/discord/action',
-      body: {
-        action: 'reply',
-        channelId: '123',
-        content: 'hello',
-      },
-    });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
-    await settle();
-
-    expect(state.normalizeDiscordToolAction).toHaveBeenCalledWith('reply');
     expect(state.runMessageToolAction).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: 'send',
-        channelId: '123',
-        content: 'hello',
-      }),
+      expect.objectContaining({ action: 'send', from }),
+    );
+  });
+
+  test('forwards mailbox search filters for message reads', async () => {
+    const state = await importFreshHealth();
+    const filters = {
+      query: 'invoice',
+      folder: 'INBOX',
+      folders: ['INBOX', 'Archive'],
+      uid: 42,
+      unreadOnly: true,
+      from: 'pat@example.com',
+      since: '2026-01-01',
+      beforeDate: '2026-02-01',
+    };
+    const req = makeRequest({
+      method: 'POST',
+      url: '/api/message/action',
+      body: { action: 'read', ...filters },
+    });
+    const res = makeResponse();
+
+    state.handler(req as never, res as never);
+    await settle();
+
+    expect(state.runMessageToolAction).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'read', ...filters }),
     );
     expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body)).toEqual({ ok: true });
+  });
+
+  test.each([
+    ['an alias action', { action: 'reply', channelId: '123' }],
+    ['no action', { channelId: '123', content: 'hello' }],
+    ['non-string references', { action: 'send', references: 7 }],
+    ['a string uid', { action: 'read', uid: '42' }],
+    ['malformed cc', { action: 'send', cc: ['not-an-email'] }],
+  ])('rejects a message action with %s', async (_label, body) => {
+    const state = await importFreshHealth();
+    const req = makeRequest({ method: 'POST', url: '/api/message/action', body });
+    const res = makeResponse();
+
+    state.handler(req as never, res as never);
+    await settle();
+
+    expect(state.runMessageToolAction).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).error).toEqual(expect.any(String));
   });
 
   test('dispatches plugin tool API requests through the gateway plugin runtime', async () => {
@@ -18638,7 +18664,7 @@ describe('gateway HTTP server', () => {
     expect(JSON.parse(res.body)).toEqual({
       available: true,
       provider: 'hybridai',
-      model: 'gpt-realtime',
+      model: 'gpt-realtime-2.1',
       voice: 'marin',
     });
   });
@@ -18658,7 +18684,7 @@ describe('gateway HTTP server', () => {
     expect(JSON.parse(res.body)).toEqual({
       available: false,
       provider: null,
-      model: 'gpt-realtime',
+      model: 'gpt-realtime-2.1',
       voice: 'marin',
     });
   });

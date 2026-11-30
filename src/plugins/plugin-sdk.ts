@@ -10,7 +10,7 @@ export {
   readFiniteNumber,
   readString,
   toTrimmedString,
-} from '../../container/shared/primitive-values.js';
+} from '@hybridclaw/shared/primitive-values';
 export {
   getAgentById,
   upsertRegisteredAgent,
@@ -19,6 +19,7 @@ export { recordAuditEvent } from '../audit/audit-events.js';
 export type {
   BrowserProvider,
   BrowserSession,
+  CloseSessionOptions as BrowserCloseSessionOptions,
   SessionOptions as BrowserSessionOptions,
 } from '../browser/provider.js';
 export type { BrowserProviderRegistration } from '../browser/provider-factory.js';
@@ -45,9 +46,6 @@ export {
   sendWebhookJson,
   WebhookHttpError,
 } from '../channels/webhook-http.js';
-// compat: remove after v0.43 — hybridclaw-whatsapp 0.1.x types its transport
-// against this host, so its source must keep typechecking until it migrates.
-export type { WhatsAppTransportHost } from '../channels/whatsapp/legacy-registration.js';
 export { parseValueFlag } from '../cli/common.js';
 export { DATA_DIR } from '../config/config.js';
 export type {
@@ -63,6 +61,7 @@ export {
 export type { GatewayChatResult } from '../gateway/gateway-types.js';
 export { resolveInstallPath } from '../infra/install-root.js';
 export { agentWorkspaceDir } from '../infra/ipc.js';
+export { ensureAgentMainSession } from '../memory/agent-main-session.js';
 export type {
   EmbeddingProvider,
   EmbeddingProviderRegistration,

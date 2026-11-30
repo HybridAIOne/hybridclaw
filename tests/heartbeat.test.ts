@@ -5,8 +5,8 @@ const mocks = vi.hoisted(() => ({
   appendSessionTranscript: vi.fn(),
   buildConversationContext: vi.fn(() => ({ messages: [] })),
   emitToolExecutionAuditEvents: vi.fn(),
-  estimateTokenCountFromMessages: vi.fn(() => 1),
-  estimateTokenCountFromText: vi.fn(() => 1),
+  estimateMessageTokens: vi.fn(() => 1),
+  estimateTextTokens: vi.fn(() => 1),
   getAllJobs: vi.fn(() => []),
   isWithinActiveHours: vi.fn(() => true),
   logger: {
@@ -63,7 +63,8 @@ vi.mock('../src/agent/side-effects.js', () => ({
   processSideEffects: mocks.processSideEffects,
 }));
 
-vi.mock('../src/audit/audit-events.js', () => ({
+vi.mock('../src/audit/audit-events.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/audit/audit-events.js')>()),
   emitToolExecutionAuditEvents: mocks.emitToolExecutionAuditEvents,
   makeAuditRunId: mocks.makeAuditRunId,
   recordAuditEvent: mocks.recordAuditEvent,
@@ -116,9 +117,9 @@ vi.mock('../src/session/session-transcripts.js', () => ({
   appendSessionTranscript: mocks.appendSessionTranscript,
 }));
 
-vi.mock('../src/session/token-efficiency.js', () => ({
-  estimateTokenCountFromMessages: mocks.estimateTokenCountFromMessages,
-  estimateTokenCountFromText: mocks.estimateTokenCountFromText,
+vi.mock('@hybridclaw/shared/token-estimate', () => ({
+  estimateMessageTokens: mocks.estimateMessageTokens,
+  estimateTextTokens: mocks.estimateTextTokens,
 }));
 
 vi.mock('../src/workspace.js', () => ({

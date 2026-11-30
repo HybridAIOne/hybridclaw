@@ -8,7 +8,7 @@
  * an action from this catalog; a plugin that needs its own actions adds them
  * to `PLUGIN_ADMIN_RBAC_ACTIONS` in core.
  */
-import { SHELL_RUNTIME_ENV_PATH } from '../../container/shared/shell-runtime-env.js';
+import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
 import { RELATIONSHIP_MEMORY_PATH } from '../types/relationship-memory.js';
 
 export const NOTES_PATH = '/api/notes';
@@ -17,6 +17,7 @@ export const NOTES_RUNTIME_PATH = '/api/notes/runtime';
 export const SYSTEM_FILES_PATH = '/api/system/files';
 
 export const DATA_CONTROLS_PATH = '/api/data-controls';
+export const SIGN_IN_ONCE_PATH = '/api/sign-ins/once';
 
 export const ADMIN_SECRET_RBAC_ACTIONS = [
   'secret.list_metadata',
@@ -620,7 +621,15 @@ export function resolveAdminRbacAction(
   if (pathname === '/api/sign-ins' && (method === 'GET' || method === 'POST')) {
     return 'sign_ins.manage';
   }
+  if (pathname === SIGN_IN_ONCE_PATH && method === 'POST') {
+    return 'sign_ins.manage';
+  }
   if (pathname.startsWith('/api/sign-ins/') && method === 'DELETE') {
+    return 'sign_ins.manage';
+  }
+  // A payment card for the agent's browser goes in the same way and never
+  // comes out; see `browser-payment-cards.ts`.
+  if (pathname === '/api/payment-cards' && method === 'POST') {
     return 'sign_ins.manage';
   }
   // The user drives the agent's browser; see `browser-take-over.ts`.

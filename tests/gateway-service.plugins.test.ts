@@ -8,6 +8,7 @@ const {
   runAgentMock,
   ensurePluginManagerInitializedMock,
   reloadPluginManagerMock,
+  reloadKeepingBrowserSessionsMock,
   shutdownPluginManagerMock,
   setPluginInboundMessageDispatcherMock,
   checkPluginMock,
@@ -75,6 +76,9 @@ const {
     runAgentMock: vi.fn(),
     ensurePluginManagerInitializedMock: vi.fn(async () => pluginManager),
     reloadPluginManagerMock: vi.fn(async () => pluginManager),
+    reloadKeepingBrowserSessionsMock: vi.fn(
+      async (reload: () => Promise<unknown>) => await reload(),
+    ),
     shutdownPluginManagerMock: vi.fn(async () => {}),
     setPluginInboundMessageDispatcherMock: vi.fn(),
     checkPluginMock: vi.fn(async (pluginId: string) => ({
@@ -223,6 +227,13 @@ vi.mock('../src/agent/agent.js', () => ({
   runAgent: runAgentMock,
 }));
 
+vi.mock('../src/browser/session-registry.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../src/browser/session-registry.js')
+  >()),
+  reloadKeepingBrowserSessions: reloadKeepingBrowserSessionsMock,
+}));
+
 vi.mock('../src/plugins/plugin-manager.js', () => ({
   ensurePluginManagerInitialized: ensurePluginManagerInitializedMock,
   reloadPluginManager: reloadPluginManagerMock,
@@ -256,6 +267,7 @@ const { setupHome } = setupGatewayTest({
     runAgentMock.mockReset();
     ensurePluginManagerInitializedMock.mockClear();
     reloadPluginManagerMock.mockClear();
+    reloadKeepingBrowserSessionsMock.mockClear();
     setPluginInboundMessageDispatcherMock.mockClear();
     pluginManagerMock.collectPromptContextDetails.mockClear();
     pluginManagerMock.collectPromptContext.mockClear();
@@ -1004,7 +1016,10 @@ test('handleGatewayCommand updates plugin config from a local TUI/web session an
     'searchMode',
     'query',
   );
-  expect(reloadPluginManagerMock).toHaveBeenCalled();
+  expect(reloadKeepingBrowserSessionsMock).toHaveBeenCalledWith(
+    reloadPluginManagerMock,
+    undefined,
+  );
   expect(result.kind).toBe('info');
   if (result.kind !== 'info') {
     throw new Error(`Unexpected result kind: ${result.kind}`);
@@ -1194,7 +1209,7 @@ test('handleGatewayCommand installs a registered on-demand plugin when enabling 
 
   expect(installPluginMock).toHaveBeenCalledWith(
     getChannelPluginCatalogEntry('whatsapp')?.installSource,
-    { approveDependencyInstall: false },
+    { approveNpmInstall: true, approveDependencyInstall: false },
   );
   expect(setPluginEnabledMock).toHaveBeenCalledWith('whatsapp', true);
   expect(reloadPluginManagerMock).toHaveBeenCalled();
@@ -1283,7 +1298,7 @@ test('handleTextChannelApprovalCommand approves install-on-demand plugin enable 
   expect(installPluginMock).toHaveBeenNthCalledWith(
     3,
     getChannelPluginCatalogEntry('whatsapp')?.installSource,
-    { approveDependencyInstall: true },
+    { approveNpmInstall: true, approveDependencyInstall: true },
   );
   expect(setPluginEnabledMock).toHaveBeenCalledWith('whatsapp', true);
   expect(reloadPluginManagerMock).toHaveBeenCalled();
@@ -1335,6 +1350,7 @@ test('handleGatewayCommand installs a plugin from a local TUI/web session and re
   });
 
   expect(installPluginMock).toHaveBeenCalledWith('./plugins/qmd-memory', {
+    approveNpmInstall: true,
     approveDependencyInstall: true,
     onDependenciesAlreadySatisfied: expect.any(Function),
   });
@@ -1374,15 +1390,8 @@ test('handleGatewayCommand plugin install notifies channel availability listener
   const listener = vi.fn(async () => {});
   setChannelPluginAvailabilityListener(listener);
   reloadPluginManagerMock.mockImplementationOnce(async () => {
-    registerChannelTransport({
-      kind: 'whatsapp',
-      create: () => ({
-        init: async () => {},
-        shutdown: async () => {},
-        sendText: async () => {},
-        sendMedia: async () => {},
-      }),
-    });
+    const { fakeWhatsAppRegistration } = await import('./helpers/fake-channel-transport.js');
+    registerChannelTransport(fakeWhatsAppRegistration());
     return pluginManagerMock;
   });
 
@@ -1822,9 +1831,14 @@ test('handleGatewayCommand reinstalls a plugin from a local TUI/web session and 
   });
 
   expect(reinstallPluginMock).toHaveBeenCalledWith('./plugins/qmd-memory', {
+    approveNpmInstall: true,
     approveDependencyInstall: true,
     onDependenciesAlreadySatisfied: expect.any(Function),
   });
+  expect(reloadKeepingBrowserSessionsMock).toHaveBeenCalledWith(
+    reloadPluginManagerMock,
+    'close-browsers',
+  );
   expect(reloadPluginManagerMock).toHaveBeenCalled();
   expect(result.kind).toBe('info');
   if (result.kind !== 'info') {
@@ -2099,7 +2113,12 @@ test('handleGatewayCommand uninstalls a plugin and reloads the plugin manager', 
   });
 
   expect(uninstallPluginMock).toHaveBeenCalledWith('demo-plugin');
-  expect(shutdownPluginManagerMock).toHaveBeenCalled();
+  expect(reloadKeepingBrowserSessionsMock).toHaveBeenCalledWith(
+    reloadPluginManagerMock,
+    undefined,
+  );
+  expect(reloadPluginManagerMock).toHaveBeenCalled();
+  expect(shutdownPluginManagerMock).not.toHaveBeenCalled();
   expect(result.kind).toBe('info');
   if (result.kind !== 'info') {
     throw new Error(`Unexpected result kind: ${result.kind}`);
@@ -2111,7 +2130,7 @@ test('handleGatewayCommand uninstalls a plugin and reloads the plugin manager', 
   expect(result.text).toContain(
     'Removed 1 matching `plugins.list[]` override.',
   );
-  expect(result.text).toContain('Plugin runtime will reload on the next turn.');
+  expect(result.text).toContain('Plugin runtime reloaded.');
 });
 
 test('handleGatewayCommand reloads plugins without inlining the plugin list', async () => {
@@ -2145,6 +2164,10 @@ test('handleGatewayCommand reloads plugins without inlining the plugin list', as
     args: ['plugin', 'reload'],
   });
 
+  expect(reloadKeepingBrowserSessionsMock).toHaveBeenCalledWith(
+    reloadPluginManagerMock,
+    'close-browsers',
+  );
   expect(reloadPluginManagerMock).toHaveBeenCalled();
   expect(result.kind).toBe('info');
   if (result.kind !== 'info') {

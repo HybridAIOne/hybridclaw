@@ -5,9 +5,11 @@ import {
   emitToolExecutionAuditEvents,
   makeAuditRunId,
   recordAuditEvent,
+  turnToolSummary,
 } from '../audit/audit-events.js';
 import { getChannel } from '../channels/channel-registry.js';
 import {
+  ASK_QUESTIONS_TOOL,
   DRAFT_TRANSFER_TOOL,
   SHOW_DASHBOARD_TOOL,
   SHOW_WIDGET_TOOL,
@@ -39,13 +41,18 @@ import {
   trackedOwningTask,
   trackedTaskPrompt,
 } from '../tracking/track-store.js';
+import type { ToolExecution } from '../types/execution.js';
 import { buildMediaGenerationUsageEvents } from '../usage/media-generation-usage.js';
-import { resolveUsageCostUsdAfterMetadataRefresh } from '../usage/model-cost.js';
+import {
+  explicitUsageCostSource,
+  resolveUsageCostUsdAfterMetadataRefresh,
+} from '../usage/model-cost.js';
 import { taskCostFromUsage } from '../usage/task-cost.js';
 import {
   enqueueTokenUsage,
   readCacheTokenUsage,
 } from '../usage/token-usage-buffer.js';
+import { recordWorkerAuxiliaryUsage } from '../usage/worker-model-usage.js';
 import { startWork, updateWork } from '../work/work-store.js';
 import { beginWork, workPrompt } from '../work/work-tool.js';
 import { isConnectorEventCurrent } from './connector-events.js';
@@ -71,7 +78,7 @@ export async function runIsolatedScheduledTask(params: {
   channelId: string;
   chatbotId: string;
   model: string;
-  reasoningEffort?: import('../../container/shared/reasoning-effort.js').ReasoningEffort;
+  reasoningEffort?: import('@hybridclaw/contracts/reasoning-effort').ReasoningEffort;
   agentId: string;
   sessionId?: string;
   sessionKey?: string;
@@ -147,7 +154,17 @@ export async function runIsolatedScheduledTask(params: {
   const taskPrompt = params.approver
     ? storedPrompt
     : trackedTaskPrompt(taskId, storedPrompt);
-  const prompt = owner ? workPrompt(taskPrompt) : taskPrompt;
+  const noticePrompt = task?.event_parent_id
+    ? getJob(task.event_parent_id, { kind: 'scheduled_task' })?.prompt
+    : task?.prompt;
+  // An opt-in policy can be woken by a connector event as well as by cron.
+  const noticeEvidence = Boolean(
+    !params.approver &&
+      channelId === 'web' &&
+      task?.reply_only &&
+      /^\[[^\]\r\n]+\] \[notice-evidence\](?:\s|$)/.test(noticePrompt ?? ''),
+  );
+  const prompt = owner ? workPrompt(taskPrompt, noticeEvidence) : taskPrompt;
   const trackedItem = trackedOwningTask(taskId);
   startWork({
     id: runId,
@@ -162,6 +179,7 @@ export async function runIsolatedScheduledTask(params: {
     sessionId: params.originSessionId ?? sessionId ?? activeSessionId,
     runSessionId: activeSessionId,
     taskId: taskId > 0 ? taskId : null,
+    ...(noticeEvidence ? { noticeEvidence: true } : {}),
   });
   // A task made in a scoped chat runs in its scope, with the scope's limits.
   const scopeRun = await resolveScopeRun(taskSession, agentId);
@@ -173,8 +191,11 @@ export async function runIsolatedScheduledTask(params: {
     [
       'cron',
       'trigger',
+      // The scheduler delivers the reply to web chat after the run.
+      ...(channelId === 'web' ? ['message'] : []),
       SHOW_WIDGET_TOOL,
       DRAFT_TRANSFER_TOOL,
+      ASK_QUESTIONS_TOOL,
       SHOW_DASHBOARD_TOOL,
       ...(scopeRun?.blockedTools ?? []),
     ],
@@ -235,6 +256,7 @@ export async function runIsolatedScheduledTask(params: {
       : undefined,
   );
   const endWork = beginWork(activeSessionId, runId);
+  let toolExecutions: ToolExecution[] = [];
   try {
     const output = await runAgent({
       sessionId: activeSessionId,
@@ -254,10 +276,11 @@ export async function runIsolatedScheduledTask(params: {
         ? { approvalUserId: params.approver, approvalUserText: storedPrompt }
         : {}),
     });
+    toolExecutions = output.toolExecutions || [];
     emitToolExecutionAuditEvents({
       sessionId: activeSessionId,
       runId,
-      toolExecutions: output.toolExecutions || [],
+      toolExecutions,
     });
     updateWork(runId, (work) => {
       work.actions = (output.toolExecutions ?? []).flatMap((tool, index) =>
@@ -303,12 +326,22 @@ export async function runIsolatedScheduledTask(params: {
       costUsd,
       auditRunId: runId,
     });
+    const auxiliaryUsage = await recordWorkerAuxiliaryUsage({
+      sessionId: activeSessionId,
+      agentId,
+      auditRunId: runId,
+      usages: [output.tokenUsage],
+    });
     noteTaskRun(params.taskRunId, {
       workId: runId,
       cost: taskCostFromUsage({
         model,
-        costUsd,
-        requests: output.tokenUsage?.modelCalls ?? null,
+        costUsd:
+          explicitUsageCostSource(output.tokenUsage) === 'unknown'
+            ? null
+            : costUsd,
+        requests: usage.modelCalls,
+        additionalCalls: auxiliaryUsage,
       }),
     });
     for (const event of buildMediaGenerationUsageEvents({
@@ -405,6 +438,7 @@ export async function runIsolatedScheduledTask(params: {
           type: 'turn.end',
           turnIndex: 1,
           finishReason: 'completed',
+          ...turnToolSummary(toolExecutions),
         },
       });
       recordAuditEvent({
@@ -444,6 +478,7 @@ export async function runIsolatedScheduledTask(params: {
         type: 'turn.end',
         turnIndex: 1,
         finishReason: 'error',
+        ...turnToolSummary(toolExecutions),
       },
     });
     recordAuditEvent({
@@ -483,6 +518,7 @@ export async function runIsolatedScheduledTask(params: {
         type: 'turn.end',
         turnIndex: 1,
         finishReason: 'error',
+        ...turnToolSummary(toolExecutions),
       },
     });
     recordAuditEvent({

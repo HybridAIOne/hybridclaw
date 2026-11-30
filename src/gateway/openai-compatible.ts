@@ -1,12 +1,17 @@
-import { createHash, randomUUID } from 'node:crypto';
+/**
+ * Routes compatibility requests through native agent execution or client tools.
+ * Reasoning effort belongs to the native agent path; this adapter never grants
+ * tool permissions based on model-generation options.
+ */
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
-import { isDynamicContextMessageText } from '../../container/shared/dynamic-context.js';
+import { isDynamicContextMessageText } from '@hybridclaw/shared/dynamic-context';
 import { buildConversationContext } from '../agent/conversation.js';
 import { stopSessionExecution } from '../agent/executor.js';
 import { createSilentReplyStreamFilter } from '../agent/silent-reply-stream.js';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
-import { HYBRIDAI_MODEL, MAX_CONCURRENT_CONTAINERS } from '../config/config.js';
+import { HYBRIDAI_MODEL } from '../config/config.js';
 import {
   getRuntimeConfig,
   resolveDefaultAgentId,
@@ -56,10 +61,16 @@ import {
   sendOpenAICompatibleStreamError,
   writeOpenAICompatibleStreamChunk,
 } from './openai-compatible-response.js';
+import { recordOpenAICompatibleUsage } from './openai-compatible-usage.js';
 import {
   handleDecisionCompletion,
   isDecisionModel,
 } from './openai-decision.js';
+import {
+  assertDryRunAllowed,
+  discardDryRunSessions,
+} from './openai-dry-run.js';
+import { acquireOpenAIExecutionSession } from './openai-execution-sessions.js';
 import {
   callWithProviderFallback,
   loadFallbackChainFromEnv,
@@ -86,28 +97,16 @@ function normalizeGatewayResult(result: GatewayChatResult): GatewayChatResult {
   );
 }
 
-const OPENAI_EXECUTION_SESSION_TTL_MS = 30_000;
-
-interface OpenAIExecutionSessionEntry {
-  sessionId: string;
-  inFlight: number;
-  lastUsedAt: number;
-}
-
-const openAIExecutionSessions = new Map<string, OpenAIExecutionSessionEntry>();
-
 function buildOpenAIExecutionSeed(params: {
   input: Awaited<ReturnType<typeof readOpenAICompatibleChatRequest>>;
   prepared: ReturnType<typeof prepareOpenAICompatibleRequest>;
 }): string {
-  const rootMessages =
-    params.input.priorMessages.length > 0
-      ? params.input.priorMessages.slice(0, 4)
-      : [{ role: 'user' as const, content: params.input.prompt }];
-  const conversationRoot = rootMessages.map((message) => ({
-    role: message.role,
-    content: message.content,
-  }));
+  // The first four messages, final one included, normalized alike on every
+  // turn: a conversation keeps its root from turn two on, and one-turn
+  // requests that share a system prompt still differ by their task.
+  const conversationRoot = params.input.messages
+    .slice(0, 4)
+    .map(({ role, content }) => ({ role, content }));
   return JSON.stringify({
     user: params.input.user,
     agentId: params.prepared.requestAgentId,
@@ -118,112 +117,6 @@ function buildOpenAIExecutionSeed(params: {
     omitPromptParts: params.prepared.profile.omitPromptParts,
     conversationRoot,
   });
-}
-
-function buildOpenAIExecutionSessionId(agentId: string, seed: string): string {
-  const digest = createHash('sha256').update(seed).digest('hex').slice(0, 24);
-  return buildSessionKey(agentId, 'openai', 'dm', `exec-${digest}`);
-}
-
-function reapExpiredOpenAIExecutionSessions(now = Date.now()): void {
-  for (const [key, entry] of openAIExecutionSessions) {
-    if (
-      entry.inFlight === 0 &&
-      now - entry.lastUsedAt > OPENAI_EXECUTION_SESSION_TTL_MS
-    ) {
-      stopSessionExecution(entry.sessionId);
-      openAIExecutionSessions.delete(key);
-    }
-  }
-}
-
-function evictOldestIdleOpenAIExecutionSession(): boolean {
-  let oldestKey: string | null = null;
-  let oldestEntry: OpenAIExecutionSessionEntry | null = null;
-  for (const [key, entry] of openAIExecutionSessions) {
-    if (entry.inFlight > 0) continue;
-    if (!oldestEntry || entry.lastUsedAt < oldestEntry.lastUsedAt) {
-      oldestKey = key;
-      oldestEntry = entry;
-    }
-  }
-  if (!oldestKey || !oldestEntry) return false;
-  stopSessionExecution(oldestEntry.sessionId);
-  openAIExecutionSessions.delete(oldestKey);
-  return true;
-}
-
-function acquireOpenAIExecutionSession(params: {
-  input: Awaited<ReturnType<typeof readOpenAICompatibleChatRequest>>;
-  prepared: ReturnType<typeof prepareOpenAICompatibleRequest>;
-}): {
-  sessionId: string;
-  stopOnFinish: boolean;
-  release: () => void;
-} {
-  if (params.prepared.cleanupAgentId) {
-    return {
-      sessionId: buildSessionKey(
-        params.prepared.requestAgentId,
-        'openai',
-        'dm',
-        randomUUID().replace(/-/g, '').slice(0, 16),
-      ),
-      stopOnFinish: true,
-      release: () => {},
-    };
-  }
-
-  const now = Date.now();
-  reapExpiredOpenAIExecutionSessions(now);
-  const seed = buildOpenAIExecutionSeed(params);
-  let entry = openAIExecutionSessions.get(seed);
-  if (!entry) {
-    let evictedIdleSession = false;
-    while (
-      openAIExecutionSessions.size >= MAX_CONCURRENT_CONTAINERS &&
-      evictOldestIdleOpenAIExecutionSession()
-    ) {
-      evictedIdleSession = true;
-      // Make room by evicting idle reusable OpenAI execution sessions first.
-    }
-    if (
-      openAIExecutionSessions.size >= MAX_CONCURRENT_CONTAINERS &&
-      !evictedIdleSession
-    ) {
-      return {
-        sessionId: buildSessionKey(
-          params.prepared.requestAgentId,
-          'openai',
-          'dm',
-          randomUUID().replace(/-/g, '').slice(0, 16),
-        ),
-        stopOnFinish: true,
-        release: () => {},
-      };
-    }
-    entry = {
-      sessionId: buildOpenAIExecutionSessionId(
-        params.prepared.requestAgentId,
-        seed,
-      ),
-      inFlight: 0,
-      lastUsedAt: now,
-    };
-    openAIExecutionSessions.set(seed, entry);
-  }
-  entry.inFlight += 1;
-  entry.lastUsedAt = now;
-  return {
-    sessionId: entry.sessionId,
-    stopOnFinish: false,
-    release: () => {
-      const current = openAIExecutionSessions.get(seed);
-      if (!current) return;
-      current.inFlight = Math.max(0, current.inFlight - 1);
-      current.lastUsedAt = Date.now();
-    },
-  };
 }
 
 /**
@@ -290,6 +183,13 @@ function prepareOpenAICompatibleRequest(
     freshAgentId,
     profileAgentId: profile.agentId,
   });
+  if (profile.dryRun) {
+    assertDryRunAllowed({
+      usesClientTools: input.usesClientTools,
+      model,
+      agentId: requestAgentId,
+    });
+  }
   const sessionId = buildSessionKey(
     requestAgentId,
     'openai',
@@ -333,20 +233,23 @@ function buildGatewayChatRequest(params: {
     ...(params.executionSessionId
       ? { executionSessionId: params.executionSessionId }
       : {}),
-    ...(params.prepared.isEvalRequest
+    ...(params.prepared.isEvalRequest && !params.prepared.profile.dryRun
       ? {
           autoApproveTools: true,
         }
       : {}),
+    ...(params.prepared.profile.dryRun ? { dryRun: true } : {}),
     guildId: null,
     channelId: 'openai',
     userId: params.prepared.sessionId,
     username: params.input.user,
     content: params.input.prompt,
+    executionDeadlineAtMs: params.input.executionDeadlineAtMs,
     ...(params.input.media.length > 0 ? { media: params.input.media } : {}),
     ...(includeAgentId ? { agentId: params.prepared.requestAgentId } : {}),
     model: params.prepared.model,
     delegationPublicId: params.completionId,
+    reasoningEffort: params.input.reasoningEffort,
     ...(params.prepared.profile.ablateSystemPrompt
       ? { promptMode: 'none' as const }
       : {}),
@@ -583,18 +486,29 @@ async function handleOpenAICompatibleToolChat(
     agentId: prepared.requestAgentId,
   });
   const messages = await buildToolAwareMessages({ input, prepared });
+  let servedModel = prepared.model;
   const result = await callWithProviderFallback({
     primaryRuntime: runtime,
     primaryModel: prepared.model,
     chain: loadFallbackChainFromEnv(),
-    invoke: (activeRuntime, activeModel) =>
-      callOpenAICompatibleModel({
+    invoke: (activeRuntime, activeModel) => {
+      servedModel = activeModel;
+      return callOpenAICompatibleModel({
         runtime: activeRuntime,
         model: activeModel,
         messages,
         tools: input.tools,
         toolChoice: input.toolChoice,
-      }),
+        promptCacheKey: input.promptCacheKey,
+      });
+    },
+  });
+  const tokenUsage = mapOpenAICompatibleUsageToTokenStats(result.usage);
+  await recordOpenAICompatibleUsage({
+    sessionId: prepared.sessionId,
+    agentId: prepared.requestAgentId,
+    model: servedModel,
+    tokenUsage,
   });
   const choice = result.choices[0];
   const payload = buildOpenAICompatibleCompletionResponse({
@@ -609,7 +523,7 @@ async function handleOpenAICompatibleToolChat(
       ? { toolCalls: choice.message.tool_calls }
       : {}),
     ...(choice?.finish_reason ? { finishReason: choice.finish_reason } : {}),
-    tokenUsage: mapOpenAICompatibleUsageToTokenStats(result.usage),
+    tokenUsage,
   });
   res.writeHead(200, {
     ...traceHeaders,
@@ -793,6 +707,7 @@ async function handleOpenAICompatibleStreamingToolChat(
     });
     const messages = await buildToolAwareMessages({ input, prepared });
     let streamStarted = false;
+    let servedModel = prepared.model;
     const result = await callWithProviderFallback({
       primaryRuntime: runtime,
       primaryModel: prepared.model,
@@ -802,13 +717,15 @@ async function handleOpenAICompatibleStreamingToolChat(
       // further retries so the original provider error propagates instead of a
       // generic "Stream already started" placeholder.
       shouldFallback: () => !streamStarted,
-      invoke: (activeRuntime, activeModel) =>
-        callOpenAICompatibleModelStream({
+      invoke: (activeRuntime, activeModel) => {
+        servedModel = activeModel;
+        return callOpenAICompatibleModelStream({
           runtime: activeRuntime,
           model: activeModel,
           messages,
           tools: input.tools,
           toolChoice: input.toolChoice,
+          promptCacheKey: input.promptCacheKey,
           onTextDelta: (delta) => {
             if (!delta) return;
             streamStarted = true;
@@ -823,7 +740,15 @@ async function handleOpenAICompatibleStreamingToolChat(
               }),
             );
           },
-        }),
+        });
+      },
+    });
+    const tokenUsage = mapOpenAICompatibleUsageToTokenStats(result.usage);
+    await recordOpenAICompatibleUsage({
+      sessionId: prepared.sessionId,
+      agentId: prepared.requestAgentId,
+      model: servedModel,
+      tokenUsage,
     });
     if (!isResponseWritable(res)) return;
     const choice = result.choices[0];
@@ -856,7 +781,7 @@ async function handleOpenAICompatibleStreamingToolChat(
           completionId,
           created,
           model: prepared.responseModel,
-          tokenUsage: mapOpenAICompatibleUsageToTokenStats(result.usage),
+          tokenUsage,
         }),
       );
     }
@@ -885,10 +810,30 @@ export async function handleOpenAICompatibleChatCompletions(
     const prepared = prepareOpenAICompatibleRequest(input);
     const traceHeaders = buildOpenAICompatibleTraceHeaders(prepared);
     const usesDecisionModel = isDecisionModel(prepared.model);
+    if (usesDecisionModel && input.reasoningEffort !== undefined) {
+      throw new OpenAICompatibleRequestError(
+        400,
+        '`reasoning_effort` requires server-managed agent tools.',
+        { param: 'reasoning_effort', code: 'unsupported_value' },
+      );
+    }
+    if (usesDecisionModel && input.executionDeadlineAtMs !== undefined) {
+      throw new OpenAICompatibleRequestError(
+        400,
+        'Execution timeouts require server-managed agent tools.',
+        { code: 'unsupported_value' },
+      );
+    }
     const executionSession =
       input.usesClientTools || usesDecisionModel
         ? null
-        : acquireOpenAIExecutionSession({ input, prepared });
+        : acquireOpenAIExecutionSession({
+            agentId: prepared.requestAgentId,
+            seed: buildOpenAIExecutionSeed({ input, prepared }),
+            ephemeral: Boolean(
+              prepared.cleanupAgentId || prepared.profile.dryRun,
+            ),
+          });
     const completionId = `chatcmpl_${randomUUID().replace(/-/g, '')}`;
     const created = Math.floor(Date.now() / 1000);
 
@@ -897,8 +842,10 @@ export async function handleOpenAICompatibleChatCompletions(
         await handleDecisionCompletion({
           res,
           model: prepared.model,
+          sessionId: prepared.sessionId,
           agentId: prepared.requestAgentId,
           messages: input.messages,
+          promptCacheKey: input.promptCacheKey,
           wantsStream: input.wantsStream,
           completionId,
           created,
@@ -964,6 +911,12 @@ export async function handleOpenAICompatibleChatCompletions(
       executionSession?.release();
       if (executionSession?.stopOnFinish) {
         stopSessionExecution(executionSession.sessionId);
+      }
+      if (prepared.profile.dryRun) {
+        discardDryRunSessions(
+          [prepared.sessionId, executionSession?.sessionId],
+          prepared.requestAgentId,
+        );
       }
       if (prepared.cleanupAgentId) {
         resetWorkspace(prepared.cleanupAgentId);

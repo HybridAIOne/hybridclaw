@@ -10,25 +10,25 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { ApprovalMode } from '@hybridclaw/contracts/approval-mode';
 import {
-  type ApprovalMode,
   DEFAULT_APPROVAL_MODE,
   normalizeApprovalMode,
-} from '../../container/shared/approval-mode.js';
-import { writeFileAtomic } from '../../container/shared/atomic-write.js';
+} from '@hybridclaw/shared/approval-mode';
+import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
 import {
   CONTEXT_GUARD_DEFAULTS,
   normalizeContextGuardConfig,
-} from '../../container/shared/context-guard-config.js';
+} from '@hybridclaw/shared/context-guard-config';
 import {
   DEFAULT_LOCAL_STARTER_TOOLS,
   normalizeLocalContextMode,
   normalizeLocalStarredNames,
   normalizeLocalStarterTools,
   normalizeMcpToolMode,
-} from '../../container/shared/local-tool-config.js';
-import { parseMcpToolBehaviorConfig } from '../../container/shared/mcp-server-config.js';
-import { normalizeDisabledSafetyRules } from '../../container/shared/safety-rules.js';
+} from '@hybridclaw/shared/local-tool-config';
+import { parseMcpToolBehaviorConfig } from '@hybridclaw/shared/mcp-server-config';
+import { normalizeDisabledSafetyRules } from '@hybridclaw/shared/safety-rules';
 import {
   type AgentConfig,
   type AgentDefaultsConfig,
@@ -196,7 +196,9 @@ import { DEFAULT_RUNTIME_HOME_DIR } from './runtime-paths.js';
 
 export const CONFIG_FILE_NAME = 'config.json';
 // 42: audit keeps truncated tool results unless `full` is chosen again.
-export const CONFIG_VERSION = 42;
+// 43: the session budget follows the model's context window unless capped again.
+// 44: realtime voice moves off the models OpenAI shuts down on 2027-01-20.
+export const CONFIG_VERSION = 44;
 export const SECURITY_POLICY_VERSION = '2026-02-28';
 export const DEFAULT_HYBRIDAI_MODEL = 'gpt-6-luna';
 export const DEFAULT_HYBRIDAI_ONBOARDING_MODEL = '';
@@ -215,6 +217,12 @@ const LEGACY_HYBRIDAI_DEFAULT_MODELS: ReadonlyArray<{
     models: new Set(['gpt-5.6-luna', 'hybridai/gpt-5.6-luna']),
   },
 ];
+// Realtime voice models OpenAI shuts down on 2027-01-20, each moved to the
+// replacement OpenAI names for it once, by configs older than v44.
+const RETIRED_REALTIME_MODELS = new Map([
+  ['gpt-realtime', 'gpt-realtime-2.1'],
+  ['gpt-realtime-mini', 'gpt-realtime-2.1-mini'],
+]);
 const LEGACY_DEFAULT_DB_PATH = 'data/hybridclaw.db';
 const DEFAULT_VOICE_CHANNEL_INSTRUCTIONS = [
   'This is a live phone call. Produce plain spoken text only.',
@@ -1682,7 +1690,7 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   speech: {
     realtime: {
       provider: 'auto',
-      model: 'gpt-realtime',
+      model: 'gpt-realtime-2.1',
       voice: 'marin',
       greeting: 'Hello! How can I help you today?',
       instructions: '',
@@ -1968,7 +1976,9 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   },
   sessionCompaction: {
     enabled: true,
-    tokenBudget: 100_000,
+    // 0 = no cap (2026-11-10): the model's context window decides. The fixed
+    // 100k cap made large-window models compact every other turn.
+    tokenBudget: 0,
     budgetRatio: 0.7,
     threshold: 200,
     keepRecent: 40,
@@ -3957,18 +3967,23 @@ function normalizeVoiceConfig(
 function normalizeSpeechConfig(
   value: unknown,
   fallback: RuntimeSpeechConfig,
+  sourceVersion: number | null,
 ): RuntimeSpeechConfig {
   const raw = isRecord(value) ? value : {};
   const rawRealtime = isRecord(raw.realtime) ? raw.realtime : {};
+  const model = normalizeString(rawRealtime.model, fallback.realtime.model, {
+    allowEmpty: false,
+  });
   return {
     realtime: {
       provider: normalizeSpeechRealtimeProvider(
         rawRealtime.provider,
         fallback.realtime.provider,
       ),
-      model: normalizeString(rawRealtime.model, fallback.realtime.model, {
-        allowEmpty: false,
-      }),
+      model:
+        (sourceVersion === null || sourceVersion < 44
+          ? RETIRED_REALTIME_MODELS.get(model)
+          : undefined) ?? model,
       voice: normalizeString(rawRealtime.voice, fallback.realtime.voice, {
         allowEmpty: false,
       }),
@@ -6579,7 +6594,7 @@ function normalizeRuntimeConfig(
   const tokenBudget = normalizeInteger(
     rawSessionCompaction.tokenBudget,
     DEFAULT_RUNTIME_CONFIG.sessionCompaction.tokenBudget,
-    { min: 1_000 },
+    { min: 0 },
   );
   const budgetRatio = normalizeNumber(
     rawSessionCompaction.budgetRatio,
@@ -7077,7 +7092,11 @@ function normalizeRuntimeConfig(
     voice: normalizeVoiceConfig(rawVoice, DEFAULT_RUNTIME_CONFIG.voice, {
       authToken: resolvedVoiceAuthToken,
     }),
-    speech: normalizeSpeechConfig(rawSpeech, DEFAULT_RUNTIME_CONFIG.speech),
+    speech: normalizeSpeechConfig(
+      rawSpeech,
+      DEFAULT_RUNTIME_CONFIG.speech,
+      sourceVersion,
+    ),
     imessage: normalizeIMessageConfig(
       rawIMessage,
       DEFAULT_RUNTIME_CONFIG.imessage,

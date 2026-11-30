@@ -1,11 +1,11 @@
 import {
+  normalizeModelBehavior,
+  resolveModelBehavior,
+} from '@hybridclaw/shared/model-behavior';
+import {
   LOCAL_OLLAMA_BASE_URL,
   LOCAL_OLLAMA_MODEL_BEHAVIOR,
 } from '../config/config.js';
-import {
-  normalizeModelBehavior,
-  resolveModelBehavior,
-} from '../types/model-behavior.js';
 import {
   defaultOllamaContextWindow,
   getLocalModelInfo,
@@ -24,14 +24,10 @@ import type {
 
 const OLLAMA_MODEL_PREFIX = providerModelPrefix('ollama');
 
-function normalizeOllamaModelName(model: string): string {
-  return stripProviderPrefix(model, 'ollama');
-}
-
 async function resolveOllamaRuntimeCredentials(
   params: ResolveProviderRuntimeParams,
 ): Promise<ResolvedModelRuntimeCredentials> {
-  const modelName = normalizeOllamaModelName(params.model);
+  const modelName = stripProviderPrefix(params.model, 'ollama');
   const modelInfo =
     getLocalModelInfo(params.model) || getLocalModelInfo(modelName);
   const explicitBehavior = normalizeModelBehavior(

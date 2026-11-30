@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { DAILY_MEMORY_MAX_CHARS } from '../container/shared/daily-memory.js';
-import { currentDateStampInTimezone } from '../container/shared/workspace-time.js';
+import { DAILY_MEMORY_MAX_CHARS } from '@hybridclaw/shared/daily-memory';
+import { currentDateStampInTimezone } from '@hybridclaw/shared/workspace-time';
 import type { CompactionResult } from '../src/types/memory.js';
 import type { StoredMessage } from '../src/types/session.js';
 import { useTempDir } from './test-utils.js';
@@ -67,7 +67,7 @@ vi.mock('../src/config/config.js', () => ({
 }));
 
 vi.mock('../src/infra/host-runner.js', () => ({
-  stopSessionHostProcess: vi.fn(),
+  hostRunner: { stopSession: vi.fn() },
 }));
 
 vi.mock('../src/infra/ipc.js', () => ({
@@ -104,15 +104,15 @@ vi.mock('../src/skills/skills.js', () => ({
   loadSkills: vi.fn(() => []),
 }));
 
-vi.mock('../src/session/token-efficiency.js', () => ({
-  estimateTokenCountFromMessages: vi.fn(
+vi.mock('@hybridclaw/shared/token-estimate', () => ({
+  estimateMessageTokens: vi.fn(
     (messages: Array<{ content: string | null }>) =>
       messages.reduce(
         (total, message) => total + (message.content?.length ?? 0),
         0,
       ),
   ),
-  estimateTokenCountFromText: vi.fn(() => 0),
+  estimateTextTokens: vi.fn(() => 0),
 }));
 
 function makeStoredMessage(
