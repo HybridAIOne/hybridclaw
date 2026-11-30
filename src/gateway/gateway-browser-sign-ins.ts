@@ -7,8 +7,9 @@
  * through `/api/secret/inject` like `browser_secret_type`.
  *
  * `/api/sign-ins` is the user's: a client lists sites, saves one (the Hy app's
- * sign-in sheet), or forgets one. It takes cleartext in and never gives any
- * back. Every save and delete is audited without values.
+ * sign-in sheet), or forgets one. POST to `/api/sign-ins/once` hands over a
+ * sign-in for one chat and site, held in memory until used or expired.
+ * These owner-facing routes never return credential values.
  *
  * Payment cards work the same way (`security/browser-payment-cards.ts`):
  * `/api/browser/payment-card` is the agent's lookup for `browser_fill_payment`,
@@ -18,6 +19,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
+import { SIGN_IN_ONCE_PATH } from '../security/admin-rbac.js';
+import {
+  findOneTimeBrowserSignIn,
+  holdOneTimeBrowserSignIn,
+} from '../security/browser-one-time-sign-ins.js';
 import {
   findBrowserPaymentCard,
   saveBrowserPaymentCard,
@@ -53,6 +59,7 @@ function requireHost(raw: unknown): string {
 function recordSignInAudit(params: {
   type:
     | 'browser.sign_in_saved'
+    | 'browser.sign_in_provided_once'
     | 'browser.sign_in_removed'
     | 'browser.payment_card_entered';
   host: string;
@@ -76,12 +83,17 @@ export async function handleApiBrowserSignInLookup(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
-  const host = requireHost(asRecord(await readJsonBody(req))?.host);
-  const signIn = findBrowserSignIn(host);
+  const body = asRecord(await readJsonBody(req));
+  const host = requireHost(body?.host);
+  const once = findOneTimeBrowserSignIn(host, body?.sessionId);
+  const signIn = once ?? findBrowserSignIn(host);
+  res.setHeader('Cache-Control', 'no-store');
   sendJson(
     res,
     200,
-    signIn ? { saved: true, ...signIn } : { saved: false, host },
+    signIn
+      ? { saved: true, ...signIn, ...(once ? { once: true } : {}) }
+      : { saved: false, host },
   );
 }
 
@@ -97,24 +109,29 @@ export async function handleApiSignIns(
     sendJson(res, 200, { signIns: listBrowserSignIns() });
     return;
   }
-  if (pathname === SIGN_INS_PATH && method === 'POST') {
+  if (
+    (pathname === SIGN_INS_PATH || pathname === SIGN_IN_ONCE_PATH) &&
+    method === 'POST'
+  ) {
     const body = asRecord(await readJsonBody(req)) ?? {};
     const host = requireHost(body.host);
+    const once = pathname === SIGN_IN_ONCE_PATH;
+    const params = { host, username: body.username, password: body.password };
     let signIn: ReturnType<typeof saveBrowserSignIn>;
     try {
-      signIn = saveBrowserSignIn({
-        host,
-        username: body.username,
-        password: body.password,
-      });
+      signIn = once
+        ? holdOneTimeBrowserSignIn({ ...params, sessionId: body.sessionId })
+        : saveBrowserSignIn(params);
     } catch (error) {
       throw new GatewayRequestError(
         400,
-        error instanceof Error ? error.message : 'The sign-in was not saved.',
+        error instanceof Error
+          ? error.message
+          : 'The sign-in was not accepted.',
       );
     }
     recordSignInAudit({
-      type: 'browser.sign_in_saved',
+      type: once ? 'browser.sign_in_provided_once' : 'browser.sign_in_saved',
       host,
       audit,
       username: Boolean(signIn.usernameSecret),

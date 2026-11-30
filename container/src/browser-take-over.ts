@@ -338,7 +338,7 @@ export async function runBrowserTakeOver(
     return {
       taken_over: false,
       ...page,
-      next: 'The user did not open the browser. Tell them in one short sentence that the page is waiting for them, and stop.',
+      next: 'The handoff expired before the browser was opened. Tell the user it expired and they can ask to take over again.',
     };
   }
   if (state !== 'finished') {
@@ -353,7 +353,7 @@ export async function runBrowserTakeOver(
     return {
       taken_over: true,
       ...page,
-      next: 'The user is done and handed the browser back. Read the page with browser_snapshot and continue the task from there.',
+      next: 'The user handed the browser back. Check the page with browser_snapshot. If the same verification step remains, name the available options and wait for the user to request another handoff. Otherwise continue the task.',
     };
   }
   return {

@@ -17,6 +17,7 @@ export const NOTES_RUNTIME_PATH = '/api/notes/runtime';
 export const SYSTEM_FILES_PATH = '/api/system/files';
 
 export const DATA_CONTROLS_PATH = '/api/data-controls';
+export const SIGN_IN_ONCE_PATH = '/api/sign-ins/once';
 
 export const ADMIN_SECRET_RBAC_ACTIONS = [
   'secret.list_metadata',
@@ -618,6 +619,9 @@ export function resolveAdminRbacAction(
   // Website sign-ins go in and come out only as site names; see
   // `gateway-browser-sign-ins.ts`.
   if (pathname === '/api/sign-ins' && (method === 'GET' || method === 'POST')) {
+    return 'sign_ins.manage';
+  }
+  if (pathname === SIGN_IN_ONCE_PATH && method === 'POST') {
     return 'sign_ins.manage';
   }
   if (pathname.startsWith('/api/sign-ins/') && method === 'DELETE') {

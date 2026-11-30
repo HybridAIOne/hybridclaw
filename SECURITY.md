@@ -45,6 +45,14 @@ User-directed browser authentication testing is permitted when the user explicit
 - Credentials must be used only for the requested auth flow on the intended domain.
 - Credentials must not be echoed in assistant prose, written to workspace files, or sent to unrelated domains.
 
+A one-time sign-in in the Hy app uses an authenticated write-only route. The
+gateway holds it in memory for the requesting chat and exact hostname. The
+browser tool fills the main document of the HTTPS site through standard input.
+The Chromium profile disables password saving. Resolving the password consumes
+the entry, and unused entries expire after ten minutes. Short-lived in-memory
+redaction rules cover the values during sign-in. The website can still keep the
+browser signed in through its session cookies.
+
 ### 1.2) Visual Data Under Confidentiality
 
 Text redaction cannot sanitize pixels. When confidentiality redaction is enabled,
