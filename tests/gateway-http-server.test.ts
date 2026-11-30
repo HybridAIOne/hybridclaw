@@ -18664,7 +18664,7 @@ describe('gateway HTTP server', () => {
     expect(JSON.parse(res.body)).toEqual({
       available: true,
       provider: 'hybridai',
-      model: 'gpt-realtime',
+      model: 'gpt-realtime-2.1',
       voice: 'marin',
     });
   });
@@ -18684,7 +18684,7 @@ describe('gateway HTTP server', () => {
     expect(JSON.parse(res.body)).toEqual({
       available: false,
       provider: null,
-      model: 'gpt-realtime',
+      model: 'gpt-realtime-2.1',
       voice: 'marin',
     });
   });

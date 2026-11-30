@@ -2645,7 +2645,7 @@ function VoiceChannelEditor(props: {
           render={({ field }) => (
             <Field>
               <FieldLabel>Model</FieldLabel>
-              <Input {...field} placeholder="gpt-realtime" />
+              <Input {...field} placeholder="gpt-realtime-2.1" />
             </Field>
           )}
         />
