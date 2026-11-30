@@ -353,7 +353,7 @@ export async function runBrowserTakeOver(
     return {
       taken_over: true,
       ...page,
-      next: 'The user is done and handed the browser back. Read the page with browser_snapshot and continue the task from there.',
+      next: 'The user handed the browser back. Check the page with browser_snapshot. If the same verification step remains, name the available options and wait for the user to request another handoff. Otherwise continue the task.',
     };
   }
   return {
