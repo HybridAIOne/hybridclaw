@@ -5,7 +5,7 @@ import {
   assertSecretResolveAllowed,
   recordSecretResolved,
   recordSecretUnsafeEscaped,
-  resolveStoredSecretForInjection,
+  resolveDomSecretForInjection,
 } from '../gateway/gateway-secret-injection.js';
 import { isOneTimeSignInSecretName } from '../security/browser-one-time-sign-ins.js';
 import type { SecretHandle } from '../security/secret-handles.js';
@@ -442,14 +442,13 @@ async function fillBrowserCredentialField(
     if (protocol !== 'https:' || !locator.evaluate) {
       throw new Error('A one-time sign-in requires a top-level HTTPS form.');
     }
-    const value = resolveStoredSecretForInjection({
+    const value = resolveDomSecretForInjection({
       secretName: hardenedRef.id,
       sessionId: context?.sessionId,
       agentId: context?.agentId,
       skillName: params.skillName,
       host,
       selector,
-      sinkKind: 'dom',
     });
     try {
       // Check the document in the same browser call that changes the field.

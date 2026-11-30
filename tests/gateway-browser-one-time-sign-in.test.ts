@@ -9,7 +9,11 @@ import {
   handleApiSignIns,
   SIGN_INS_PATH,
 } from '../src/gateway/gateway-browser-sign-ins.js';
-import { resolveStoredSecretForInjection } from '../src/gateway/gateway-secret-injection.js';
+import {
+  handleApiSecretInject,
+  resolveDomSecretForInjection,
+  resolveStoredSecretForInjection,
+} from '../src/gateway/gateway-secret-injection.js';
 import {
   resolveAdminRbacAction,
   SIGN_IN_ONCE_PATH,
@@ -103,26 +107,42 @@ test('the phone can provide a sign-in without adding it to Saved logins', async 
     usernameSecret: expect.any(String),
     passwordSecret: expect.any(String),
   });
-  const context = { host, sessionId, sinkKind: 'dom' } as const;
+  const context = { host, sessionId };
   const resolve = (secretName: string) =>
-    resolveStoredSecretForInjection({ ...context, secretName });
+    resolveDomSecretForInjection({ ...context, secretName });
   for (const mismatch of [
     { host: 'other.example.com' },
     { sessionId: 'another-chat' },
-    { sinkKind: 'http' as const },
   ]) {
     expect(() =>
-      resolveStoredSecretForInjection({
+      resolveDomSecretForInjection({
         ...context,
         ...mismatch,
         secretName: signIn.passwordSecret,
       }),
     ).toThrow(/unavailable/);
   }
+  expect(() =>
+    resolveStoredSecretForInjection({
+      ...context,
+      sinkKind: 'http',
+      secretName: signIn.passwordSecret,
+    }),
+  ).toThrow(/unavailable/);
   // A username-only first page leaves the password available for the next page.
   expect(resolve(signIn.usernameSecret)).toBe(username);
   expect((await lookup()).passwordSecret).toBe(signIn.passwordSecret);
-  expect(resolve(signIn.passwordSecret)).toBe(password);
+  const injected = response();
+  await handleApiSecretInject(
+    request({ ...context, sinkKind: 'dom', secretName: signIn.passwordSecret }),
+    injected.res,
+  );
+  expect(injected.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+  expect(injected.json()).toEqual({
+    ok: true,
+    secretName: signIn.passwordSecret,
+    value: password,
+  });
   expect(await lookup()).toEqual({ host, saved: false });
   expect(() => resolve(signIn.passwordSecret)).toThrow(/unavailable/);
   expect(() => resolve(signIn.usernameSecret)).toThrow(/unavailable/);
@@ -142,10 +162,9 @@ test('a replacement invalidates stale handles and unused credentials expire', as
   const replacement = await lookup();
   expect(replacement.passwordSecret).not.toBe(old.passwordSecret);
   expect(() =>
-    resolveStoredSecretForInjection({
+    resolveDomSecretForInjection({
       host,
       sessionId,
-      sinkKind: 'dom',
       secretName: old.passwordSecret,
     }),
   ).toThrow(/unavailable/);
