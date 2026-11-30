@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## [0.45.2](https://github.com/HybridAIOne/hybridclaw/tree/v0.45.2) - 2026-11-30
+
+### Added
+
+- Use a website sign-in once from a compatible Hy iPhone app without saving
+  the password. Unused sign-ins expire after ten minutes, and the website
+  can keep the browser signed in through session cookies (#2383).
+
+### Fixed
+
+- Agents can list browser downloads again. Expired browser takeovers are
+  reported as expired so the agent can check the page before continuing
+  (#2390, #2391).
+- Approval responses can be resent when shutdown or a connector error
+  prevents handoff. Agent-to-agent inbox runs interrupted by a gateway
+  restart are marked failed with a reason (#2390).
+- Concurrent failures on the same MCP server share one reconnect, so a
+  stale connection cannot remove tools from its replacement (#2390).
+- Signal stops old listeners when its configuration changes, preventing
+  duplicate replies. Closing console voice chat during the microphone
+  prompt cancels the call (#2390).
+
 ## [0.45.1](https://github.com/HybridAIOne/hybridclaw/tree/v0.45.1) - 2026-11-30
 
 ### Added
