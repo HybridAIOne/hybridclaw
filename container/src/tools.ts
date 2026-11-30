@@ -205,6 +205,14 @@ export { resetPersistentBashSessions } from './bash-session.js';
 
 // Heartbeat has no user-facing conversation for scheduled output.
 const CHANNELS_WITHOUT_PROACTIVE_DELIVERY = new Set(['heartbeat']);
+// Dispatch every advertised browser tool; a hand-copied case list once dropped
+// browser_downloads, so calls returned "Unknown tool". browser_evaluate keeps
+// its own case below.
+const BROWSER_TOOL_NAMES = new Set(
+  BROWSER_TOOL_DEFINITIONS.map((definition) => definition.function.name).filter(
+    (name) => name !== BROWSER_EVALUATE_TOOL,
+  ),
+);
 
 const CRON_FIELD_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0, 59], // minute
@@ -2879,6 +2887,26 @@ async function executeToolInternal(
     return callGatewayPluginTool(name, args as Record<string, unknown>);
   }
 
+  if (BROWSER_TOOL_NAMES.has(name)) {
+    const output =
+      name === 'browser_sign_in'
+        ? await executeBrowserSignIn(args)
+        : name === 'browser_fill_payment'
+          ? await executeBrowserFillPayment(args)
+          : name === 'browser_secret_type' && !usesGatewayManagedBrowser()
+            ? await executeBrowserSecretType(args)
+            : await executeBrowserTool(
+                name,
+                args,
+                currentSessionId || 'default',
+              );
+    const structured = parseStructuredToolOutput(output);
+    if (structured?.success === false) {
+      return failTool(output);
+    }
+    return output;
+  }
+
   switch (name) {
     case 'read': {
       if (typeof args.path !== 'string' || args.path.trim() === '') {
@@ -3881,46 +3909,6 @@ async function executeToolInternal(
           `Error: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
-    }
-
-    case 'browser_navigate':
-    case 'browser_take_over':
-    case 'browser_await_two_factor':
-    case 'browser_resume_interaction':
-    case 'browser_snapshot':
-    case 'browser_click':
-    case 'browser_type':
-    case 'browser_secret_type':
-    case 'browser_sign_in':
-    case 'browser_fill_payment':
-    case 'browser_upload':
-    case 'browser_press':
-    case 'browser_scroll':
-    case 'browser_back':
-    case 'browser_screenshot':
-    case 'browser_pdf':
-    case 'browser_vision':
-    case 'browser_get_images':
-    case 'browser_console':
-    case 'browser_network':
-    case 'browser_close': {
-      const output =
-        name === 'browser_sign_in'
-          ? await executeBrowserSignIn(args)
-          : name === 'browser_fill_payment'
-            ? await executeBrowserFillPayment(args)
-            : name === 'browser_secret_type' && !usesGatewayManagedBrowser()
-              ? await executeBrowserSecretType(args)
-              : await executeBrowserTool(
-                  name,
-                  args,
-                  currentSessionId || 'default',
-                );
-      const structured = parseStructuredToolOutput(output);
-      if (structured?.success === false) {
-        return failTool(output);
-      }
-      return output;
     }
 
     case BROWSER_EVALUATE_TOOL: {
