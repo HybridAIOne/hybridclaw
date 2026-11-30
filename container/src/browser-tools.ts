@@ -26,6 +26,7 @@ import {
   pauseBrowserFramesUntilNavigation,
   recordBrowserPage,
   recordBrowserSnapshotRefs,
+  rememberBrowserFrame,
   resetBrowserPage,
 } from './browser-checkout.js';
 import { BROWSER_EVALUATE_TOOL_DEFINITION } from './browser-evaluate.js';
@@ -2521,12 +2522,23 @@ function newBrowserFramePath(): string {
   );
 }
 
-function emitBrowserFrame(url: string, frame: string | null): void {
+function emitBrowserFrame(
+  sessionId: string,
+  url: string,
+  frame: string | null,
+): void {
+  if (frame) rememberBrowserFrame(sessionId, frame);
+  const page = currentBrowserPage();
+  const safeFrame =
+    page.framesPaused && page.safeFrame?.sessionId === sessionId
+      ? page.safeFrame.path
+      : null;
+  const preview = frame ?? safeFrame;
   console.error(
     `${BROWSER_FRAME_LOG_PREFIX}${JSON.stringify({
       url,
-      title: currentBrowserPage().title.slice(0, 200),
-      ...(frame ? { frame } : {}),
+      title: page.title.slice(0, 200),
+      ...(preview ? { frame: preview } : {}),
     })}`,
   );
 }
@@ -2590,7 +2602,7 @@ async function observeBrowserPage(sessionId: string): Promise<void> {
         pruneBrowserFrames();
       }
     }
-    emitBrowserFrame(url, frame);
+    emitBrowserFrame(sessionId, url, frame);
   } catch {
     // A missing frame only means the client keeps showing the previous one.
   }
@@ -2602,7 +2614,7 @@ async function observeBrowserPage(sessionId: string): Promise<void> {
  * frames. The image is dropped unsaved when frames are paused for a typed
  * secret.
  */
-async function observeGatewayBrowserPage(): Promise<void> {
+async function observeGatewayBrowserPage(sessionId: string): Promise<void> {
   try {
     const payload = await callGatewayManagedBrowser('browser_frame', {
       image: liveFramesEnabled(),
@@ -2622,7 +2634,7 @@ async function observeGatewayBrowserPage(): Promise<void> {
       frame = toWorkspaceRelativePath(outPath);
       pruneBrowserFrames();
     }
-    emitBrowserFrame(url, frame);
+    emitBrowserFrame(sessionId, url, frame);
   } catch {
     // A missing frame only means the client keeps showing the previous one.
   }
@@ -2718,7 +2730,7 @@ export async function executeBrowserTool(
     if (!shouldUseGatewayManagedBrowser(name)) {
       await observeBrowserPage(sessionKey);
     } else {
-      await observeGatewayBrowserPage();
+      await observeGatewayBrowserPage(sessionKey);
     }
   }
   if (name === 'browser_close') resetBrowserPage();

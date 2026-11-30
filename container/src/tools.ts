@@ -1657,7 +1657,7 @@ async function executeBrowserSignIn(
       success: true,
       host: page.host,
       filled,
-      next: 'Submit the form, for example with its sign-in button. If the site says the sign-in is wrong, call browser_sign_in with replace: true.',
+      next: 'Click the form’s sign-in button. Inspect the resulting page for a successful sign-in, a verification step, or an explicit error. If the site rejects the login, explain what the page says before asking for a replacement with browser_sign_in.',
     },
     null,
     2,

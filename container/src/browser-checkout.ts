@@ -14,6 +14,8 @@ export interface BrowserPageState {
   refs: Map<string, BrowserRefLabel>;
   /** Set after a secret was typed; live frames, pictures and page scripts stay off until the URL changes. */
   framesPaused: boolean;
+  /** The last frame captured before pausing, for this page and chat only. */
+  safeFrame: { sessionId: string; path: string } | null;
   /**
    * What was typed from the secret store in this browser session, kept out of
    * tool results (`hideTypedSecrets`). It outlives the page: a submitted form
@@ -36,6 +38,7 @@ const state: BrowserPageState = {
   title: '',
   refs: new Map(),
   framesPaused: false,
+  safeFrame: null,
   typedSecrets: [],
 };
 
@@ -54,6 +57,7 @@ export function recordBrowserPage(update: {
     // form it was typed into.
     state.refs = new Map();
     state.framesPaused = false;
+    state.safeFrame = null;
   }
   if (typeof update.title === 'string') state.title = update.title.trim();
 }
@@ -75,6 +79,10 @@ export function recordBrowserSnapshotRefs(refs: unknown): void {
 
 export function pauseBrowserFramesUntilNavigation(): void {
   state.framesPaused = true;
+}
+
+export function rememberBrowserFrame(sessionId: string, path: string): void {
+  if (!state.framesPaused) state.safeFrame = { sessionId, path };
 }
 
 /** A secret now sits in a field of this page; see `hideTypedSecrets`. */
@@ -125,6 +133,7 @@ export function resetBrowserPage(): void {
   state.title = '';
   state.refs = new Map();
   state.framesPaused = false;
+  state.safeFrame = null;
   state.typedSecrets = [];
 }
 
