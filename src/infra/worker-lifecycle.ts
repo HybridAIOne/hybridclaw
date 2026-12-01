@@ -1,7 +1,9 @@
 /**
  * Worker ownership and request leases survive callbacks, never process replacement.
- * Terminal workers cannot become idle or be claimed again. Unlike the warm pool,
- * this owns transitions, not capacity policy, spawning, IPC or durable session state.
+ * Terminal workers cannot become idle or be claimed again. A worker that announced
+ * its own shutdown (`retiring`) takes no more input, but the gateway's `stop()`
+ * still reaches it. Unlike the warm pool, this owns transitions, not capacity
+ * policy, spawning, IPC or durable session state.
  */
 import type { ActivityTracker } from './ipc.js';
 
@@ -10,7 +12,7 @@ type Execution = { requestId: string; activity: ActivityTracker };
 type WorkerState =
   | { kind: 'starting' | 'idle' }
   | { kind: 'executing'; execution: Execution }
-  | { kind: 'stopping'; execution?: Execution }
+  | { kind: 'retiring' | 'stopping'; execution?: Execution }
   | { kind: 'exited'; error: string; execution?: Execution };
 
 export class WorkerLifecycle {
@@ -54,7 +56,12 @@ export class WorkerLifecycle {
   }
 
   ready(now: number): void {
-    if (this.state.kind === 'stopping' || this.state.kind === 'exited') return;
+    if (
+      this.state.kind === 'retiring' ||
+      this.state.kind === 'stopping' ||
+      this.state.kind === 'exited'
+    )
+      return;
     this.readyAt = now;
     if (this.state.kind === 'starting') this.state = { kind: 'idle' };
     this.activity?.notify();
@@ -74,8 +81,9 @@ export class WorkerLifecycle {
       case 'executing':
         this.state = { kind: this.readyAt === null ? 'starting' : 'idle' };
         break;
+      case 'retiring':
       case 'stopping':
-        this.state = { kind: 'stopping' };
+        this.state = { kind: this.state.kind };
         break;
       case 'exited':
         this.state = { kind: 'exited', error: this.state.error };
@@ -84,11 +92,18 @@ export class WorkerLifecycle {
     return true;
   }
 
+  /** The worker said it is exiting on its own; nothing new may reach it. */
+  retire(): void {
+    if (this.state.kind === 'executing')
+      this.state = { kind: 'retiring', execution: this.state.execution };
+    else if (this.reusable) this.state = { kind: 'retiring' };
+  }
+
   stop(): boolean {
     if (this.state.kind === 'stopping' || this.state.kind === 'exited')
       return false;
     const execution =
-      this.state.kind === 'executing' ? this.state.execution : undefined;
+      'execution' in this.state ? this.state.execution : undefined;
     this.state = { kind: 'stopping', execution };
     return true;
   }

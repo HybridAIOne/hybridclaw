@@ -312,6 +312,7 @@ test('maintains target warm entries for recent agent traffic', () => {
     maxProcessCount: 3,
     agentId: 'agent_a',
     eligibility: {},
+    generation: warmPool.generation,
     stopEntries: vi.fn(),
     spawnWarm: (sessionId, agentId) => {
       spawned.push(`${agentId}:${sessionId}`);
@@ -338,6 +339,7 @@ test('does not maintain warm entries for ineligible requests', () => {
     maxProcessCount: 3,
     agentId: 'agent_a',
     eligibility: { bashProxy: { mode: 'docker-exec' } },
+    generation: warmPool.generation,
     stopEntries: vi.fn(),
     spawnWarm,
   });

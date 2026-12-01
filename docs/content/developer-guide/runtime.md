@@ -295,8 +295,15 @@ ownership and request leases. `container-runner.ts` and `host-runner.ts` only
 define how a worker starts, stops, reports memory and sees host URLs; the env
 both modes give a worker is built once in `src/infra/worker-env.ts`. Stop and
 exit are terminal for reuse; a late readiness marker or request finalizer
-cannot revive a stopped process or release a newer request. These are gateway
-process handles, not durable session state. A warm spare is claimed, and a
+cannot revive a stopped process or release a newer request. A worker that
+prints its shutting-down line (for example after its own idle deadline) is
+`retiring`: it gets no further turns, but a gateway stop still signals it. If a
+worker exits with the turn's `input.json` still unread, the turn never reached
+it; the gateway withdraws the file and runs the turn once on a fresh worker. A
+turn the worker had already read is never replayed. Host workers that ignore
+SIGTERM for 10 seconds get SIGKILL, the grace `docker stop` gives containers. A
+warm-pool refill from a turn still running at stop-all is dropped. These are
+gateway process handles, not durable session state. A warm spare is claimed, and a
 session's own worker reused, only while the env it was spawned with (the
 shared worker env and, in host mode, the stored runtime env) still matches what
 a new spawn for that request and its runtime scope would get; otherwise the

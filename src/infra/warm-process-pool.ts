@@ -82,6 +82,7 @@ function normalizeInteger(
 }
 
 export class WarmProcessPool<T extends WarmProcessPoolEntry> {
+  private clearCount = 0;
   private readonly entries = new Map<string, T>();
   private readonly traffic = new Map<string, TrafficSample[]>();
   private readonly phoneAgents = new Set<string>();
@@ -302,8 +303,14 @@ export class WarmProcessPool<T extends WarmProcessPoolEntry> {
     return evicted;
   }
 
+  /** Changes on every `clear()`, so a refill begun before it can tell. */
+  get generation(): number {
+    return this.clearCount;
+  }
+
   clear(): T[] {
     const entries = this.values();
+    this.clearCount += 1;
     this.entries.clear();
     this.stopSweep();
     return entries;
