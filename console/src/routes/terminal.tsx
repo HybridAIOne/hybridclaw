@@ -21,7 +21,16 @@ import { useAuth } from '../auth';
 import { Button } from '../components/button';
 import { PageHeader } from '../components/ui';
 
-type TerminalState = 'idle' | 'starting' | 'running' | 'stopping' | 'closed';
+/**
+ * One lifecycle per Start click. `error` lives on the phase that caused it, so
+ * a failed socket is `closed`, never `running` with an error banner.
+ */
+type TerminalPhase =
+  | { status: 'idle'; error: string | null }
+  | { status: 'starting' }
+  | { status: 'running' }
+  | { status: 'stopping' }
+  | { status: 'closed'; error: string | null };
 
 function disposeSocket(socketRef: MutableRefObject<WebSocket | null>): void {
   const socket = socketRef.current;
@@ -82,13 +91,20 @@ export function TerminalPage() {
   const socketRef = useRef<WebSocket | null>(null);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
   const sessionIdRef = useRef<string | null>(null);
-  const closeExpectedRef = useRef(false);
-  const [state, setState] = useState<TerminalState>('idle');
-  const [error, setError] = useState<string | null>(null);
+  // Each Start owns a controller; Stop, a new Start, and unmount abort it, and
+  // aborted attempts ignore their late responses and socket events.
+  const attemptRef = useRef<AbortController | null>(null);
+  const [phase, setPhase] = useState<TerminalPhase>({
+    status: 'idle',
+    error: null,
+  });
+  const state = phase.status;
+  const error = 'error' in phase ? phase.error : null;
 
   const disconnect = useCallback(
     async (stopOnServer: boolean): Promise<void> => {
-      closeExpectedRef.current = true;
+      attemptRef.current?.abort();
+      attemptRef.current = null;
       const activeSessionId = sessionIdRef.current;
       sessionIdRef.current = null;
 
@@ -185,23 +201,30 @@ export function TerminalPage() {
   const start = async (): Promise<void> => {
     if (state === 'starting' || state === 'running') return;
 
-    setError(null);
-    setState('starting');
+    setPhase({ status: 'starting' });
+    await disconnect(true);
+    const attempt = new AbortController();
+    attemptRef.current = attempt;
+    const live = () => !attempt.signal.aborted;
 
     try {
-      await disconnect(true);
       const dimensions = attachTerminal();
       const started = await startAdminTerminal(auth.token, dimensions);
+      if (!live()) {
+        // Stopped while the session was being created: end it server-side.
+        await stopAdminTerminal(auth.token, started.sessionId).catch(() => {});
+        return;
+      }
       sessionIdRef.current = started.sessionId;
 
       const socket = new WebSocket(
         adminTerminalSocketUrl(auth.token, started.sessionId),
       );
       socketRef.current = socket;
-      closeExpectedRef.current = false;
       const authToken = auth.token.trim();
 
       socket.addEventListener('open', () => {
+        if (!live()) return;
         if (authToken) {
           const message: AdminTerminalClientMessage = {
             type: 'auth',
@@ -209,7 +232,7 @@ export function TerminalPage() {
           };
           socket.send(JSON.stringify(message));
         }
-        setState('running');
+        setPhase({ status: 'running' });
         requestAnimationFrame(() => {
           refitTerminal(terminalRef, fitAddonRef, socketRef);
         });
@@ -220,6 +243,7 @@ export function TerminalPage() {
       });
 
       socket.addEventListener('message', (event) => {
+        if (!live()) return;
         let parsed: AdminTerminalServerMessage | null = null;
         try {
           parsed = JSON.parse(String(event.data)) as AdminTerminalServerMessage;
@@ -232,7 +256,7 @@ export function TerminalPage() {
           return;
         }
         if (parsed.type === 'exit') {
-          setState('closed');
+          setPhase({ status: 'closed', error: null });
           writeTerminalFooter(
             terminalRef,
             `\x1b[90m[terminal exited${parsed.exitCode == null ? '' : ` with code ${parsed.exitCode}`}${
@@ -241,7 +265,7 @@ export function TerminalPage() {
           );
         }
         if (parsed.type === 'shutdown') {
-          closeExpectedRef.current = true;
+          // The socket closes next; that close ends this attempt as `closed`.
           writeTerminalFooter(
             terminalRef,
             `\x1b[90m[service restarting, reconnect in ~${Math.ceil(parsed.restartExpectedMs / 1000)}s]\x1b[0m`,
@@ -250,24 +274,32 @@ export function TerminalPage() {
       });
 
       socket.addEventListener('close', () => {
+        if (!live()) return;
+        attemptRef.current = null;
+        attempt.abort();
         socketRef.current = null;
         sessionIdRef.current = null;
-        const wasExpected = closeExpectedRef.current;
-        closeExpectedRef.current = false;
-        if (!wasExpected) {
-          setState((current) => (current === 'idle' ? current : 'closed'));
-        }
+        resizeObserverRef.current?.disconnect();
+        resizeObserverRef.current = null;
+        setPhase((current) =>
+          current.status === 'closed'
+            ? current
+            : { status: 'closed', error: null },
+        );
       });
 
       socket.addEventListener('error', () => {
-        setError('Terminal websocket failed.');
+        if (!live()) return;
+        setPhase({ status: 'closed', error: 'Terminal websocket failed.' });
       });
     } catch (err) {
+      if (!live()) return;
       await disconnect(true);
       disposeTerminal(terminalRef, fitAddonRef);
-      closeExpectedRef.current = false;
-      setState('idle');
-      setError(err instanceof Error ? err.message : String(err));
+      setPhase({
+        status: 'idle',
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   };
 
@@ -275,10 +307,10 @@ export function TerminalPage() {
     if (state !== 'running' && state !== 'starting' && state !== 'closed') {
       return;
     }
-    setState('stopping');
+    setPhase({ status: 'stopping' });
     await disconnect(true);
     writeTerminalFooter(terminalRef, '\x1b[90m[terminal stopped]\x1b[0m');
-    setState('idle');
+    setPhase({ status: 'idle', error: null });
   };
 
   useEffect(() => {
