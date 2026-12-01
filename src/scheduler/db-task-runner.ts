@@ -138,45 +138,52 @@ export function fireDbTask(
   if (run === null) return;
   if (run && task.managed_key) resumeEdition(run);
   active.add(task.id);
+  // Success and failure are separate branches: an error while recording a
+  // run that succeeded must not mark it failed after it was marked done.
   dispatchDbTask(task, runner, run)
-    .then(() => {
-      deliveredEdition(run);
-      markJobSuccess(task.id);
-      if (run) recordRun(task, () => finishTaskRun(task, run));
-      if (task.run_at) deleteJob(task.id);
-    })
-    .catch((err) => {
-      const current = task.managed_key
-        ? getJob(task.id, { kind: 'scheduled_task' })
-        : null;
-      const stopped =
-        task.managed_key &&
-        (!current?.enabled ||
-          current.managed_scope !== task.managed_scope ||
-          current.managed_key !== task.managed_key);
-      // A run refused for lack of credit runs again once there is credit.
-      const failure = stopped
-        ? { disabled: false, consecutiveErrors: 0 }
-        : markJobFailure(task.id, MAX_CONSECUTIVE_FAILURES, err, {
-            counts: !outOfCredit(err),
-          });
-      if (run)
-        recordRun(task, () =>
-          finishTaskRun(task, run, {
-            error: err,
-            ...(failure.disabled
-              ? { pausedAfter: failure.consecutiveErrors }
-              : {}),
-          }),
-        );
-      logger.error({ taskId: task.id, err }, DB_TASK_FAILED[kind]);
-      if (failure.disabled) {
-        logger.warn(
-          { taskId: task.id, consecutiveErrors: failure.consecutiveErrors },
-          'Scheduled task auto-disabled after repeated failures',
-        );
-      }
-    })
+    .then(
+      () => {
+        deliveredEdition(run);
+        markJobSuccess(task.id);
+        if (run) recordRun(task, () => finishTaskRun(task, run));
+        if (task.run_at) deleteJob(task.id);
+      },
+      (err) => {
+        const current = task.managed_key
+          ? getJob(task.id, { kind: 'scheduled_task' })
+          : null;
+        const stopped =
+          task.managed_key &&
+          (!current?.enabled ||
+            current.managed_scope !== task.managed_scope ||
+            current.managed_key !== task.managed_key);
+        // A run refused for lack of credit runs again once there is credit.
+        const failure = stopped
+          ? { disabled: false, consecutiveErrors: 0 }
+          : markJobFailure(task.id, MAX_CONSECUTIVE_FAILURES, err, {
+              counts: !outOfCredit(err),
+            });
+        if (run)
+          recordRun(task, () =>
+            finishTaskRun(task, run, {
+              error: err,
+              ...(failure.disabled
+                ? { pausedAfter: failure.consecutiveErrors }
+                : {}),
+            }),
+          );
+        logger.error({ taskId: task.id, err }, DB_TASK_FAILED[kind]);
+        if (failure.disabled) {
+          logger.warn(
+            { taskId: task.id, consecutiveErrors: failure.consecutiveErrors },
+            'Scheduled task auto-disabled after repeated failures',
+          );
+        }
+      },
+    )
+    .catch((err) =>
+      logger.error({ taskId: task.id, err }, 'Recording a task run failed'),
+    )
     .finally(() => active.delete(task.id));
 }
 

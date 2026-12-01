@@ -230,3 +230,51 @@ test('refuses to roll back when the applied skill file was edited manually', asy
   );
   expect(getSkillAmendmentById(amendment.id)?.status).toBe('applied');
 });
+
+const SEED_PATH = {
+  staged: ['staged', []],
+  applied: ['applied', []],
+  rolled_back: ['applied', ['rolled_back']],
+  rejected: ['staged', ['rejected']],
+} as const;
+
+test.each([
+  ['staged', 'applied', true],
+  ['staged', 'rejected', true],
+  ['staged', 'rolled_back', false],
+  ['applied', 'applied', true],
+  ['applied', 'rolled_back', true],
+  ['applied', 'rejected', false],
+  ['applied', 'staged', false],
+  ['rolled_back', 'applied', false],
+  ['rejected', 'applied', false],
+] as const)('amendment status %s → %s allowed: %s', async (from, to, allowed) => {
+  context = await createAdaptiveSkillsTestContext();
+  const { createSkillAmendment, updateAmendmentStatus, getSkillAmendmentById } =
+    await import('../src/memory/db.ts');
+  const content = fs.readFileSync(context.skillFilePath, 'utf-8');
+  const [insertStatus, path] = SEED_PATH[from];
+  const created = createSkillAmendment({
+    skillName: context.skillName,
+    skillFilePath: context.skillFilePath,
+    status: insertStatus,
+    originalContent: content,
+    proposedContent: content,
+    originalContentHash: 'a',
+    proposedContentHash: 'b',
+    rationale: 'test',
+    diffSummary: 'test',
+    proposedBy: 'test',
+    guardVerdict: 'safe',
+    guardFindingsCount: 0,
+  });
+  for (const step of path) {
+    expect(
+      updateAmendmentStatus({ amendmentId: created.id, status: step }),
+    ).not.toBeNull();
+  }
+
+  const result = updateAmendmentStatus({ amendmentId: created.id, status: to });
+  expect(result !== null).toBe(allowed);
+  expect(getSkillAmendmentById(created.id)?.status).toBe(allowed ? to : from);
+});

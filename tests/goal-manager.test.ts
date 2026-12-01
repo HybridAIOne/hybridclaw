@@ -106,6 +106,33 @@ test('tracks turn verdicts and pause/resume lifecycle', () => {
   expect(resumed?.pausedReason).toBeNull();
 });
 
+test('a verdict counts only for the goal it judged', () => {
+  const judged = setThreadGoal({
+    threadId: 'thread-v',
+    goalText: 'triage the queue',
+    maxTurns: 3,
+    setterActor: { type: 'user', id: 'user_a' },
+    targetAgentId: 'agent-a',
+  });
+  // The goal was replaced while the judge ran: its row has another createdAt.
+  const stale = recordThreadGoalTurn({
+    threadId: 'thread-v',
+    verdict: 'done',
+    reason: 'finished',
+    createdAt: `${judged.createdAt}-replaced`,
+  });
+  expect(stale).toBeNull();
+  expect(getThreadGoal('thread-v')?.turnsUsed).toBe(0);
+
+  const current = recordThreadGoalTurn({
+    threadId: 'thread-v',
+    verdict: 'active',
+    reason: 'more work remains',
+    createdAt: judged.createdAt,
+  });
+  expect(current?.turnsUsed).toBe(1);
+});
+
 test('status transitions do not revive terminal goals', () => {
   setThreadGoal({
     threadId: 'thread-terminal',

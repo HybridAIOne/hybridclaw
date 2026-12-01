@@ -235,6 +235,46 @@ describe('A2A inbox dispatch processor', () => {
     });
   });
 
+  test('fails dispatches a stopped gateway left running, but not in-flight ones', async () => {
+    const { dispatchStore, dispatcher } = await loadDispatchModules();
+    const left = dispatchStore.enqueueA2AInboxDispatch(
+      a2aEnvelope('msg-dispatch-left-running'),
+    );
+    dispatchStore.persistA2AInboxDispatchItem({
+      ...left,
+      status: 'running',
+      attempts: 1,
+    });
+    dispatchStore.enqueueA2AInboxDispatch(
+      a2aEnvelope('msg-dispatch-in-flight', { thread_id: 'thread-other' }),
+    );
+    let release: () => void = () => {};
+    const dispatch = vi.fn(
+      () =>
+        new Promise<{ status: 'success' }>((resolve) => {
+          release = () => resolve({ status: 'success' });
+        }),
+    );
+    const drain = dispatcher.processA2AInboxDispatchQueue({ dispatch });
+    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
+
+    expect(dispatcher.failInterruptedA2AInboxDispatches()).toBe(1);
+    const [failed] = dispatchStore.listA2AInboxDispatchItems({
+      status: 'failed',
+    });
+    expect(failed?.id).toBe(left.id);
+    expect(
+      dispatchStore.listA2AInboxDispatchItems({ status: 'running' }),
+    ).toHaveLength(1);
+
+    release();
+    await drain;
+    expect(
+      dispatchStore.listA2AInboxDispatchItems({ status: 'succeeded' }),
+    ).toHaveLength(1);
+    expect(dispatcher.failInterruptedA2AInboxDispatches()).toBe(0);
+  });
+
   test('stores ack envelopes without auto-dispatching them', async () => {
     const { dispatchStore, dispatcher } = await loadDispatchModules();
     dispatchStore.enqueueA2AInboxDispatch(

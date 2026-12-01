@@ -178,18 +178,22 @@ export function finishTaskRun(
   failure?: { error: unknown; pausedAfter?: number },
 ): void {
   const now = iso(Date.now());
-  withMemoryDatabase((db) => {
+  // Only a running run ends: a run that already ended (done, skipped, or
+  // failed by interruptTaskRuns) keeps its outcome and is not announced twice.
+  const ended = withMemoryDatabase((db) => {
     if (failure)
-      db.prepare(
-        "UPDATE task_runs SET outcome = 'failed', error = ?, ended_at = ? WHERE id = ?",
-      ).run(shortError(failure.error), now, id);
-    else
-      db.prepare(
-        "UPDATE task_runs SET outcome = CASE outcome WHEN 'running' THEN 'done' ELSE outcome END, ended_at = ? WHERE id = ?",
-      ).run(now, id);
+      return db
+        .prepare(
+          "UPDATE task_runs SET outcome = 'failed', error = ?, ended_at = ? WHERE id = ? AND outcome = 'running'",
+        )
+        .run(shortError(failure.error), now, id).changes;
+    db.prepare(
+      "UPDATE task_runs SET outcome = CASE outcome WHEN 'running' THEN 'done' ELSE outcome END, ended_at = ? WHERE id = ?",
+    ).run(now, id);
+    return 0;
   });
   // The run's own failure line already told the chat it is out of credit.
-  if (failure && !outOfCredit(failure.error))
+  if (failure && ended > 0 && !outOfCredit(failure.error))
     notice(task, [id], {
       kind: 'failed',
       dueAt: dueAtOf(id),
@@ -211,11 +215,15 @@ export function interruptTaskRuns(): void {
   );
   const error = 'The runtime stopped during the run.';
   for (const row of rows) {
-    withMemoryDatabase((db) => {
-      db.prepare(
-        "UPDATE task_runs SET outcome = 'failed', error = ?, ended_at = ? WHERE id = ?",
-      ).run(error, iso(Date.now()), row.id);
-    });
+    const ended = withMemoryDatabase(
+      (db) =>
+        db
+          .prepare(
+            "UPDATE task_runs SET outcome = 'failed', error = ?, ended_at = ? WHERE id = ? AND outcome = 'running'",
+          )
+          .run(error, iso(Date.now()), row.id).changes,
+    );
+    if (ended === 0) continue;
     const task = getJob(row.task_id, { kind: 'scheduled_task' });
     if (task)
       notice(task, [row.id], { kind: 'failed', dueAt: dueAtOf(row.id), error });

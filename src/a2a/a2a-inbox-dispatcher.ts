@@ -75,6 +75,9 @@ type DispatchOutcome =
 let a2aInboxDispatchProcessorTimer: ReturnType<typeof setInterval> | null =
   null;
 let a2aInboxDispatchProcessorRunning = false;
+// Items this process is dispatching right now. A persisted `running` item that
+// is not in here was left by a process that stopped mid-dispatch.
+const dispatchingItemIds = new Set<string>();
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -450,6 +453,7 @@ async function processA2AInboxDispatchItem(
     dispatchRunId,
   };
   persistA2AInboxDispatchItem(running);
+  dispatchingItemIds.add(running.id);
   recordDispatchAudit({
     item: running,
     eventType: 'a2a.dispatch.start',
@@ -527,7 +531,30 @@ async function processA2AInboxDispatchItem(
       nextAttemptAt: retry ? next.nextAttemptAt : undefined,
     });
     return retry ? 'retried' : 'failed';
+  } finally {
+    dispatchingItemIds.delete(running.id);
   }
+}
+
+/**
+ * Fails items a stopped process left `running`. They are not dispatched again:
+ * the recipient agent may already have acted on them (same rule as
+ * interrupted task runs and stale delegation jobs). Left alone they would stay
+ * `running` forever and keep counting toward the thread's loop budget.
+ */
+export function failInterruptedA2AInboxDispatches(now = new Date()): number {
+  let failed = 0;
+  for (const item of listA2AInboxDispatchItems({ status: 'running' })) {
+    if (dispatchingItemIds.has(item.id)) continue;
+    markTerminal({
+      item,
+      status: 'failed',
+      now,
+      reason: 'The gateway stopped during dispatch.',
+    });
+    failed += 1;
+  }
+  return failed;
 }
 
 export async function processA2AInboxDispatchQueue(
@@ -617,6 +644,13 @@ export function startA2AInboxDispatchProcessor(
   intervalMs = A2A_INBOX_DISPATCH_DRAIN_INTERVAL_MS,
 ): void {
   stopA2AInboxDispatchProcessor();
+  const interrupted = failInterruptedA2AInboxDispatches();
+  if (interrupted > 0) {
+    logger.warn(
+      { interrupted },
+      'Failed A2A inbox dispatches interrupted by a gateway stop',
+    );
+  }
   const normalizedIntervalMs =
     parsePositiveInteger(intervalMs) ?? A2A_INBOX_DISPATCH_DRAIN_INTERVAL_MS;
   void drainA2AInboxDispatch('startup', dispatch);
