@@ -65,7 +65,9 @@ export function useVoiceSession(options: {
   }, []);
 
   const start = useCallback(async () => {
-    if (socketRef.current) return;
+    // pipelineRef is set before the mic await, so a second start (or one
+    // racing a slow permission prompt) cannot open a second mic.
+    if (socketRef.current || pipelineRef.current) return;
     setError(null);
     setStatus('connecting');
     const pipeline = new VoiceAudioPipeline();
@@ -88,10 +90,17 @@ export function useVoiceSession(options: {
         if (pendingAudio.length > PENDING_AUDIO_LIMIT) pendingAudio.shift();
       });
     } catch {
-      pipelineRef.current = null;
       pipeline.stop();
+      if (pipelineRef.current !== pipeline) return;
+      pipelineRef.current = null;
       setError('Microphone access was denied.');
       setStatus('error');
+      return;
+    }
+    // stop() (close, session switch, unmount) ran while the mic was opening:
+    // this attempt is over, so release the mic it just got.
+    if (pipelineRef.current !== pipeline) {
+      pipeline.stop();
       return;
     }
     const socket = new WebSocket(chatVoiceSocketUrl());
