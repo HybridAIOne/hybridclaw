@@ -4160,6 +4160,7 @@ function describeMcpServerAuth(status: McpOAuthStatus): string {
   if (status.method !== 'oauth') return '';
   if (status.state === 'connected') return ' · oauth: connected';
   if (status.state === 'expired') return ' · oauth: expired';
+  if (status.state === 'refresh_failed') return ' · oauth: refresh failed';
   return ' · oauth: login required';
 }
 
