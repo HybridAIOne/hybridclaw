@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.45.2',
+  version: '0.45.3',
   highlights: [
-    'Use a website sign-in once',
-    'Confirm browser downloads',
-    'Resend interrupted approvals',
-    'Cancel voice during mic setup',
+    'Clearer browser takeover status',
+    'More reliable channel restarts',
+    'Cancel pending sign-ins',
+    'Recover unread chat turns',
   ],
 } as const;
 

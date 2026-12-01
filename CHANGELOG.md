@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+## [0.45.3](https://github.com/HybridAIOne/hybridclaw/tree/v0.45.3) - 2026-12-01
+
+### Changed
+
+- **API migration:** Clients must send the pending prompt's `approvalId`
+  alongside `sessionId` in `POST /api/interactive-escalations/resume` and
+  in `POST /api/interactive-escalations/sms-reply` when targeting a session
+  explicitly. Read both IDs from `GET /api/interactive-escalations`. A missing
+  `approvalId` returns HTTP 400. An answer for a different prompt returns
+  HTTP 409 (#2399).
+- Browser takeover reports whether the user handed control back, the
+  handoff timed out, a newer takeover replaced it, or the gateway lost it.
+  The `browser_take_over` result exposes the reason in `ended` (#2399).
+
+### Fixed
+
+- Interactive escalation answers apply only to the prompt they were sent
+  for. A pending prompt stays in place if another request arrives (#2399).
+- Stopping a managed Cloudflare tunnel cancels pending reconnects and cleans
+  up `cloudflared` processes that were still starting (#2394).
+- The console terminal reports when its connection closes and honors Stop
+  during startup. You can cancel a pending Google or MCP sign-in, and an
+  agent-to-agent delivery chip shows “Not confirmed” if polling ends before
+  delivery is confirmed (#2395).
+- Concurrent MCP clients share one token refresh per server. Signing out
+  cancels an in-progress sign-in, and failed refreshes appear in MCP status
+  (#2396).
+- Channel restarts keep Slack connection status accurate, avoid duplicate
+  Telegram polling, and keep Signal's pairing QR current. An email connection
+  stops retrying after its first login attempt is rejected (#2397).
+- If an idle agent worker exits before reading your next turn, the gateway
+  retries the turn once on a fresh worker (#2398).
+
 ## [0.45.2](https://github.com/HybridAIOne/hybridclaw/tree/v0.45.2) - 2026-11-30
 
 ### Added
