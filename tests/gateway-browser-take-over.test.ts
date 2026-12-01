@@ -280,3 +280,19 @@ test.each([
   expect(opened.status).toBe(409);
   expect(String(opened.body.error)).toContain('browser_sign_in');
 });
+
+test('a replaced or unknown take-over reports expired, not finished', async () => {
+  const first = await post(takeOver.TAKE_OVER_OPEN_PATH, {
+    sessionId: 'main-abc',
+    port: browserPort,
+  });
+  await post(takeOver.TAKE_OVER_OPEN_PATH, {
+    sessionId: 'main-abc',
+    port: browserPort,
+  });
+  for (const id of [first.body.id, 'unknown-id']) {
+    expect(
+      (await post(takeOver.TAKE_OVER_STATUS_PATH, { id })).body,
+    ).toEqual({ state: 'expired', remember: false });
+  }
+});

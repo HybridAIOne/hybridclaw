@@ -183,6 +183,36 @@ describe('A2A inbox dispatch processor', () => {
     ).toHaveLength(1);
   });
 
+  test('fails items an earlier process left running, not ones this process runs', async () => {
+    const { dispatchStore, dispatcher } = await loadDispatchModules();
+    const interrupted = dispatchStore.enqueueA2AInboxDispatch(
+      a2aEnvelope('msg-dispatch-interrupted'),
+    );
+    const live = dispatchStore.enqueueA2AInboxDispatch(
+      a2aEnvelope('msg-dispatch-live'),
+    );
+    dispatchStore.persistA2AInboxDispatchItem({
+      ...interrupted,
+      status: 'running',
+      startedAt: '2000-01-01T00:00:00.000Z',
+    });
+    dispatchStore.persistA2AInboxDispatchItem({
+      ...live,
+      status: 'running',
+      startedAt: new Date(Date.now() + 1_000).toISOString(),
+    });
+
+    expect(dispatcher.failInterruptedA2AInboxDispatches()).toBe(1);
+    expect(dispatcher.failInterruptedA2AInboxDispatches()).toBe(0);
+
+    const failed = dispatchStore.getA2AInboxDispatchItem(interrupted.id);
+    expect(failed?.status).toBe('failed');
+    expect(failed?.lastError).toBeTruthy();
+    expect(dispatchStore.getA2AInboxDispatchItem(live.id)?.status).toBe(
+      'running',
+    );
+  });
+
   test('fails closed when the recipient does not resolve to a local agent', async () => {
     const { dispatchStore, dispatcher } = await loadDispatchModules();
     dispatchStore.enqueueA2AInboxDispatch(

@@ -5,12 +5,15 @@
  * A full-auto collision recovery denies one call before creating a prompt;
  * it never executes that call or grants consent for a later retry.
  */
-import type { ApprovalMode } from '@hybridclaw/shared/approval-mode';
+import type { ApprovalMode } from '@hybridclaw/contracts/approval-mode';
 import type {
   ToolApprovalEvaluation,
   ToolCallContext,
 } from './approval-policy.js';
 import { FILE_WRITE_CONFLICT_ACTION_PREFIX } from './file-write-conflicts.js';
+
+export const NO_APPROVER_REASON =
+  'another bot or a webhook started this turn, so no person can approve this step';
 
 export function observeLearningApproval(
   evaluation: ToolApprovalEvaluation,
@@ -83,8 +86,8 @@ export function resolveApprovalPrompt(
       ...evaluation,
       decision: 'denied',
       escalationRoute: 'policy_denial',
-      reason:
-        'another bot or a webhook started this turn, so no person can approve this step',
+      reason: NO_APPROVER_REASON,
+      approvalUnavailable: context.helpers.approvalMode() === 'full',
     };
   }
   const request = context.helpers.getOrCreatePending({

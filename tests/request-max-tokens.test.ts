@@ -104,3 +104,24 @@ runSharedContract(
   resolveProviderRequestMaxTokens,
   DEFAULT_ANTHROPIC_PROVIDER_MAX_TOKENS,
 );
+
+test.each([
+  [undefined, 131_072],
+  [0, 131_072],
+  [Number.NaN, 131_072],
+  [Number.POSITIVE_INFINITY, 131_072],
+  [16_384, 16_384],
+  [32_768, 32_768],
+  [131_072, 131_072],
+  [262_144, 262_144],
+])('Nebius reserves bounded reasoning and answer output with limit %s', (discoveredMaxTokens, expected) => {
+  expect(resolveProviderRequestMaxTokens({
+    model: 'nebius/zai-org/GLM-5.3-Flash',
+    discoveredMaxTokens,
+  })).toBe(expected);
+});
+
+test('Nebius models outside the verified GLM family retain their provider defaults', () => {
+  expect(resolveProviderRequestMaxTokens({model: 'nebius/google/gemma-3-27b-it'})).toBeUndefined();
+  expect(resolveProviderRequestMaxTokens({model: 'nebius/google/gemma-3-27b-it', discoveredMaxTokens: 8192})).toBe(8192);
+});

@@ -74,6 +74,26 @@ export function messageToolTarget(
   return undefined;
 }
 
+// A Discord channel is also spelled `<#id>`, `channel:id` or `discord:id`.
+function channelKey(value: string): string {
+  return value
+    .replace(/^<#(\d+)>$/, '$1')
+    .replace(/^(?:channel|discord):(\d+)$/i, '$1');
+}
+
+/** Who a message-tool call names besides the conversation's own channel. */
+export function messageToolOutsideTarget(
+  args: Record<string, unknown>,
+  currentChannelId: string | undefined,
+): string | undefined {
+  const current = currentChannelId ? channelKey(currentChannelId) : undefined;
+  for (const key of MESSAGE_TARGET_KEYS) {
+    const value = stringValue(args[key]);
+    if (value && channelKey(value) !== current) return value;
+  }
+  return undefined;
+}
+
 /** The address a message-tool send mails to, when its target is one. */
 export function messageToolEmailTarget(
   args: Record<string, unknown>,
@@ -205,8 +225,22 @@ function project(args: Record<string, unknown>): Record<string, unknown> {
 export function approvalReviewArguments(
   toolName: string,
   argsJson: string,
+  description?: string,
 ): string | undefined {
   if (toolName === INBOX_CLEANUP_TOOL) return inboxCleanupReview(argsJson);
+  if (toolName === 'bash') {
+    // The whole command, verbatim, since the preview is cut short. The model's
+    // description travels beside it, labelled, so a card can word its own ask.
+    try {
+      const args: unknown = JSON.parse(argsJson);
+      const command = isRecord(args) ? stringValue(args.command) : undefined;
+      return command
+        ? bounded({ command, ...(description ? { description } : {}) })
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  }
   if (toolName === 'message') {
     try {
       const args: unknown = JSON.parse(argsJson);

@@ -8,6 +8,7 @@
  */
 
 import path from 'node:path';
+import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import { createA2AEnvelope } from '../a2a/envelope.js';
 import {
   isA2ALocalModeEnabled,
@@ -39,6 +40,7 @@ import {
   emitToolExecutionAuditEvents,
   makeAuditRunId,
   recordAuditEvent,
+  turnToolSummary,
 } from '../audit/audit-events.js';
 import { resolveChannelTargetKind } from '../channels/channel-descriptors.js';
 import {
@@ -103,8 +105,10 @@ import {
   type ResolvedLadder,
   resolveLadder,
 } from '../providers/model-routing.js';
-import { recordRoutingLatency } from '../routing/latency.js';
+import { recordWorkerRoutingLatency } from '../routing/latency.js';
 import { selectRoutingPolicy } from '../routing/policy.js';
+import { outOfCredit, outOfCreditReply } from '../scheduler/out-of-credit.js';
+import { getLinkedConnectorDirectory } from '../scopes/scope-connectors.js';
 import {
   isScopeRunError,
   resolveScopeRun,
@@ -115,7 +119,6 @@ import {
   chatTypeFromSessionKey,
 } from '../session/session-context.js';
 import { startSessionTitle } from '../session/session-title.js';
-import { estimateTokenCountFromMessages } from '../session/token-efficiency.js';
 import { buildEligibleSkillCatalog } from '../skills/skill-catalog.js';
 import {
   expandResolvedSkillInvocation,
@@ -153,9 +156,11 @@ import {
   enqueueTokenUsage,
   readCacheTokenUsage,
 } from '../usage/token-usage-buffer.js';
+import { recordWorkerAuxiliaryUsage } from '../usage/worker-model-usage.js';
 import { parseJsonObject } from '../utils/json-object.js';
 import {
   ensureBootstrapFiles,
+  readUserTimezone,
   resolveStartupBootstrapFile,
 } from '../workspace.js';
 import {
@@ -165,6 +170,7 @@ import {
 } from './agent-addressing.js';
 import { enforceAgentBudgetHardStop } from './agent-budget-hard-stop.js';
 import {
+  ASK_QUESTIONS_TOOL,
   DRAFT_TRANSFER_TOOL,
   SHOW_DASHBOARD_TOOL,
   SHOW_WIDGET_TOOL,
@@ -448,12 +454,29 @@ function receiptOf(
   return { receipt: turnReceiptFromExecutions(toolExecutions) };
 }
 
+// Streamed tool progress stands in for executions a failed turn never returned.
+function errorTurnToolSummary(
+  toolExecutions: readonly ToolExecution[],
+  observed: readonly ErrorTurnToolRecord[],
+): ReturnType<typeof turnToolSummary> {
+  return turnToolSummary(
+    toolExecutions.length > 0
+      ? toolExecutions
+      : observed.map(({ name, outcome }) => ({
+          name,
+          isError: outcome === 'failed',
+          blocked: outcome === 'blocked',
+        })),
+  );
+}
+
 /**
- * `show_slide_samples`, `show_widget`, `draft_transfer`, `estimate_cost` and
- * `show_dashboard` need a client that draws them: a card of slide pictures to
- * pick from, a live widget under the reply, a transfer card with a GiroCode, a
- * cost estimate card, or a dashboard. Only the Hy app (`client: "mobile"`)
- * does. Elsewhere the agent answers in words.
+ * `show_slide_samples`, `show_widget`, `draft_transfer`, `ask_questions`,
+ * `estimate_cost` and `show_dashboard` need a client that draws them: a card
+ * of slide pictures to pick from, a live widget under the reply, a transfer
+ * card with a GiroCode, a card of questions, a cost estimate card, or a
+ * dashboard. Only the Hy app (`client: "mobile"`) does. Elsewhere the agent
+ * answers in words.
  */
 function blockAppOnlyToolsUnlessApp(
   blockedTools: string[] | undefined,
@@ -465,6 +488,7 @@ function blockAppOnlyToolsUnlessApp(
     'show_slide_samples',
     SHOW_WIDGET_TOOL,
     DRAFT_TRANSFER_TOOL,
+    ASK_QUESTIONS_TOOL,
     'estimate_cost',
     SHOW_DASHBOARD_TOOL,
   ];
@@ -824,11 +848,13 @@ async function handleGatewayMessageInner(
   ) {
     return agentScopeError(session.agent_id);
   }
-  const addressed = resolveAgentAddressing({
-    content: req.content,
-    currentAgentId: session.agent_id || req.agentId || DEFAULT_AGENT_ID,
-    fromAgentId: session.agent_id || DEFAULT_AGENT_ID,
-  });
+  const addressed = req.dryRun
+    ? ({ kind: 'none', content: req.content } as const)
+    : resolveAgentAddressing({
+        content: req.content,
+        currentAgentId: session.agent_id || req.agentId || DEFAULT_AGENT_ID,
+        fromAgentId: session.agent_id || DEFAULT_AGENT_ID,
+      });
   if (allowedAgentIds) {
     if (addressed.kind === 'fanout') {
       return agentScopeError(`@${addressed.alias}`);
@@ -1064,8 +1090,11 @@ async function handleGatewayMessageInner(
     sessionId: req.sessionId,
     executionSessionId: req.executionSessionId,
     workspaceOverrides: req,
+    executionDeadlineAtMs: req.executionDeadlineAtMs,
+    maxWallClockMs: req.maxWallClockMs,
     abortSignal: req.abortSignal,
     steerInbox,
+    onToolProgress: (event) => emitGatewayToolProgress(event),
   });
   const resolvedRequest = resolveAgentForRequest({
     agentId: req.agentId,
@@ -1219,6 +1248,8 @@ async function handleGatewayMessageInner(
   }
   // A scoped chat runs in its scope's workspace with its connector limits,
   // and never reaches memory kept for the user as a whole.
+  // Which mail accounts the agent may send from; read beside the rest.
+  const mailConnectors = getLinkedConnectorDirectory();
   let scopeRun: Awaited<ReturnType<typeof resolveScopeRun>>;
   try {
     scopeRun = await resolveScopeRun(
@@ -1367,7 +1398,7 @@ async function handleGatewayMessageInner(
     });
   }
   const turnIndex = session.message_count + 1;
-  if (turnIndex === 1) {
+  if (turnIndex === 1 && !req.dryRun) {
     if (pluginManager) {
       await pluginManager.notifySessionStart({
         sessionId: req.sessionId,
@@ -1392,7 +1423,7 @@ async function handleGatewayMessageInner(
       chatbotId,
       model,
       userContent,
-      isFirstTurn: turnIndex === 1 && !session.title,
+      isFirstTurn: turnIndex === 1 && !session.title && !req.dryRun,
     });
   const explicitModelPinned = Boolean(
     req.model?.trim() || session.model?.trim() || onboardingModelPinned,
@@ -1469,9 +1500,10 @@ async function handleGatewayMessageInner(
         userMedia: blockedMedia,
         userSource: userTurnSource(req),
         resultText,
-        toolCallCount: 0,
+        toolExecutions: [],
         startedAt,
         replaceBuiltInMemory: pluginMemoryBehavior.replacesBuiltInMemory,
+        dryRun: req.dryRun,
       });
       startTitle(routingUserContent)?.persist();
       const result: GatewayChatResult = {
@@ -1521,6 +1553,7 @@ async function handleGatewayMessageInner(
     };
     const classifierInput = {
       text: req.content,
+      sessionId: req.sessionId,
       hasPrivateContext: Boolean(
         media.length ||
           contextRefResult.message !== userTurnContent ||
@@ -1729,10 +1762,11 @@ async function handleGatewayMessageInner(
       username: req.username,
       mediaCount: media.length,
       source,
+      ...(req.dryRun ? { dryRun: true } : {}),
     },
   });
   const onboardingAuditContext =
-    startupBootstrapFile === 'BOOTSTRAP.md'
+    startupBootstrapFile === 'BOOTSTRAP.md' && !req.dryRun
       ? {
           sessionId: req.sessionId,
           runId,
@@ -1966,6 +2000,7 @@ async function handleGatewayMessageInner(
     },
     allowedTools: promptPartDefaults.toolsDisabled ? [] : req.allowedTools,
     blockedTools,
+    mailConnectors: await mailConnectors,
   });
   let historyStart = 0;
   while (messages[historyStart]?.role === 'system') historyStart += 1;
@@ -1984,7 +2019,7 @@ async function handleGatewayMessageInner(
       historyBudgetTokens: historyStats.budgetTokens,
       historyTruncated,
       promptOverheadTokens,
-      historyEstimatedTokens: estimateTokenCountFromMessages(
+      historyEstimatedTokens: estimateMessageTokens(
         messages.slice(historyStart),
       ),
       canonicalSummaryIncluded:
@@ -2088,9 +2123,10 @@ async function handleGatewayMessageInner(
         userMedia: media,
         userSource: userTurnSource(req),
         resultText,
-        toolCallCount: 0,
+        toolExecutions: [],
         startedAt,
         replaceBuiltInMemory: pluginMemoryBehavior.replacesBuiltInMemory,
+        dryRun: req.dryRun,
       });
       const result: GatewayChatResult = {
         status: 'success',
@@ -2280,6 +2316,7 @@ async function handleGatewayMessageInner(
         skipContainerSystemPrompt: promptPartDefaults.promptMode === 'none',
         maxTokens: req.maxTokens,
         maxWallClockMs: req.maxWallClockMs,
+        executionDeadlineAtMs: activeGatewayRequest.executionDeadlineAtMs,
         inactivityTimeoutMs: req.inactivityTimeoutMs,
         bashProxy: req.bashProxy,
         channelId: req.channelId,
@@ -2287,6 +2324,7 @@ async function handleGatewayMessageInner(
         browserProvider: resolveTurnBrowserProvider(req.client),
         ralphMaxIterations: resolveSessionRalphIterations(session),
         approvalMode,
+        dryRun: req.dryRun,
         ...approvalReplyContext(req, userTurnContent),
         approvalReplyDecision: connectorReply,
         fullAutoNeverApproveTools: neverAutoApproveTools,
@@ -2388,52 +2426,13 @@ async function handleGatewayMessageInner(
       }
     } else {
       startRoutingTraceAttempt(model);
-      output = await runAgent({
-        sessionId: req.executionSessionId || req.sessionId,
-        runId,
-        messages,
-        chatbotId,
-        enableRag,
-        executorModeOverride: req.executorModeOverride,
+      output = await invokeAgent({
         model,
-        reasoningEffort: req.reasoningEffort,
-        agentId,
-        addressEnvelope: req.addressEnvelope,
-        workspacePathOverride,
-        workspaceDisplayRootOverride: req.workspaceDisplayRootOverride,
-        runtimeScope: scopeRunAgentParams(scopeRun).runtimeScope,
-        skipContainerSystemPrompt: promptPartDefaults.promptMode === 'none',
-        maxTokens: req.maxTokens,
-        maxWallClockMs: req.maxWallClockMs,
-        inactivityTimeoutMs: req.inactivityTimeoutMs,
-        bashProxy: req.bashProxy,
-        channelId: req.channelId,
-        client: req.client,
-        browserProvider: resolveTurnBrowserProvider(req.client),
-        ralphMaxIterations: resolveSessionRalphIterations(session),
-        approvalMode,
-        ...approvalReplyContext(req, userTurnContent),
-        approvalReplyDecision: connectorReply,
-        fullAutoNeverApproveTools: neverAutoApproveTools,
-        scheduleSideEffectsEnabled: !isGoalContinuationSource(source),
-        background: isGoalContinuationSource(source),
-        skillCatalog: buildEligibleSkillCatalog(skills),
-        allowedTools: promptPartDefaults.toolsDisabled ? [] : req.allowedTools,
-        toolCallLimits: req.toolCallLimits,
-        blockedTools,
+        chatbotId,
         onTextDelta: emitTextDeltas,
         onThinkingDelta: emitThinkingDeltas,
         onToolProgress,
         onApprovalProgress,
-        abortSignal: activeGatewayRequest.signal,
-        media,
-        readableMediaPaths: collectEarlierAttachments(history).map(
-          (item) => item.path,
-        ),
-        audioTranscriptsPrepended: audioPrelude.transcripts.length > 0,
-        pluginTools: pluginManager?.getToolDefinitions() ?? [],
-        escalationTarget: resolveAgentEscalationTarget(resolvedAgent.id),
-        steerInbox,
       });
     }
     replyFetches.finish(output.toolExecutions);
@@ -2456,7 +2455,7 @@ async function handleGatewayMessageInner(
     const toolExecutions = output.toolExecutions || [];
     hatchingCompletion = recordBootstrapHatchingTurnResult({
       agentId,
-      bootstrapFile: startupBootstrapFile,
+      bootstrapFile: req.dryRun ? null : startupBootstrapFile,
       toolExecutions,
       turnSucceeded: output.status === 'success',
     });
@@ -2533,8 +2532,7 @@ async function handleGatewayMessageInner(
         tokenUsage: output.tokenUsage,
         usage: usagePayload,
       });
-      if (output.status === 'success' && toolExecutions.length === 0)
-        recordRoutingLatency(model, executionDurationMs);
+      recordWorkerRoutingLatency(model, executionDurationMs, output);
       finishRoutingTraceAttempt({
         model,
         status: output.status === 'success' ? 'success' : 'error',
@@ -2542,16 +2540,11 @@ async function handleGatewayMessageInner(
         inputTokens: firstNumber([usagePayload.promptTokens]) ?? undefined,
         outputTokens: firstNumber([usagePayload.completionTokens]) ?? undefined,
         totalTokens: firstNumber([usagePayload.totalTokens]) ?? undefined,
-        cacheReadTokens: output.tokenUsage?.apiCacheUsageAvailable
-          ? output.tokenUsage.apiCacheReadTokens
-          : undefined,
-        cacheWriteTokens: output.tokenUsage?.apiCacheUsageAvailable
-          ? output.tokenUsage.apiCacheWriteTokens
-          : undefined,
+        ...readCacheTokenUsage(output.tokenUsage),
         tokensEstimated: !output.tokenUsage?.apiUsageAvailable,
         costUsd: extractExplicitUsageCostUsd(output.tokenUsage) ?? undefined,
         costSource: explicitUsageCostSource(output.tokenUsage),
-        modelCalls: output.tokenUsage?.modelCalls,
+        modelCalls: firstNumber([usagePayload.modelCalls]) ?? undefined,
       });
       enqueueTokenUsage({
         ...usageAttribution,
@@ -2570,11 +2563,11 @@ async function handleGatewayMessageInner(
       for (let index = 0; index < routingAttempts.length; index += 1) {
         const attempt = routingAttempts[index];
         const attemptToolExecutions = attempt.output.toolExecutions || [];
-        if (
-          attempt.output.status === 'success' &&
-          attemptToolExecutions.length === 0
-        )
-          recordRoutingLatency(attempt.model, attempt.durationMs);
+        recordWorkerRoutingLatency(
+          attempt.model,
+          attempt.durationMs,
+          attempt.output,
+        );
         const usagePayload = buildTokenUsageAuditPayload(
           messages,
           attempt.output.result,
@@ -2613,17 +2606,12 @@ async function handleGatewayMessageInner(
           outputTokens:
             firstNumber([usagePayload.completionTokens]) ?? undefined,
           totalTokens: firstNumber([usagePayload.totalTokens]) ?? undefined,
-          cacheReadTokens: attempt.output.tokenUsage?.apiCacheUsageAvailable
-            ? attempt.output.tokenUsage.apiCacheReadTokens
-            : undefined,
-          cacheWriteTokens: attempt.output.tokenUsage?.apiCacheUsageAvailable
-            ? attempt.output.tokenUsage.apiCacheWriteTokens
-            : undefined,
+          ...readCacheTokenUsage(attempt.output.tokenUsage),
           tokensEstimated: !attempt.output.tokenUsage?.apiUsageAvailable,
           costUsd:
             extractExplicitUsageCostUsd(attempt.output.tokenUsage) ?? undefined,
           costSource: explicitUsageCostSource(attempt.output.tokenUsage),
-          modelCalls: attempt.output.tokenUsage?.modelCalls,
+          modelCalls: firstNumber([usagePayload.modelCalls]) ?? undefined,
         });
         enqueueTokenUsage({
           ...usageAttribution,
@@ -2644,6 +2632,15 @@ async function handleGatewayMessageInner(
         });
       }
     }
+    await recordWorkerAuxiliaryUsage({
+      ...usageAttribution,
+      sessionId: req.sessionId,
+      agentId,
+      auditRunId: runId,
+      usages: (routingAttempts ?? [{ output }]).map(
+        (attempt) => attempt.output.tokenUsage,
+      ),
+    });
     tail.mark('usageAccounting');
     for (const event of buildMediaGenerationUsageEvents({
       sessionId: req.sessionId,
@@ -2653,7 +2650,7 @@ async function handleGatewayMessageInner(
     })) {
       enqueueTokenUsage({ ...event, ...usageAttribution });
     }
-    if (observedSkillName) {
+    if (observedSkillName && !req.dryRun) {
       try {
         recordSkillExecution({
           skillName: observedSkillName,
@@ -2691,6 +2688,8 @@ async function handleGatewayMessageInner(
       ReturnType<typeof normalizeDelegationEffect>['plan']
     >[] = [];
     const sideEffectNotices: string[] = [];
+    // Delegate runs are ordinary turns, so a dry run starts none.
+    if (req.dryRun) delete output.sideEffects;
     processSideEffects(output, req.sessionId, req.channelId, {
       onDelegation: (effect) => {
         const normalized = normalizeDelegationEffect(effect, model);
@@ -2760,6 +2759,7 @@ async function handleGatewayMessageInner(
       acceptedDelegationPlans.length > 0
         ? enqueueDelegationBatchFromSideEffects({
             plans: acceptedDelegationPlans,
+            executionDeadlineAtMs: activeGatewayRequest.executionDeadlineAtMs,
             fileWriteGuardSessionId:
               output.fileWriteGuardSessionId ??
               req.executionSessionId ??
@@ -2777,7 +2777,7 @@ async function handleGatewayMessageInner(
             },
             onProactiveMessage: req.onProactiveMessage,
             parentDepth,
-            runParentTurn: ({ content, onTextDelta }) =>
+            runParentTurn: ({ content, onTextDelta, executionDeadlineAtMs }) =>
               handleGatewayMessage({
                 sessionId: req.sessionId,
                 guildId: req.guildId,
@@ -2792,6 +2792,7 @@ async function handleGatewayMessageInner(
                 onTextDelta,
                 onProactiveMessage: req.onProactiveMessage,
                 source: DELEGATION_RESULTS_SOURCE,
+                executionDeadlineAtMs,
                 workspacePathOverride,
                 workspaceDisplayRootOverride: req.workspaceDisplayRootOverride,
               }),
@@ -2807,6 +2808,8 @@ async function handleGatewayMessageInner(
 
     if (output.status === 'error') {
       const errorMessage = output.error || 'Unknown agent error.';
+      // The chat is told in plain words; the records keep the provider's.
+      const credit = provider === 'hybridai' ? outOfCredit(errorMessage) : null;
       const durationMs = Date.now() - startedAt;
       logger.warn(
         {
@@ -2853,6 +2856,7 @@ async function handleGatewayMessageInner(
             : observedToolCalls,
         delegationAcknowledgement,
         replaceBuiltInMemory: pluginMemoryBehavior.replacesBuiltInMemory,
+        dryRun: req.dryRun,
       });
       turnPersisted = true;
       recordAuditEvent({
@@ -2863,6 +2867,7 @@ async function handleGatewayMessageInner(
           turnIndex,
           finishReason: 'error',
           assistantMessageId: storedErrorTurn.assistantMessageId,
+          ...errorTurnToolSummary(toolExecutions, observedToolCalls),
         },
       });
       recordAuditEvent({
@@ -2905,7 +2910,9 @@ async function handleGatewayMessageInner(
         artifacts: output.artifacts,
         toolExecutions,
         tokenUsage: output.tokenUsage,
-        error: errorMessage,
+        error: credit
+          ? outOfCreditReply(credit, readUserTimezone(agentId))
+          : errorMessage,
         errorCode: output.errorCode,
         userMessageId: storedErrorTurn.userMessageId,
         assistantMessageId: storedErrorTurn.assistantMessageId,
@@ -3056,13 +3063,14 @@ async function handleGatewayMessageInner(
       artifacts: output.artifacts,
       toolHistory: output.toolHistory,
       toolHistoryForReplay: output.toolHistoryForReplay,
-      toolCallCount: toolExecutions.length,
+      toolExecutions,
       startedAt,
       replaceBuiltInMemory: pluginMemoryBehavior.replacesBuiltInMemory,
+      dryRun: req.dryRun,
       promptOverheadTokens,
     });
     turnPersisted = true;
-    if (shown.emailDraft) {
+    if (shown.emailDraft && !req.dryRun) {
       storeEmailDraft(
         req.sessionId,
         storedTurn.assistantMessageId,
@@ -3087,7 +3095,7 @@ async function handleGatewayMessageInner(
       userContent: storedUserContent,
       resultText,
     });
-    if (memoryPluginManager) {
+    if (memoryPluginManager && !req.dryRun) {
       await memoryPluginManager.notifyMemoryWrites({
         sessionId: req.sessionId,
         agentId,
@@ -3109,7 +3117,7 @@ async function handleGatewayMessageInner(
           );
         });
     }
-    if (pluginManager) {
+    if (pluginManager && !req.dryRun) {
       void pluginManager
         .notifyAgentEnd({
           sessionId: req.sessionId,
@@ -3254,6 +3262,7 @@ async function handleGatewayMessageInner(
           tools: observedToolCalls,
           delegationAcknowledgement,
           replaceBuiltInMemory: pluginMemoryBehavior.replacesBuiltInMemory,
+          dryRun: req.dryRun,
         });
       } catch (storeErr) {
         logger.error(
@@ -3272,6 +3281,7 @@ async function handleGatewayMessageInner(
         ...(storedErrorTurn
           ? { assistantMessageId: storedErrorTurn.assistantMessageId }
           : {}),
+        ...errorTurnToolSummary([], observedToolCalls),
       },
     });
     recordAuditEvent({

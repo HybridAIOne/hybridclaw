@@ -6,7 +6,7 @@
 import {
   REASONING_EFFORTS,
   type ReasoningEffort,
-} from '@hybridclaw/shared/reasoning-effort';
+} from '@hybridclaw/contracts/reasoning-effort';
 import { useMemo, useState } from 'react';
 import { ChevronDown, Lightbulb } from '../../components/icons';
 import {
@@ -19,8 +19,10 @@ import css from './chat-page.module.css';
 
 const LABELS: Record<ReasoningEffort, string> = {
   none: 'Off',
+  minimal: 'Minimal',
   low: 'Low',
   medium: 'Medium',
+  high: 'High',
   xhigh: 'XHigh',
 };
 

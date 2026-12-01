@@ -3,8 +3,13 @@
  * after every agent call, including failures and retries. Nested runs inherit
  * their live parent's workspace and scope; deleted scopes never become unscoped runs.
  * Terminal policy denials remain blocked; a recovered denial can still complete.
+ * Retries cannot extend the inherited execution deadline.
  * Background delivery and parent wakeups belong to gateway-delegation.
  */
+import {
+  ExecutionDeadlineError,
+  remainingExecutionMs,
+} from '@hybridclaw/shared/execution-deadline';
 import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
 import { runAgent } from '../agent/agent.js';
 import { buildToolsSummary } from '../agent/tool-summary.js';
@@ -20,7 +25,7 @@ import {
   PROACTIVE_AUTO_RETRY_MAX_DELAY_MS,
   PROACTIVE_DELEGATION_MAX_DEPTH,
 } from '../config/config.js';
-import { stopSessionHostProcess } from '../infra/host-runner.js';
+import { hostRunner } from '../infra/host-runner.js';
 import { logger } from '../logger.js';
 import { memoryService } from '../memory/memory-service.js';
 import { resolveModelProvider } from '../providers/factory.js';
@@ -40,6 +45,7 @@ import {
   enqueueTokenUsage,
   readCacheTokenUsage,
 } from '../usage/token-usage-buffer.js';
+import { recordWorkerAuxiliaryUsage } from '../usage/worker-model-usage.js';
 import { sleep } from '../utils/sleep.js';
 import {
   getActiveDelegationChildContext,
@@ -67,7 +73,8 @@ import { firstNumber } from './gateway-utils.js';
 // outlive a one-shot child, and the 2FA/resume/take-over tools wait on a user
 // the child cannot reach; so does a call to the user (2026-10-10). Todos added 2026-09-30, goals 2026-10-01. An email
 // draft or a transfer is shown to the user, whom a child does not answer
-// (2026-10-08), and so is a cost estimate (2026-10-09).
+// (2026-10-08), and so is a cost estimate (2026-10-09). Questions are for the
+// user to answer, too (2026-11-10).
 const SUBAGENT_BLOCKED_TOOLS = [
   'cron',
   'trigger',
@@ -75,6 +82,7 @@ const SUBAGENT_BLOCKED_TOOLS = [
   'draft_email',
   'estimate_cost',
   'draft_transfer',
+  'ask_questions',
   'inbox_cleanup',
   'track',
   'memory',
@@ -134,6 +142,12 @@ async function persistDelegationAttempt(params: {
         usage: usagePayload,
       }),
       auditRunId: runId,
+    });
+    await recordWorkerAuxiliaryUsage({
+      sessionId: params.sessionId,
+      agentId: 'delegate',
+      auditRunId: runId,
+      usages: [params.output.tokenUsage],
     });
     for (const event of buildMediaGenerationUsageEvents({
       sessionId: params.sessionId,
@@ -332,6 +346,11 @@ export async function runDelegationTaskWithRetry(
   let lastTokenCount: number | undefined;
 
   while (attempt < maxAttempts) {
+    if (remainingExecutionMs(input.executionDeadlineAtMs) === 0) {
+      lastError = new ExecutionDeadlineError().message;
+      lastStatus = 'timeout';
+      break;
+    }
     attempt += 1;
     const startedAt = Date.now();
     let output: ContainerOutput | undefined;
@@ -343,18 +362,21 @@ export async function runDelegationTaskWithRetry(
           channelId,
           fileWriteGuardSessionId,
           fileWriteGuardUserPrompt: input.fileWriteGuardUserPrompt,
+          executionDeadlineAtMs: input.executionDeadlineAtMs,
           chatbotId,
           enableRag,
           agentId,
           model: task.model,
           runtimeScope: scopeParams.runtimeScope,
           workspaceOverrides,
+          onToolProgress,
         },
         () =>
           runAgent({
             sessionId,
             fileWriteGuardSessionId,
             fileWriteGuardUserPrompt: input.fileWriteGuardUserPrompt,
+            executionDeadlineAtMs: input.executionDeadlineAtMs,
             messages: requestMessages,
             chatbotId,
             enableRag,
@@ -394,7 +416,7 @@ export async function runDelegationTaskWithRetry(
         lastTool.approvalDecision === 'denied';
       // Approval prompts and terminal refusals are blockers, not child results.
       if (output.pendingApproval || terminalPolicyDenial) {
-        stopSessionHostProcess(sessionId);
+        hostRunner.stopSession(sessionId);
         const approval = output.pendingApproval;
         return {
           status: 'blocked',
@@ -415,7 +437,7 @@ export async function runDelegationTaskWithRetry(
       }
 
       if (output.status === 'success' && output.result?.trim()) {
-        stopSessionHostProcess(sessionId);
+        hostRunner.stopSession(sessionId);
         return {
           status: 'completed',
           sessionId,
@@ -434,7 +456,9 @@ export async function runDelegationTaskWithRetry(
       lastStatus = inferDelegationStatus(errorText);
       const classification: GatewayErrorClass = classifyGatewayError(errorText);
       const shouldRetry =
-        classification === 'transient' && attempt < maxAttempts;
+        classification === 'transient' &&
+        attempt < maxAttempts &&
+        remainingExecutionMs(input.executionDeadlineAtMs) !== 0;
       if (!shouldRetry || !isRetrySafeRun(output, toolReported)) break;
 
       logger.warn(
@@ -448,7 +472,12 @@ export async function runDelegationTaskWithRetry(
         },
         'Delegation retry scheduled after transient error',
       );
-      await sleep(delayMs);
+      await sleep(
+        Math.min(
+          delayMs,
+          remainingExecutionMs(input.executionDeadlineAtMs) ?? delayMs,
+        ),
+      );
       delayMs = Math.min(delayMs * 2, PROACTIVE_AUTO_RETRY_MAX_DELAY_MS);
     } catch (err) {
       const durationMs = Date.now() - startedAt;
@@ -466,7 +495,9 @@ export async function runDelegationTaskWithRetry(
       });
       const classification: GatewayErrorClass = classifyGatewayError(errorText);
       const shouldRetry =
-        classification === 'transient' && attempt < maxAttempts;
+        classification === 'transient' &&
+        attempt < maxAttempts &&
+        remainingExecutionMs(input.executionDeadlineAtMs) !== 0;
       if (!shouldRetry || !isRetrySafeRun(output, toolReported)) break;
       logger.warn(
         {
@@ -479,12 +510,17 @@ export async function runDelegationTaskWithRetry(
         },
         'Delegation retry scheduled after transient exception',
       );
-      await sleep(delayMs);
+      await sleep(
+        Math.min(
+          delayMs,
+          remainingExecutionMs(input.executionDeadlineAtMs) ?? delayMs,
+        ),
+      );
       delayMs = Math.min(delayMs * 2, PROACTIVE_AUTO_RETRY_MAX_DELAY_MS);
     }
   }
 
-  stopSessionHostProcess(sessionId);
+  hostRunner.stopSession(sessionId);
   return {
     status: lastStatus,
     sessionId,

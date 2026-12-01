@@ -133,6 +133,7 @@ Examples:
   hybridclaw auth login local vllm google/gemma-4-e4b-it --name haigpu2 --base-url http://haigpu2:8000 --api-key secret --no-default
 
 Notes:
+  - \`vllm\` works with any OpenAI-compatible Chat Completions server, local or remote; pass \`--name\`, \`--base-url\`, and \`--api-key\`.
   - LM Studio, llama.cpp, and vLLM URLs are normalized to include \`/v1\`.
   - Ollama URLs are normalized to omit \`/v1\`.
   - When a model id is provided, \`auth login local\` also sets \`hybridai.defaultModel\` to that local model by default.
@@ -688,8 +689,9 @@ Examples:
   hybridclaw plugin enable whatsapp --yes
   hybridclaw plugin enable line --yes
   hybridclaw plugin install ./plugins/example-plugin --yes
-  hybridclaw plugin install mem0-memory --yes
-  hybridclaw plugin install mempalace-memory --yes
+  hybridclaw plugin install ./plugins/mem0-memory --yes
+  hybridclaw plugin install ./plugins/mempalace-memory --yes
+  hybridclaw plugin install npm:hybridclaw-plugin-example --yes
   hybridclaw plugin install @scope/hybridclaw-plugin-example --yes
   hybridclaw plugin reinstall ./plugins/example-plugin --yes
   hybridclaw plugin check example-plugin
@@ -698,7 +700,7 @@ Examples:
 Notes:
   - Plugins install into \`~/.hybridclaw/plugins/<plugin-id>\`.
   - Valid plugins in \`~/.hybridclaw/plugins/\` or \`./.hybridclaw/plugins/\` auto-discover at runtime.
-  - Bare plugin ids resolve to bundled plugins or \`./plugins/<plugin-id>\`; project-local plugins take priority.
+  - Bare plugin ids resolve to bundled plugins (first) or \`./plugins/<plugin-id>\` and never fall through to npm; pass \`npm:<package>\` (or a scoped \`@scope/<package>\`) to install from the npm registry. Downloads from npm or a URL require confirmation (\`--yes\` in non-interactive use).
   - \`list\` shows discovered plugin status plus installable bundled/project plugins; use \`installed\` or \`available\` to filter.
   - \`config\` edits top-level \`plugins.list[].config\` keys in ${runtimeConfigPath()}.
   - \`enable\` installs a registered but absent opt-in plugin before enabling it; dependency installation requires approval (\`--yes\` in non-interactive use).

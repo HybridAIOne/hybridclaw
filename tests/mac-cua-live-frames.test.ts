@@ -108,7 +108,7 @@ test('a mac-cua click returns the page and is followed by a live frame of the Sa
   ).toBe('jpeg-bytes');
 });
 
-test('a mac-cua frame is dropped while a typed secret is on the page', async () => {
+test('a mac-cua preview keeps its last safe frame while a secret is on the page', async () => {
   stubGateway((toolName) =>
     toolName === 'browser_frame' ? FRAME : { success: true },
   );
@@ -121,10 +121,13 @@ test('a mac-cua frame is dropped while a typed secret is on the page', async () 
   await executeBrowserTool('browser_click', { text: 'Sign in' }, 'chat');
   pauseBrowserFramesUntilNavigation();
   await executeBrowserTool('browser_click', { text: 'Continue' }, 'chat');
+  await executeBrowserTool('browser_click', { text: 'Continue' }, 'other-chat');
 
   const lines = frameLines(stderr);
-  expect(lines).toHaveLength(2);
-  expect(lines[1]).not.toHaveProperty('frame');
+  expect(lines).toHaveLength(3);
+  expect(lines[0].frame).toEqual(expect.any(String));
+  expect(lines[1].frame).toEqual(lines[0].frame);
+  expect(lines[2]).not.toHaveProperty('frame');
   expect(
     fs.readdirSync(path.join(workspace, '.browser-artifacts', 'frames')),
   ).toHaveLength(1);

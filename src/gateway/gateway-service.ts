@@ -10,11 +10,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { ApprovalMode } from '@hybridclaw/shared/approval-mode';
+import type { ApprovalMode } from '@hybridclaw/contracts/approval-mode';
 import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
 import { isDynamicContextMessageText } from '@hybridclaw/shared/dynamic-context';
 import { buildMcpServerNamespaces } from '@hybridclaw/shared/mcp-tool-namespaces';
-import { getSupportedReasoningEfforts } from '@hybridclaw/shared/reasoning-effort';
+import {
+  isAudioMediaItem,
+  isImageMediaItem,
+} from '@hybridclaw/shared/media-kind';
 import {
   currentDateStampInTimezone,
   extractUserTimezone,
@@ -66,7 +69,6 @@ import {
 } from '../agents/agent-install-source.js';
 import { BOOTSTRAP_AUTOSTART_MARKER_PREFIX } from '../agents/agent-onboarding.js';
 import {
-  deleteRegisteredAgent,
   findAgentConfig,
   getAgentById,
   getRegisteredAgentTeamStructureRevision,
@@ -77,12 +79,16 @@ import {
   resolveAgentForRequest,
   resolveAgentModel,
   restoreRegisteredAgentTeamStructureRevision,
-  setRegisteredAgentArchived,
   upsertRegisteredAgent,
 } from '../agents/agent-registry.js';
 import { type AgentConfig, DEFAULT_AGENT_ID } from '../agents/agent-types.js';
+import { listPersonalAgentIds } from '../agents/personal-agent.js';
 import { buildAgentTeamStructureSnapshot } from '../agents/team-structure.js';
-import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
+import {
+  makeAuditRunId,
+  recordAuditEvent,
+  turnToolSummary,
+} from '../audit/audit-events.js';
 import { getObservabilityIngestState } from '../audit/observability-ingest.js';
 import {
   type AuthStatusReport,
@@ -116,6 +122,7 @@ import {
   normalizeDiscordWebhookTargetName,
   normalizeDiscordWebhookUrl,
 } from '../channels/discord-webhook/target.js';
+import { resolveMSTeamsMode } from '../channels/msteams/relay.js';
 import { getPluginChannelGatewayStatuses } from '../channels/plugin-channel/status.js';
 import {
   getSignalCliAvailability,
@@ -237,7 +244,6 @@ import {
   parseMcpServerConfig,
   supportsMcpOAuth,
 } from '../mcp/server-config.js';
-import { isAudioMediaItem } from '../media/audio-transcription.js';
 import { summarizeMediaFilenames } from '../media/media-summary.js';
 import { movementMediaLines } from '../media/movement-media.js';
 import {
@@ -334,6 +340,7 @@ import {
   getAvailableModelList,
   getModelCatalogMetadata,
   getModelLifecycle,
+  getSupportedModelReasoningEfforts,
   normalizeModelCatalogProviderFilter,
   refreshAvailableModelCatalogs,
   refreshModelCatalogMetadata,
@@ -401,10 +408,6 @@ import {
   formatAuditTurnTrace,
 } from '../session/session-turn-trace.js';
 import {
-  estimateTokenCountFromMessages,
-  estimateTokenCountFromText,
-} from '../session/token-efficiency.js';
-import {
   getAgentScoreboard,
   getObservedAgentSkillCount,
 } from '../skills/agent-scoreboard.js';
@@ -445,7 +448,6 @@ import type {
   Session,
   StoredMessage,
 } from '../types/session.js';
-import type { TokenUsageStats } from '../types/usage.js';
 import { cacheHitRatio } from '../usage/cache-accounting.js';
 import { buildMediaGenerationUsageEvents } from '../usage/media-generation-usage.js';
 import {
@@ -456,11 +458,12 @@ import {
   enqueueTokenUsage,
   readCacheTokenUsage,
 } from '../usage/token-usage-buffer.js';
-import { isApprovalHistoryMessage } from '../utils/approval-text.js';
 import {
-  dedupeStrings,
-  normalizeOptionalTrimmedUniqueStringArray,
-} from '../utils/normalized-strings.js';
+  buildTokenUsageAuditPayload,
+  recordWorkerAuxiliaryUsage,
+} from '../usage/worker-model-usage.js';
+import { isApprovalHistoryMessage } from '../utils/approval-text.js';
+import { dedupeStrings } from '../utils/normalized-strings.js';
 import { formatDurationMs } from '../utils/text-format.js';
 import { isRecord } from '../utils/type-guards.js';
 import {
@@ -475,13 +478,22 @@ import {
 } from '../workspace.js';
 import { readWorkspaceTemplate } from '../workspace-templates.js';
 import {
+  createAdminAgentRecord,
+  deleteAdminAgentRecord,
+  type GatewayAdminAgentCreateParams,
+  type GatewayAdminAgentUpdateParams,
+  updateAdminAgentRecord,
+} from './admin-agents.js';
+import {
   getActiveThreadAgentId,
   resolveAgentAddressing,
   setActiveThreadAgentId,
 } from './agent-addressing.js';
 import {
   handleApprovalsCommand,
+  mayStopAsking,
   resolveSessionApprovalMode,
+  STOP_ASKING_REFUSAL,
 } from './approval-mode.js';
 import {
   normalizePlaceholderToolReply,
@@ -2362,16 +2374,6 @@ export function normalizeMediaContextItems(raw: unknown): MediaContextItem[] {
   return normalized;
 }
 
-function isImageMediaItem(item: MediaContextItem): boolean {
-  const mimeType = String(item.mimeType || '')
-    .trim()
-    .toLowerCase();
-  if (mimeType.startsWith('image/')) return true;
-  return /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|tiff?)$/i.test(
-    item.filename || '',
-  );
-}
-
 function buildVisibleMediaSummary(media: MediaContextItem[]): string {
   if (media.length === 0) return '';
   const summary = summarizeMediaFilenames(media.map((item) => item.filename));
@@ -3362,6 +3364,9 @@ function buildMSTeamsAuthStatusLines(): string[] {
   const tenantId = MSTEAMS_TENANT_ID;
   return [
     `Authenticated: ${appId && credential.value ? 'yes' : 'no'}`,
+    ...(resolveMSTeamsMode() === 'relay'
+      ? ['Mode: relayed through HybridAI, which holds the bot credentials']
+      : []),
     ...(credential.source ? [`Source: ${credential.source}`] : []),
     ...(credential.value ? ['App password: configured'] : []),
     `Config: ${runtimeConfigPath()}`,
@@ -3420,16 +3425,14 @@ export function formatCanonicalContextPrompt(params: {
   }
 
   if (params.recentMessages.length > 0) {
-    const lines = params.recentMessages.slice(-6).map((entry) => {
+    // The caller selects authorized turns; preserve their constraints and receipts.
+    const lines = params.recentMessages.map((entry) => {
       const role = (entry.role || 'user').trim().toLowerCase();
       const who = role === 'assistant' ? 'Assistant' : 'User';
       const from = entry.channel_id?.trim()
         ? `${entry.channel_id.trim()} (${entry.session_id})`
         : entry.session_id;
-      const compact = entry.content.replace(/\s+/g, ' ').trim();
-      const short =
-        compact.length > 180 ? `${compact.slice(0, 180)}...` : compact;
-      return `- ${who} [${from}]: ${short}`;
+      return `- ${who} [${from}]: ${JSON.stringify(entry.content)}`;
     });
     sections.push(
       [
@@ -3523,11 +3526,12 @@ export function recordSuccessfulTurn(opts: {
   steerNotes?: readonly string[];
   resultText: string;
   artifacts?: ArtifactMetadata[] | null;
-  toolCallCount: number;
+  toolExecutions: readonly ToolExecution[];
   toolHistory?: ChatMessage[];
   toolHistoryForReplay?: ChatMessage[];
   startedAt: number;
   replaceBuiltInMemory?: boolean;
+  dryRun?: boolean;
   promptOverheadTokens?: number;
 }): {
   userMessageId: number;
@@ -3538,7 +3542,7 @@ export function recordSuccessfulTurn(opts: {
     assistantContent: opts.resultText,
   });
 
-  if (opts.replaceBuiltInMemory !== true) {
+  if (opts.replaceBuiltInMemory !== true && !opts.dryRun) {
     void maybeCompactSession({
       sessionId: opts.sessionId,
       agentId: opts.agentId,
@@ -3564,6 +3568,7 @@ export function recordSuccessfulTurn(opts: {
       turnIndex: opts.turnIndex,
       finishReason: 'completed',
       assistantMessageId: storedTurn.assistantMessageId,
+      ...turnToolSummary(opts.toolExecutions),
     },
   });
   recordAuditEvent({
@@ -3575,7 +3580,7 @@ export function recordSuccessfulTurn(opts: {
       stats: {
         userMessages: 1,
         assistantMessages: 1,
-        toolCalls: opts.toolCallCount,
+        toolCalls: opts.toolExecutions.length,
         durationMs: Date.now() - opts.startedAt,
       },
     },
@@ -3700,6 +3705,7 @@ export function recordErrorTurn(opts: {
   /** Present iff delegations were started; without it the turn says none were. */
   delegationAcknowledgement?: string | null;
   replaceBuiltInMemory?: boolean;
+  dryRun?: boolean;
 }): {
   userMessageId: number;
   assistantMessageId: number;
@@ -4118,6 +4124,9 @@ function enableFullAutoCommand(params: {
   req: GatewayCommandRequest;
   prompt: string | null;
 }): GatewayCommandResult {
+  if (!mayStopAsking(params.req)) {
+    return badCommand('Full-Auto', STOP_ASKING_REFUSAL);
+  }
   const { session: refreshed, seeded } = enableFullAutoSession(params);
   return infoCommand(
     'Full-Auto Enabled',
@@ -4239,76 +4248,7 @@ function getPendingSessionReset(sessionId: string): PendingSessionReset | null {
   return pendingSessionResets.get(sessionId) ?? null;
 }
 
-export function buildTokenUsageAuditPayload(
-  messages: ChatMessage[],
-  resultText: string | null | undefined,
-  tokenUsage?: TokenUsageStats,
-): Record<string, boolean | number | unknown[]> {
-  const promptChars = messages.reduce((total, message) => {
-    const content = typeof message.content === 'string' ? message.content : '';
-    return total + content.length;
-  }, 0);
-  const completionChars = (resultText || '').length;
-
-  const fallbackEstimatedPromptTokens =
-    estimateTokenCountFromMessages(messages);
-  const fallbackEstimatedCompletionTokens = estimateTokenCountFromText(
-    resultText || '',
-  );
-  const estimatedPromptTokens =
-    tokenUsage?.estimatedPromptTokens || fallbackEstimatedPromptTokens;
-  const estimatedCompletionTokens =
-    tokenUsage?.estimatedCompletionTokens || fallbackEstimatedCompletionTokens;
-  const estimatedTotalTokens =
-    tokenUsage?.estimatedTotalTokens ||
-    estimatedPromptTokens + estimatedCompletionTokens;
-
-  const apiUsageAvailable = tokenUsage?.apiUsageAvailable === true;
-  const apiPromptTokens = tokenUsage?.apiPromptTokens || 0;
-  const apiCompletionTokens = tokenUsage?.apiCompletionTokens || 0;
-  const apiTotalTokens =
-    tokenUsage?.apiTotalTokens || apiPromptTokens + apiCompletionTokens;
-  const apiCacheUsageAvailable = tokenUsage?.apiCacheUsageAvailable === true;
-  const apiCacheReadTokens = tokenUsage?.apiCacheReadTokens || 0;
-  const apiCacheWriteTokens = tokenUsage?.apiCacheWriteTokens || 0;
-  const promptTokens = apiUsageAvailable
-    ? apiPromptTokens
-    : estimatedPromptTokens;
-  const completionTokens = apiUsageAvailable
-    ? apiCompletionTokens
-    : estimatedCompletionTokens;
-  const totalTokens = apiUsageAvailable ? apiTotalTokens : estimatedTotalTokens;
-
-  return {
-    modelCalls: tokenUsage ? Math.max(1, tokenUsage.modelCalls) : 0,
-    promptChars,
-    completionChars,
-    promptTokens,
-    completionTokens,
-    totalTokens,
-    estimatedPromptTokens,
-    estimatedCompletionTokens,
-    estimatedTotalTokens,
-    apiUsageAvailable,
-    apiPromptTokens,
-    apiCompletionTokens,
-    apiTotalTokens,
-    ...(tokenUsage?.performanceSamples?.length
-      ? { performanceSamples: tokenUsage.performanceSamples }
-      : {}),
-    ...(apiCacheUsageAvailable
-      ? {
-          apiCacheUsageAvailable,
-          apiCacheReadTokens,
-          apiCacheWriteTokens,
-          cacheReadTokens: apiCacheReadTokens,
-          cacheReadInputTokens: apiCacheReadTokens,
-          cacheWriteTokens: apiCacheWriteTokens,
-          cacheWriteInputTokens: apiCacheWriteTokens,
-        }
-      : {}),
-  };
-}
+export { buildTokenUsageAuditPayload };
 
 export async function getGatewayStatus(
   options: GatewayHealthOptions = {},
@@ -4804,143 +4744,20 @@ export function restoreGatewayAdminAgentMarkdownRevision(params: {
   });
 }
 
-type GatewayAdminAgentOrgChartParams = {
-  role?: string | null;
-  reportsTo?: string | null;
-  delegatesTo?: string[] | null;
-  peers?: string[] | null;
-};
-
-function buildGatewayAdminAgentOrgChartPatch(
-  params: GatewayAdminAgentOrgChartParams,
-): Partial<Pick<AgentConfig, 'role' | 'reportsTo' | 'delegatesTo' | 'peers'>> {
+export function createGatewayAdminAgent(
+  params: GatewayAdminAgentCreateParams,
+): { agent: ReturnType<typeof mapGatewayAdminAgent> } {
   return {
-    ...(params.role !== undefined
-      ? { role: params.role?.trim() || undefined }
-      : {}),
-    ...(params.reportsTo !== undefined
-      ? { reportsTo: params.reportsTo?.trim() || undefined }
-      : {}),
-    ...(params.delegatesTo !== undefined
-      ? {
-          delegatesTo:
-            params.delegatesTo == null
-              ? undefined
-              : normalizeOptionalTrimmedUniqueStringArray(params.delegatesTo),
-        }
-      : {}),
-    ...(params.peers !== undefined
-      ? {
-          peers:
-            params.peers == null
-              ? undefined
-              : normalizeOptionalTrimmedUniqueStringArray(params.peers),
-        }
-      : {}),
-  };
-}
-
-export function createGatewayAdminAgent(params: {
-  id: string;
-  extends?: string | null;
-  name?: string | null;
-  model?: string | null;
-  skills?: string[] | null;
-  tools?: string[] | null;
-  chatbotId?: string | null;
-  enableRag?: boolean | null;
-  proxy?: AgentConfig['proxy'] | null;
-  role?: string | null;
-  reportsTo?: string | null;
-  delegatesTo?: string[] | null;
-  peers?: string[] | null;
-  workspace?: string | null;
-}): { agent: ReturnType<typeof mapGatewayAdminAgent> } {
-  const saved = upsertRegisteredAgent({
-    id: params.id,
-    ...(params.extends?.trim() ? { extends: params.extends.trim() } : {}),
-    ...(params.name?.trim() ? { name: params.name.trim() } : {}),
-    ...(params.model?.trim() ? { model: params.model.trim() } : {}),
-    ...(params.skills !== undefined
-      ? { skills: params.skills == null ? undefined : [...params.skills] }
-      : {}),
-    ...(params.tools !== undefined
-      ? { tools: params.tools == null ? undefined : [...params.tools] }
-      : {}),
-    ...(params.chatbotId?.trim() ? { chatbotId: params.chatbotId.trim() } : {}),
-    ...(typeof params.enableRag === 'boolean'
-      ? { enableRag: params.enableRag }
-      : {}),
-    ...(params.proxy !== undefined ? { proxy: params.proxy ?? undefined } : {}),
-    ...buildGatewayAdminAgentOrgChartPatch(params),
-    ...(params.workspace?.trim() ? { workspace: params.workspace.trim() } : {}),
-  });
-  return {
-    agent: mapGatewayAdminAgent(saved),
+    agent: mapGatewayAdminAgent(createAdminAgentRecord(params)),
   };
 }
 
 export function updateGatewayAdminAgent(
   agentId: string,
-  params: {
-    extends?: string | null;
-    name?: string | null;
-    model?: string | null;
-    skills?: string[] | null;
-    tools?: string[] | null;
-    chatbotId?: string | null;
-    enableRag?: boolean | null;
-    proxy?: AgentConfig['proxy'] | null;
-    role?: string | null;
-    reportsTo?: string | null;
-    delegatesTo?: string[] | null;
-    peers?: string[] | null;
-    workspace?: string | null;
-    archived?: boolean | null;
-  },
+  params: GatewayAdminAgentUpdateParams,
 ): { agent: ReturnType<typeof mapGatewayAdminAgent> } {
-  const existing = getAgentById(agentId);
-  if (!existing) {
-    throw new Error(`Agent "${agentId}" was not found.`);
-  }
-  if (params.archived === true && agentId === DEFAULT_AGENT_ID) {
-    throw new Error('The main agent cannot be archived.');
-  }
-  const saved = upsertRegisteredAgent({
-    ...existing,
-    ...(params.extends !== undefined
-      ? { extends: params.extends?.trim() || undefined }
-      : {}),
-    ...(params.name !== undefined
-      ? { name: params.name?.trim() || undefined }
-      : {}),
-    ...(params.model !== undefined
-      ? { model: params.model?.trim() || undefined }
-      : {}),
-    ...(params.skills !== undefined
-      ? { skills: params.skills == null ? undefined : [...params.skills] }
-      : {}),
-    ...(params.tools !== undefined
-      ? { tools: params.tools == null ? undefined : [...params.tools] }
-      : {}),
-    ...(params.chatbotId !== undefined
-      ? { chatbotId: params.chatbotId?.trim() || undefined }
-      : {}),
-    ...(params.workspace !== undefined
-      ? { workspace: params.workspace?.trim() || undefined }
-      : {}),
-    ...(typeof params.enableRag === 'boolean'
-      ? { enableRag: params.enableRag }
-      : {}),
-    ...(params.proxy !== undefined ? { proxy: params.proxy ?? undefined } : {}),
-    ...buildGatewayAdminAgentOrgChartPatch(params),
-  });
-  const finalAgent =
-    typeof params.archived === 'boolean'
-      ? setRegisteredAgentArchived(agentId, params.archived)
-      : saved;
   return {
-    agent: mapGatewayAdminAgent(finalAgent),
+    agent: mapGatewayAdminAgent(updateAdminAgentRecord(agentId, params)),
   };
 }
 
@@ -4948,17 +4765,7 @@ export function deleteGatewayAdminAgent(agentId: string): {
   deleted: boolean;
   agentId: string;
 } {
-  const normalizedAgentId = agentId.trim();
-  if (!normalizedAgentId) {
-    throw new Error('Agent id is required.');
-  }
-  if (normalizedAgentId === DEFAULT_AGENT_ID) {
-    throw new Error('The main agent cannot be deleted.');
-  }
-  return {
-    deleted: deleteRegisteredAgent(normalizedAgentId),
-    agentId: normalizedAgentId,
-  };
+  return deleteAdminAgentRecord(agentId);
 }
 
 export async function getGatewayAgents(): Promise<GatewayAgentsResponse> {
@@ -6424,7 +6231,7 @@ export async function getGatewayAdminModels(): Promise<GatewayAdminModelsRespons
           capabilities: metadata.capabilities,
           metadataSources: metadata.sources,
           isReasoning: info?.isReasoning ?? metadata.capabilities.reasoning,
-          supportedReasoningEfforts: getSupportedReasoningEfforts(
+          supportedReasoningEfforts: getSupportedModelReasoningEfforts(
             provider,
             modelId,
           ),
@@ -8185,6 +7992,7 @@ export async function ensureGatewayBootstrapAutostart(params: {
             type: 'turn.end',
             turnIndex,
             finishReason: 'empty',
+            ...turnToolSummary([]),
           },
         });
         recordAuditEvent({
@@ -8261,6 +8069,7 @@ export async function ensureGatewayBootstrapAutostart(params: {
           turnIndex,
           finishReason: 'completed',
           assistantMessageId,
+          ...turnToolSummary([]),
         },
       });
       recordAuditEvent({
@@ -8379,6 +8188,13 @@ export async function ensureGatewayBootstrapAutostart(params: {
       }),
       auditRunId: runId,
     });
+    await recordWorkerAuxiliaryUsage({
+      ...params.usageAttribution,
+      sessionId: session.id,
+      agentId: resolved.agentId,
+      auditRunId: runId,
+      usages: [output.tokenUsage],
+    });
     for (const event of buildMediaGenerationUsageEvents({
       sessionId: session.id,
       agentId: resolved.agentId,
@@ -8398,6 +8214,7 @@ export async function ensureGatewayBootstrapAutostart(params: {
           type: 'turn.end',
           turnIndex,
           finishReason: output.status === 'success' ? 'empty' : 'error',
+          ...turnToolSummary(output.toolExecutions || []),
         },
       });
       recordAuditEvent({
@@ -8447,6 +8264,7 @@ export async function ensureGatewayBootstrapAutostart(params: {
         turnIndex,
         finishReason: 'completed',
         assistantMessageId,
+        ...turnToolSummary(output.toolExecutions || []),
       },
     });
     recordAuditEvent({
@@ -8521,11 +8339,13 @@ export function getGatewayHistory(
   limit = MAX_HISTORY_MESSAGES,
   options?: {
     operatorUserId?: string | null;
+    beforeMessageId?: number;
   },
 ): ConversationHistoryPage {
   const page = memoryService.getConversationHistoryPage(
     sessionId,
     Math.max(1, Math.min(limit, 200)),
+    options?.beforeMessageId,
   );
   const ratingOperatorUserId = options?.operatorUserId?.trim() || '';
   const responseRatings = ratingOperatorUserId
@@ -8588,6 +8408,7 @@ export function getGatewayHistory(
     mainSessionKey: page.mainSessionKey,
     history,
     branchFamilies: page.branchFamilies,
+    nextCursor: page.nextCursor ?? null,
   };
 }
 
@@ -9281,6 +9102,12 @@ export async function handleGatewayCommand(
 
       case 'agent': {
         const sub = parseLowerArg(req.args, 1);
+        // A personal agent holds one person's memory: a chat can name the one
+        // it is already on, never someone else's.
+        const personal = listPersonalAgentIds();
+        const selectable = (agent: AgentConfig): boolean =>
+          !personal.has(agent.id) ||
+          agent.id === resolveSessionAgentId(session);
         const switchToAgent = (
           targetAgent: AgentConfig,
         ): GatewayCommandResult => {
@@ -9367,7 +9194,7 @@ export async function handleGatewayCommand(
 
         if (sub === 'list') {
           const currentAgentId = resolveSessionAgentId(session);
-          const entries = listAgents();
+          const entries = listAgents().filter(selectable);
           const lines = entries.map((agent) => {
             const label =
               agent.id === currentAgentId ? `${agent.id} (current)` : agent.id;
@@ -9388,7 +9215,7 @@ export async function handleGatewayCommand(
             return badCommand('Usage', 'Usage: `agent switch <id>`');
           }
           const targetAgent = findAgentConfig(targetAgentId);
-          if (!targetAgent) {
+          if (!targetAgent || !selectable(targetAgent)) {
             return badCommand(
               'Not Found',
               `Agent \`${targetAgentId}\` was not found.`,

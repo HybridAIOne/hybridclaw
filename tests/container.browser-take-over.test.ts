@@ -7,7 +7,10 @@ import {
 
 // A browser on a sign-in page where the user signs in and opens invoices, and
 // a gateway that says the user finished after `polls` polls.
-function fakes(outcome: { remember: boolean }, polls = 2) {
+function fakes(
+  outcome: { remember: boolean; state?: string },
+  polls = 2,
+) {
   const commands: string[][] = [];
   const gatewayCalls: Array<{ path: string; body: Record<string, unknown> }> =
     [];
@@ -84,7 +87,7 @@ function fakes(outcome: { remember: boolean }, polls = 2) {
       if (path === '/api/browser/take-over/status') {
         poll += 1;
         return poll >= polls
-          ? { state: 'finished', remember: outcome.remember }
+          ? { state: outcome.state ?? 'finished', remember: outcome.remember }
           : { state: 'active', remember: false };
       }
       return { closed: true };
@@ -135,6 +138,18 @@ test('handing the browser back tells the agent to carry on, without the steps', 
   expect(result).toMatchObject({ taken_over: true });
   expect(result.steps).toBeUndefined();
   expect(String(result.next)).toContain('continue the task');
+  expect(String(result.next)).toContain('wait for the user to request another handoff');
+});
+
+test('an expired take-over is not reported as the user handing the browser back', async () => {
+  const { deps, gatewayCalls } = fakes({ remember: false, state: 'expired' });
+  const result = await runBrowserTakeOver('main-abc', { reason: 'Sign in' }, deps);
+  expect(result).toMatchObject({ taken_over: true, expired: true });
+  expect(String(result.next)).not.toContain('handed the browser back');
+  expect(
+    gatewayCalls.filter((call) => call.path === '/api/browser/take-over/status'),
+  ).toHaveLength(2);
+  expect(gatewayCalls.at(-1)?.path).toBe('/api/browser/take-over/close');
 });
 
 test('without an open page there is nothing to hand over', async () => {

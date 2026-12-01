@@ -4,6 +4,7 @@
  * (`grep -r`, `find -exec`, `find | xargs`) reaching `.env*`, `/etc`, or `~/.ssh` without
  * naming them. Static: variables and interpreter scripts escape it, and an
  * earlier call's `cd` counts only through the start directory of the parse.
+ * Certified literal filter arguments retain data roles instead of path roles.
  * NOT a sandbox, NOT the grep tool's walk filter.
  */
 import fs from 'node:fs';
@@ -23,6 +24,13 @@ import {
   scriptCommands,
   xargsCommandWords,
 } from './bash-commands.js';
+import {
+  grepOperandIsFileOnly,
+  hasLiteralGrepFileOperands,
+  initialGrepFileSearch,
+  isGrepPackageDirectorySearch,
+} from './bash-grep-files.js';
+import { sedLiteralDataArgs } from './bash-sed-data.js';
 import { HARD_PINNED_PATH_PATTERNS } from './pinned-paths.js';
 import { expandUserPath, WORKSPACE_ROOT } from './runtime-paths.js';
 
@@ -30,7 +38,7 @@ export interface BashPinnedReach {
   // Pinned paths the command names, as written or resolved against its `cd`.
   namedPaths: string[];
   // The first recursive read that can reach pinned files it does not name.
-  walk: { program: string; reaches: string[] } | null;
+  walk: { program: string; reaches: string[]; fileSearchRetry: boolean } | null;
 }
 
 // Sample file names for each slash-free hard pattern. A walk filter that lets
@@ -231,19 +239,19 @@ function rgAdmits(
 function scanGrep(args: string[]): ProgramScan {
   let recursive = false;
   let patternGiven = false;
+  let optionsEnded = false;
   const filters: Array<{ include: boolean; glob: string }> = [];
   const nonPathArgs: number[] = [];
   const operands: number[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
-    const width = redirectWidth(arg);
+    const width = redirectWidth(args, index);
     if (width > 0) {
       index += width - 1;
+    } else if (optionsEnded) {
+      operands.push(index);
     } else if (arg === '--') {
-      for (let rest = index + 1; rest < args.length; rest += 1) {
-        operands.push(rest);
-      }
-      break;
+      optionsEnded = true;
     } else if (arg.startsWith('--')) {
       const [name, inline] = splitLongOption(arg);
       let valueAt = -1;
@@ -260,7 +268,7 @@ function scanGrep(args: string[]): ProgramScan {
         recursive = true;
       }
       if (name === '--regexp' || name === '--file') patternGiven = true;
-      if (name === '--regexp' && valueAt >= 0) nonPathArgs.push(valueAt);
+      if (name === '--regexp') nonPathArgs.push(valueAt >= 0 ? valueAt : index);
       if ((name === '--include' || name === '--exclude') && value) {
         filters.push({ include: name === '--include', glob: value });
       }
@@ -306,19 +314,19 @@ function scanRipgrep(args: string[]): ProgramScan {
   let unrestricted = 0;
   let listsFiles = false;
   let patternGiven = false;
+  let optionsEnded = false;
   const globs: Array<{ glob: string; caseInsensitive: boolean }> = [];
   const nonPathArgs: number[] = [];
   const operands: number[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
-    const width = redirectWidth(arg);
+    const width = redirectWidth(args, index);
     if (width > 0) {
       index += width - 1;
+    } else if (optionsEnded) {
+      operands.push(index);
     } else if (arg === '--') {
-      for (let rest = index + 1; rest < args.length; rest += 1) {
-        operands.push(rest);
-      }
-      break;
+      optionsEnded = true;
     } else if (arg.startsWith('--')) {
       const [name, inline] = splitLongOption(arg);
       let valueAt = -1;
@@ -430,7 +438,7 @@ function scanLs(args: string[]): ProgramScan {
   const roots: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
-    const width = redirectWidth(arg);
+    const width = redirectWidth(args, index);
     if (width > 0) index += width - 1;
     else if (arg === '--all' || arg === '--almost-all') dotfiles = true;
     else if (/^-[^-]/.test(arg)) dotfiles ||= /[aA]/.test(arg);
@@ -455,7 +463,7 @@ function scanXargs(args: string[]): ProgramScan {
 function scanPrintedText(args: string[]): ProgramScan {
   const nonPathArgs: number[] = [];
   for (let index = 0; index < args.length; index += 1) {
-    const width = redirectWidth(args[index]);
+    const width = redirectWidth(args, index);
     if (width > 0) index += width - 1;
     else nonPathArgs.push(index);
   }
@@ -469,6 +477,8 @@ function scanProgram(
   args: string[],
   pipesOut: boolean,
 ): ProgramScan {
+  const sedData = sedLiteralDataArgs(program, args);
+  if (sedData) return { nonPathArgs: sedData, walk: null, reads: false };
   switch (program) {
     case 'grep':
     case 'egrep':
@@ -489,6 +499,18 @@ function scanProgram(
     default:
       return { nonPathArgs: [], walk: null, reads: false };
   }
+}
+
+// A shared argument role, not a permission: patterns never become paths or
+// opaque write expressions. Unknown sed grammar keeps its previous inspection.
+export function shellLiteralDataArgs(
+  program: string,
+  args: string[],
+): number[] {
+  if (program === 'grep' || program === 'egrep' || program === 'fgrep') {
+    return scanGrep(args).nonPathArgs;
+  }
+  return sedLiteralDataArgs(program, args) ?? [];
 }
 
 // Values that name files to skip: `--exclude .env`, `--exclude=.env*`, and
@@ -620,6 +642,7 @@ interface ScanState {
   namesPinnedPath: (candidate: string) => boolean;
   namedPaths: Set<string>;
   walk: BashPinnedReach['walk'];
+  initialGrep: ScriptCommand | undefined;
 }
 
 // Recursive flags do not turn existing regular-file operands into directories.
@@ -627,12 +650,12 @@ interface ScanState {
 // are still pinned even if the command names a harmless-looking parent alias.
 function searchDirectories(
   walk: Walk,
-  cwd: Cwd,
+  command: ScriptCommand,
   state: ScanState,
 ): Walk | null {
   if (walk.roots.length === 0) return walk;
   const roots = walk.roots.filter((root) => {
-    const resolved = resolvePath(root, cwd);
+    const resolved = resolvePath(root, command.cwd);
     if (resolved === null || GLOB_CHAR_RE.test(resolved)) return true;
     const absolute = path.resolve(WORKSPACE_ROOT, resolved);
     try {
@@ -681,15 +704,30 @@ function scanScript(
     }
 
     if (!piped) listing = null;
+    const fileOnly =
+      scan.walk !== null &&
+      hasLiteralGrepFileOperands(command) &&
+      scan.walk.roots.every((root) =>
+        grepOperandIsFileOnly(root, state.namesPinnedPath),
+      );
     const reached =
       program === 'xargs'
         ? listing
-        : scan.walk && ['grep', 'egrep', 'fgrep', 'rg'].includes(program)
-          ? searchDirectories(scan.walk, cwd, state)
-          : scan.walk;
-    if (!state.walk && scan.reads && reached) {
+        : fileOnly && command === state.initialGrep
+          ? null
+          : scan.walk && ['grep', 'egrep', 'fgrep', 'rg'].includes(program)
+            ? searchDirectories(scan.walk, command, state)
+            : scan.walk;
+    if ((!state.walk || state.walk.fileSearchRetry) && scan.reads && reached) {
       const reaches = walkReaches(reached, cwd);
-      if (reaches.length > 0) state.walk = { program, reaches };
+      if (reaches.length > 0) {
+        const fileSearchRetry =
+          depth === 0 &&
+          !piped &&
+          ((fileOnly && command !== commands[0]) ||
+            isGrepPackageDirectorySearch(command, state.namesPinnedPath));
+        state.walk = { program, reaches, fileSearchRetry };
+      }
     }
     if (scan.walk) listing = scan.walk;
     else if (program === 'xargs') listing = null;
@@ -702,12 +740,14 @@ function scanScript(
 
 export function findBashPinnedReach(
   commands: ScriptCommand[],
+  script: string,
   namesPinnedPath: (candidate: string) => boolean,
 ): BashPinnedReach {
   const state: ScanState = {
     namesPinnedPath,
     namedPaths: new Set(),
     walk: null,
+    initialGrep: initialGrepFileSearch(script, commands),
   };
   scanScript(state, commands, 0);
   return { namedPaths: [...state.namedPaths], walk: state.walk };

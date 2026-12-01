@@ -35,6 +35,7 @@ hybridclaw plugin install managed-cloud
 hybridclaw plugin install browser-use-cloud
 hybridclaw plugin install camofox
 hybridclaw plugin install mac-cua
+hybridclaw plugin install npm:hybridclaw-plugin-example
 hybridclaw plugin install @scope/hybridclaw-plugin-example
 hybridclaw plugin reinstall ./plugins/example-plugin
 hybridclaw plugin uninstall example-plugin
@@ -93,11 +94,17 @@ installable bundled or project-local plugins. Use `hybridclaw plugin list
 installed` or `hybridclaw plugin list available` to show only one section.
 When installing by bare plugin id, a plugin bundled with HybridClaw takes
 priority over a project-local `./plugins/<id>` with the same id, so running the
-install from a source checkout still enables the packaged copy.
-An exact npm package name also resolves to a matching `package.json` in those
-local plugin catalogs before HybridClaw contacts the registry. This lets the
-same canonical install source work in a source checkout and in packaged
-releases after the package is published.
+install from a source checkout still enables the packaged copy. Bare plugin ids
+never fall through to the public npm registry: if a bundled or catalog plugin is
+missing from the install, or the id is unknown, `plugin install` fails without
+contacting npm. To install an unscoped package from npm, pass the explicit
+`npm:<package>` form (for example
+`hybridclaw plugin install npm:hybridclaw-plugin-example`); scoped packages
+(`@scope/<package>`) check local plugin catalogs first before contacting npm.
+Installing from the npm registry or a remote URL (`https://`, `git+…`,
+`file:`) asks for confirmation unless `--yes` is passed. `plugin enable` skips
+that prompt for plugins whose install source is registered in HybridClaw, such
+as the pinned WhatsApp release archive.
 The embedded admin console also exposes the same discovery snapshot at
 `/admin/extensions?tab=plugins` for browser-based inspection.
 
@@ -152,7 +159,11 @@ in a hand-edited config are dropped when the plugin loads.
   (NINA: civil protection, KATWARN, BIWAPP, DWD weather, floods, police) by
   town or district. Places the agent watches are checked every 10 minutes,
   and each new warning is posted to the agent's main chat with
-  `api.postToMainChat`, without a model turn. Yellow DWD warnings do not ring
+  `api.postToMainChat`, without a model turn. Yellow DWD warnings do not ring.
+  Hy’s Public warnings setting uses the same places as chat. Pausing keeps the
+  list and stops delivery for every phone. The plugin serves settings at
+  `/api/admin/public-warnings/settings?agentId=…` (GET with
+  `data_controls.read`, POST with `data_controls.write`).
 - `transformers-embeddings` registers the `transformers` embedding provider
   for built-in semantic memory, running a local Transformers.js (ONNX) model
   in a worker thread; select it with `memory.embedding.provider`
@@ -400,11 +411,16 @@ evaluation. Set `session.headed` when the session shows a window on the
 gateway host; the gateway reports it to the agent.
 
 Register the provider with the plugin's own config and credentials in the
-closure. A plugin reload re-registers it; the gateway rebuilds open sessions of
-that kind on their next call only when the plugin or its config changed, so
-reloading another plugin keeps them open. A `browser.provider` that no plugin
-registers fails with an install hint, or with the plugin's load error when it
-failed to load; it never falls back to `local`.
+closure. The gateway calls `provider.closeSession(session, { signal })` to tear
+down cached sessions on gateway shutdown, plugin unload/reload, or browser
+config changes; every teardown is bounded by a short timeout so a hung remote
+provider cannot block shutdown. Config edits, installs, or uninstalls of
+unrelated plugins keep unchanged browser sessions open, while editing,
+disabling, or uninstalling the active browser plugin, running `/plugin reload`
+or `/plugin reinstall`, or shutting down the gateway closes cached sessions
+immediately. A `browser.provider` that no plugin registers fails with an install
+hint, or with the plugin's load error when it failed to load; it never falls
+back to `local`.
 
 ```js
 export default {
@@ -527,13 +543,14 @@ and the message-tool address syntax the channel used to own (WhatsApp:
 command instead of reaching another channel. When the plugin is installed but
 failed to load, that message names `hybridclaw plugin reinstall` instead.
 
-The released WhatsApp plugin (0.1.x) still registers only `{ kind, create }`
-and expects auth, pairing, and phone helpers on its host. Core adapts that one
-registration through `src/channels/whatsapp/legacy-registration.ts`, and the
-SDK keeps exporting its `WhatsAppTransportHost` type, until the plugin ships
-the full contract (removal deferred to v0.43). A registration that names any
-contract hook must supply all required ones; any other create-only registration is refused with a
-`hybridclaw plugin reinstall` hint.
+Channel plugins must supply all required transport hooks. WhatsApp plugin
+0.2.0 implements this contract and uses `ChannelTransportHost`. To upgrade
+a 0.1.x installation, run the following command before upgrading HybridClaw.
+The plugin reuses the existing pairing directory.
+
+```sh
+hybridclaw plugin reinstall https://github.com/HybridAIOne/hybridclaw-whatsapp/releases/download/v0.2.0/hybridaione-hybridclaw-whatsapp-0.2.0.tgz
+```
 
 Keep `register(api)` synchronous and cheap. If a transport has large or
 license-sensitive dependencies, register a lightweight instance and dynamically

@@ -3,9 +3,10 @@
  * proof. Worker output cannot authorize a connector; the caller, live prompt
  * and one-shot scope are checked again before crossing that boundary.
  */
+
+import type { ApprovalReplyDecision } from '@hybridclaw/contracts/agent-io';
 import {
   APPROVAL_REPLY_INSTRUCTIONS,
-  type ApprovalReplyDecision,
   parseApprovalReplyDecision,
 } from '@hybridclaw/shared/approval-reply';
 import { platformApprovalId } from '@hybridclaw/shared/connector-approval';
@@ -49,6 +50,7 @@ export async function resolveConnectorApprovalReply(
       task: 'eval_judge',
       fallbackModel: model,
       agentId,
+      sessionId: req.sessionId,
       tools: [],
       maxTokens: 500,
       allowFallback: false,
@@ -65,7 +67,6 @@ export async function resolveConnectorApprovalReply(
                   pending.approval.reviewArguments ||
                   pending.approval.commandPreview,
                 reason: pending.approval.reason,
-                allowedScopes: ['once'],
               },
             ],
             lastAssistantMessage: extractResponseTextContent(
@@ -89,7 +90,7 @@ export async function resolveConnectorApprovalReply(
     });
     if (signal?.aborted) throw new Error('Approval interpretation interrupted');
     const decision = parseApprovalReplyDecision(result.content, [
-      { id: pending.approvalId, pinned: true },
+      { id: pending.approvalId },
     ]);
     if (['approve', 'deny', 'revise'].includes(decision.decision)) {
       const claim = await forwardConnectorDecision(

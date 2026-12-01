@@ -10,7 +10,11 @@
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
 import { isPrivateNetworkAddress } from '@hybridclaw/shared/private-network';
-import { decodeEntities, stripTags } from './search-utils.js';
+import {
+  decodeEntities,
+  normalizeWhitespace,
+  stripTags,
+} from '@hybridclaw/shared/provider-wire/web-search-parsers';
 import {
   type FetchText,
   readYouTubeVideo,
@@ -182,15 +186,6 @@ function removeNonContentHtml(value: string): string {
     cursor = closeEnd + 1;
   }
   return output + value.slice(cursor);
-}
-
-function normalizeWhitespace(value: string): string {
-  return value
-    .replace(/\r/g, '')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim();
 }
 
 function htmlToMarkdown(
@@ -610,8 +605,8 @@ function includesAny(haystack: string, needles: readonly string[]): boolean {
   return false;
 }
 
-// Readability drops pagination wrappers as unlikely content, so paginated
-// lists (e.g. Webflow "Load more") would look complete to the model.
+// Readability drops navigation wrappers. Keep next links visible, but rel=next
+// can point to a sibling document rather than another page of the same list.
 function findNextPageUrl(html: string, baseUrl: string): string | undefined {
   for (const [tag] of html.matchAll(/<(?:a|link)\b[^>]*>/gi)) {
     const isNext =

@@ -13,7 +13,7 @@ vi.mock('../src/agent/agent.js', () => ({
 }));
 
 vi.mock('../src/infra/host-runner.js', () => ({
-  stopSessionHostProcess: stopSessionHostProcessMock,
+  hostRunner: { stopSession: stopSessionHostProcessMock },
 }));
 
 const ORIGINAL_HOME = process.env.HOME;
@@ -365,6 +365,7 @@ test('delegation batch queues status updates and wakes the parent with the resul
         'draft_email',
         'estimate_cost',
         'draft_transfer',
+        'ask_questions',
         'inbox_cleanup',
         'track',
         'memory',

@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.42.4',
+  version: '0.45.2',
   highlights: [
-    'Cleaner model picker',
-    'Persistent Docker tool settings',
-    'Safer file and image handling',
-    'Long command output preserved',
+    'Use a website sign-in once',
+    'Confirm browser downloads',
+    'Resend interrupted approvals',
+    'Cancel voice during mic setup',
   ],
 } as const;
 

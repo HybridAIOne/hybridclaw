@@ -56,6 +56,7 @@ export async function forwardConnectorDecision(
     .update(`hy-connector-approval-v1\n${timestamp}\n${id}\n${decision}`)
     .digest('hex');
   const claim = claimConnectorDecision(sessionId, answer.approvalId, userId);
+  // A network failure or timeout releases the claim like a rejected save.
   const response = await fetch(
     `${HYBRIDAI_BASE_URL.replace(/\/+$/, '')}/api/v1/connectors/approvals/${id}/runtime`,
     {
@@ -68,8 +69,8 @@ export async function forwardConnectorDecision(
       body: JSON.stringify({ decision, timestamp }),
       signal: AbortSignal.timeout(15000),
     },
-  );
-  if (!response.ok) {
+  ).catch(() => null);
+  if (!response?.ok) {
     rollbackPendingApprovalClaim(claim);
     throw new GatewayRequestError(
       502,

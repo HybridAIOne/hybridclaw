@@ -3,7 +3,9 @@ export interface ScheduledTask {
   managed_scope?: string;
   title?: string | null;
   model?: string | null;
-  effort?: import('@hybridclaw/shared/reasoning-effort').ReasoningEffort | null;
+  effort?:
+    | import('@hybridclaw/contracts/reasoning-effort').ReasoningEffort
+    | null;
   fresh_session?: boolean;
   id: number;
   session_id: string;
@@ -18,6 +20,8 @@ export interface ScheduledTask {
   last_status: string | null;
   last_error: string | null;
   consecutive_errors: number;
+  /** When a chat last read what its runs answered (`/schedule results` or `runs`). */
+  results_read_at?: string | null;
   created_at: string;
   /** Last change of any kind, a run's start or a pause included. */
   updated_at?: string;

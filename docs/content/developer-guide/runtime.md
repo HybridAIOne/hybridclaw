@@ -91,8 +91,10 @@ of source checkouts only.
 The gateway image installs the esbuild gateway bundle and its plugin SDK chunks
 under `dist/`. Docker startup, the shell CLI, the package bin, and the embedded
 terminal all use `dist/cli.js`. Both gateway and agent bundles inline the
-private `@hybridclaw/shared` workspace package (`packages/shared`); the image
-does not ship that package or plain gateway `tsc` output. Source builds, npm
+private `@hybridclaw/contracts` and `@hybridclaw/shared` workspace packages
+(`packages/contracts`, the wire types, below `packages/shared`, the logic that
+uses them); the image does not ship those packages or plain gateway `tsc`
+output. Source builds, npm
 packages, and desktop packages also run the gateway bundle at `dist/cli.js`;
 the build rolls the plugin SDK's declarations, shared types included, into
 the one file `dist/plugin-sdk.d.ts` beside it. A rebuild
@@ -143,17 +145,12 @@ Gateway IPC and audit directories use `~` followed by the SHA-256 digest of the
 JSON-encoded session ID. Punctuation, whitespace and case remain distinct, including
 on case-insensitive filesystems. Agent workspaces and session IDs do not change.
 
-Stop the gateway before upgrading to this layout, then start the updated version;
-do not run old and new gateway/CLI versions against the same data directory.
-IPC files are disposable and are recreated in the new directory. On first access,
-a legacy audit directory is moved only if every record names the requested
-session. Its bytes and hash chain stay unchanged. A directory owned by another
-session is never claimed. Mixed-session, missing-identity or malformed legacy
-logs fail closed and remain untouched for manual recovery (including historical
-renames whose records span multiple session IDs); preserve a backup
-and resolve ownership before resuming affected sessions. The legacy migration
-is scheduled for removal after v0.43, so access/verify existing audits before
-upgrading beyond that version.
+IPC directories are recreated as needed. A legacy audit directory (name
+without the leading `~`) moves to the hashed name the first time its session is
+read or written, if every record in it names that exact session. A legacy log
+that is damaged or holds records of another session stays where it is, and the
+session starts a new chain in the hashed directory; recover such logs
+separately.
 
 Scheduler jobs have at most one pending run per gateway process. Retry and
 recurrence timers exclude active jobs until their execution settles, then rearm
@@ -170,9 +167,40 @@ new acknowledged record is never merged into that fragment.
 
 ## Worker State
 
+Each worker turn checkpoints model-call metadata before a request starts and
+after a response or error: requested provider/model, helper task, duration,
+reported tokens and any reported charge. Aggregate counters include primary
+and helper calls; pricing projects primary calls separately and records helpers
+at their own model's price. Recovery retains unfinished calls as unknown usage.
+These records contain no prompts, credentials, reasoning or response text.
+Request scopes close when their work finishes, so late callbacks cannot amend a
+completed turn or the next request. Workers reconstruct this state from the
+gateway-owned turn checkpoint after replacement.
+
+Explicit execution bounds belong to the gateway request, not a worker's uptime.
+The absolute `executionDeadlineAtMs` travels in every `ContainerInput`, including
+replacements, nested delegates, queued children and the parent's continuation.
+Retries keep that bound. Each new request replaces the worker's model context,
+so a prior request's deadline cannot leak into a later turn. Workers append
+remaining-time notes to model history without rewriting prior context; checkpoints
+refuse new model/tool calls after expiry and retain completed artifacts and usage.
+The gateway owns cancellation; worker checkpoints do not interrupt running tools.
+
+Daily-memory capacity rejections persist as note-revision and payload hashes in
+`memory-capacity-<path hash>.json` in the session state directory. Replacement
+workers block the same rejected mutation against unchanged content. A changed
+note revision invalidates the recorded rejections on the next capacity failure;
+retry history never contains raw note or payload text. Unreadable records fail
+closed, leaving the daily note untouched.
+
 Cooperative file locks persist a unique owner entry beside the locked file.
 Ownership is limited to one boot and PID namespace; [file-write transactions](#agent-tool-and-runtime-internals)
 describe confirmed-death recovery and unknown-owner handling.
+
+Nebius tool-call reasoning travels unchanged in private tool history, bound to
+its originating provider and model. Gateway validation and worker checkpoints
+preserve it across worker replacement; model/provider changes discard it.
+The context estimator counts these bytes, and they never become visible answers.
 
 Native Responses reasoning items travel with assistant tool-call history for
 OpenAI and OpenAI Codex workers, including after worker replacement. Both
@@ -184,6 +212,25 @@ The fetched-code guard refuses unreadable or invalid saved history. Downloads
 and recognized data-derived outputs share durable session provenance. Downloads
 are refused if their history cannot be persisted; that worker retains the failure
 for the session instead of allowing later downloads without durable tracking.
+
+Local output-limit recovery remembers exhaustion for the current turn only.
+Remaining requests use reasoning effort `none`, allowing supported local
+backends to finish without consuming another thinking budget. The output cap
+and bounded recovery count stay unchanged; a new turn restores its requested
+effort. Default local turns also switch after 8,192 cumulative completion tokens
+across primary requests, using API usage when available and estimates otherwise.
+This preserves initial reasoning instead of disabling it from the start. Explicit
+effort bypasses this cumulative allowance; truncation recovery still applies.
+Backend generation admission and per-call limits stay unchanged. The allowance
+resets on a new turn, never on successful tools, and is not a wall-clock deadline.
+Cross-channel recall keeps the caller-selected turns in full, with
+quoted content attributed to its original speaker; normal context budgeting
+controls their size without silently dropping conditions or action receipts.
+
+Shell argv redirection roles are parser-local metadata keyed by the parsed
+arrays. Explicit slices and command-prefix extraction retain them within an
+inspection; each tool call rebuilds them from its original command. Workers
+neither persist these facts nor transfer them in serialized argv.
 
 Workers remember hashes of consumed authenticated follow-up inputs and reject
 replays for the lifetime of their stdin secret. These hashes stay in memory:
@@ -242,20 +289,34 @@ the user, steering and assistant messages with their semantic memory atomically.
 
 ### Worker lifecycle ownership
 
-Host and Docker runners use `WorkerLifecycle` for spare/session ownership and
-request leases. Stop and exit are terminal for reuse; a late readiness marker
-or request finalizer cannot revive a stopped process or release a newer request.
-A worker that prints its shutting-down line (for example after its own idle
-deadline) is `retiring`: the gateway sends it no further turns, but a gateway
-stop still signals it. If a worker exits with the turn's `input.json` still
-unread, that turn never reached it; the gateway withdraws the file and runs
-the turn once on a fresh worker. A turn the worker had already read is never
-replayed. Host workers that ignore SIGTERM for 10 seconds get SIGKILL, the
-same grace `docker stop` gives containers. A warm-pool refill from a turn that
-was still running at stop-all is dropped.
-These are gateway process handles, not durable session state. Gateway runtime
-token or web-search configuration changes invalidate worker reuse on the next
-turn, so process-cached credentials are refreshed.
+Both sandbox modes share one pool, capacity and request implementation
+(`src/infra/worker-runner.ts`), which uses `WorkerLifecycle` for spare/session
+ownership and request leases. `container-runner.ts` and `host-runner.ts` only
+define how a worker starts, stops, reports memory and sees host URLs; the env
+both modes give a worker is built once in `src/infra/worker-env.ts`. Stop and
+exit are terminal for reuse; a late readiness marker or request finalizer
+cannot revive a stopped process or release a newer request. A worker that
+prints its shutting-down line (for example after its own idle deadline) is
+`retiring`: it gets no further turns, but a gateway stop still signals it. If a
+worker exits with the turn's `input.json` still unread, the turn never reached
+it; the gateway withdraws the file and runs the turn once on a fresh worker. A
+turn the worker had already read is never replayed. Host workers that ignore
+SIGTERM for 10 seconds get SIGKILL, the grace `docker stop` gives containers. A
+warm-pool refill from a turn still running at stop-all is dropped. These are
+gateway process handles, not durable session state. A warm spare is claimed, and a
+session's own worker reused, only while the env it was spawned with (the
+shared worker env and, in host mode, the stored runtime env) still matches what
+a new spawn for that request and its runtime scope would get; otherwise the
+turn stops it and starts a new worker. Gateway runtime token,
+web-search configuration or stored runtime env changes invalidate worker reuse
+on the next turn in both modes, so process-cached credentials and env are
+refreshed. An interrupted turn stops its worker and removes it from the pool
+at once; the next turn starts a new worker. When the pool is full, a turn
+waits up to 15 seconds for a worker to free up (5 minutes for a background
+run) before it fails as busy, in both modes. The wait never outlasts the
+turn's own deadline: a turn whose deadline passes while it waits ends with the
+same deadline error as a turn the gateway stops at its deadline, and no worker
+is started for it.
 
 ### Interrupted Turns
 
@@ -290,6 +351,8 @@ are refused. Denials and rejections may record a terminal receipt without a star
 but that receipt prevents later execution of the call. Failed writes leave the
 writer's last persisted state intact. A recovered journal instance accepts no
 further writes or starts. Usage snapshots are optional in the version 1 journal.
+Version 1 snapshots written before v0.44 did not record retry counts. Recovery
+uses zero for those missing counts. Current worker replies include the counter.
 
 A started call without a saved result has an **unknown outcome**: its side effects
 may already have occurred. Recovery marks it explicitly and asks for external-state
@@ -313,6 +376,25 @@ Recovery returns typed evidence with a per-call `result_recorded`,
 side effects are excluded from recovered evidence. An interruption wins over a
 late success reply. The output carries a recovery marker even when no tool-start
 progress or execution record survived.
+
+Background delegation in web chat keeps one updating progress message per batch
+in the parent conversation. Its status names each task and current tool, and its
+expandable activity trace retains tool argument/result previews and durations after
+completion or a page reload. Credential previews use the existing redactor.
+Progress sends a metadata-only `chat-updated` event on the owning operator's
+notification stream; it creates neither unread alerts nor phone pushes. The
+console defers history refresh while the parent's response is streaming, and
+refreshes after reconnecting. Failed jobs and gateway restart recovery mark the
+progress message interrupted without discarding the recorded calls. Waiting
+delegates forward child tool events into the parent's current stream, including
+nested calls, with call IDs scoped to each child. Both paths honor the session's
+tool visibility setting; released or aborted requests receive no further events.
+
+Risk boundary: progress is display history, never execution or approval state.
+It cannot recreate a deleted or reset parent session. A display failure must not
+fail or retry delegated work. Delegation guidance prefers direct execution for
+ordinary requests, including multi-step research; background mode is reserved
+for user-requested background work or later results.
 
 Retry audit:
 - Whole-run model routing and delegation retries use the shared retry guard.
@@ -395,8 +477,17 @@ The existing pinned approval-state rules protect this directory.
 
 An automatic checked `write` or `edit` to a conflicted file also receives an
 independent preservation review from the active primary model. It compares the
-user request with the supplied current/replacement text; edits supply their
-matching span, not the entire file. It performs no extra filesystem reads.
+user request with the current and proposed text. An edit supplies the matching
+span. A revision-only replacement reads a snapshot matching its SHA-256 hash.
+The reviewer receives the workspace-relative target and verified aliases,
+including an absolute deployment path when the request already names it. A
+matching path identifies the file. The reviewer still checks whether the user
+requested this change to its content.
+
+File tools resolve paths in their execution filesystem. Host tools honor configured
+mounts and allowed roots. Task-container tools use the task workspace. Search
+results use relative names inside the workspace and absolute names for allowed
+external files. A glob and its parallel execution check use the same search root.
 Requested updates can proceed, while unrelated new deliverables use a separate
 path. Invalid, truncated or unavailable verdicts refuse the mutation and leave
 the fence intact. New files do not receive this additional review. The check adds
@@ -500,7 +591,14 @@ inspection budget per interpretation; larger batches fail before execution.
 
 Inline Python data operations use a bounded, non-executing AST recognizer instead
 of treating their filenames as shell executables. The supported subset reads
-files or stdin, parses JSON and performs ordinary data transformations. Pillow
+literal files or stdin, parses JSON and performs ordinary data transformations.
+BeautifulSoup reads support literal installed HTML builders (`html.parser`,
+`lxml`, `html5lib`) and read-only tree
+operations. Read-only `re` matching and string replacements can inspect extracted
+text; callbacks and reflection remain unrecognized. Quoted literal Python stdin
+programs use the same bounded inspection as `-c`; expanded or unsupported heredocs
+retain their existing classification.
+Read operands retain canonical protected-path checks, including scratch files. Pillow
 image open, thumbnail, size and save operations support literal workspace paths;
 their write intent and pinned-path checks remain active, including in commands
 that also contact HTTP endpoints. Possible output paths derived from fetched
@@ -508,7 +606,7 @@ inputs are recorded before the decision, so later execution still requires
 provenance review after a worker replacement. Other imports, callbacks,
 evaluation and write modes are outside this recognized subset. Explicit
 interactive/import-customizing startup options, downloaded importable code,
-unknown provenance, unsupported syntax or parser failures retain conservative
+unknown provenance with imports or writes, unsupported syntax or parser failures retain conservative
 inspection. Unsupported inline Python that can consume fetched operands or
 stdin requires provenance review. This does not validate arbitrary ambient interpreter state or
 import hooks and does not replace other approval and protected-path checks.
@@ -548,6 +646,8 @@ Active command handles and process-group identities live in worker memory and
 are discarded after the command finishes. Persistent shell snapshots and fresh
 credential delivery follow the persistence boundaries below. Cancellation can
 stop the wrapper before it saves changes made by that command to shell state.
+Task commands inherit the shell's file creation mask. The shell state directory
+and snapshot are private, with modes `0700` and `0600` respectively.
 
 ### Persistence Boundaries
 
@@ -676,6 +776,12 @@ Common advanced areas:
   delivery targets (`one_shot` jobs run immediately, retry up to
   `maxRetries`, and land in review on success or terminal failure).
   Pausing a scheduled task remains effective if an active run later fails.
+
+  Routine guidance distinguishes internal checks from user-facing reminders,
+  scopes native `cron` rules to native schedules, and requires monitoring
+  runs to consult persistent delivery receipts before repeating an alert.
+  Absolute scheduling guidance requires computing the offset on the target
+  date and checking the stored instant against the requested local time.
   `webhook` delivery posts only to public `https://` URLs, never follows
   redirects, and signs every body with the stored `SCHEDULER_WEBHOOK_SECRET`
   in `X-HybridClaw-Signature: t=<unix seconds>, v1=<hex HMAC-SHA256 of
@@ -911,6 +1017,15 @@ prefix of the next. Providers that cache only whole earlier requests, such as
 the HybridAI relay and OpenAI, then read the conversation history from cache,
 not just the system prompt. For the same reason, the tool list and system
 prompt depend on the agent, user, and client, never on the current message.
+
+Daily notes close the context message. A turn's context carries a note only
+when the history in the prompt does not already show the same text: on the
+first turn, after the note changed, and after the turn that carried it left the
+history window. A note the history still shows but that is no longer loaded
+(cleared, deleted, past the lookback, or over the notes budget) is sent once
+as `(empty)`.
+The other sections are sent with every turn. The history budget still reserves
+room for all notes.
 
 Anthropic requests keep the system prompt in volatility-ordered cache blocks:
 static core instructions, workspace and durable memory, then skills. The
@@ -1321,10 +1436,22 @@ The former `sessionCompaction.inLoopGuard.perResultShare` setting is removed;
 remove it from custom configuration. Inline tool-result bounds are fixed
 runtime limits rather than configuration.
 
+Exhausting the agent's consecutive stalled-turn limit returns an error, including
+the reason, completed tool receipts, retained artifacts and accumulated usage.
+Successful tools reset that counter. A final answer before exhaustion remains
+successful. Exhausting the configured Ralph continuation cap before a final STOP
+also returns an error, with its actual cap reason and the last draft retained.
+The worker can accept a follow-up after either incomplete-loop error.
+
 Response-body failures from `web_fetch` and `web_extract` report the HTTP status
 and underlying error messages and codes, such as `Z_DATA_ERROR` for invalid
 compressed data. Failed reads are not cached or returned as complete content;
 the overall timeout still reports `TimeoutError`.
+
+Non-2xx HTTP responses are failed tool calls even when extraction returns a
+diagnostic page and a browser-retrieval hint. Their status, retained text and
+hints remain available to the model, including on cache hits. Error pages skip
+auxiliary summarization and do not count as successful tool progress.
 
 `web_fetch` and `web_extract` accept readable text, HTML, JSON and XML. Known
 binary responses fail with a download continuation instead of entering model
@@ -1488,8 +1615,15 @@ Container-side adaptations for local models:
 - **Tool-call normalization**: XML-style `<tool_call>` tags and malformed
   JSON tool calls from smaller models are parsed, repaired, and normalized
   into the standard OpenAI tool-call format.
+  A completed final answer takes precedence over tool markup found only in
+  reasoning. Qwen-compatible thinking-only recovery and explicit calls in the
+  actual response retain their existing behavior.
 
 ## Model Request Retries
+
+Explicit worker reasoning effort reaches Nebius as `reasoning_effort` and
+OpenRouter as `reasoning: { enabled, effort }`. Omitting effort keeps provider
+defaults. These options leave the native output-token budget unchanged.
 
 Primary and auxiliary calls (including image analysis, web extraction and
 compaction) share the worker's retry policy. Temporary connection failures,
@@ -1506,6 +1640,11 @@ tools or select another model, and no new attempt starts after worker shutdown.
 The primary call also refuses replay after partial text has reached the user.
 Retries can incur additional provider usage if the failed request was processed
 before its connection was lost.
+
+A final model response with `finish_reason: length` reports an output-token-limit
+error for both local and remote providers. Partial text or reasoning-only output
+does not complete the task. Prior tool results, artifacts and token usage remain
+available; this check does not retry the call or replay tools.
 
 ## Activity-Based Agent Timeout
 
@@ -1530,12 +1669,30 @@ This is particularly important for local models that may take 30+ seconds
 per iteration and easily exceed a fixed 5-minute wall clock over multiple
 tool-call rounds.
 
+Server-managed `/v1/chat/completions` requests accept
+`X-HybridClaw-Timeout-Ms`, a positive integer duration in milliseconds. The
+budget starts before body/media preparation and can shorten existing wall-clock
+limits, never extend them. Activity does not renew it. Malformed values return
+400; expiry while preparing the request returns 408. Client-managed tools and
+decision completions reject this header with 400 because they do not use the
+agent worker's deadline enforcement. Omitting it preserves existing limits.
+
 ## Request-Scoped Agent Replies
+
+Server-managed `/v1/chat/completions` requests can set `reasoning_effort` to a
+canonical HybridClaw effort. The gateway validates it and forwards it through
+the native agent to the provider. Omit it to retain native defaults. Invalid
+values, client-managed tools and decision completions return 400 rather than
+silently ignoring the option. This parameter does not change approval policy,
+output-token budgets or execution deadlines.
 
 Every executor request carries a random `requestId`. The agent writes its
 reply to `output-<requestId>.json` in the session IPC directory (naming in
-`packages/shared/src/ipc-output-files.js`), and `readOutput()` waits for that file
-only:
+`packages/shared/src/ipc-output-files.ts`), and `readOutput()` waits for that file
+only. The reply is untrusted: before anything reads it, the gateway checks it
+against `ContainerOutputSchema` in `packages/contracts/src/agent-io.ts`, the
+one definition of the gateway ↔ agent messages, plus the shared tool-history
+and token-usage validators. A reply that fails becomes an error result.
 
 - A stopped agent's SIGTERM handler still answers its in-flight request, with
   the tool calls that ran and any delegations it had queued. The interrupted
@@ -1582,7 +1739,7 @@ memory and never writes to disk or the environment.
 
 Every later turn arrives as `input.json` in the session IPC directory, which the
 agent can also reach. So the gateway wraps each follow-up in an authenticity
-envelope keyed by that secret (`packages/shared/src/ipc-input-auth.js`), and the
+envelope keyed by that secret (`packages/shared/src/ipc-input-auth.ts`), and the
 agent runs a follow-up only when the envelope verifies against the secret it
 received on stdin. Input it cannot verify is dropped, never run.
 
@@ -1595,7 +1752,7 @@ echo and never turns a health file into a turn, so it needs no envelope.
 agent makes an inbox directory, `steer-<requestId>`, in the IPC directory when
 it takes a request of a user turn; the gateway delivers a note by renaming a
 finished file into it, signed with the per-worker secret like follow-up input
-(`packages/shared/src/steer-inbox.js`). An agent image without steering makes no
+(`packages/shared/src/steer-inbox.ts`). An agent image without steering makes no
 inbox, so its turns refuse every note. The agent shows waiting notes to the
 model:
 
@@ -1619,6 +1776,11 @@ between the turn's message and its reply. A note accepted just before the turn
 fails or is stopped is dropped with the turn and not stored. When model routing
 escalates, the next request starts from the turn's messages, so it is offered
 every note of the turn again.
+
+The web console keeps its composer open while a reply runs. A text message
+goes to `/api/chat/steer`; one the route refuses, or one with attachments,
+waits above the composer and is sent as a turn once the reply ends. `/stop`
+stops the reply, and an empty send stops it too.
 
 Tool approvals and intent reviews receive the complete current user request,
 including trailing constraints and text parts. The bounded status excerpt is
@@ -1909,7 +2071,9 @@ authority for exact executable arguments, approving identity, and trust scope.
 Claims, rollbacks, expiry, and cleanup are guarded by session ID, approval ID,
 and a rotating claim identity. Replacement is durable before any asynchronous
 button cleanup, which only touches the captured old prompt. Cleanup failure
-cannot restore an actionable card or remove its replacement. A restart retains
+cannot restore an actionable card or remove its replacement. A response turned
+away before handoff (the shutdown drain, or a connector save that fails or times
+out) rolls its claim back, so the same answer can be resent. A restart retains
 claimed prompts without authorizing or replaying them; request the action again
 when a response was interrupted before handoff. Dispatch failures after handoff
 also require a fresh request rather than automatic approval retry.

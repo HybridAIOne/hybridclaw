@@ -5,12 +5,14 @@
  * execute model-proposed tools or grant permissions.
  */
 import { setTimeout as delay } from 'node:timers/promises';
+import { stripAdaptiveThinkingBehavior } from '@hybridclaw/shared/model-behavior';
 import { getProviderContextError } from '@hybridclaw/shared/provider-context';
 import {
   DEFAULT_VISION_MAX_TOKENS,
   resolveProviderRequestMaxTokens,
 } from '@hybridclaw/shared/request-max-tokens';
 import { modelRetryDelayMs } from '../model-retry.js';
+import { withModelRetry, withModelTask } from '../model-usage.js';
 import { haltIfShuttingDown } from '../shutdown-latch.js';
 import type {
   ChatCompletionResponse,
@@ -63,7 +65,7 @@ async function retryAuxiliaryCall<T>(
   for (let attempt = 1; ; attempt += 1) {
     await haltIfShuttingDown();
     try {
-      return await call();
+      return await withModelTask(task, () => withModelRetry(attempt > 1, call));
     } catch (error) {
       const waitMs = modelRetryDelayMs(attempt, error);
       if (waitMs === null) throw error;
@@ -80,6 +82,7 @@ function cloneAuxiliaryTaskContext(
 ): AuxiliaryTaskContext {
   return {
     ...context,
+    modelBehavior: stripAdaptiveThinkingBehavior(context.modelBehavior),
     requestHeaders: context.requestHeaders
       ? { ...context.requestHeaders }
       : undefined,
@@ -142,7 +145,7 @@ export function resolveAuxiliaryTaskContext(params: {
       : undefined,
     isLocal: taskOverride.isLocal,
     contextWindow: taskOverride.contextWindow,
-    modelBehavior: taskOverride.modelBehavior,
+    modelBehavior: stripAdaptiveThinkingBehavior(taskOverride.modelBehavior),
     thinkingFormat: taskOverride.thinkingFormat,
     debugModelResponses: params.fallbackContext.debugModelResponses,
     maxTokens: taskOverride.maxTokens,
@@ -204,6 +207,7 @@ export async function callAuxiliaryModel(
     const response = await retryAuxiliaryCall(params.task, () =>
       callRoutedModel({
         provider: context.provider,
+        executionDeadlineAtMs: params.fallbackContext.executionDeadlineAtMs,
         providerMethod: context.providerMethod,
         baseUrl: context.baseUrl,
         apiKey: context.apiKey,
@@ -241,6 +245,7 @@ export async function callAuxiliaryModel(
     return await retryAuxiliaryCall(params.task, () =>
       callVisionProviderModel({
         provider: context.provider,
+        executionDeadlineAtMs: params.fallbackContext.executionDeadlineAtMs,
         providerMethod: context.providerMethod,
         baseUrl: context.baseUrl,
         apiKey: context.apiKey,

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
+import type { Executor } from '../src/agent/executor-types.js';
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
 const makeTempDir = useTempDir('hybridclaw-refused-input-');
@@ -116,16 +117,16 @@ function mockRunnerDeps(workers: FakeWorker[]) {
 
 const RUNNERS = [
   {
-    runner: 'ContainerExecutor',
+    runner: 'containerRunner',
     createExecutor: async () => {
-      const { ContainerExecutor } = await import(
+      const { containerRunner } = await import(
         '../src/infra/container-runner.js'
       );
-      return new ContainerExecutor();
+      return containerRunner;
     },
   },
   {
-    runner: 'HostExecutor',
+    runner: 'hostRunner',
     createExecutor: async () => {
       vi.doMock('../src/infra/host-runtime-setup.js', () => ({
         ensureHostRuntimeReady: () => ({
@@ -133,8 +134,8 @@ const RUNNERS = [
           args: ['/tmp/container/dist/index.js'],
         }),
       }));
-      const { HostExecutor } = await import('../src/infra/host-runner.js');
-      return new HostExecutor();
+      const { hostRunner } = await import('../src/infra/host-runner.js');
+      return hostRunner;
     },
   },
 ];
@@ -151,9 +152,7 @@ function turn(content: string) {
   };
 }
 
-async function setUp(createExecutor: () => Promise<{
-  exec: (params: ReturnType<typeof turn>) => Promise<unknown>;
-}>) {
+async function setUp(createExecutor: () => Promise<Executor>) {
   vi.stubEnv('HOME', makeTempDir());
   const workers: FakeWorker[] = [];
   mockRunnerDeps(workers);
@@ -230,14 +229,12 @@ test.each(RUNNERS)(
   },
 );
 
-test('HostExecutor kills a worker that outlives the SIGTERM grace period', async () => {
+test('hostRunner kills a worker that outlives the SIGTERM grace period', async () => {
   const [, host] = RUNNERS;
   const { executor, first } = await setUp(host.createExecutor);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
-    (executor as unknown as { stopSession(id: string): boolean }).stopSession(
-      'session-idle',
-    );
+    executor.stopSession('session-idle');
     expect(first.kill).toHaveBeenCalledWith('SIGTERM');
     vi.advanceTimersByTime(9_999);
     expect(first.kill).not.toHaveBeenCalledWith('SIGKILL');
@@ -248,14 +245,12 @@ test('HostExecutor kills a worker that outlives the SIGTERM grace period', async
   }
 });
 
-test('HostExecutor does not kill a worker that exited on SIGTERM', async () => {
+test('hostRunner does not kill a worker that exited on SIGTERM', async () => {
   const [, host] = RUNNERS;
   const { executor, first } = await setUp(host.createExecutor);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
-    (executor as unknown as { stopSession(id: string): boolean }).stopSession(
-      'session-idle',
-    );
+    executor.stopSession('session-idle');
     first.signalCode = 'SIGTERM';
     first.emit('exit', null, 'SIGTERM');
     vi.advanceTimersByTime(10_000);
