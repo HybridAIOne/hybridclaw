@@ -140,4 +140,38 @@ describe('Signal pairing', () => {
       error: 'signal-cli not found',
     });
   });
+
+  test('a timed-out child that closes late leaves the newer link flow alone', async () => {
+    vi.useFakeTimers();
+    try {
+      const staleChild = createFakeSignalCliProcess();
+      const freshChild = createFakeSignalCliProcess();
+      spawnMock.mockReturnValueOnce(staleChild).mockReturnValueOnce(freshChild);
+      const { getSignalLinkState, startSignalLink } = await import(
+        '../src/channels/signal/pairing.ts'
+      );
+
+      startSignalLink();
+      vi.advanceTimersByTime(180_000);
+      expect(staleChild.kill).toHaveBeenCalledWith('SIGTERM');
+      expect(getSignalLinkState()).toMatchObject({ status: 'error' });
+
+      startSignalLink();
+      freshChild.stdout.emit('data', 'sgnl://linkdevice?uuid=fresh&pub_key=b');
+      staleChild.stdout.emit('data', 'sgnl://linkdevice?uuid=stale&pub_key=a');
+      staleChild.emit('close', null);
+
+      expect(spawnMock).toHaveBeenCalledTimes(2);
+      expect(getSignalLinkState()).toMatchObject({
+        status: 'qr',
+        pairingUri: 'sgnl://linkdevice?uuid=fresh&pub_key=b',
+        error: null,
+      });
+
+      freshChild.emit('close', 0);
+      expect(getSignalLinkState()).toMatchObject({ status: 'complete' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
