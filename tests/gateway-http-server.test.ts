@@ -11667,6 +11667,7 @@ describe('gateway HTTP server', () => {
     expect(createRes.statusCode).toBe(200);
     const created = JSON.parse(createRes.body);
     const sessionId = String(created.session?.sessionId || '');
+    const approvalId = String(created.session?.approvalId || '');
     expect(sessionId).toBeTruthy();
 
     const resumeReq = makeRequest({
@@ -11674,6 +11675,7 @@ describe('gateway HTTP server', () => {
       url: '/api/interactive-escalations/resume',
       body: {
         sessionId,
+        approvalId,
         response: {
           kind: 'code',
           value: '123 456',

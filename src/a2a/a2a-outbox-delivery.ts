@@ -3,7 +3,7 @@ import type { JsonWebKey } from 'node:crypto';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import {
-  createSuspendedSession,
+  createSuspendedSessionIfFree,
   emitInteractionNeededEvent,
 } from '../gateway/interactive-escalation.js';
 import {
@@ -217,7 +217,7 @@ function createA2AEscalation(
   const sessionId = resolveItemSessionId(item);
   const runId = resolveItemRunId(item, 'a2a-outbound');
   const approvalId = `a2a-outbound-${item.envelope.id}`;
-  const session = createSuspendedSession({
+  const session = createSuspendedSessionIfFree({
     sessionId,
     approvalId,
     prompt: [
@@ -241,7 +241,7 @@ function createA2AEscalation(
     skillId: 'a2a.outbound',
     escalationTarget: item.escalationTarget,
   });
-  emitInteractionNeededEvent({ session, runId });
+  if (session) emitInteractionNeededEvent({ session, runId });
 }
 
 function failA2AItem(

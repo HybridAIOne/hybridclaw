@@ -147,7 +147,7 @@ test('suspended sessions persist, rehydrate, and redact code responses', async (
     status: 'pending',
   });
 
-  const resumed = reloaded.resumeWith('session-2fa', {
+  const resumed = reloaded.resumeWith('session-2fa', 'approval-2fa', {
     kind: 'code',
     value: '123456',
   });
@@ -210,7 +210,7 @@ test('resumeWith reports malformed suspended session records distinctly', async 
 
   expect(escalation.getSuspendedSession('session-malformed')).toBeNull();
   expect(() =>
-    escalation.resumeWith('session-malformed', {
+    escalation.resumeWith('session-malformed', 'approval-malformed', {
       kind: 'code',
       value: '123456',
     }),
@@ -234,7 +234,7 @@ test('operator return cache expires unconsumed responses', async () => {
     },
   });
 
-  escalation.resumeWith('session-unconsumed', {
+  escalation.resumeWith('session-unconsumed', 'approval-unconsumed', {
     kind: 'code',
     value: '654321',
   });
@@ -362,7 +362,7 @@ test('resumeWith fails fast when a suspended session has expired', async () => {
 
   vi.setSystemTime(new Date('2026-04-30T12:01:01Z'));
   expect(() =>
-    escalation.resumeWith('session-expired-resume', {
+    escalation.resumeWith('session-expired-resume', 'approval-expired-resume', {
       kind: 'code',
       value: '123456',
     }),
@@ -373,4 +373,91 @@ test('resumeWith fails fast when a suspended session has expired', async () => {
     status: 'expired',
     response: { kind: 'timeout' },
   });
+});
+
+const handoverInput = (approvalId: string, modality: 'totp' | 'push') => ({
+  sessionId: 'chat-1',
+  approvalId,
+  prompt: `Prompt for ${approvalId}`,
+  userId: 'operator-1',
+  modality,
+  ttlMs: 600_000,
+  frameSnapshot: { url: 'https://shop.example/login' },
+});
+
+test('a second prompt never overwrites a pending one in the same session', async () => {
+  const escalation = await importInteractiveEscalation();
+  const totp = escalation.createSuspendedSession(
+    handoverInput('approval-totp', 'totp'),
+  );
+
+  // The same prompt raised again is the one on file.
+  expect(
+    escalation.createSuspendedSession(handoverInput('approval-totp', 'totp')),
+  ).toMatchObject({ approvalId: 'approval-totp', createdAt: totp.createdAt });
+  expect(() =>
+    escalation.createSuspendedSession(handoverInput('approval-a2a', 'push')),
+  ).toThrow(escalation.SuspendedSessionConflictError);
+  expect(escalation.createSuspendedSessionIfFree(handoverInput('approval-a2a', 'push'))).toBeNull();
+  expect(escalation.getSuspendedSession('chat-1')).toMatchObject({
+    approvalId: 'approval-totp',
+    status: 'pending',
+  });
+
+  escalation.resumeWith('chat-1', 'approval-totp', {
+    kind: 'code',
+    value: '123456',
+  });
+  expect(escalation.consumeOperatorReturn('chat-1')).toEqual({
+    kind: 'code',
+    value: '123456',
+  });
+});
+
+test('an answer to one prompt cannot resolve another', async () => {
+  const escalation = await importInteractiveEscalation();
+  escalation.createSuspendedSession(handoverInput('approval-totp', 'totp'));
+
+  expect(() =>
+    escalation.resumeWith('chat-1', 'approval-a2a', { kind: 'code', value: '123456' }),
+  ).toThrow(escalation.SuspendedSessionConflictError);
+  expect(() =>
+    escalation.resumeWithText('chat-1', 'approval-a2a', '123456'),
+  ).toThrow(escalation.SuspendedSessionConflictError);
+  expect(escalation.getSuspendedSession('chat-1')?.status).toBe('pending');
+  expect(escalation.peekOperatorReturn('chat-1')).toBeNull();
+});
+
+test('a new prompt does not inherit the previous prompt’s unconsumed answer', async () => {
+  const escalation = await importInteractiveEscalation();
+  escalation.createSuspendedSession(handoverInput('approval-first', 'totp'));
+  escalation.resumeWith('chat-1', 'approval-first', {
+    kind: 'code',
+    value: '111111',
+  });
+
+  const second = escalation.createSuspendedSession(
+    handoverInput('approval-second', 'totp'),
+  );
+  expect(second).toMatchObject({ approvalId: 'approval-second', status: 'pending' });
+  expect(escalation.peekOperatorReturn('chat-1')).toBeNull();
+  // The resolved first prompt can't be answered again into the second.
+  expect(() =>
+    escalation.resumeWith('chat-1', 'approval-first', { kind: 'code', value: '111111' }),
+  ).toThrow(escalation.SuspendedSessionConflictError);
+});
+
+test('an expired pending prompt frees its session for the next one', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-04-30T12:00:00Z'));
+  const escalation = await importInteractiveEscalation();
+  escalation.createSuspendedSession({
+    ...handoverInput('approval-old', 'totp'),
+    ttlMs: 60_000,
+  });
+  vi.setSystemTime(new Date('2026-04-30T12:01:01Z'));
+
+  expect(
+    escalation.createSuspendedSession(handoverInput('approval-new', 'push')),
+  ).toMatchObject({ approvalId: 'approval-new', status: 'pending' });
 });

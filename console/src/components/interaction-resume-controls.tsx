@@ -22,6 +22,7 @@ export function InteractionResumeControls(props: {
   const mutation = useMutation({
     mutationFn: (params: {
       sessionId: string;
+      approvalId: string;
       response: AdminInteractionResponse;
     }) => resumeInteractiveEscalation(auth.token, params),
     onSuccess: () => {
@@ -47,6 +48,7 @@ export function InteractionResumeControls(props: {
     }
     mutation.mutate({
       sessionId: props.session.sessionId,
+      approvalId: props.session.approvalId,
       response,
     });
   }
