@@ -586,58 +586,62 @@ describe('email connection manager', () => {
     );
   });
 
-  test('still rejects unexpected connect failures on initial start', async () => {
-    const dataDir = makeTempDir('hybridclaw-email-connection-');
-    const childLogger = {
-      warn: vi.fn(),
-      error: vi.fn(),
-      debug: vi.fn(),
-    };
-    const connectError = new Error('Authentication failed');
-
-    vi.doMock('../src/config/config.js', () => ({
-      DATA_DIR: dataDir,
-    }));
-    vi.doMock('../src/logger.ts', () => ({
-      logger: {
+  test('a rejected initial login neither retries nor blocks a later start', async () => {
+    vi.useFakeTimers();
+    try {
+      const dataDir = makeTempDir('hybridclaw-email-connection-');
+      const childLogger = {
         warn: vi.fn(),
         error: vi.fn(),
         debug: vi.fn(),
-        child: vi.fn(() => childLogger),
-      },
-    }));
-    vi.doMock('imapflow', () => ({
-      ImapFlow: class {
-        connect = vi.fn(async () => {
-          throw connectError;
-        });
-        logout = vi.fn(async () => {});
-        close = vi.fn(() => {});
-        removeAllListeners = vi.fn(() => {});
-        on = vi.fn(() => this);
-      },
-    }));
+      };
+      const connectError = new Error('Authentication failed');
+      const connect = vi.fn(async () => {
+        throw connectError;
+      });
 
-    const { createEmailConnectionManager } = await import(
-      '../src/channels/email/connection.js'
-    );
-    const manager = createEmailConnectionManager(
-      BASE_EMAIL_CONFIG,
-      'secret',
-      async () => {},
-    );
+      vi.doMock('../src/config/config.js', () => ({
+        DATA_DIR: dataDir,
+      }));
+      vi.doMock('../src/logger.ts', () => ({
+        logger: {
+          warn: vi.fn(),
+          error: vi.fn(),
+          debug: vi.fn(),
+          child: vi.fn(() => childLogger),
+        },
+      }));
+      vi.doMock('imapflow', () => ({
+        ImapFlow: class {
+          connect = connect;
+          logout = vi.fn(async () => {});
+          close = vi.fn(() => {});
+          removeAllListeners = vi.fn(() => {});
+          on = vi.fn(() => this);
+        },
+      }));
 
-    await expect(manager.start()).rejects.toThrow('Authentication failed');
-    await manager.stop();
+      const { createEmailConnectionManager } = await import(
+        '../src/channels/email/connection.js'
+      );
+      const manager = createEmailConnectionManager(
+        BASE_EMAIL_CONFIG,
+        'secret',
+        async () => {},
+      );
 
-    expect(childLogger.error).toHaveBeenCalledWith(
-      {
-        err: connectError,
-        delayMs: 1_000,
-        reason: 'connect-error',
-      },
-      'Email IMAP reconnect scheduled in 1s.',
-    );
+      await expect(manager.start()).rejects.toThrow('Authentication failed');
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(connect).toHaveBeenCalledTimes(1);
+      expect(childLogger.error).not.toHaveBeenCalled();
+
+      // The failed start left the manager stopped, so start() tries again.
+      await expect(manager.start()).rejects.toThrow('Authentication failed');
+      expect(connect).toHaveBeenCalledTimes(2);
+      await manager.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
