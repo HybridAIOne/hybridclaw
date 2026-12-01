@@ -2,8 +2,16 @@ import type { McpServerConfig } from '@hybridclaw/contracts/mcp-server-config';
 import type { LocalBackendType } from '@hybridclaw/contracts/provider-ids';
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
 import type {
+  GatewayAdminConnectorId,
+  GatewayAdminConnectorState,
+} from '../../../src/gateway/gateway-admin-connectors.js';
+import type { LocalModelJob } from '../../../src/gateway/gateway-local-model-service.js';
+import type {
   GatewayAdminAgentMarkdownFileResponse,
+  GatewayAdminMcpAuthState,
   GatewayAdminStatisticsChannelRow,
+  GatewayAdminTunnelHealth,
+  GatewayAdminTunnelStatus,
   GatewayAdminModelsResponse as RuntimeAdminModelsResponse,
   GatewayStatus as RuntimeGatewayStatus,
 } from '../../../src/gateway/gateway-types.js';
@@ -354,7 +362,7 @@ export interface AdminModelUsageRow extends AdminUsageSummary {
   model: string;
 }
 
-export type AdminTunnelHealth = 'healthy' | 'reconnecting' | 'down';
+export type AdminTunnelHealth = GatewayAdminTunnelHealth;
 
 export type AdminTunnelProvider =
   | 'cloudflare'
@@ -383,7 +391,7 @@ export interface AdminTunnelConfigResponse {
 export interface AdminTunnelStatus {
   provider: string | null;
   publicUrl: string | null;
-  state: 'down' | 'starting' | 'up' | 'reconnecting';
+  state: GatewayAdminTunnelStatus['state'];
   health: AdminTunnelHealth;
   reconnectSupported: boolean;
   lastError: string | null;
@@ -1369,7 +1377,7 @@ export interface AdminBoardBudgetResponse {
 
 export type AdminMcpConfig = McpServerConfig;
 
-export type AdminMcpAuthState = 'connected' | 'expired' | 'unauthorized';
+export type AdminMcpAuthState = GatewayAdminMcpAuthState;
 
 export interface AdminMcpAuthStatus {
   method: 'oauth' | 'none';
@@ -1402,13 +1410,9 @@ export interface AdminMcpOAuthStatusResponse {
   auth: AdminMcpAuthStatus;
 }
 
-export type AdminConnectorId =
-  | 'hybridai'
-  | 'github'
-  | 'google'
-  | 'microsoft365';
+export type AdminConnectorId = GatewayAdminConnectorId;
 
-export type AdminConnectorState = 'connected' | 'not_connected' | 'needs_setup';
+export type AdminConnectorState = GatewayAdminConnectorState;
 
 export interface AdminConnector {
   id: AdminConnectorId;
@@ -2468,21 +2472,7 @@ export interface AdminLocalModelsResponse {
   installationError: string | null;
   running: boolean;
   connected: boolean;
-  job: {
-    action: 'setup' | 'start' | 'stop';
-    modelId: string | null;
-    stage:
-      | 'runtime'
-      | 'download'
-      | 'loading'
-      | 'checking'
-      | 'activating'
-      | 'connecting'
-      | 'starting'
-      | 'stopping';
-    status: 'running' | 'cancelling' | 'completed' | 'cancelled' | 'failed';
-    error: string | null;
-  } | null;
+  job: LocalModelJob | null;
 }
 
 export type AdminLocalModelActivity = Pick<

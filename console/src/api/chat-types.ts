@@ -1,5 +1,6 @@
 import type { OutputPresentationMetadata } from '@hybridclaw/contracts/agent-io';
 import type { ApprovalMode } from '@hybridclaw/contracts/approval-mode';
+import type { A2AOutboxDeliveryStatus } from '../../../src/a2a/a2a-outbox-persistence';
 import type { GatewayChatToolProgressEvent } from '../../../src/gateway/gateway-types';
 import type { StructuredReply } from '../../../src/gateway/structured-reply';
 import type { MessageApproval } from '../../../src/memory/message-approval';
@@ -241,7 +242,7 @@ export interface ChatMemoryAccess {
   recalledMemories: ChatMemoryCitation[];
 }
 
-export type A2ADeliveryState = 'pending' | 'delivered' | 'failed' | 'unknown';
+export type A2ADeliveryState = A2AOutboxDeliveryStatus['status'];
 
 /**
  * Describes an outbound A2A message a chat send produced, so the UI can render
