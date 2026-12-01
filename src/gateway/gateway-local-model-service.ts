@@ -44,7 +44,8 @@ import { invalidateLocalModelDiscovery } from '../providers/local-discovery.js';
 const exec = promisify(execFile);
 
 type Stage = MlxSetupStage | 'starting' | 'connecting' | 'stopping';
-type Job = {
+/** Wire shape of the running local-model job; the console reads this type. */
+export type LocalModelJob = {
   action: 'setup' | 'start' | 'stop';
   modelId: string | null;
   stage: Stage;
@@ -72,7 +73,7 @@ const STAGE_FAILURES: Record<Stage, string> = {
 };
 
 export class GatewayLocalModelService {
-  private job: Job | null = null;
+  private job: LocalModelJob | null = null;
   private cancellation: AbortController | null = null;
   private pending: Promise<void> | null = null;
   private child: ChildProcess | null = null;
@@ -210,8 +211,8 @@ export class GatewayLocalModelService {
         400,
         'Choose an installable shortlist model that fits the current memory budget.',
       );
-    const job: Job = {
-      action: action as Job['action'],
+    const job: LocalModelJob = {
+      action: action as LocalModelJob['action'],
       modelId: typeof modelId === 'string' ? modelId : null,
       stage:
         action === 'setup'
@@ -275,7 +276,7 @@ export class GatewayLocalModelService {
       });
   }
 
-  private async run(job: Job, signal: AbortSignal): Promise<void> {
+  private async run(job: LocalModelJob, signal: AbortSignal): Promise<void> {
     if (job.action === 'setup') {
       await installMlxModel(job.modelId as string, {
         signal,
