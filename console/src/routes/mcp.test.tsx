@@ -247,6 +247,55 @@ describe('McpPage', () => {
     openSpy.mockRestore();
   });
 
+  it('scopes a pending Connect to its own server panel', async () => {
+    const twoServers: AdminMcpResponse = {
+      servers: [
+        ...makeOAuthMcpResponse('unauthorized').servers,
+        {
+          name: 'notion',
+          enabled: true,
+          summary: 'http · https://mcp.notion.example/mcp',
+          config: {
+            transport: 'http',
+            url: 'https://mcp.notion.example/mcp',
+            auth: 'oauth',
+          },
+          auth: { method: 'oauth', state: 'unauthorized' },
+        },
+      ],
+    };
+    fetchMcpMock.mockResolvedValue(twoServers);
+    saveMcpServerMock.mockResolvedValue(twoServers);
+    startMcpOAuthMock.mockResolvedValue({
+      serverName: 'linear',
+      authorizationUrl: 'https://auth.linear.app/authorize?state=abc',
+      state: 'abc',
+      expiresAt: Date.now() + 600_000,
+    });
+    fetchMcpOAuthStatusMock.mockResolvedValue({
+      name: 'linear',
+      auth: { method: 'oauth', state: 'unauthorized' },
+    });
+    const openSpy = vi
+      .spyOn(window, 'open')
+      .mockReturnValue(null as unknown as Window);
+
+    renderWithProviders(<McpPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /linear/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+    expect(await screen.findByText('Open the login page')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /notion/i }));
+
+    const notionConnect = await screen.findByRole('button', {
+      name: 'Connect',
+    });
+    expect(notionConnect).toHaveProperty('disabled', false);
+    expect(screen.queryByText('Open the login page')).toBeNull();
+    openSpy.mockRestore();
+  });
+
   it('Disconnect clears stored OAuth credentials', async () => {
     fetchMcpMock.mockResolvedValue(makeOAuthMcpResponse('connected'));
     logoutMcpOAuthMock.mockResolvedValue(makeOAuthMcpResponse('unauthorized'));

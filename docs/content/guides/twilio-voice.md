@@ -162,7 +162,7 @@ with web console voice mode:
   "speech": {
     "realtime": {
       "provider": "auto",
-      "model": "gpt-realtime",
+      "model": "gpt-realtime-2.1",
       "voice": "marin",
       "greeting": "Hello! How can I help you today?",
       "instructions": ""

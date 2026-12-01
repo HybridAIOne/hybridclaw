@@ -914,8 +914,14 @@ test('getGatewayAdminModels treats hybridai-prefixed models as HybridAI without 
       getAvailableModelList: vi.fn(() => [
         'hybridai/o1-preview',
         'hybridai/o3-mini',
-        'hybridai/Qwen/Qwen3.8-27B',
+        'hybridai/gpt-6-luna',
       ]),
+      getSupportedModelReasoningEfforts: vi.fn(
+        (provider: string, id: string) =>
+          provider === 'hybridai' && id === 'hybridai/gpt-6-luna'
+            ? ['none', 'low', 'medium', 'high', 'xhigh']
+            : [],
+      ),
     };
   });
 
@@ -931,9 +937,9 @@ test('getGatewayAdminModels treats hybridai-prefixed models as HybridAI without 
   expect(byId['hybridai/o1-preview']).toBe('hybridai');
   expect(byId['hybridai/o3-mini']).toBe('hybridai');
   expect(
-    result.models.find((model) => model.id === 'hybridai/Qwen/Qwen3.8-27B')
+    result.models.find((model) => model.id === 'hybridai/gpt-6-luna')
       ?.supportedReasoningEfforts,
-  ).toEqual(['none', 'low', 'medium', 'xhigh']);
+  ).toEqual(['none', 'low', 'medium', 'high', 'xhigh']);
   expect(
     result.models.find((model) => model.id === 'hybridai/o1-preview')
       ?.supportedReasoningEfforts,
@@ -1057,23 +1063,18 @@ test('getGatewayStatus includes the current WhatsApp pairing QR text', async () 
   process.env.HOME = homeDir;
   vi.resetModules();
   mockHealthProbes();
-  vi.doMock('../src/channels/whatsapp/pairing-state.js', () => ({
-    getWhatsAppPairingState: vi.fn(() => ({
-      pairingQrText: '▄▄\n██',
-      updatedAt: '2026-04-08T10:00:00.000Z',
-      error: null,
-    })),
-  }));
-
   const { initDatabase } = await import('../src/memory/db.ts');
   const { getGatewayStatus } = await import(
     '../src/gateway/gateway-service.ts'
   );
-  // The released WhatsApp plugin registers the create-only shape.
+  const { fakeWhatsAppRegistration } = await import('./helpers/fake-channel-transport.js');
   const { registerChannelTransport } = await import(
     '../src/channels/channel-transport.ts'
   );
-  registerChannelTransport({ kind: 'whatsapp', create: vi.fn() } as never);
+  registerChannelTransport({
+    ...fakeWhatsAppRegistration(),
+    getPairingState: () => ({ pairingQrText: '▄▄\n██', updatedAt: '2026-04-08T10:00:00.000Z', error: null }),
+  });
 
   initDatabase({ quiet: true });
   const status = await getGatewayStatus();

@@ -11,7 +11,13 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
+import {
+  MESSAGE_TOOL_ACTIONS,
+  type MessageActionRequest,
+  MessageActionRequestSchema,
+} from '@hybridclaw/contracts/message-action';
 import { platformApprovalId } from '@hybridclaw/shared/connector-approval';
+import { normalizeMimeType } from '@hybridclaw/shared/media-kind';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
 import { EXTRACT_TWO_FACTOR_PAGE_STATE_FUNCTION_SOURCE } from '@hybridclaw/shared/two-factor-detection';
@@ -67,17 +73,15 @@ import {
 } from '../board/card-store.js';
 import type {
   BrowserFillInput,
-  BrowserProvider,
-  BrowserSession,
   BrowserTwoFactorState,
   BrowserWaypointEvent,
 } from '../browser/provider.js';
-import { createBrowserProvider } from '../browser/provider-factory.js';
-import { browserSessionConfigSignature } from '../browser/session-config-signature.js';
 import {
-  type DiscordToolActionRequest,
-  normalizeDiscordToolAction,
-} from '../channels/discord/tool-actions.js';
+  closeGatewayBrowserSession,
+  type GatewayBrowserSessionEntry,
+  getCachedGatewayBrowserSession,
+  getOrCreateGatewayBrowserSession,
+} from '../browser/session-registry.js';
 import { normalizeEmailAddress } from '../channels/email/allowlist.js';
 import { handleIMessageWebhook } from '../channels/imessage/runtime.js';
 import { runMessageToolAction } from '../channels/message/tool-actions.js';
@@ -111,7 +115,6 @@ import { resolveInstallPath } from '../infra/install-root.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import { logger, syncLoggerLevelFromRuntimeConfig } from '../logger.js';
 import { summarizeMediaFilenames } from '../media/media-summary.js';
-import { normalizeMimeType } from '../media/mime-utils.js';
 import {
   resolveUploadedMediaCacheHostDir,
   UPLOADED_MEDIA_CACHE_ROOT_DISPLAY,
@@ -213,7 +216,7 @@ import { sleep } from '../utils/sleep.js';
 import { isRecord } from '../utils/type-guards.js';
 import { uuidV5 } from '../utils/uuid-v5.js';
 import { resolveRealtimeConnection } from '../voice/realtime-credentials.js';
-import { handleWorkToolRoute, withWorkHistory } from '../work/work-routes.js';
+import { handleWorkToolRoute } from '../work/work-routes.js';
 import {
   AdminTerminalCapacityError,
   type AdminTerminalStartOptions,
@@ -258,10 +261,7 @@ import {
   extractGatewayChatApprovalEvent,
   formatGatewayChatApprovalSummary,
 } from './chat-approval.js';
-import {
-  pendingChatApproval,
-  rememberChatApproval,
-} from './chat-approval-review.js';
+import { rememberChatApproval } from './chat-approval-review.js';
 import { handleApiChatIdeas } from './chat-ideas.js';
 import {
   CHAT_REACTION_PATH,
@@ -322,9 +322,13 @@ import {
   revokeGatewayAdminToken,
 } from './gateway-admin-tokens.js';
 import {
+  BROWSER_PAYMENT_CARD_LOOKUP_PATH,
   BROWSER_SIGN_IN_LOOKUP_PATH,
+  handleApiBrowserPaymentCardLookup,
   handleApiBrowserSignInLookup,
+  handleApiPaymentCards,
   handleApiSignIns,
+  PAYMENT_CARDS_PATH,
   SIGN_INS_PATH,
 } from './gateway-browser-sign-ins.js';
 import { handleGatewayMessage } from './gateway-chat-service.js';
@@ -376,7 +380,6 @@ import {
   deleteGatewayAdminEmailMessage,
   deleteGatewayAdminPolicyRule,
   deleteGatewayAdminSession,
-  ensureGatewayBootstrapAutostart,
   getGatewayA2AAgentCard,
   getGatewayAdminA2AInbox,
   getGatewayAdminA2ATrust,
@@ -409,9 +412,6 @@ import {
   getGatewayAdminTunnelConfig,
   getGatewayAgentList,
   getGatewayAgents,
-  getGatewayBootstrapAutostartState,
-  getGatewayHistory,
-  getGatewayHistorySummary,
   getGatewayRecentChatSessions,
   getGatewaySessionContextUsage,
   getGatewayStatus,
@@ -466,6 +466,7 @@ import {
   extensionToMimeType,
   resolveWorkspaceRelativePath,
 } from './gateway-utils.js';
+import { handleApiHistory } from './history-route.js';
 import {
   clearOperatorReturn,
   consumeOperatorReturn,
@@ -580,6 +581,7 @@ import {
   WEBCHAT_VOICE_TOKEN_PATH,
   webchatVoiceManager,
 } from './webchat-voice.js';
+import { resolveWhatsAppChatTarget } from './whatsapp-chat-target.js';
 
 const SITE_DIR = resolveInstallPath('docs');
 const CONSOLE_DIST_DIR = resolveInstallPath('console', 'dist');
@@ -600,7 +602,6 @@ const DISCORD_MEDIA_CACHE_DIR = path.resolve(
 );
 const MAX_MEDIA_UPLOAD_BYTES = 20 * 1024 * 1024;
 const HYBRIDAI_SANDBOX_OPEN_PATH = '/hybridclaw/open';
-const HISTORY_AGENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const LIVE_APP_BRIDGE_MAX_ARGS_BYTES = 64 * 1024;
 const LIVE_APP_BRIDGE_TIMEOUT_MS = 120_000;
 const LIVE_APP_BRIDGE_INACTIVITY_TIMEOUT_MS = 60_000;
@@ -685,7 +686,6 @@ const ALLOWED_MEDIA_UPLOAD_MIME_TYPES = new Set([
 
 type ApiChatRequestBody = GatewayChatRequestBody & { stream?: boolean };
 type ApiChatBranchRequestBody = Partial<GatewayChatBranchRequestBody>;
-type ApiMessageActionRequestBody = Partial<DiscordToolActionRequest>;
 type ApiAdminTerminalRequestBody = {
   cols?: number;
   rows?: number;
@@ -698,15 +698,6 @@ type ApiAdminPolicyRequestBody = {
   presetName?: unknown;
   rule?: unknown;
 };
-
-type GatewayBrowserSessionEntry = {
-  provider: BrowserProvider;
-  configSignature: string;
-  session: BrowserSession;
-  skillName: string;
-};
-
-const gatewayBrowserSessions = new Map<string, GatewayBrowserSessionEntry>();
 
 function normalizeGatewayBrowserSessionId(value: unknown): string {
   const normalized = String(value || '').trim();
@@ -807,7 +798,7 @@ async function sendGatewayBrowserFrame(
   sessionId: string,
   args: Record<string, unknown>,
 ): Promise<void> {
-  const active = gatewayBrowserSessions.get(sessionId);
+  const active = getCachedGatewayBrowserSession(sessionId);
   if (!active?.session.liveFrame) {
     sendJson(res, 200, { success: true });
     return;
@@ -1072,42 +1063,11 @@ async function getGatewayBrowserSession(
   opts?: { headed?: boolean; skillName?: string },
 ): Promise<GatewayBrowserSessionEntry> {
   const browserConfig = getRuntimeConfig().browser;
-  const configSignature = browserSessionConfigSignature(browserConfig);
-  const existing = gatewayBrowserSessions.get(sessionId);
-  if (existing) {
-    if (existing.configSignature === configSignature) return existing;
-    try {
-      await existing.provider.closeSession(existing.session);
-    } catch (err) {
-      logger.warn(
-        { err, sessionId },
-        'Failed to close stale gateway browser session after browser config change',
-      );
-    }
-    gatewayBrowserSessions.delete(sessionId);
-  }
-  const provider = createBrowserProvider(browserConfig, {
+  return await getOrCreateGatewayBrowserSession(sessionId, agentId, {
+    headed: opts?.headed,
+    skillName: normalizeGatewayBrowserSkillName(opts?.skillName),
     pluginLoadError: findPluginLoadError(browserConfig.provider),
   });
-  const skillName = normalizeGatewayBrowserSkillName(opts?.skillName);
-  const session = await provider.launchSession({
-    headed: opts?.headed,
-    timeoutMs: 60_000,
-    metering: {
-      sessionId,
-      agentId,
-      auditRunId: `gateway_browser_${randomUUID().replace(/-/g, '')}`,
-      skillName,
-    },
-  });
-  const entry = {
-    provider,
-    configSignature,
-    session,
-    skillName,
-  };
-  gatewayBrowserSessions.set(sessionId, entry);
-  return entry;
 }
 
 async function handleApiBrowserTool(
@@ -1130,11 +1090,7 @@ async function handleApiBrowserTool(
   }
 
   if (toolName === 'browser_close') {
-    const active = gatewayBrowserSessions.get(sessionId);
-    if (active) {
-      await active.provider.closeSession(active.session);
-      gatewayBrowserSessions.delete(sessionId);
-    }
+    await closeGatewayBrowserSession(sessionId);
     sendJson(res, 200, { success: true, closed: true });
     return;
   }
@@ -1812,71 +1768,28 @@ async function handleApiBrowserTool(
   );
 }
 
-function normalizeStringListInput(value: unknown): string[] | undefined {
-  if (typeof value === 'string') {
-    const normalized = value.trim();
-    return normalized ? [normalized] : undefined;
-  }
-  if (!Array.isArray(value)) return undefined;
-  const normalized = value
-    .map((entry) => (typeof entry === 'string' ? entry.trim() : ''))
-    .filter((entry) => entry.length > 0);
-  return normalized.length > 0 ? normalized : undefined;
+function trimmedStringList(
+  values: readonly string[] | undefined,
+): string[] | undefined {
+  const trimmed = (values ?? [])
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function parseEmailRecipientListInput(
-  value: unknown,
+function parseEmailRecipientList(
+  values: readonly string[] | undefined,
   label: 'cc' | 'bcc',
 ): string[] | undefined {
-  const normalized = normalizeStringListInput(value);
-  if (!normalized) return undefined;
-
-  const recipients: string[] = [];
-  for (const entry of normalized) {
+  const entries = trimmedStringList(values);
+  if (!entries) return undefined;
+  return entries.map((entry) => {
     const address = normalizeEmailAddress(entry);
     if (!address) {
       throw new Error(`Invalid \`${label}\` email address: ${entry}`);
     }
-    recipients.push(address);
-  }
-  return recipients.length > 0 ? recipients : undefined;
-}
-
-function parseOptionalStringInput(
-  value: unknown,
-  label: 'inReplyTo',
-): string | undefined {
-  if (value == null) return undefined;
-  if (typeof value !== 'string') {
-    throw new Error(`\`${label}\` must be a string.`);
-  }
-  const normalized = value.trim();
-  return normalized || undefined;
-}
-
-function parseThreadReferenceListInput(value: unknown): string[] | undefined {
-  if (value == null) return undefined;
-  if (typeof value === 'string') {
-    const normalized = value.trim();
-    return normalized ? [normalized] : undefined;
-  }
-
-  if (!Array.isArray(value)) {
-    throw new Error('`references` must be a string or array of strings.');
-  }
-
-  const normalized: string[] = [];
-  for (const entry of value) {
-    if (typeof entry !== 'string') {
-      throw new Error('`references` must be a string or array of strings.');
-    }
-    const candidate = entry.trim();
-    if (!candidate) continue;
-    normalized.push(candidate);
-  }
-
-  if (normalized.length === 0) return undefined;
-  return [...new Set(normalized)];
+    return address;
+  });
 }
 
 type ApiPluginToolRequestBody = {
@@ -3578,7 +3491,8 @@ async function handleApiChat(
     !isReasoningEffort(body.reasoningEffort)
   ) {
     sendJson(res, 400, {
-      error: 'Invalid `reasoningEffort`; expected none, low, medium, or xhigh.',
+      error:
+        'Invalid `reasoningEffort`; expected none, minimal, low, medium, high, or xhigh.',
     });
     return;
   }
@@ -3595,14 +3509,18 @@ async function handleApiChat(
     body.agentId = scopedAgentId;
   }
 
+  const channelId = body.channelId || 'web';
+  const target = resolveWhatsAppChatTarget(
+    channelId,
+    normalizeOptionalString(body.sessionId),
+    normalizeOptionalString(body.agentId),
+  );
   const sessionId =
-    normalizeOptionalString(body.sessionId) ||
-    generateDefaultWebSessionId(body.agentId);
+    target.sessionId || generateDefaultWebSessionId(target.agentId);
   if (isMalformedCanonicalSessionId(sessionId)) {
     sendJson(res, 400, { error: 'Malformed canonical `sessionId`.' });
     return;
   }
-  const channelId = body.channelId || 'web';
   const chatRequest: GatewayChatRequest = {
     operatorId: operatorId ?? undefined,
     sessionId,
@@ -3626,7 +3544,7 @@ async function handleApiChat(
       ? { approvalUserText: null }
       : {}),
     ...(media.length > 0 ? { media } : {}),
-    agentId: body.agentId,
+    agentId: target.agentId ?? undefined,
     ...(body.scope !== undefined ? { scope: body.scope } : {}),
     ...(agentScope !== null ? { allowedAgentIds: agentScope } : {}),
     chatbotId: body.chatbotId,
@@ -4064,10 +3982,17 @@ async function handleApiChatStream(
     streamedTextBeforeNextTool = '';
   };
 
-  // The last browser frame says whether the turn ends waiting for a sign-in.
-  let waitingForSignIn = false;
+  // The last browser frame says whether the turn ends waiting for a sign-in
+  // or a card.
+  let waitingFor: 'sign_in' | 'payment_card' | undefined;
   const onToolProgress = (event: ToolProgressEvent): void => {
-    if (event.browser) waitingForSignIn = Boolean(event.browser.signIn);
+    if (event.browser) {
+      waitingFor = event.browser.signIn
+        ? 'sign_in'
+        : event.browser.paymentCard
+          ? 'payment_card'
+          : undefined;
+    }
     if (event.phase === 'start') {
       pushStreamedTextDraft();
       traceBuilder.startTool(event.toolName, event.preview, event.toolCallId);
@@ -4077,7 +4002,7 @@ async function handleApiChatStream(
         event.durationMs,
         event.preview,
         event.toolCallId,
-        event.browser?.signIn,
+        event.browser,
       );
     }
     sendEvent({
@@ -4200,7 +4125,7 @@ async function handleApiChatStream(
       chatRequest,
       filteredResult,
       streamedApprovalId,
-      waitingForSignIn,
+      waitingFor,
     );
     sendEvent({
       type: 'result',
@@ -4310,75 +4235,32 @@ async function handleApiMessageAction(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
-  const body = (await readJsonBody(req)) as ApiMessageActionRequestBody;
-  const action =
-    typeof body.action === 'string'
-      ? normalizeDiscordToolAction(body.action)
-      : null;
-  if (!action) {
+  const body = await readJsonBody(req);
+  if (!MessageActionRequestSchema.check(body)) {
     sendJson(res, 400, {
-      error:
-        'Invalid `action`. Allowed: "read", "member-info", "channel-info", "send", "react", "quote-reply", "edit", "delete", "pin", "unpin", "thread-create", "thread-reply".',
+      error: `Invalid message action request. \`action\` must be one of ${MESSAGE_TOOL_ACTIONS.map((name) => `"${name}"`).join(', ')}, and every field must have its contract type.`,
     });
     return;
   }
 
   let cc: string[] | undefined;
   let bcc: string[] | undefined;
-  let inReplyTo: string | undefined;
-  let references: string[] | undefined;
   try {
-    cc = parseEmailRecipientListInput(body.cc, 'cc');
-    bcc = parseEmailRecipientListInput(body.bcc, 'bcc');
-    inReplyTo = parseOptionalStringInput(body.inReplyTo, 'inReplyTo');
-    references = parseThreadReferenceListInput(body.references);
+    cc = parseEmailRecipientList(body.cc, 'cc');
+    bcc = parseEmailRecipientList(body.bcc, 'bcc');
   } catch (error) {
     sendJson(res, 400, {
       error: error instanceof Error ? error.message : String(error),
     });
     return;
   }
-
-  const request: DiscordToolActionRequest = {
-    action,
-    sessionId: typeof body.sessionId === 'string' ? body.sessionId : undefined,
-    channelId: typeof body.channelId === 'string' ? body.channelId : undefined,
-    guildId: typeof body.guildId === 'string' ? body.guildId : undefined,
-    userId: typeof body.userId === 'string' ? body.userId : undefined,
-    memberId: typeof body.memberId === 'string' ? body.memberId : undefined,
-    username: typeof body.username === 'string' ? body.username : undefined,
-    user: typeof body.user === 'string' ? body.user : undefined,
-    resolveAmbiguous:
-      body.resolveAmbiguous === 'best' || body.resolveAmbiguous === 'error'
-        ? body.resolveAmbiguous
-        : undefined,
-    limit: typeof body.limit === 'number' ? body.limit : undefined,
-    before: typeof body.before === 'string' ? body.before : undefined,
-    after: typeof body.after === 'string' ? body.after : undefined,
-    around: typeof body.around === 'string' ? body.around : undefined,
-    content: typeof body.content === 'string' ? body.content : undefined,
-    subject: typeof body.subject === 'string' ? body.subject : undefined,
+  const references = trimmedStringList(body.references);
+  const request: MessageActionRequest = {
+    ...body,
     cc,
     bcc,
-    inReplyTo,
-    references,
-    filePath: typeof body.filePath === 'string' ? body.filePath : undefined,
-    components:
-      Array.isArray(body.components) ||
-      (body.components !== null && typeof body.components === 'object')
-        ? body.components
-        : undefined,
-    contextChannelId:
-      typeof body.contextChannelId === 'string'
-        ? body.contextChannelId
-        : undefined,
-    messageId: typeof body.messageId === 'string' ? body.messageId : undefined,
-    emoji: typeof body.emoji === 'string' ? body.emoji : undefined,
-    name: typeof body.name === 'string' ? body.name : undefined,
-    autoArchiveDuration:
-      typeof body.autoArchiveDuration === 'number'
-        ? body.autoArchiveDuration
-        : undefined,
+    inReplyTo: body.inReplyTo?.trim() || undefined,
+    references: references && [...new Set(references)],
   };
 
   const result = await runMessageToolAction(request);
@@ -4466,89 +4348,6 @@ async function handleApiPluginTool(
       error instanceof Error ? error.message : String(error),
     );
   }
-}
-
-async function handleApiHistory(
-  req: IncomingMessage,
-  res: ServerResponse,
-  url: URL,
-): Promise<void> {
-  const sessionId = url.searchParams.get('sessionId')?.trim();
-  if (!sessionId) {
-    sendJson(res, 400, { error: 'Missing `sessionId` query parameter.' });
-    return;
-  }
-  if (isMalformedCanonicalSessionId(sessionId)) {
-    sendJson(res, 400, { error: 'Malformed canonical `sessionId`.' });
-    return;
-  }
-  const parsedLimit = parseInt(url.searchParams.get('limit') || '40', 10);
-  const parsedSummarySinceMs = parseInt(
-    url.searchParams.get('summarySinceMs') || '',
-    10,
-  );
-  const limit = Number.isNaN(parsedLimit) ? 40 : parsedLimit;
-  const rawAgentId = url.searchParams.get('agentId')?.trim() || '';
-  if (rawAgentId && !HISTORY_AGENT_ID_PATTERN.test(rawAgentId)) {
-    sendJson(res, 400, { error: 'Invalid `agentId` query parameter.' });
-    return;
-  }
-  const requestedAgentId = rawAgentId || undefined;
-  if (requestedAgentId && !getAgentById(requestedAgentId)) {
-    sendJson(res, 404, { error: 'Agent not found.' });
-    return;
-  }
-  const operatorUserId = resolveGatewayRequestUserId({
-    req,
-    channelId: 'web',
-    requestedUserId: url.searchParams.get('userId'),
-    fallbackUserId: 'web',
-  });
-  void ensureGatewayBootstrapAutostart({
-    sessionId,
-    channelId: 'web',
-    userId: operatorUserId,
-    username: operatorUserId,
-    agentId: requestedAgentId,
-  }).catch((error) => {
-    logger.warn(
-      { sessionId, agentId: requestedAgentId ?? null, error },
-      'Failed to start gateway bootstrap autostart',
-    );
-  });
-  const historyPage = getGatewayHistory(sessionId, limit, {
-    operatorUserId,
-  });
-  const summary = getGatewayHistorySummary(sessionId, {
-    sinceMs: Number.isNaN(parsedSummarySinceMs) ? null : parsedSummarySinceMs,
-  });
-  const bootstrapAutostart = getGatewayBootstrapAutostartState({
-    sessionId,
-    channelId: 'web',
-    agentId: requestedAgentId,
-    allowExistingSessionMessages: true,
-  });
-  const pendingApproval = pendingChatApproval(
-    historyPage.sessionId,
-    operatorUserId ?? '',
-  );
-  // These keys are returned only as chat-routing metadata for the web client.
-  // Auth stays anchored to the existing API/session auth checks above, never to
-  // sessionKey/mainSessionKey. If these fields ever become auth-sensitive,
-  // remove them from this response instead of widening their meaning here.
-  sendJson(res, 200, {
-    sessionId: historyPage.sessionId,
-    agentId: historyPage.agentId || undefined,
-    sessionKey: historyPage.sessionKey || undefined,
-    mainSessionKey: historyPage.mainSessionKey || undefined,
-    history: withWorkHistory(historyPage.sessionId, historyPage.history),
-    ...(pendingApproval ? { pendingApproval } : {}),
-    bootstrapAutostart,
-    ...(historyPage.branchFamilies.length > 0
-      ? { branchFamilies: historyPage.branchFamilies }
-      : {}),
-    summary,
-  });
 }
 
 function handleApiAgentAvatar(
@@ -5452,19 +5251,19 @@ type ApiAdminAgentPayloadBody = {
 type ApiAdminAgentPayload = {
   id?: string;
   extends?: string | null;
-  name?: string;
-  model?: string;
+  name?: string | null;
+  model?: string | null;
   skills?: string[] | null;
   tools?: string[] | null;
-  chatbotId?: string;
-  enableRag?: boolean;
+  chatbotId?: string | null;
+  enableRag?: boolean | null;
   archived?: boolean;
   proxy?: AgentProxyConfig | null;
-  role?: string;
+  role?: string | null;
   reportsTo?: string | null;
   delegatesTo?: string[] | null;
   peers?: string[] | null;
-  workspace?: string;
+  workspace?: string | null;
 };
 
 type ApiAdminAgentsRouteMatch =
@@ -5575,20 +5374,6 @@ function requireAdminAgentIdPathValue(agentId: string): string {
   return normalizedAgentId;
 }
 
-function normalizeApiAdminAgentSkills(
-  skills: unknown,
-): string[] | null | undefined {
-  if (skills === undefined) return undefined;
-  if (skills === null) return null;
-  if (!Array.isArray(skills)) {
-    throw new GatewayRequestError(
-      400,
-      'Expected `skills` to be an array or null.',
-    );
-  }
-  return normalizeTrimmedUniqueStringArray(skills);
-}
-
 function normalizeApiAdminAgentStringArray(
   fieldName: string,
   value: unknown,
@@ -5604,14 +5389,21 @@ function normalizeApiAdminAgentStringArray(
   return normalizeTrimmedUniqueStringArray(value);
 }
 
+function normalizeApiAdminNullableString(
+  value: unknown,
+): string | null | undefined {
+  if (typeof value === 'string') return value;
+  return value === null ? null : undefined;
+}
+
 function normalizeApiAdminNullableStringAlias(
   value: object,
   camelKey: string,
   snakeKey: string,
 ): string | null | undefined {
-  const input = resolveSnakeCamelAlias(value, camelKey, snakeKey);
-  if (typeof input === 'string') return input;
-  return input === null ? null : undefined;
+  return normalizeApiAdminNullableString(
+    resolveSnakeCamelAlias(value, camelKey, snakeKey),
+  );
 }
 
 function normalizeApiAdminAgentProxy(
@@ -5634,21 +5426,21 @@ async function readApiAdminAgentPayload(
   );
   const payload: ApiAdminAgentPayload = {
     id: String(body.id || '').trim() || undefined,
-    extends:
-      typeof body.extends === 'string'
-        ? body.extends
-        : body.extends === null
+    extends: normalizeApiAdminNullableString(body.extends),
+    name: normalizeApiAdminNullableString(body.name),
+    model: normalizeApiAdminNullableString(body.model),
+    skills: normalizeApiAdminAgentStringArray('skills', body.skills),
+    tools: normalizeApiAdminAgentStringArray('tools', body.tools),
+    chatbotId: normalizeApiAdminNullableString(body.chatbotId),
+    enableRag:
+      typeof body.enableRag === 'boolean'
+        ? body.enableRag
+        : body.enableRag === null
           ? null
           : undefined,
-    name: typeof body.name === 'string' ? body.name : undefined,
-    model: typeof body.model === 'string' ? body.model : undefined,
-    skills: normalizeApiAdminAgentSkills(body.skills),
-    tools: normalizeApiAdminAgentStringArray('tools', body.tools),
-    chatbotId: typeof body.chatbotId === 'string' ? body.chatbotId : undefined,
-    enableRag: typeof body.enableRag === 'boolean' ? body.enableRag : undefined,
     archived: typeof body.archived === 'boolean' ? body.archived : undefined,
     proxy: normalizeApiAdminAgentProxy(body.proxy),
-    role: typeof body.role === 'string' ? body.role : undefined,
+    role: normalizeApiAdminNullableString(body.role),
     reportsTo: normalizeApiAdminNullableStringAlias(
       body,
       'reportsTo',
@@ -5659,7 +5451,7 @@ async function readApiAdminAgentPayload(
       delegatesToInput,
     ),
     peers: normalizeApiAdminAgentStringArray('peers', body.peers),
-    workspace: typeof body.workspace === 'string' ? body.workspace : undefined,
+    workspace: normalizeApiAdminNullableString(body.workspace),
   };
   if (options?.requireId && !payload.id) {
     throw new GatewayRequestError(
@@ -11497,7 +11289,10 @@ export function startGatewayHttpServer(): GatewayHttpServer {
             return;
           }
           if (pathname === '/api/history' && method === 'GET') {
-            await handleApiHistory(req, res, url);
+            await handleApiHistory(req, res, url, {
+              isMalformedCanonicalSessionId,
+              resolveGatewayRequestUserId,
+            });
             return;
           }
           if (pathname === ARTIFACT_CHECKLIST_PATH && method === 'POST') {
@@ -11513,6 +11308,14 @@ export function startGatewayHttpServer(): GatewayHttpServer {
               req,
               res,
               pathname,
+              resolveAdminSecretAuditContext(req, authContext),
+            );
+            return;
+          }
+          if (pathname === PAYMENT_CARDS_PATH) {
+            await handleApiPaymentCards(
+              req,
+              res,
               resolveAdminSecretAuditContext(req, authContext),
             );
             return;
@@ -11609,6 +11412,22 @@ export function startGatewayHttpServer(): GatewayHttpServer {
 
           if (pathname === '/api/admin/config/reload' && method === 'POST') {
             handleApiConfigReload(res);
+            return;
+          }
+          if (pathname === '/api/msteams/relay' && method === 'POST') {
+            // A relay is a machine. A console session, whatever its role,
+            // does not speak for Teams.
+            if (
+              authContext.kind !== 'master' &&
+              authContext.kind !== 'apiToken'
+            ) {
+              sendJson(res, 403, { error: 'Forbidden.' });
+              return;
+            }
+            const { handleMSTeamsRelayActivity } = await import(
+              '../channels/msteams/runtime.js'
+            );
+            await handleMSTeamsRelayActivity(req, res);
             return;
           }
           if (
@@ -11804,7 +11623,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
             await handleApiTakeOverRuntime(req, res, pathname);
             return;
           }
-          if (pathname === BROWSER_SIGN_IN_LOOKUP_PATH && method === 'POST') {
+          if (
+            (pathname === BROWSER_SIGN_IN_LOOKUP_PATH ||
+              pathname === BROWSER_PAYMENT_CARD_LOOKUP_PATH) &&
+            method === 'POST'
+          ) {
             if (!hasGatewayApiAuth(req)) {
               sendJson(res, 401, {
                 error:
@@ -11812,7 +11635,9 @@ export function startGatewayHttpServer(): GatewayHttpServer {
               });
               return;
             }
-            await handleApiBrowserSignInLookup(req, res);
+            await (pathname === BROWSER_SIGN_IN_LOOKUP_PATH
+              ? handleApiBrowserSignInLookup(req, res)
+              : handleApiBrowserPaymentCardLookup(req, res));
             return;
           }
           if (pathname === '/api/secret/inject' && method === 'POST') {

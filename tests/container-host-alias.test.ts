@@ -43,13 +43,13 @@ describe('containerHostAliasArgs', () => {
 function makeFakeChildProcess() {
   const proc = new EventEmitter() as EventEmitter & {
     stderr: EventEmitter;
-    stdin: { write: ReturnType<typeof vi.fn> };
+    stdin: EventEmitter & { write: ReturnType<typeof vi.fn> };
     kill: ReturnType<typeof vi.fn>;
     killed: boolean;
     exitCode: number | null;
   };
   proc.stderr = new EventEmitter();
-  proc.stdin = { write: vi.fn() };
+  proc.stdin = Object.assign(new EventEmitter(), { write: vi.fn() });
   proc.killed = false;
   proc.exitCode = null;
   proc.kill = vi.fn(() => {
@@ -115,10 +115,10 @@ async function spawnArgsFor(params: {
     logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   }));
 
-  const { ContainerExecutor } = await import(
+  const { containerRunner } = await import(
     '../src/infra/container-runner.js'
   );
-  await new ContainerExecutor().exec({
+  await containerRunner.exec({
     sessionId: `session-host-alias-${params.platform}-${params.network}`,
     messages: [{ role: 'user', content: 'hello' }],
     chatbotId: '',

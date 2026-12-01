@@ -33,6 +33,7 @@ import { useToast } from '../components/toast';
 import { BooleanPill } from '../components/ui';
 import { cx } from '../lib/cx';
 import { getErrorMessage } from '../lib/error-message';
+import { pollOAuthUntil, useOAuthAttempt } from '../lib/use-oauth-attempt';
 import styles from './connectors.module.css';
 
 type LocalOAuthConnectorId = Extract<AdminConnectorId, 'google'>;
@@ -54,16 +55,11 @@ interface OAuthStartPayload {
   scopes?: string;
 }
 
-const OAUTH_POLL_INTERVAL_MS = 2_000;
 const OAUTH_POLL_TIMEOUT_MS = 5 * 60_000;
 const PLATFORM_CONNECTORS = new Set<AdminConnectorId>([
   'github',
   'microsoft365',
 ]);
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 function stateLabel(connector: AdminConnector): string {
   if (connector.state === 'connected') return 'connected';
@@ -159,21 +155,17 @@ export function ConnectorsPage() {
   const [hybridApiKey, setHybridApiKey] = useState('');
   const [oauthTargetId, setOauthTargetId] =
     useState<LocalOAuthConnectorId | null>(null);
-  const [platformConnectedIds, setPlatformConnectedIds] = useState<
-    Set<PlatformConnectorId>
-  >(() => {
-    if (typeof window === 'undefined') return new Set();
-    const params = new URLSearchParams(window.location.search);
-    const connected = params.get('connected');
-    return isPlatformConnectorId(connected) ? new Set([connected]) : new Set();
-  });
   const [oauthDraft, setOauthDraft] = useState<OAuthDraft>({
     account: '',
     clientId: '',
     clientSecret: '',
     scopes: '',
   });
-  const [pendingAuthUrl, setPendingAuthUrl] = useState<string | null>(null);
+  const oauth = useOAuthAttempt<OAuthConnectorId>();
+  const oauthPendingProvider =
+    oauth.state.status === 'idle' ? null : oauth.state.key;
+  const pendingAuthUrl =
+    oauth.state.status === 'waiting' ? oauth.state.authUrl : null;
 
   const connectorsQuery = useQuery({
     queryKey: ['admin', 'connectors', auth.token],
@@ -198,46 +190,45 @@ export function ConnectorsPage() {
     },
   });
 
-  const oauthMutation = useMutation({
-    mutationFn: async (payload: OAuthStartPayload) => {
-      const started = await startConnectorOAuth(auth.token, payload);
-      if (isPlatformConnectorId(started.provider)) {
-        window.open(started.authorizationUrl, '_self');
-        return platformConnectorName(started.provider);
-      }
+  const startOAuth = async (payload: OAuthStartPayload): Promise<void> => {
+    const result = await oauth.run(
+      payload.provider,
+      async ({ signal, showAuthUrl }) => {
+        const started = await startConnectorOAuth(auth.token, payload);
+        if (isPlatformConnectorId(started.provider)) {
+          window.open(started.authorizationUrl, '_self');
+          return platformConnectorName(started.provider);
+        }
 
-      setPendingAuthUrl(started.authorizationUrl);
-      window.open(started.authorizationUrl, '_blank', 'noopener');
+        showAuthUrl(started.authorizationUrl);
+        window.open(started.authorizationUrl, '_blank', 'noopener');
 
-      const deadline =
-        Date.now() +
-        Math.max(
-          OAUTH_POLL_INTERVAL_MS,
-          Math.min(OAUTH_POLL_TIMEOUT_MS, started.expiresAt - Date.now()),
-        );
-      while (Date.now() < deadline) {
-        await sleep(OAUTH_POLL_INTERVAL_MS);
-        const payload = await fetchConnectors(auth.token);
-        setConnectorsData(payload);
-        const connector = payload.connectors.find(
-          (entry) => entry.id === started.provider,
-        );
-        if (connector?.state === 'connected') return connector.name;
-      }
-      throw new Error(
-        'Timed out waiting for authorization. Complete the login in the opened tab and try again.',
-      );
-    },
-    onSuccess: (name) => {
-      setPendingAuthUrl(null);
+        let connectedName = '';
+        await pollOAuthUntil({
+          signal,
+          expiresAt: started.expiresAt,
+          timeoutMs: OAUTH_POLL_TIMEOUT_MS,
+          check: async () => {
+            const next = await fetchConnectors(auth.token, signal);
+            setConnectorsData(next);
+            const connector = next.connectors.find(
+              (entry) => entry.id === started.provider,
+            );
+            if (connector?.state !== 'connected') return false;
+            connectedName = connector.name;
+            return true;
+          },
+        });
+        return connectedName;
+      },
+    );
+    if (result.outcome === 'done') {
       setOauthTargetId(null);
-      toast.success(`${name} connected.`);
-    },
-    onError: (error) => {
-      setPendingAuthUrl(null);
-      toast.error('OAuth connection failed', getErrorMessage(error));
-    },
-  });
+      toast.success(`${result.value} connected.`);
+    } else if (result.outcome === 'failed') {
+      toast.error('OAuth connection failed', getErrorMessage(result.error));
+    }
+  };
 
   const logoutMutation = useMutation({
     mutationFn: (provider: AdminConnectorId) =>
@@ -288,7 +279,7 @@ export function ConnectorsPage() {
     !oauthTarget?.clientSecretConfigured &&
     !oauthDraft.clientSecret.trim();
   const oauthSubmitDisabled =
-    oauthMutation.isPending ||
+    oauthPendingProvider !== null ||
     !oauthTargetId ||
     googleNeedsAccount ||
     googleNeedsClientId ||
@@ -301,11 +292,6 @@ export function ConnectorsPage() {
     if (!isPlatformConnectorId(connected) && !connectError) return;
 
     if (isPlatformConnectorId(connected)) {
-      setPlatformConnectedIds((current) => {
-        const next = new Set(current);
-        next.add(connected);
-        return next;
-      });
       toast.success(`${platformConnectorName(connected)} connected.`);
     } else {
       toast.error('Connector connection failed.');
@@ -332,7 +318,7 @@ export function ConnectorsPage() {
   const openOAuthDialog = (connector: AdminConnector) => {
     if (!isOAuthConnectorId(connector.id)) return;
     if (canUseStoredGoogleOAuth(connector)) {
-      oauthMutation.mutate({ provider: 'google' });
+      void startOAuth({ provider: 'google' });
       return;
     }
     setOauthDraft(oauthDraftFromConnector(connector));
@@ -362,9 +348,7 @@ export function ConnectorsPage() {
       <div className={styles.connectorGrid}>
         {connectors.map((connector) => {
           const isPlatform = connectorIsPlatform(connector);
-          const isConnected =
-            stateIsConnected(connector) ||
-            (isPlatform && platformConnectedIds.has(connector.id));
+          const isConnected = stateIsConnected(connector);
           // Manage only opens the HybridAI connector page, which enforces its
           // own permissions; Connect starts a gateway OAuth flow.
           const showPlatformButton = isConnected || canOverwrite;
@@ -439,11 +423,8 @@ export function ConnectorsPage() {
                     <Button
                       type="button"
                       size="sm"
-                      loading={
-                        oauthMutation.isPending &&
-                        oauthMutation.variables?.provider === connector.id
-                      }
-                      disabled={oauthMutation.isPending}
+                      loading={oauthPendingProvider === connector.id}
+                      disabled={oauthPendingProvider !== null}
                       aria-label={`${isConnected ? 'Manage' : 'Connect'} ${
                         connector.name
                       }`}
@@ -452,7 +433,7 @@ export function ConnectorsPage() {
                           openPlatformConnector(connector);
                           return;
                         }
-                        oauthMutation.mutate({ provider: connector.id });
+                        void startOAuth({ provider: connector.id });
                       }}
                     >
                       {isConnected ? 'Manage' : 'Connect'}
@@ -464,11 +445,8 @@ export function ConnectorsPage() {
                       <Button
                         type="button"
                         size="sm"
-                        loading={
-                          oauthMutation.isPending &&
-                          oauthMutation.variables?.provider === connector.id
-                        }
-                        disabled={oauthMutation.isPending}
+                        loading={oauthPendingProvider === connector.id}
+                        disabled={oauthPendingProvider !== null}
                         onClick={() => openOAuthDialog(connector)}
                       >
                         {connector.state === 'connected'
@@ -548,22 +526,22 @@ export function ConnectorsPage() {
       <Dialog
         open={oauthTargetId !== null}
         onOpenChange={(open) => {
-          if (!open && !oauthMutation.isPending) {
-            setOauthTargetId(null);
-            setPendingAuthUrl(null);
-          }
+          if (open) return;
+          // Closing the dialog abandons the login it is waiting for.
+          if (oauthPendingProvider === oauthTargetId) oauth.cancel();
+          setOauthTargetId(null);
         }}
       >
         <DialogContent
           size="lg"
-          preventCloseOnOutsideClick={oauthMutation.isPending}
+          preventCloseOnOutsideClick={oauthPendingProvider !== null}
         >
           <DialogHeader>
             <DialogTitle>
               {oauthTarget ? `Connect ${oauthTarget.name}` : 'Connect'}
             </DialogTitle>
             <DialogDescription>
-              {oauthMutation.isPending
+              {oauthPendingProvider === oauthTargetId
                 ? 'Waiting for authorization in the browser.'
                 : 'Leave stored app credentials blank to reuse them.'}
             </DialogDescription>
@@ -658,7 +636,7 @@ export function ConnectorsPage() {
               />
             </Field>
 
-            {pendingAuthUrl && oauthMutation.isPending ? (
+            {pendingAuthUrl && oauthPendingProvider === oauthTargetId ? (
               <a
                 className={styles.pendingLink}
                 href={pendingAuthUrl}
@@ -673,21 +651,22 @@ export function ConnectorsPage() {
           <DialogFooter>
             <Button
               variant="ghost"
-              disabled={oauthMutation.isPending}
               render={<DialogClose>Cancel</DialogClose>}
             />
             <Button
               type="button"
-              loading={oauthMutation.isPending}
+              loading={oauthPendingProvider === oauthTargetId}
               disabled={oauthSubmitDisabled}
               onClick={() => {
                 if (!oauthTargetId) return;
-                oauthMutation.mutate(
+                void startOAuth(
                   oauthPayloadFromDraft(oauthTargetId, oauthDraft),
                 );
               }}
             >
-              {oauthMutation.isPending ? 'Waiting...' : 'Connect'}
+              {oauthPendingProvider === oauthTargetId
+                ? 'Waiting...'
+                : 'Connect'}
             </Button>
           </DialogFooter>
         </DialogContent>

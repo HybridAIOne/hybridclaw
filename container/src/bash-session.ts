@@ -1,6 +1,7 @@
 /**
  * Bash shell state between calls. Every call starts in the workspace root,
- * the directory the file tools resolve from. Exported variables and aliases
+ * the directory the file tools resolve from, and a host command's display-root
+ * paths resolve as the file tools resolve them. Exported variables and aliases
  * are worker state: the snapshot captures the whole environment, gateway token
  * included, so it stays in the worker's temp dir and dies with it, and the
  * first call in a new worker for the same session says so. NOT the command
@@ -15,9 +16,12 @@ import {
   BASH_DOCKER_CWD,
   type BashProcessResult,
   runBashProcess,
-  TASK_SANDBOX_FS_ENABLED,
 } from './bash-process.js';
-import { WORKSPACE_ROOT } from './runtime-paths.js';
+import {
+  resolveDisplayRootInCommand,
+  TASK_SANDBOX_FS_ENABLED,
+  WORKSPACE_ROOT,
+} from './runtime-paths.js';
 import { ensureSessionStateDir, sessionStatePath } from './session-state.js';
 import { haltIfShuttingDown } from './shutdown-latch.js';
 
@@ -74,10 +78,10 @@ ${readStdinField('__hybridclaw_default_cwd')}
 ${RESTORE_WORKER_PATH}
 ${readStdinField('__hybridclaw_command')}
 __hybridclaw_snapshot_tmp="\${__hybridclaw_snapshot}.tmp"
-umask 077
-mkdir -p -- "$__hybridclaw_session_dir" || exit 125
+(umask 077; mkdir -p -- "$__hybridclaw_session_dir") || exit 125
 chmod 700 "$__hybridclaw_session_dir" 2>/dev/null || true
-__hybridclaw_write_snapshot() {
+__hybridclaw_write_snapshot() (
+  umask 077
   {
     export -p | grep -vE '^declare -x (${SHELL_RUNTIME_ENV_NAMES.join('|')})(=|$)'
     alias -p
@@ -86,7 +90,7 @@ __hybridclaw_write_snapshot() {
     echo 'set +u'
   } > "$__hybridclaw_snapshot_tmp" &&
     mv -f -- "$__hybridclaw_snapshot_tmp" "$__hybridclaw_snapshot"
-}
+)
 if [ -f "$__hybridclaw_snapshot" ]; then
   source "$__hybridclaw_snapshot" 2>/dev/null || true
 else
@@ -195,10 +199,13 @@ function workerPath(): string {
  * Runs one approved command. `notice` is set on the first call in a worker
  * when an earlier worker already ran bash for the session.
  */
-export async function runBash(params: BashRunParams): Promise<{
+export async function runBash(request: BashRunParams): Promise<{
   result: BashProcessResult;
   notice: string | null;
 }> {
+  const params = TASK_SANDBOX_FS_ENABLED
+    ? request
+    : { ...request, command: resolveDisplayRootInCommand(request.command) };
   if (!persistentBashStateEnabled) {
     await haltIfShuttingDown();
     return {

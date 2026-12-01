@@ -797,14 +797,11 @@ test('browser_downloads lists managed browser downloads newest first', async () 
   fs.utimesSync(older, oldDate, oldDate);
   fs.utimesSync(newer, newDate, newDate);
 
-  const { executeBrowserTool } = await import(
-    '../container/src/browser-tools.js'
-  );
+  const { executeTool } = await import('../container/src/tools.js');
 
-  const output = await executeBrowserTool(
+  const output = await executeTool(
     'browser_downloads',
-    { limit: 5 },
-    'session-1',
+    JSON.stringify({ limit: 5 }),
   );
   const parsed = JSON.parse(output) as {
     success: boolean;

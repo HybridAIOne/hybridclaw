@@ -1,18 +1,27 @@
+/**
+ * Provider adapters share normalized request data and error/usage handling.
+ * Execution bounds are inherited context, not provider generation limits;
+ * this contract never chooses a model or renews a request's deadline.
+ */
+
+import type {
+  ExecutionDeadline,
+  ModelBehavior,
+  ModelThinkingFormat,
+} from '@hybridclaw/contracts/agent-io';
+import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
+import { chatContentText } from '@hybridclaw/shared/message-text';
 import { isRecord, readString } from '@hybridclaw/shared/primitive-values';
-import type { ReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
-import type { ModelBehavior, ModelThinkingFormat } from '../model-behavior.js';
-import { normalizeMessageContentToText } from '../ralph.js';
 import type {
   ChatCompletionResponse,
   ChatMessage,
-  ContainerInput,
   ToolDefinition,
 } from '../types.js';
 import type { RuntimeProviderId } from './provider-ids.js';
 
 export type { RuntimeProviderId } from './provider-ids.js';
 
-export interface NormalizedCallArgs {
+export interface NormalizedCallArgs extends ExecutionDeadline {
   sessionId?: string;
   provider: RuntimeProviderId | undefined;
   providerMethod?: string;
@@ -141,7 +150,7 @@ export function isHybridAIEmptyVisibleCompletion(
   const choice = response.choices[0];
   if (!choice) return false;
   if ((choice.message.tool_calls || []).length > 0) return false;
-  return !normalizeMessageContentToText(choice.message.content).trim();
+  return !chatContentText(choice.message.content).trim();
 }
 
 export function summarizeHybridAICompletionForDebug(
@@ -234,16 +243,6 @@ export function emitRawSsePayloadDebug(
   emitModelResponseDebugFileText(`data: ${payloadText}\n\n`);
 }
 
-export function emitRawSseLineDebug(
-  args: NormalizedCallArgs,
-  rawLine: string,
-): void {
-  if (!args.debugModelResponses) return;
-  const normalized = rawLine.replace(/\r$/, '');
-  if (!normalized.trimStart().startsWith('data:')) return;
-  emitModelResponseDebugFileText(`${normalized}\n\n`);
-}
-
 export function emitRawNdjsonLineDebug(
   args: NormalizedCallArgs,
   rawLine: string,
@@ -260,40 +259,6 @@ export function readStringValue(value: unknown): string | null {
   return trimmed ? trimmed : null;
 }
 
-const HYBRIDAI_CORRELATION_HEADERS = {
-  sessionId: 'X-HybridClaw-Session-Id',
-  runId: 'X-HybridClaw-Run-Id',
-  agentId: 'X-HybridClaw-Agent-Id',
-  channelId: 'X-HybridClaw-Channel-Id',
-  client: 'X-HybridClaw-Client',
-} as const;
-
-type HybridAICorrelationKey = keyof typeof HYBRIDAI_CORRELATION_HEADERS;
-
-function normalizeHeaderValue(value: string | undefined): string {
-  return String(value ?? '')
-    .replace(/[^\x20-\x7e]/g, '')
-    .trim()
-    .slice(0, 256);
-}
-
-export function withHybridAICorrelationHeaders(
-  params: Partial<Record<HybridAICorrelationKey, string>> & {
-    provider: ContainerInput['provider'];
-    requestHeaders?: Record<string, string>;
-  },
-): Record<string, string> | undefined {
-  if (params.provider !== 'hybridai') return params.requestHeaders;
-  const headers = { ...(params.requestHeaders || {}) };
-  for (const key of Object.keys(
-    HYBRIDAI_CORRELATION_HEADERS,
-  ) as HybridAICorrelationKey[]) {
-    const value = normalizeHeaderValue(params[key]);
-    if (value) headers[HYBRIDAI_CORRELATION_HEADERS[key]] = value;
-  }
-  return headers;
-}
-
 export function buildRequestHeaders(
   apiKey: string,
   requestHeaders?: Record<string, string>,
@@ -303,15 +268,4 @@ export function buildRequestHeaders(
     Authorization: `Bearer ${apiKey}`,
     ...(requestHeaders || {}),
   };
-}
-
-export function normalizeOpenRouterRuntimeModelName(model: string): string {
-  const trimmed = String(model || '').trim();
-  const prefix = 'openrouter/';
-  if (!trimmed.toLowerCase().startsWith(prefix)) return trimmed;
-  const upstreamModel = trimmed.slice(prefix.length).trim();
-  if (!upstreamModel) return trimmed;
-  // OpenRouter-native ids like `openrouter/free` and `openrouter/hunter-alpha`
-  // keep their namespace. Vendor-scoped ids use the upstream path.
-  return upstreamModel.includes('/') ? upstreamModel : trimmed;
 }

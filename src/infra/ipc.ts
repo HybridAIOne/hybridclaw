@@ -1,14 +1,14 @@
 /**
  * File-based IPC between the gateway and the agent process: per request, one
  * input and one reply file (`output-<requestId>.json`, named in
- * `packages/shared/src/ipc-output-files.js`) in the session's `ipc/` dir; auth
+ * `packages/shared/src/ipc-output-files.ts`) in the session's `ipc/` dir; auth
  * material from the first stdin request is never written to disk. Directory
  * notifications only wake readers; periodic disk checks cover missed events.
  *
  * Follow-up inputs live in a directory the agent's own tools can reach, so
  * `writeInput` wraps each one in an authenticity envelope keyed by the
  * per-worker secret the agent holds from stdin (packages/shared/src/
- * ipc-input-auth.js). Health input carries only a liveness nonce and never
+ * ipc-input-auth.ts). Health input carries only a liveness nonce and never
  * drives a turn, so it is written plain.
  *
  * `readOutput` always settles, with the reply to its own request id, a
@@ -16,11 +16,17 @@
  * later request. Replies must be bounded, regular files opened without following
  * links, and their reply shapes are validated before use. An interrupted read
  * keeps validated tool history and known usage flushed during shutdown.
- * Host-runner and container-runner own worker startup and shutdown.
+ * `worker-runner.ts` and its sandbox strategies own worker startup and shutdown.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ExecutionDeadline } from '@hybridclaw/contracts/agent-io';
+import {
+  ExecutionDeadlineError,
+  normalizePositiveTimeoutMs,
+  resolveExecutionDeadline,
+} from '@hybridclaw/shared/execution-deadline';
 import { encodeAuthenticatedInput } from '@hybridclaw/shared/ipc-input-auth';
 import {
   ipcOutputFileName,
@@ -34,6 +40,7 @@ import {
 import { isSteerInboxEntryName } from '@hybridclaw/shared/steer-inbox';
 import { resolveAgentWorkspaceId } from '../agents/agent-registry.js';
 import { CONTAINER_MAX_OUTPUT_SIZE, DATA_DIR } from '../config/config.js';
+import { mlxRelayHeaders } from '../inference/mlx-relay.js';
 import { logger } from '../logger.js';
 import type { ContainerInput, ContainerOutput } from '../types/container.js';
 import { TASK_MODEL_KEYS } from '../types/models.js';
@@ -67,7 +74,9 @@ function agentDir(agentId: string): string {
 // rebuilding from the rest, rather than spreading the source and overwriting.
 // The follow-up file the agent verifies then carries no credential values at
 // all — the agent reuses the ones it received on stdin — which also keeps
-// credentials out of the input that `writeInput` authenticates.
+// credentials out of the input that `writeInput` authenticates. The one
+// exception is a per-turn MLX relay id (`mlxRelayHeaders`): it is new every
+// turn, so the worker cannot reuse the one it got on stdin.
 
 function redactTaskModelSecrets(
   taskModels: ContainerInput['taskModels'],
@@ -81,7 +90,11 @@ function redactTaskModelSecrets(
       requestHeaders: _requestHeaders,
       ...routing
     } = taskModel;
-    redacted[key] = { ...routing, apiKey: '', requestHeaders: {} };
+    redacted[key] = {
+      ...routing,
+      apiKey: '',
+      requestHeaders: mlxRelayHeaders(taskModel),
+    };
   }
   return Object.keys(redacted).length > 0 ? redacted : undefined;
 }
@@ -116,7 +129,7 @@ function buildRedactedInput(input: ContainerInput): ContainerInput {
   return {
     ...rest,
     apiKey: '',
-    requestHeaders: {},
+    requestHeaders: mlxRelayHeaders(input),
     taskModels: redactTaskModelSecrets(taskModels),
     webSearch: redactWebSearchSecrets(webSearch),
   };
@@ -145,7 +158,7 @@ export function ensureAgentDirs(agentId: string): void {
  *
  * The file lives in a directory the agent's own tools can reach, so every input
  * is wrapped in an authenticity envelope keyed by the per-worker `authSecret`
- * the agent received on stdin (see packages/shared/src/ipc-input-auth.js). The
+ * the agent received on stdin (see packages/shared/src/ipc-input-auth.ts). The
  * agent rejects any input.json it cannot verify, so a follow-up forged by the
  * agent never becomes a turn.
  *
@@ -167,6 +180,21 @@ export function writeInput(
   return inputPath;
 }
 
+/**
+ * Removes the follow-up input the worker has not read. The agent unlinks
+ * `input.json` when it takes a request, so `true` proves the turn never
+ * reached it; call only once the worker has exited.
+ */
+export function withdrawUnreadInput(sessionId: string): boolean {
+  try {
+    fs.unlinkSync(ipcFilePath(sessionId, 'input.json'));
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 export function writeHealthInput(
   sessionId: string,
   input: ContainerInput,
@@ -184,12 +212,15 @@ export function writeHealthInput(
  * Read output on directory wakeups, reconciling from disk periodically until
  * the file appears, the idle timeout expires, or the hard deadline is reached.
  */
-function interruptedOutput(): ContainerOutput {
+export function interruptedAgentOutput(reason?: unknown): ContainerOutput {
   return {
     status: 'error',
     result: null,
     toolsUsed: [],
-    error: 'Interrupted by user.',
+    error:
+      reason instanceof ExecutionDeadlineError
+        ? reason.message
+        : 'Interrupted by user.',
   };
 }
 
@@ -224,25 +255,18 @@ const ACTIVITY_HARD_TIMEOUT_MULTIPLIER = 4;
 // tool history can delay an interrupt.
 const INTERRUPTED_OUTPUT_GRACE_MS = 2_000;
 
-function normalizePositiveTimeoutMs(
-  value: number | null | undefined,
-): number | null {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    return null;
-  }
-  return Math.floor(value);
-}
+type OutputReadOptions = ExecutionDeadline & {
+  signal?: AbortSignal;
+  activity?: ActivityTracker;
+  maxWallClockMs?: number | null;
+  terminalError?: () => string | null;
+};
 
 export async function readOutput(
   sessionId: string,
   requestId: string,
   timeoutMs: number | null | undefined,
-  opts?: {
-    signal?: AbortSignal;
-    activity?: ActivityTracker;
-    maxWallClockMs?: number | null;
-    terminalError?: () => string | null;
-  },
+  opts?: OutputReadOptions,
 ): Promise<ContainerOutput> {
   return readOutputFile(
     sessionId,
@@ -256,12 +280,7 @@ async function readOutputFile(
   sessionId: string,
   filenames: readonly string[],
   timeoutMs: number | null | undefined,
-  opts?: {
-    signal?: AbortSignal;
-    activity?: ActivityTracker;
-    maxWallClockMs?: number | null;
-    terminalError?: () => string | null;
-  },
+  opts?: OutputReadOptions,
 ): Promise<ContainerOutput> {
   const outputPaths = filenames.map((filename) =>
     ipcFilePath(sessionId, filename),
@@ -280,9 +299,13 @@ async function readOutputFile(
       : idleTimeoutMs * (activity ? ACTIVITY_HARD_TIMEOUT_MULTIPLIER : 1);
   const hardTimeoutMs = requestedWallClockMs ?? derivedWallClockMs;
   const hardDeadline =
-    hardTimeoutMs === null ? Number.POSITIVE_INFINITY : start + hardTimeoutMs;
+    resolveExecutionDeadline(
+      hardTimeoutMs,
+      opts?.executionDeadlineAtMs,
+      start,
+    ) ?? Number.POSITIVE_INFINITY;
 
-  if (signal?.aborted) return interruptedOutput();
+  if (signal?.aborted) return interruptedAgentOutput(signal.reason);
 
   const wakeup = createIpcWakeup(ipcDir(sessionId));
   try {
@@ -292,26 +315,30 @@ async function readOutputFile(
         idleTimeoutMs === null
           ? Number.POSITIVE_INFINITY
           : (activity ? activity.lastActivityMs : start) + idleTimeoutMs;
-      if (now >= hardDeadline) {
-        return {
-          status: 'error',
-          result: null,
-          toolsUsed: [],
-          error:
-            idleTimeoutMs === null
-              ? `Timeout waiting for agent output after ${hardTimeoutMs}ms total`
-              : `Timeout waiting for agent output after ${hardTimeoutMs}ms total (${idleTimeoutMs}ms inactivity window)`,
-        };
-      }
-      if (now >= idleDeadline) break;
       if (signal?.aborted) {
         return await collectInterruptedOutput(
           sessionId,
           outputPaths,
           wakeup,
           opts?.terminalError,
+          signal.reason,
         );
       }
+      if (now >= hardDeadline) {
+        return {
+          status: 'error',
+          result: null,
+          toolsUsed: [],
+          error:
+            opts?.executionDeadlineAtMs !== undefined &&
+            now >= opts.executionDeadlineAtMs
+              ? `Timeout waiting for agent output: ${new ExecutionDeadlineError().message}`
+              : idleTimeoutMs === null
+                ? `Timeout waiting for agent output after ${hardTimeoutMs}ms total`
+                : `Timeout waiting for agent output after ${hardTimeoutMs}ms total (${idleTimeoutMs}ms inactivity window)`,
+        };
+      }
+      if (now >= idleDeadline) break;
 
       const output = readOutputFiles(sessionId, outputPaths);
       if (output) return output;
@@ -339,6 +366,7 @@ async function readOutputFile(
           outputPaths,
           wakeup,
           opts?.terminalError,
+          signal?.reason,
         );
       }
     }
@@ -444,13 +472,14 @@ async function collectInterruptedOutput(
   outputPaths: readonly string[],
   wakeup: IpcWakeup,
   terminalError?: () => string | null,
+  reason?: unknown,
 ): Promise<ContainerOutput> {
   const deadline = Date.now() + INTERRUPTED_OUTPUT_GRACE_MS;
   while (true) {
     const late = readOutputFiles(sessionId, outputPaths);
     if (late) {
       return {
-        ...interruptedOutput(),
+        ...interruptedAgentOutput(reason),
         ...(late.tokenUsage ? { tokenUsage: late.tokenUsage } : {}),
         ...(late.toolHistory?.length ? { toolHistory: late.toolHistory } : {}),
         ...(late.toolHistoryForReplay?.length
@@ -463,7 +492,8 @@ async function collectInterruptedOutput(
     }
     const remainingMs = deadline - Date.now();
     // An agent that already exited will not write anything more.
-    if (remainingMs <= 0 || terminalError?.()) return interruptedOutput();
+    if (remainingMs <= 0 || terminalError?.())
+      return interruptedAgentOutput(reason);
     await wakeup.wait(Math.min(IPC_RECONCILE_INTERVAL_MS, remainingMs));
   }
 }

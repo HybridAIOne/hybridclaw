@@ -1,18 +1,19 @@
 {
   "name": "@hybridaione/hybridclaw",
-  "version": "0.42.4",
+  "version": "0.45.2",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "@hybridaione/hybridclaw",
-      "version": "0.42.4",
+      "version": "0.45.2",
       "hasInstallScript": true,
       "license": "MIT",
       "workspaces": [
         "desktop",
         "console",
         "container",
+        "packages/contracts",
         "packages/shared"
       ],
       "dependencies": {
@@ -81,7 +82,7 @@
     },
     "console": {
       "name": "@hybridaione/hybridclaw-console",
-      "version": "0.42.4",
+      "version": "0.45.2",
       "license": "MIT",
       "dependencies": {
         "@tanstack/react-query": "5.103.2",
@@ -111,7 +112,7 @@
     },
     "container": {
       "name": "hybridclaw-agent",
-      "version": "0.42.4",
+      "version": "0.45.2",
       "license": "MIT",
       "dependencies": {
         "@modelcontextprotocol/sdk": "1.32.2",
@@ -126,6 +127,7 @@
         "yaml": "2.9.1"
       },
       "devDependencies": {
+        "@hybridclaw/contracts": "file:../packages/contracts",
         "@hybridclaw/shared": "file:../packages/shared",
         "@types/node": "22.20.4",
         "esbuild": "0.28.2",
@@ -140,7 +142,7 @@
     },
     "desktop": {
       "name": "@hybridaione/hybridclaw-desktop",
-      "version": "0.42.4",
+      "version": "0.45.2",
       "license": "MIT",
       "dependencies": {
         "@hybridaione/hybridclaw-desktop-packaging-anchor": "file:./support/packaging-anchor"
@@ -1714,6 +1716,10 @@
     },
     "node_modules/@hybridaione/hybridclaw-desktop-packaging-anchor": {
       "resolved": "desktop/support/packaging-anchor",
+      "link": true
+    },
+    "node_modules/@hybridclaw/contracts": {
+      "resolved": "packages/contracts",
       "link": true
     },
     "node_modules/@hybridclaw/shared": {
@@ -13006,6 +13012,11 @@
       "peerDependencies": {
         "zod": "^3.25.28 || ^4"
       }
+    },
+    "packages/contracts": {
+      "name": "@hybridclaw/contracts",
+      "version": "0.0.0",
+      "license": "MIT"
     },
     "packages/shared": {
       "name": "@hybridclaw/shared",

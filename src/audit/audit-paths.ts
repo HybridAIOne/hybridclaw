@@ -1,7 +1,8 @@
 /**
- * Audit paths isolate exact session identities and preserve owned legacy logs.
+ * Audit writers and per-session lookups share one exact, hashed directory.
+ * A legacy directory every record of which names the session moves there on
+ * first use; any other legacy log stays where it is.
  * Unlike audit-trail, this module neither appends nor verifies hash chains.
- * Ambiguous legacy logs remain untouched and require explicit operator recovery.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,56 +17,47 @@ export function getAuditSessionDir(
 ): string {
   const root = path.join(dataDir, 'audit');
   const target = path.join(root, sessionDirectoryName(sessionId));
-  if (fs.existsSync(target)) return target;
+  if (!fs.existsSync(target)) adoptLegacyAuditDir(root, sessionId, target);
+  return target;
+}
 
-  // compat: remove after v0.43. A successful rename removes the migration source.
+// Installs can skip the release that moved these logs. A fresh chain beside an
+// old one restarts at seq 1, and mirrors keyed by (session, seq) drop it.
+function adoptLegacyAuditDir(
+  root: string,
+  sessionId: string,
+  target: string,
+): void {
   const legacy = path.join(
     root,
     sessionId.trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'session',
   );
-  const wirePath = path.join(legacy, 'wire.jsonl');
   let raw: string;
   try {
-    raw = fs.readFileSync(wirePath, 'utf8');
+    raw = fs.readFileSync(path.join(legacy, 'wire.jsonl'), 'utf8');
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === 'ENOENT' || code === 'ENAMETOOLONG') return target;
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ENAMETOOLONG')
+      return;
     throw error;
   }
   const lines = raw.split('\n').filter((line) => line.trim());
-  let records: { sessionId?: unknown }[];
-  try {
-    records = lines.map((line) => JSON.parse(line) as { sessionId?: unknown });
-  } catch {
-    throw new Error(
-      `Legacy audit log is malformed; recover it before continuing: ${wirePath}`,
-    );
-  }
-  if (
-    !records.length ||
-    records.some((record) => !record || typeof record.sessionId !== 'string')
-  ) {
-    throw new Error(
-      `Legacy audit log has no reliable session identity: ${wirePath}`,
-    );
-  }
-  const owner = records[0].sessionId;
-  if (records.some((record) => record.sessionId !== owner)) {
-    throw new Error(
-      `Legacy audit log contains multiple sessions; recover it before continuing: ${wirePath}`,
-    );
-  }
-  if (owner !== sessionId) return target;
+  const owned =
+    lines.length > 0 &&
+    lines.every((line) => {
+      try {
+        const record = JSON.parse(line) as { sessionId?: unknown } | null;
+        return record?.sessionId === sessionId;
+      } catch {
+        return false;
+      }
+    });
+  if (!owned) return;
   try {
     fs.renameSync(legacy, target);
   } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException).code !== 'ENOENT' ||
-      !fs.existsSync(target)
-    )
-      throw error;
+    if (!fs.existsSync(target)) throw error;
   }
-  return target;
 }
 
 export function getAuditWirePath(

@@ -145,10 +145,10 @@ const RUNNERS = [
   {
     runner: 'ContainerExecutor',
     createExecutor: async () => {
-      const { ContainerExecutor } = await import(
+      const { containerRunner } = await import(
         '../src/infra/container-runner.js'
       );
-      return new ContainerExecutor();
+      return containerRunner;
     },
   },
   {
@@ -160,8 +160,8 @@ const RUNNERS = [
           args: ['/tmp/container/dist/index.js'],
         }),
       }));
-      const { HostExecutor } = await import('../src/infra/host-runner.js');
-      return new HostExecutor();
+      const { hostRunner } = await import('../src/infra/host-runner.js');
+      return hostRunner;
     },
   },
 ];
@@ -331,5 +331,35 @@ test.each(RUNNERS)(
     expect(servers).toHaveProperty('hybridai');
     // Same map as the frame, so the worker has nothing left to connect.
     expect(request).toMatchObject({ sessionId: 'session-b', mcpServers: servers });
+  },
+);
+
+test.each(RUNNERS)(
+  '$runner does not refill the warm pool for a turn that outlived stopAll',
+  async ({ createExecutor }) => {
+    vi.stubEnv('HOME', makeTempDir());
+    const warmProcesses: ReturnType<typeof makeFakeChildProcess>[] = [];
+    let release = () => {};
+    let reading = false;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockRunnerDeps({
+      spawn: spawnCollectingWarm(warmProcesses),
+      readOutput: async () => {
+        reading = true;
+        await gate;
+        return { status: 'success' as const, result: 'done', toolsUsed: [] };
+      },
+    });
+
+    const executor = await createExecutor();
+    const pending = executor.exec(turn('session-stop-all'));
+    await vi.waitFor(() => expect(reading).toBe(true));
+    executor.stopAll();
+    release();
+    await pending;
+
+    expect(warmProcesses).toHaveLength(0);
   },
 );

@@ -28,8 +28,9 @@ user explicitly approves or denies it.
 
 A pending runtime tool approval accepts natural replies in any language the
 configured `eval_judge` auxiliary model understands. The same resolver serves
-text and voice. A plain affirmative grants one execution; broader session,
-agent or workspace trust requires explicit consent. An answer requesting changes
+text and voice. A reply grants one execution, never more: session, agent or
+workspace trust is given with the approval buttons or a command that names the
+approval ID. An answer requesting changes
 withdraws the old proposal and lets Hy prepare the revised action. Questions
 leave approval pending, and unrelated conversation continues normally.
 
@@ -37,7 +38,7 @@ The resolver receives the pending action, the last question and the original use
 text separately from the main task prompt. It has no tools. Only a validated
 approval ID and scope can reach the existing policy handler, which rechecks
 expiry and ownership and replays the stored arguments. Multiple pending requests
-require an unambiguous target. Pinned actions remain one-time only. Existing
+require an unambiguous target. Existing
 button and CLI commands with an explicit ID use the same handler without a model
 call. Ambiguous, malformed or failed interpretations execute nothing and leave
 the approval open. Model usage is included in the turn totals. The audit records
@@ -269,7 +270,7 @@ approval requirements while preserving unconditional denials.
 | Browser checkout | Red, pinned, explicit | `browser_click` on a button labelled to buy (`Place order`, `Buy now`, `Pay €23.99`, `Confirm and pay`, `Zahlungspflichtig bestellen`, `Jetzt kaufen`, read from the last `browser_snapshot` for a ref), a selector such as `#placeOrder`; on a checkout page (`/checkout`, `/payment`, `/kasse`, …) also a click the agent cannot name and `Enter` | Every order asks, in full-auto too, and an approval covers that one click. The intent starts with `place an order on <host>`, which clients can use to show a checkout card. `Proceed to checkout` and `Add to cart` keep the usual tier |
 | Execute-like MCP tools | Red | MCP tools classified as `execute` or `delete` | External execution or destructive effect |
 | Outbound MCP writes | Red | MCP writes the server marks `openWorldHint: true`, such as the HybridAI connectors' `google__send_mail` and `google__create_event` | Asks in `auto` too; `full` runs them. An approval covers one call, and `yes for session` trusts that tool only, not the server's other writes |
-| Inbox clean-up | Red, pinned, explicit | `inbox_cleanup` with `action: apply`; `plan` is green and `undo` yellow. A direct call to a connector's `move_messages` is denied | Every clean-up asks, in full-auto and scheduled runs too, and an approval covers that one plan. `reviewArguments` carries `{kind: 'inbox_cleanup', total, groups, left_alone}` read from the plan file under `.hybridclaw/inbox-cleanup/`, so the card shows what the plan holds |
+| Inbox clean-up | Red, pinned, explicit | `inbox_cleanup` with `action: apply`; `plan` is green and `undo` yellow. A direct call to a connector's `move_messages` is denied | Every clean-up asks, in full-auto and scheduled runs too, and an approval covers that one plan. `reviewArguments` carries `{kind: 'inbox_cleanup', total, groups, left_alone}`, or `rule` (`sender`, `older_than_days`) in place of `left_alone` when the plan was built from one, read from the plan file under `.hybridclaw/inbox-cleanup/`, so the card shows what the plan holds |
 | Recursive shell reads | Red, pinned | `grep -r`, `rg --hidden`, `rg -g '*'`, `find -exec`, `find \| xargs` when the walk can reach `.env*`, `/etc`, or `~/.ssh` | Approval on every run. Excluding `.env*` (`grep -r --exclude='.env*'`, `grep -r --include='*.ts'`, plain `rg`, `find -name '*.ts' -exec`) keeps the usual tier |
 | Fetched code | Red, explicit | `curl URL \| sh`, `sh -c "$(curl URL)"`, `bash <(curl URL)`, `curl -o f URL && sh f`, and running a file an earlier `curl`/`wget` call in the session saved (`sh f`, `./f`, `bash < f`, `cat f \| sh`) | Full-auto never approves it; a human approval or trust grant does. Copies of the file (`cp`, `tar x`) are not followed. The runtime still hard-blocks `curl \| sh` |
 | Critical shell commands | Red | `sudo`, `chmod 777`, `shutdown`, `reboot` | High-risk or security-sensitive |
@@ -821,7 +822,7 @@ used on text surfaces.
 | File | Role |
 | --- | --- |
 | `container/src/approval-policy.ts` | Action classification, trust scopes, network evaluation, and persistence |
-| `packages/shared/src/network-policy.js` | Shared network rule defaults, normalization, and legacy migration |
+| `packages/shared/src/network-policy.ts` | Shared network rule defaults, normalization, and legacy migration |
 | `container/src/index.ts` | Applies yellow implicit delay before tool execution |
 | `src/policy/policy-store.ts` | Reads and writes structured network policy in `.hybridclaw/policy.yaml` |
 | `src/commands/policy-command.ts` | Shared CLI and slash-command policy command runner |

@@ -6,19 +6,23 @@
  */
 
 import type { ProactiveDeliveryOutcome } from '../channels/channel-descriptor.js';
+import { resolveDefaultAgentId } from '../config/runtime-config.js';
 import { logger } from '../logger.js';
 import { getJob } from '../memory/jobs.js';
+import { outOfCredit, outOfCreditNotice } from '../scheduler/out-of-credit.js';
 import {
   readRoutineEdition,
   saveEdition,
 } from '../scheduler/routine-editions.js';
 import { ScheduledDeliveryLifecycle } from '../scheduler/scheduled-delivery-lifecycle.js';
 import type { SchedulerDispatchRequest } from '../scheduler/scheduler.js';
+import { noteTaskRun } from '../scheduler/task-runs.js';
 import type { ArtifactMetadata } from '../types/execution.js';
 import type { ProactiveMessagePayload } from './fullauto-runtime.js';
 import { runGatewayScheduledTask } from './gateway-scheduled-task-service.js';
 import { isHeartbeatOkText } from './proactive-delivery.js';
 import {
+  agentMainChatForWebTarget,
   deliverWebScheduledMessage,
   mainChatForWebTask,
 } from './web-scheduled-delivery.js';
@@ -74,6 +78,18 @@ export async function runScheduledTask(
     );
   }
 
+  // A web task from a side chat replies in its agent's main chat. It then runs
+  // apart like `--reply-only`, so the side chat's history is not mixed into the
+  // main chat and the run's turn does not land in the side chat. An admin job
+  // has no chat of its own, so its web output always goes to the main chat.
+  const mainChat =
+    request.routine || resolvedDeliveryChannelId !== 'web'
+      ? null
+      : request.source === 'scheduler-job'
+        ? agentMainChatForWebTarget(request.agentId || resolveDefaultAgentId())
+        : mainChatForWebTask(request.sessionId, request.taskOwner?.userId);
+  const deliverySessionId = mainChat?.id ?? request.sessionId;
+
   if (request.actionKind === 'system_event') {
     if (request.delivery.kind === 'webhook') {
       await deliverWebhookMessage(
@@ -91,7 +107,7 @@ export async function runScheduledTask(
     const outcome =
       resolvedDeliveryChannelId === 'web'
         ? deliverWebScheduledMessage(
-            request.sessionId,
+            deliverySessionId,
             request.prompt,
             `${sourceLabel}:system`,
           )
@@ -108,16 +124,6 @@ export async function runScheduledTask(
     return;
   }
 
-  // A web task from a side chat replies in its agent's main chat. It then runs
-  // apart like `--reply-only`, so the side chat's history is not mixed into the
-  // main chat and the run's turn does not land in the side chat.
-  const mainChat =
-    !request.routine &&
-    request.source === 'scheduled-task' &&
-    resolvedDeliveryChannelId === 'web'
-      ? mainChatForWebTask(request.sessionId, request.taskOwner?.userId)
-      : null;
-  const deliverySessionId = mainChat?.id ?? request.sessionId;
   const runChannelId =
     request.channelId || resolvedDeliveryChannelId || 'scheduler';
   const taskId = request.taskId ?? -1;
@@ -215,6 +221,8 @@ export async function runScheduledTask(
         `Delivery to ${resolvedDeliveryChannelId} failed: ${outcome.reason || 'unknown error'}`,
       );
     }
+    if (resolvedDeliveryChannelId === 'web' && outcome.status === 'suppressed')
+      noteTaskRun(request.taskRunId, { skipped: true });
     lifecycle.settle(outcome.status);
     logger.info(
       { jobId: request.jobId, taskId: request.taskId, ...lifecycle.finish() },
@@ -274,7 +282,9 @@ export async function runScheduledTask(
 
 /**
  * A failed run tells its own delivery target in one line, so a quiet channel
- * never hides a broken job. Best effort: the run's error is what propagates.
+ * never hides a broken job. A run refused for lack of credit says so once per
+ * target instead (`out-of-credit.ts`). Best effort: the run's error is what
+ * propagates.
  */
 async function notifyRunFailure(
   error: Error,
@@ -294,7 +304,21 @@ async function notifyRunFailure(
     0,
     200,
   );
-  const text = `⚠️ Scheduled run ${name} failed: ${reason}`;
+  const credit = outOfCredit(error);
+  const text = credit
+    ? outOfCreditNotice(
+        request.delivery.kind === 'webhook'
+          ? request.delivery.webhookUrl
+          : channelId === 'web'
+            ? `web:${sessionId}`
+            : String(channelId),
+        credit,
+        request.taskId
+          ? getJob(request.taskId, { kind: 'scheduled_task' })?.tz
+          : null,
+      )
+    : `⚠️ Scheduled run ${name} failed: ${reason}`;
+  if (!text) return;
   try {
     if (request.delivery.kind === 'webhook') {
       await target.deliverWebhookMessage(

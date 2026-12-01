@@ -2,6 +2,333 @@
 
 ## Unreleased
 
+## [0.45.2](https://github.com/HybridAIOne/hybridclaw/tree/v0.45.2) - 2026-11-30
+
+### Added
+
+- Use a website sign-in once from a compatible Hy iPhone app without saving
+  the password. Unused sign-ins expire after ten minutes, and the website
+  can keep the browser signed in through session cookies (#2383).
+
+### Fixed
+
+- Agents can list browser downloads again. Expired browser takeovers are
+  reported as expired so the agent can check the page before continuing
+  (#2390, #2391).
+- Approval responses can be resent when shutdown or a connector error
+  prevents handoff. Agent-to-agent inbox runs interrupted by a gateway
+  restart are marked failed with a reason (#2390).
+- Concurrent failures on the same MCP server share one reconnect, so a
+  stale connection cannot remove tools from its replacement (#2390).
+- Signal stops old listeners when its configuration changes, preventing
+  duplicate replies. Closing console voice chat during the microphone
+  prompt cancels the call (#2390).
+
+## [0.45.1](https://github.com/HybridAIOne/hybridclaw/tree/v0.45.1) - 2026-11-30
+
+### Added
+
+- Inbox cleanup can plan an archive by sender address, domain, message age,
+  or a combination. The user approves the archive and can undo it for 30
+  days. Starred mail stays in the inbox, and groups from people the user
+  writes to or has replied to require explicit selection (#2386).
+
+### Changed
+
+- Realtime voice defaults to `gpt-realtime-2.1`. On upgrade, stored
+  `gpt-realtime` and `gpt-realtime-mini` settings migrate to their 2.1
+  equivalents. To keep using an older model until OpenAI retires it on
+  January 20, 2027, set `speech.realtime.model` again after upgrading (#2387).
+
+### Fixed
+
+- HybridAI chats explain when credit runs out, show the free allowance reset
+  in the user's time zone when available, and link to plans. Scheduled
+  routine notices also link to plans (#2385).
+
+## [0.45.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.45.0) - 2026-11-29
+
+### Added
+
+- Connect Microsoft Teams through a HybridAI relay. HybridAI owns the bot
+  registration and relays activities, replies, and bot-only attachments. To
+  use the relay on a HybridAI-connected gateway, enable Teams and leave
+  `msteams.appId`, `msteams.tenantId`, and `MSTEAMS_APP_PASSWORD` unset
+  (#2359).
+- Non-alert Feed and Ideas tasks in Hy apps skip runs after a week without a
+  results read. Opening the app resumes the normal schedule (#2380).
+
+### Changed
+
+- **Plugin installation migration.** Update install and reinstall commands
+  that relied on bare npm names to use `npm:<package>`, for example
+  `hybridclaw plugin install npm:my-plugin`. Registry and remote-source
+  installs ask for confirmation. For unattended CLI installs, pass `--yes`
+  after verifying the source (#2350).
+- **Worker capacity migration.** When the pool is full, container-mode turns
+  wait up to 15 seconds for a worker. Background runs can wait up to five
+  minutes. The turn deadline can end either wait sooner. Update callers that
+  expect an immediate busy response to allow for the wait. Both sandbox modes
+  discard interrupted workers and pick up worker environment changes on the
+  next turn. Host mode preserves agent-local `node_modules` and creates
+  owner-only browser profiles (#2365, #2376).
+- For WhatsApp requests to `/api/chat` with a peer ID as `sessionId`, the
+  request's `agentId` selects the agent. Requests without it use the current
+  default. Use a stable `agentId` to keep conversations with the same agent
+  after the default changes. Each agent has its own conversation for a peer
+  (#2349).
+- Scheduled and heartbeat messages reach the agent's main web chat with a
+  live notification. Teams can receive proactive messages after the bot
+  receives a message in the conversation. Move any schedules targeting an
+  A2A session to a supported delivery destination (#2355).
+
+### Fixed
+
+- Owner-bound proactive mail checks report each evidenced message once and
+  stay quiet when they have no new evidence. Session search omits hidden Hy
+  app data chats (#2345, #2381).
+- Console live events authenticate with the API token. Admin edits to
+  config-backed agents persist across restarts and reloads, and the admin
+  console protects the default and channel-bound agents from deletion
+  (#2353, #2354).
+- The gateway closes cloud browser sessions on shutdown, plugin unload, and
+  relevant browser configuration changes. Managed cloud leases follow their
+  configured lifetime independently of the launch timeout (#2351).
+- Nebius preserves reasoning across tool calls and worker replacement.
+  GLM-5.3 uses its documented 1,048,576-token context window when discovery
+  omits it. Container workers route MLX task models through the gateway relay,
+  including when a worker is reused (#2342, #2347, #2374).
+- Vision requests identify supported image formats from the file contents,
+  avoiding provider errors caused by mismatched metadata (#2362).
+- Unattended turns can continue with permitted work after an approval denial.
+  Shell tasks handle bounded file searches and optional package diagnostics
+  with fewer unnecessary prompts. Persistent shell commands preserve
+  inherited file permissions, and URL format parameters no longer trigger
+  disk-format checks (#2339, #2341, #2346, #2348, #2357).
+- Existing audit logs from releases before v0.42.2 are adopted on first use
+  when the gateway owns their legacy directory, preserving the visible audit
+  chain on direct upgrades (#2378).
+
+## [0.44.1](https://github.com/HybridAIOne/hybridclaw/tree/v0.44.1) - 2026-11-24
+
+### Changed
+
+- Enable personal agents in Microsoft Teams channel settings. New personal
+  agents start with the person's email and time zone when available. Other
+  chats skip assigned personal agents in mentions, group broadcasts, agent
+  lists, and agent switching (#2327).
+- HybridAI chat and schedule settings offer the reasoning levels each model
+  advertises, including `minimal` and `high`. Models that advertise adaptive
+  thinking can use it by default (#2320).
+- Server-managed OpenAI-compatible agent requests accept `reasoning_effort`,
+  including for Nebius and OpenRouter. Clients that send this field with
+  client-managed tools or decision completions must omit it on those paths
+  to avoid HTTP 400. Usage includes reasoning tokens when the provider reports
+  them (#2331, #2336, #2338).
+
+### Fixed
+
+- Scheduled web reports arrive directly in the configured chat without
+  prompting for a terminal send (#2324).
+- Hosted sandboxes launch full Chrome on a virtual display when a browser
+  session requests headed mode (#2337).
+- Teams records thumbs-up and thumbs-down reactions on bot replies as response
+  ratings (#2330).
+- Nebius agent requests honor the model's advertised output limit. When no
+  limit is available, GLM-5 models reserve up to 131,072 output tokens for
+  reasoning and the answer (#2329, #2334).
+- HybridAI attributes background work such as session titles, routing, and
+  compaction to the conversation that requested it (#2321).
+- File tools, search results, and overwrite reviews agree on the target file
+  across host and container workspace paths (#2325).
+- Shell approval checks recognize more read-only HTML and text inspections,
+  single-file searches, and temporary home directory setup. Agents use APT
+  package metadata to check dependency availability (#2328, #2332, #2333,
+  #2335).
+
+## [0.44.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.44.0) - 2026-11-23
+
+### Added
+
+- Enter payment details in a web chat card when an agent needs to fill a
+  checkout form. The browser fills the fields without exposing the card
+  details to the model (#2312).
+- Choose the sending account when more than one mailbox is available and your
+  request leaves the sender unclear. Compatible Hy apps show account buttons
+  (#2310).
+- Choose German districts and pause or resume public warnings in compatible
+  Hy app settings. Pausing keeps your saved districts (#2298).
+- Audit events include structured tool error codes when available and count
+  provider requests resent after a failure (#2302, #2309).
+
+### Changed
+
+- Shell approval details include the full command and show the agent's
+  description separately (#2299, #2301).
+- Gateway Codex calls forward PDF and file attachments, preserve reasoning
+  between tool calls, and reuse the prompt cache for auxiliary tasks and
+  OpenAI-compatible requests with a stable `user` value (#2305).
+- Mobile turns use a smaller prompt and can go directly to lookup tools for
+  routine retrieval (#2297).
+- The pre-v0.43 migration for the old 100,000-token session cap has expired.
+  If you are upgrading directly from v0.42 or earlier, remove
+  `sessionCompaction.tokenBudget` or set it to `0` to follow the model's context
+  window. Keep `100000` to retain the cap.
+- Upgrade the gateway and agent workers together. Current worker replies
+  require retry counters. Existing on-disk turn checkpoints remain readable.
+- Remove ignore rules for the retired `bundle/` build directory. Delete any
+  leftover `bundle/` output before packaging from a source checkout.
+
+### Fixed
+
+- OpenAI-compatible conversations that share a system prompt get separate agent
+  execution sessions, including separate shell state and file locks (#2315).
+- Host-mode shell commands resolve `/workspace/` paths like the file tools.
+  File-write locks and their reviewers identify files by workspace-relative
+  path (#2313, #2314, #2316).
+- Routines send one out-of-credit notice per chat and retry on their normal
+  schedule after the allowance resets (#2311).
+- Local models get a bounded recovery attempt after output truncation. Scoped
+  recall preserves task constraints and delivery receipts, and scheduled
+  reminders handle time zone offsets on the target date (#2263).
+- Web chat renders external Markdown images as clickable links, including in
+  older messages. Saved website sign-in values stay out of browser tool results
+  (#2312, #2317).
+- Email results identify the sending address, email search respects its filters,
+  and agents that skip onboarding send a one-time welcome email (#2293, #2308).
+- Agents running as host processes can read Slack attachments (#2292).
+- Gateway HybridAI streams report provider errors and apply the configured
+  output-token limit (#2305).
+
+## [0.43.2](https://github.com/HybridAIOne/hybridclaw/tree/v0.43.2) - 2026-11-17
+
+### Added
+
+- Scroll up or select **Load older messages** to browse the full stored history
+  in web chat (#2285).
+- Add `dry-run` to an agent's OpenAI-compatible eval profile to ask a question
+  using its workspace and read-only tools. The gateway discards the temporary
+  session and records usage and audit events (#2073).
+- Compatible mobile apps can show questions with tappable answers when the
+  assistant needs more information (#2288).
+
+### Changed
+
+- Session compaction follows the model's context window by default. Upgrading
+  clears the old 100,000-token default. To retain that limit, set
+  `sessionCompaction.tokenBudget` to `100000` after upgrading (#2266).
+- Chat shows delegated workers' progress and tool activity, including background
+  jobs and history after reload. Agents delegate fewer routine tasks (#2286).
+
+### Fixed
+
+- Web chat displays each approval card once, keeps decisions across reloads,
+  and marks red-tier requests in red. Receipts distinguish saved approvals
+  from automatic policy decisions (#2284, #2295).
+- Local models can complete tool calls that omit IDs. An unfinished response
+  cannot execute a partial batch. Usage includes helper calls and retries at
+  the rate for each model, including after interruption (#2242, #2245).
+- Full daily memory notes report the space available and how to recover.
+  Repeating the same failed write requires a change to the note or the
+  proposed text (#2290).
+
+## [0.43.1](https://github.com/HybridAIOne/hybridclaw/tree/v0.43.1) - 2026-11-12
+
+### Added
+
+- Set an end-to-end time limit on a server-managed `/v1/chat/completions`
+  request with `X-HybridClaw-Timeout-Ms`. Retries and delegated workers share
+  the remaining time. Completed artifacts and recorded usage survive expiry (#2281).
+- Audit `turn.end` events include the number of tool calls, how many failed or
+  were blocked, and the distinct tool names in first-use order (#2287).
+
+### Changed
+
+- Agents can post and open threads in their current channel without a separate
+  approval prompt. Other destinations and email replies still require approval (#2062).
+- Mobile clients cannot enable `full`, `learning`, or `/fullauto` from chat.
+  To enable one of these modes, use a local operator session or a non-mobile
+  credential with `admin.policy.write` (#2273).
+- Daily notes appear once per conversation history window and again when they
+  change, leaving more room for conversation history (#2265).
+
+### Fixed
+
+- An incomplete run reports the limit it hit, including stalled turns,
+  exhaustion of the Ralph continuation limit, or a remote model's output-token
+  limit. Completed tool results and recorded usage remain available (#2280, #2277).
+- After a write conflict, replacing a file by revision hash gets the same
+  review for lost content as replacing it by matching its contents (#2274).
+- Read-only shell searches, literal text substitutions, and bounded XML reads
+  avoid unnecessary approval prompts. Sensitive paths and the origin of
+  extracted data still receive their usual checks (#2278, #2275).
+- Cloud sandboxes can read an attachment when the model looks for its media
+  cache path under the workspace. Web fetches describe a next link without
+  assuming it leads to another page of the same results (#2270, #2276).
+
+## [0.43.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.43.0) - 2026-11-12
+
+### Added
+
+- Send a follow-up from web chat while HybridClaw is working. The running task
+  receives the message when it can, or web chat queues it for the next turn (#2272).
+- Enter website credentials in the web chat sign-in card. The card saves them
+  directly to the encrypted secret store, outside the conversation (#2243).
+- Connect Nebius Token Factory with `hybridclaw auth login nebius` and select
+  models from its authenticated catalog (#2246).
+
+### Changed
+
+- Model selection names the provider's replacement when you pick a legacy
+  model. `hybridclaw doctor --fix` can switch a legacy default to that
+  replacement, including when HybridAI omits a retirement date (#2216, #2235).
+- Each Bash call starts in the workspace root. To run a later command in a
+  subdirectory, include `cd` in that call. Exported variables and activated
+  virtual environments still carry over. Tool output displays the root as
+  `.`, and file tools resolve nested relative paths consistently (#2237, #2238, #2264).
+- Microsoft Teams uses the Microsoft 365 Agents SDK to authenticate incoming
+  webhooks and verify the reply URL. Existing Teams credentials and stored
+  conversation references continue to work (#2205).
+- Generated PDFs default to 11-point body text and one-inch margins. Use
+  `--font-size` to override the body size (#2282).
+
+### Fixed
+
+- Free-text and voice approvals authorize one pending action. Use an approval
+  button or an explicit approval-ID command to grant broader trust. Checkout
+  approvals check the target the browser will click, and unusual actions can
+  raise the approval tier even with a varied history (#2283, #2267, #2244).
+- Voice calls use the chat's model for context when no compression model is
+  configured and fall back to recent messages if summarization fails. Clients
+  receive the reason code when the provider refuses a call (#2232, #2233).
+- Failed web requests report tool errors with status and recovery information.
+  The fetch tool skips model summaries of HTTP error pages (#2248, #2279).
+- Usage reports retain provider cache hits and count token usage and cost for
+  client-tool and regular-model decision completions (#2249, #2253, #2254).
+- Large tool results survive interruption when a model reuses a call ID.
+  Local-model reasoning preserves completed answers, and vision helpers can use
+  models whose modality metadata is missing (#2240, #2241, #2262).
+- Checked writes can recover after a rejected replacement. Read-only diagnostics
+  and file searches trigger fewer unnecessary approval prompts (#2250).
+
+### Upgrade notes
+
+- **WhatsApp plugin 0.1.x.** Install the official 0.2.0 archive before upgrading
+  HybridClaw. Existing pairing credentials stay in place. Plugin authors using
+  `WhatsAppTransportHost` should use `ChannelTransportHost` and implement the
+  required transport hooks (#2255).
+
+  ```sh
+  hybridclaw plugin reinstall https://github.com/HybridAIOne/hybridclaw-whatsapp/releases/download/v0.2.0/hybridaione-hybridclaw-whatsapp-0.2.0.tgz
+  ```
+
+- **Legacy audit directories.** If your audit directory contains session
+  directories with names that do not start with `~`, stop the gateway and back
+  up the audit directory. Using v0.42.4, run `hybridclaw audit verify <sessionId>`
+  for each affected session using its exact ID. Confirm the directory moved
+  and the chain verified before upgrading. Recover mixed or malformed logs
+  separately. In v0.43, per-session reads and writes use the hashed path only.
+
 ## [0.42.4](https://github.com/HybridAIOne/hybridclaw/tree/v0.42.4) - 2026-11-08
 
 ### Changed

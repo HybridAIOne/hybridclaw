@@ -45,6 +45,14 @@ User-directed browser authentication testing is permitted when the user explicit
 - Credentials must be used only for the requested auth flow on the intended domain.
 - Credentials must not be echoed in assistant prose, written to workspace files, or sent to unrelated domains.
 
+A one-time sign-in in the Hy app uses an authenticated write-only route. The
+gateway holds it in memory for the requesting chat and exact hostname. The
+browser tool fills the main document of the HTTPS site through standard input.
+The Chromium profile disables password saving. Resolving the password consumes
+the entry, and unused entries expire after ten minutes. Short-lived in-memory
+redaction rules cover the values during sign-in. The website can still keep the
+browser signed in through its session cookies.
+
 ### 1.2) Visual Data Under Confidentiality
 
 Text redaction cannot sanitize pixels. When confidentiality redaction is enabled,
@@ -77,12 +85,19 @@ rule IDs are rejected, and missing settings enable all rules. Admin saves produc
 configuration revisions and `safety.rules_changed` audit events. These pattern
 checks are heuristics, not a complete shell parser or sandbox.
 
+The Windows format matcher distinguishes command names from assignments such as
+`format=json` in URL query parameters. Actual `format`, `format.com`, and
+`format.exe` commands retain their unconditional block.
+
 The `eval` rule ignores lexical Python comments in a single quoted stdin
 program. Bounded syntax inspection never executes the program; unsupported
 shell forms, non-UTF-8 source encodings and failed inspection retain text matching.
+The rule also recognizes literal object-file operands of direct C and C++
+compiler invocations with simple compile or link arguments. Unknown compiler
+options, wrappers and dynamic operands retain conservative matching.
 Executable code, strings and independent safety rules remain checked.
 
-Implementation: [shared catalog](./packages/shared/src/safety-rules.js),
+Implementation: [shared catalog](./packages/shared/src/safety-rules.ts),
 [worker enforcement](./container/src/safety-rules.ts), and
 [admin controls](./src/gateway/safety-rules-admin.ts)
 
@@ -98,13 +113,32 @@ Tool actions are risk-tiered at runtime:
   files, and `approval.pinned_red` rules), shell writes outside the workspace
   fence, fetched code, and `full_auto.never_approve` entries
 
-Fetched-code review recognizes bounded JSON readers and Pillow image
-open/thumbnail/save operations with literal workspace paths. Inspection never
-executes supplied Python. Recognized image writes retain write intent and
+The built-in force-push pin treats `write` and `edit` payloads as file data.
+Protected file paths and custom `approval.pinned_red` rules still apply.
+
+In full-auto, a bot-started turn without a human approval target can replan
+after a protected call is denied. The denied call does not execute or create
+trust. The worker allows up to three such replans per turn.
+
+Fetched-code review recognizes bounded JSON, read-only ElementTree XML and
+BeautifulSoup HTML readers, and Pillow image open/thumbnail/save operations.
+HTML certification requires a literal installed HTML builder (`html.parser`,
+`lxml`, or `html5lib`) and supported read-only tree operations. XML builders
+and custom builders remain unrecognized. File operands must be literal and retain their
+resolved and canonical pinned-path checks, including scratch-directory reads.
+Custom builders, callbacks and tree mutations remain unrecognized. Read-only
+`re` matching and string replacements support extracted text; regex
+callbacks and reflection remain unrecognized. Literal,
+quoted Python stdin programs can use the same bounded inspection as `-c`;
+expanded or unsupported programs retain their existing classification.
+Output pipes and redirects from recognized fetched-data readers
+retain provenance across workers. Inspection never executes supplied Python. Recognized image writes retain write intent and
 pinned-path checks; outputs derived from fetched inputs retain provenance
 across workers. Unsupported Python string literals remain visible to the
-existing fetched-file checks. Downloaded importable files and unknown download
-destinations cannot establish this data-only exemption. This is static analysis,
+existing fetched-file checks. Downloaded importable files, including canonical
+aliases, cannot establish this data-only exemption. Unknown download locations
+retain review for imports and writes; verified read-only programs without
+imports may inspect literal data files. This is static analysis,
 not a sandbox. Python startup also reviews downloaded importable files visible
 from the command's current directory or a direct script's directory, including
 package and namespace imports. Version/help probes remain non-executing;
@@ -129,10 +163,21 @@ intent. Parsed shell redirections still establish writes, including redirects
 whose destination starts with `=`; other opaque write-expression checks remain.
 
 Recursive shell search flags on verified regular-file operands do not imply a
-directory walk. Directories, unresolved paths, globs and symlinks retain walk
-checks; canonical targets still undergo pinned-path checks. These are static
-classification hints based on the filesystem at review time, not enforcement
-against a file being replaced before execution.
+directory walk. An initial direct `grep -r` with absolute file operands can
+also report a missing file in an existing canonical directory. Simple suffix
+globs qualify when they have regular-file matches and every possible match is a
+regular file. Directory matches, symlinks, unresolved parents, and protected
+paths retain approval checks. Shell redirections are checked separately from
+search operands, including after `--`. Filesystem checks reflect the state at
+review time. A file can be replaced before execution.
+
+In full-auto, a compound shell call that can only be verified as a file search
+before an earlier command runs is rejected with a bounded opportunity to retry
+with named files. A direct recursive search of a verified installed Python
+package directory can recover the same way. Optional pip diagnostics bundled
+with `/etc/pip.conf` reads can retry with a package-index lookup. Each
+diagnostic gets one retry. The original batches do not execute. Standalone
+reads of protected paths and other directory walks retain their approval checks.
 
 Operators can set `security.defaultApprovalMode` under **Admin → Security →
 Approvals & firewall**. It defaults to `auto` and is copied only when a conversation
@@ -159,13 +204,30 @@ The policy layer is repo-controlled through `.hybridclaw/policy.yaml`:
 - `approval.max_pending_approvals` and `approval.approval_timeout_secs`
 - `audit.log_all_red` and `audit.log_denials`
 
+The workspace fence recognizes the initial `mkdir -p "$HOME"` in a
+straight-line setup that creates a fresh directory under `/tmp` with
+`mktemp -d` and exports a child as `HOME`. The setup must stop on errors.
+This only resolves that write target. Other shell effects and pinned paths
+retain their normal checks.
+
 The policy and the trust stores live in the agent's workspace, so the agent's
 own writes, edits, and deletes of `.hybridclaw/**` and `approval-trust.json`,
 and bash commands naming them, need explicit human approval every time, even
 in full-auto. The check is static and does not replace keeping these files out
 of the sandbox.
 
+APT configuration paths stay protected. Use `apt-cache policy PACKAGE` to
+diagnose package availability and run index updates and installs separately
+so their exit status is visible.
+
 Implementation: [container/src/approval-policy.ts](./container/src/approval-policy.ts)
+
+Shell inspection retains literal argument and redirection roles through command
+prefixes and nested-command extraction. Quoted filter patterns do not become
+redirects or filename globs. Literal `sed` substitutions receive data roles only
+when their recognized options and scripts cannot write files or execute commands;
+other scripts remain opaque. Actual file operands, redirects, fetched-code
+provenance and configured pins still pass their existing checks.
 
 Teams can show a model-authored explanation before the technical command.
 That explanation is untrusted: it may omit or misdescribe effects, even though
@@ -186,6 +248,13 @@ the file; a successful checked write clears only that path's conflict. Read and
 review changed content before retrying. Arbitrary shell mutations and external
 writers remain outside the cooperative lock, as with exact-content replacement.
 
+After a write conflict, revision-only replacements undergo the same preservation
+review as exact-content replacements. The reviewer receives text only after a
+regular-file snapshot matches the supplied revision, using the tool's normal
+workspace or task-container filesystem. Stale, unreadable and non-text snapshots
+fail closed without sending their content to the reviewer. The final write still
+rechecks its precondition, and copying a backup does not bypass the review.
+
 ### 3) Container Isolation
 
 Tool execution runs inside Docker with sandbox constraints:
@@ -201,7 +270,7 @@ Tool execution runs inside Docker with sandbox constraints:
 
 Implementation: [src/infra/container-runner.ts](./src/infra/container-runner.ts),
 [src/security/mount-security.ts](./src/security/mount-security.ts),
-[packages/shared/src/ipc-input-auth.js](./packages/shared/src/ipc-input-auth.js)
+[packages/shared/src/ipc-input-auth.ts](./packages/shared/src/ipc-input-auth.ts)
 
 ### 4) Session Isolation
 
@@ -377,7 +446,7 @@ declared dependency.
 Recommended dependency update workflow:
 
 ```bash
-npm install --global npm@11.10.0 --no-audit --fund=false
+npm install --global npm@11.21.1 --no-audit --fund=false
 npm run deps:update-lockfile
 git diff -- package.json package-lock.json container/package.json container/package-lock.json
 npm run deps:verify

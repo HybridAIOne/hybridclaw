@@ -2,8 +2,10 @@
  * Executes one stored task at a time, retaining the scheduler's run history.
  * Managed editions are claimed durably; a retry delivers saved output only.
  * Interrupted one-shots are paused for review rather than replayed blindly.
+ * A task in an app's data chat skips its runs while nobody reads them.
  * This module never chooses a routine's schedule or policy.
  */
+import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
 import { logger } from '../logger.js';
 import {
   deleteJob,
@@ -14,16 +16,19 @@ import {
   markJobRunStarted,
   markJobSuccess,
 } from '../memory/jobs.js';
+import { getSessionById } from '../memory/sessions.js';
 import { isTodoReminderSettled } from '../todos/todo-store.js';
 import type { ScheduledTask } from '../types/scheduler.js';
 import { isConnectorEventCurrent } from './connector-events.js';
 import { isTriggerRunCurrent, triggerRunPrompt } from './event-triggers.js';
+import { outOfCredit } from './out-of-credit.js';
 import {
   claimRoutineEdition,
   deliveredEdition,
   pendingEdition,
   resumeEdition,
 } from './routine-editions.js';
+import { parseSchedulerTimestampMs } from './schedule-time.js';
 import {
   dbTaskLabel,
   type SchedulerDispatchRequest,
@@ -32,7 +37,20 @@ import {
 import { finishTaskRun, noteTaskRun, startTaskRun } from './task-runs.js';
 
 const MAX_CONSECUTIVE_FAILURES = 5;
+const UNREAD_FOR_MS = 7 * 86_400_000;
 const active = new Set<number>();
+
+// Only the app reads a data chat, with `/schedule results` when it opens: a run
+// nobody read for a week is spent on an app nobody uses. An alert rings the phone,
+// so it runs regardless.
+function nobodyReads(task: ScheduledTask): boolean {
+  const chat = getSessionById(task.session_id);
+  if (task.alert || !chat || !isAppDataChat(chat.session_key)) return false;
+  const read = parseSchedulerTimestampMs(
+    task.results_read_at ?? task.created_at,
+  );
+  return read !== null && Date.now() - read > UNREAD_FOR_MS;
+}
 async function dispatchDbTask(
   task: ScheduledTask,
   runner: (request: SchedulerDispatchRequest) => Promise<void>,
@@ -41,6 +59,7 @@ async function dispatchDbTask(
   // A reminder of a todo that is already done has nothing to say.
   if (
     isTodoReminderSettled(task.id) ||
+    nobodyReads(task) ||
     !isConnectorEventCurrent(task) ||
     !isTriggerRunCurrent(task)
   ) {
@@ -135,9 +154,12 @@ export function fireDbTask(
         (!current?.enabled ||
           current.managed_scope !== task.managed_scope ||
           current.managed_key !== task.managed_key);
+      // A run refused for lack of credit runs again once there is credit.
       const failure = stopped
         ? { disabled: false, consecutiveErrors: 0 }
-        : markJobFailure(task.id, MAX_CONSECUTIVE_FAILURES, err);
+        : markJobFailure(task.id, MAX_CONSECUTIVE_FAILURES, err, {
+            counts: !outOfCredit(err),
+          });
       if (run)
         recordRun(task, () =>
           finishTaskRun(task, run, {

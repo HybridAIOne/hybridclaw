@@ -48,7 +48,7 @@ import {
   ReadAloudControl,
   textFromRenderedMarkdown,
 } from './read-aloud-control';
-import { SignInCard } from './sign-in-card';
+import { type BrowserAskKind, PaymentCard, SignInCard } from './sign-in-card';
 import { TraceBlock } from './trace-block';
 
 const STREAM_MARKDOWN_RENDER_INTERVAL_MS = 120;
@@ -445,9 +445,9 @@ export const MessageBlock = memo(function MessageBlock(props: {
   approvalState?: ApprovalItemState;
   branchInfo: { current: number; total: number } | null;
   onBranchNav: (message: ChatMessage, direction: -1 | 1) => void;
-  /** Set on the trace whose turn ended asking for this site's sign-in. */
-  signInHost?: string;
-  onSignInSaved?: (host: string) => Promise<boolean>;
+  /** Set on the trace whose turn ended asking for a sign-in or a card. */
+  browserAsk?: { kind: BrowserAskKind; host: string };
+  onBrowserAskDone?: (kind: BrowserAskKind, host: string) => Promise<boolean>;
 }) {
   const { message: msg, token } = props;
   const [copied, setCopied] = useState(false);
@@ -481,13 +481,6 @@ export const MessageBlock = memo(function MessageBlock(props: {
   const isDraft = msg.role === 'draft';
   const isA2ADeliveryStatus = Boolean(msg.a2aDelivery);
   const shouldRenderApprovalCard = isApproval && Boolean(msg.pendingApproval);
-  // A text-rendered approval item (role 'approval' without its structured
-  // payload, or an assistant/command message announcing one in plain text) —
-  // chat-page has already worked out whether it's still actionable.
-  const isTextApprovalItem =
-    Boolean(props.approvalState) && !shouldRenderApprovalCard;
-  const showApprovalTextActions =
-    isTextApprovalItem && props.approvalState?.status === 'active';
   const isMarkdownMessage =
     !isA2ADeliveryStatus &&
     (msg.role === 'assistant' ||
@@ -536,14 +529,23 @@ export const MessageBlock = memo(function MessageBlock(props: {
     return (
       <>
         <TraceBlock message={msg} />
-        {props.signInHost && props.onSignInSaved ? (
-          <SignInCard
-            host={props.signInHost}
-            token={token}
-            disabled={props.isStreaming || Boolean(props.draftActionsDisabled)}
-            onSaved={props.onSignInSaved}
-          />
-        ) : null}
+        {props.browserAsk && props.onBrowserAskDone
+          ? (() => {
+              const { kind, host } = props.browserAsk;
+              const onDone = props.onBrowserAskDone;
+              const Card = kind === 'signIn' ? SignInCard : PaymentCard;
+              return (
+                <Card
+                  host={host}
+                  token={token}
+                  disabled={
+                    props.isStreaming || Boolean(props.draftActionsDisabled)
+                  }
+                  onSaved={(savedHost) => onDone(kind, savedHost)}
+                />
+              );
+            })()
+          : null}
       </>
     );
   }
@@ -631,7 +633,12 @@ export const MessageBlock = memo(function MessageBlock(props: {
       ) : null}
 
       {shouldRenderBubble ? (
-        <div className={bubbleClass}>
+        <div
+          className={bubbleClass}
+          data-approval-tier={
+            isApproval ? msg.pendingApproval?.approvalTier : undefined
+          }
+        >
           {isVoice ? <span className={css.voiceBubbleTag}>Voice</span> : null}
           {isA2ADeliveryStatus && msg.a2aDelivery ? (
             <A2ADeliveryChip descriptor={msg.a2aDelivery} token={token} />
@@ -665,35 +672,6 @@ export const MessageBlock = memo(function MessageBlock(props: {
                   onSend={props.onSendDraft}
                   onCopy={props.onCopy}
                 />
-              ) : null}
-              {showApprovalTextActions ? (
-                <div className={css.approvalTextActions}>
-                  <Button
-                    size="sm"
-                    disabled={props.approvalBusy}
-                    onClick={() =>
-                      props.onApprovalAction(
-                        'once',
-                        props.approvalState?.approvalId ?? '',
-                      )
-                    }
-                  >
-                    Allow once
-                  </Button>
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    disabled={props.approvalBusy}
-                    onClick={() =>
-                      props.onApprovalAction(
-                        'deny',
-                        props.approvalState?.approvalId ?? '',
-                      )
-                    }
-                  >
-                    Cancel
-                  </Button>
-                </div>
               ) : null}
             </>
           ) : isUser ? (

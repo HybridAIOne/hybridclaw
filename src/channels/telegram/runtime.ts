@@ -10,8 +10,9 @@ import {
 } from '../../config/config.js';
 import { logger } from '../../logger.js';
 import type { MediaContextItem } from '../../types/container.js';
+import { sleep } from '../../utils/sleep.js';
 import { TELEGRAM_CAPABILITIES } from '../channel.js';
-import { registerChannel } from '../channel-registry.js';
+import { createChannelRuntime } from '../channel-runtime-factory.js';
 import {
   callTelegramApi,
   type TelegramMessage,
@@ -62,14 +63,20 @@ const TELEGRAM_LONG_POLL_TIMEOUT_SECONDS = 25;
 const TELEGRAM_MAX_UPDATES_PER_POLL = 50;
 const TELEGRAM_RETRY_BASE_MS = 1_500;
 const TELEGRAM_RETRY_MAX_MS = 15_000;
-let runtimeInitialized = false;
-let shutdownController: AbortController | null = null;
+type TelegramConfig = ReturnType<typeof getConfigSnapshot>['telegram'];
+
+// One started bot: everything the polling loop and senders need, owned by the
+// init that created it. The loop stops on its own `signal`, never on a module
+// variable a later init replaces.
+interface TelegramSession {
+  botToken: string;
+  config: TelegramConfig;
+  botUser: TelegramUser;
+  signal: AbortSignal;
+}
+
+let activeSession: TelegramSession | null = null;
 let pollTask: Promise<void> | null = null;
-let botUser: TelegramUser | null = null;
-let activeBotToken: string | null = null;
-let activeTelegramConfig:
-  | ReturnType<typeof getConfigSnapshot>['telegram']
-  | null = null;
 const inFlightControllers = new Set<AbortController>();
 
 function createTelegramShutdownAbortError(): Error {
@@ -118,18 +125,8 @@ function resolveBotToken(
   return token;
 }
 
-function resolveActiveTelegramConfig(): ReturnType<
-  typeof getConfigSnapshot
->['telegram'] {
-  return runtimeInitialized && activeTelegramConfig
-    ? activeTelegramConfig
-    : resolveTelegramConfig();
-}
-
 function resolveActiveBotToken(): string {
-  return runtimeInitialized && activeBotToken
-    ? activeBotToken
-    : resolveBotToken();
+  return activeSession?.botToken ?? resolveBotToken();
 }
 
 function buildOffsetFilePath(botToken: string): string {
@@ -177,13 +174,13 @@ async function getTelegramUpdates(params: {
 }
 
 async function dispatchUpdate(
+  session: TelegramSession,
   update: TelegramUpdate,
   messageHandler: TelegramMessageHandler,
 ): Promise<void> {
   const message = update.message;
-  if (!message || !botUser) return;
-  const botToken = resolveActiveBotToken();
-  const telegramConfig = resolveActiveTelegramConfig();
+  if (!message) return;
+  const { botToken, botUser, config: telegramConfig } = session;
 
   const inbound = await processInboundTelegramMessage({
     botToken,
@@ -196,7 +193,7 @@ async function dispatchUpdate(
 
   const controller = new AbortController();
   inFlightControllers.add(controller);
-  if (shutdownController?.signal.aborted && !controller.signal.aborted) {
+  if (session.signal.aborted && !controller.signal.aborted) {
     controller.abort(createTelegramShutdownAbortError());
   }
   const reply: TelegramReplyFn = async (content) => {
@@ -248,19 +245,19 @@ async function dispatchUpdate(
 }
 
 async function runPollingLoop(
+  session: TelegramSession,
   messageHandler: TelegramMessageHandler,
 ): Promise<void> {
-  const botToken = resolveActiveBotToken();
-  const telegramConfig = resolveActiveTelegramConfig();
+  const { botToken, config: telegramConfig, signal } = session;
   let offset = await readStoredUpdateOffset(botToken);
   let retryDelayMs = TELEGRAM_RETRY_BASE_MS;
 
-  while (!shutdownController?.signal.aborted) {
+  while (!signal.aborted) {
     try {
       const updates = await getTelegramUpdates({
         botToken,
         offset,
-        abortSignal: shutdownController?.signal as AbortSignal,
+        abortSignal: signal,
       });
 
       // Process each poll batch sequentially to preserve inbound ordering and
@@ -269,7 +266,7 @@ async function runPollingLoop(
       // until the runtime grows per-session dispatch isolation.
       for (const update of updates) {
         offset = Math.max(offset, update.update_id + 1);
-        await dispatchUpdate(update, messageHandler);
+        await dispatchUpdate(session, update, messageHandler);
       }
 
       if (updates.length > 0) {
@@ -282,46 +279,62 @@ async function runPollingLoop(
       );
       retryDelayMs = TELEGRAM_RETRY_BASE_MS;
       if (pollIntervalMs > 0 && updates.length === 0) {
-        await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+        await sleep(pollIntervalMs, signal);
       }
     } catch (error) {
-      if (shutdownController?.signal.aborted) return;
+      if (signal.aborted) return;
       logger.warn({ error }, 'Telegram polling request failed');
-      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      await sleep(retryDelayMs, signal);
       retryDelayMs = Math.min(retryDelayMs * 2, TELEGRAM_RETRY_MAX_MS);
     }
   }
 }
 
+const telegramRuntime = createChannelRuntime<TelegramMessageHandler>()({
+  kind: 'telegram',
+  capabilities: TELEGRAM_CAPABILITIES,
+  resolveConfig: () => {
+    const config = resolveTelegramConfig();
+    return { config, botToken: resolveBotToken(config) };
+  },
+  start: async ({
+    handler,
+    config: { config, botToken },
+    signal,
+  }: {
+    handler: TelegramMessageHandler;
+    config: { config: TelegramConfig; botToken: string };
+    signal: AbortSignal;
+  }) => {
+    const botUser = await callTelegramApi<TelegramUser>(
+      botToken,
+      'getMe',
+      undefined,
+      signal,
+    );
+    if (signal.aborted) return;
+    const session: TelegramSession = { botToken, config, botUser, signal };
+    activeSession = session;
+    pollTask = runPollingLoop(session, handler).catch((error) => {
+      if (!signal.aborted) {
+        logger.warn({ error }, 'Telegram runtime stopped unexpectedly');
+      }
+    });
+  },
+  cleanup: async () => {
+    abortInFlightHandlers();
+    const task = pollTask;
+    pollTask = null;
+    activeSession = null;
+    await task;
+  },
+});
+
 export async function initTelegram(
   messageHandler: TelegramMessageHandler,
 ): Promise<void> {
-  if (runtimeInitialized) return;
-
-  const telegramConfig = resolveTelegramConfig();
-  const botToken = resolveBotToken(telegramConfig);
-  const resolvedBotUser = await callTelegramApi<TelegramUser>(
-    botToken,
-    'getMe',
-  );
-  registerChannel({
-    kind: 'telegram',
-    id: 'telegram',
-    capabilities: TELEGRAM_CAPABILITIES,
-  });
-
-  activeTelegramConfig = telegramConfig;
-  activeBotToken = botToken;
-  botUser = resolvedBotUser;
-  shutdownController = new AbortController();
-  runtimeInitialized = true;
-  pollTask = runPollingLoop(messageHandler).catch((error) => {
-    if (!shutdownController?.signal.aborted) {
-      logger.warn({ error }, 'Telegram runtime stopped unexpectedly');
-    }
-  });
+  await telegramRuntime.init(messageHandler);
 }
-
 export async function sendToTelegramChat(
   target: string,
   text: string,
@@ -348,13 +361,5 @@ export async function sendTelegramMediaToChat(
 }
 
 export async function shutdownTelegram(): Promise<void> {
-  shutdownController?.abort();
-  abortInFlightHandlers();
-  await pollTask;
-  pollTask = null;
-  botUser = null;
-  activeBotToken = null;
-  activeTelegramConfig = null;
-  shutdownController = null;
-  runtimeInitialized = false;
+  await telegramRuntime.shutdown();
 }

@@ -191,9 +191,10 @@ export async function handleApiTakeOverRuntime(
   if (pathname === TAKE_OVER_STATUS_PATH) {
     prune();
     const takeOver = takeOvers.get(text(body.id, 64));
-    // Gone means finished: by time, or by a newer take-over in the chat.
+    // Gone (timed out, replaced by a newer take-over in the chat, or lost in a
+    // gateway restart) is not the user saying they are done.
     sendJson(res, 200, {
-      state: takeOver?.state ?? 'finished',
+      state: takeOver?.state ?? 'expired',
       remember: takeOver?.remember ?? false,
     });
     return;

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   deleteMcpServer,
   fetchMcp,
@@ -35,6 +35,7 @@ import { Textarea } from '../components/textarea';
 import { useToast } from '../components/toast';
 import { BooleanPill, PageHeader } from '../components/ui';
 import { getErrorMessage } from '../lib/error-message';
+import { pollOAuthUntil, useOAuthAttempt } from '../lib/use-oauth-attempt';
 
 type McpAuthMode = 'none' | 'headers' | 'oauth';
 
@@ -52,7 +53,6 @@ interface McpDraft {
   headersJson: string;
 }
 
-const OAUTH_POLL_INTERVAL_MS = 2_000;
 const OAUTH_POLL_TIMEOUT_MS = 3 * 60_000;
 
 function formatJson(value: Record<string, string> | undefined): string {
@@ -152,18 +152,13 @@ function describeAuthStatus(auth: AdminMcpAuthStatus): {
   return { label: 'login required', connected: false };
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export function McpPage() {
   const auth = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [draft, setDraft] = useState<McpDraft>(createDraft());
-  const [pendingAuthUrl, setPendingAuthUrl] = useState<string | null>(null);
-  const connectCancelled = useRef(false);
+  const oauth = useOAuthAttempt<string>();
 
   const mcpQuery = useQuery({
     queryKey: ['mcp', auth.token],
@@ -199,46 +194,42 @@ export function McpPage() {
     },
   });
 
-  const connectMutation = useMutation({
-    mutationFn: async () => {
-      connectCancelled.current = false;
-      const payload = normalizeDraft(draft);
-      const saved = await saveMcpServer(auth.token, payload);
-      queryClient.setQueryData(['mcp', auth.token], saved);
+  const connect = async (): Promise<void> => {
+    const payload = normalizeDraft(draft);
+    const result = await oauth.run(
+      payload.name,
+      async ({ signal, showAuthUrl }) => {
+        const saved = await saveMcpServer(auth.token, payload);
+        queryClient.setQueryData(['mcp', auth.token], saved);
 
-      const started = await startMcpOAuth(auth.token, payload.name);
-      setPendingAuthUrl(started.authorizationUrl);
-      window.open(started.authorizationUrl, '_blank', 'noopener');
+        const started = await startMcpOAuth(auth.token, payload.name);
+        showAuthUrl(started.authorizationUrl);
+        window.open(started.authorizationUrl, '_blank', 'noopener');
 
-      const deadline =
-        Date.now() +
-        Math.max(
-          OAUTH_POLL_INTERVAL_MS,
-          Math.min(OAUTH_POLL_TIMEOUT_MS, started.expiresAt - Date.now()),
-        );
-      while (Date.now() < deadline) {
-        if (connectCancelled.current) {
-          throw new Error('Authorization cancelled.');
-        }
-        await sleep(OAUTH_POLL_INTERVAL_MS);
-        const status = await fetchMcpOAuthStatus(auth.token, payload.name);
-        if (status.auth.state === 'connected') return payload.name;
-      }
-      throw new Error(
-        'Timed out waiting for authorization. Complete the login in the opened tab and try again.',
-      );
-    },
-    onSuccess: async (name) => {
-      setPendingAuthUrl(null);
+        await pollOAuthUntil({
+          signal,
+          expiresAt: started.expiresAt,
+          timeoutMs: OAUTH_POLL_TIMEOUT_MS,
+          check: async () => {
+            const status = await fetchMcpOAuthStatus(
+              auth.token,
+              payload.name,
+              signal,
+            );
+            return status.auth.state === 'connected';
+          },
+        });
+        return payload.name;
+      },
+    );
+    if (result.outcome === 'done') {
       await queryClient.invalidateQueries({ queryKey: ['mcp', auth.token] });
-      setSelectedName(name);
-      toast.success(`Connected to ${name} via OAuth.`);
-    },
-    onError: (error) => {
-      setPendingAuthUrl(null);
-      toast.error('OAuth connection failed', getErrorMessage(error));
-    },
-  });
+      setSelectedName(result.value);
+      toast.success(`Connected to ${result.value} via OAuth.`);
+    } else if (result.outcome === 'failed') {
+      toast.error('OAuth connection failed', getErrorMessage(result.error));
+    }
+  };
 
   const disconnectMutation = useMutation({
     mutationFn: () => logoutMcpOAuth(auth.token, draft.name.trim()),
@@ -264,14 +255,15 @@ export function McpPage() {
     }
   }, [selectedName, selectedServer]);
 
-  useEffect(() => {
-    return () => {
-      connectCancelled.current = true;
-    };
-  }, []);
-
   const authStatus = selectedServer?.auth;
   const oauthConnected = authStatus?.state === 'connected';
+  // The attempt is scoped to one server; other panels stay usable.
+  const connectAttempt =
+    oauth.state.status !== 'idle' && oauth.state.key === draft.name.trim()
+      ? oauth.state
+      : null;
+  const pendingAuthUrl =
+    connectAttempt?.status === 'waiting' ? connectAttempt.authUrl : null;
 
   return (
     <div className="page-stack">
@@ -540,7 +532,7 @@ export function McpPage() {
                       <FieldContent>
                         <FieldLabel>OAuth connection</FieldLabel>
                         <FieldDescription>
-                          {connectMutation.isPending
+                          {connectAttempt
                             ? 'Waiting for you to approve access in the browser...'
                             : oauthConnected
                               ? 'Connected. Tokens refresh automatically.'
@@ -549,7 +541,7 @@ export function McpPage() {
                                 : authStatus?.state === 'refresh_failed'
                                   ? 'Refreshing the session failed. Reconnect to continue.'
                                   : 'Not connected yet. Saving happens automatically when you connect.'}
-                          {pendingAuthUrl && connectMutation.isPending ? (
+                          {pendingAuthUrl ? (
                             <>
                               {' '}
                               <a
@@ -567,20 +559,29 @@ export function McpPage() {
                       <div className="button-row">
                         <Button
                           type="button"
-                          loading={connectMutation.isPending}
+                          loading={connectAttempt !== null}
                           disabled={
-                            connectMutation.isPending ||
+                            connectAttempt !== null ||
                             !draft.name.trim() ||
                             !draft.url.trim()
                           }
-                          onClick={() => connectMutation.mutate()}
+                          onClick={() => void connect()}
                         >
-                          {connectMutation.isPending
+                          {connectAttempt
                             ? 'Waiting...'
                             : oauthConnected
                               ? 'Reconnect'
                               : 'Connect'}
                         </Button>
+                        {connectAttempt ? (
+                          <Button
+                            variant="ghost"
+                            type="button"
+                            onClick={oauth.cancel}
+                          >
+                            Cancel
+                          </Button>
+                        ) : null}
                         {oauthConnected ? (
                           <Button
                             variant="ghost"

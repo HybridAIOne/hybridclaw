@@ -2,20 +2,22 @@
  * Tool implementations execute only after the agent loop's permission checks.
  * Bash commands travel on stdin to fixed shell wrappers, never in launch arguments;
  * Run limits reserve attempts before dispatch; pixel analysis also requires the
- * gateway's visual-data permission. This never grants action approval.
+ * gateway's visual-data permission. Recognized bytes determine image MIME;
+ * this never grants action approval.
  */
 
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {
+  MESSAGE_TOOL_ACTIONS,
+  type MessageActionRequest,
+} from '@hybridclaw/contracts/message-action';
+import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
 import { describeBashStatePersistence } from '@hybridclaw/shared/bash-state';
 import type { BoostAnswer } from '@hybridclaw/shared/boost-offer';
-import { DAILY_MEMORY_MAX_CHARS } from '@hybridclaw/shared/daily-memory';
-import {
-  waitForMemoryFileLock,
-  writeMemoryFileAtomic,
-} from '@hybridclaw/shared/memory-file';
+import { throwIfExecutionDeadlineExceeded } from '@hybridclaw/shared/execution-deadline';
+import { sniffImageMimeType } from '@hybridclaw/shared/image-mime';
 import {
   formatMessageToolChannelList,
   normalizeMessageToolChannelKinds,
@@ -24,17 +26,13 @@ import {
   isMSTeamsSessionId,
   looksLikeMSTeamsConversationId,
 } from '@hybridclaw/shared/msteams-session-ids';
+import { asRecord } from '@hybridclaw/shared/primitive-values';
 import {
   currentDateStampInTimezone,
   isValidTimezone,
   readUserTimezoneFile,
 } from '@hybridclaw/shared/workspace-time';
-import {
-  BASH_DOCKER_CONTAINER,
-  BASH_EXEC_MAX_BUFFER_BYTES,
-  type BashProcessResult,
-  TASK_SANDBOX_FS_ENABLED,
-} from './bash-process.js';
+import type { BashProcessResult } from './bash-process.js';
 import { guardCommand } from './bash-safety.js';
 import {
   isPersistentBashStateEnabled,
@@ -44,7 +42,9 @@ import {
 import { bashToolDefinition } from './bash-tool-definition.js';
 import {
   currentBrowserPage,
+  hideTypedSecrets,
   pauseBrowserFramesUntilNavigation,
+  recordTypedSecret,
 } from './browser-checkout.js';
 import {
   BROWSER_EVALUATE_TOOL,
@@ -52,7 +52,7 @@ import {
 } from './browser-evaluate.js';
 import {
   BROWSER_TOOL_DEFINITIONS,
-  emitBrowserSignInRequest,
+  emitBrowserUserRequest,
   executeBrowserTool,
   setBrowserGatewayContext,
   usesGatewayManagedBrowser,
@@ -76,36 +76,47 @@ import {
 } from './gateway-json-post.js';
 import { resolveHttpArtifactReadPath } from './http-artifact-read-path.js';
 import type { McpClientManager } from './mcp/client-manager.js';
+import { normalizeMessageToolAction } from './message-tool-actions.js';
 import {
   type AuxiliaryRuntimeContext,
   captureAuxiliaryRuntimeContext,
+  getCurrentExecutionDeadline,
 } from './model-context.js';
 import { PDF_READ_PARAMETERS } from './pdf-read.js';
 import { callAuxiliaryModel } from './providers/auxiliary.js';
 import { IncompleteVisionAnalysisError } from './providers/incomplete-vision-error.js';
 import { setVisualMediaAllowed } from './providers/visual-content.js';
+import { resolveReadToolPath, setReadableMediaPaths } from './read-path.js';
 import {
-  resolveSessionMediaReadPath,
-  resolveSessionMediaSandboxPath,
-  setReadableMediaPaths,
-} from './read-path.js';
-import {
+  BASH_DOCKER_CONTAINER,
   DISCORD_MEDIA_CACHE_ROOT,
   DISCORD_MEDIA_CACHE_ROOT_DISPLAY,
   isWithinRoot,
   replaceWorkspaceRootInOutput,
+  resolveFileToolPath,
   resolveMediaPath,
   resolveTaskSandboxPath,
   resolveWorkspacePath,
-  stripWorkspaceRootPrefix,
+  TASK_SANDBOX_FS_ENABLED,
+  toWorkspaceToolPath,
   WORKSPACE_ROOT,
   WORKSPACE_ROOT_DISPLAY,
   WORKSPACE_STATE_ROOT,
 } from './runtime-paths.js';
 import { scopeMemoryFiles, scopeTranscriptDirs } from './scope-files.js';
 import { resolveShellRuntimeEnv } from './shell-runtime-env.js';
+import {
+  copyTaskSandboxFileToTemp,
+  runTaskSandboxDocker,
+} from './task-sandbox-files.js';
 import { readTextExcerpt, TEXT_READ_PARAMETERS } from './text-read.js';
 import { reserveToolCall } from './tool-call-limits.js';
+import {
+  failTool,
+  httpStatusErrorCode,
+  ToolExecutionFailure,
+  thrownToolErrorCode,
+} from './tool-errors.js';
 import {
   CALL_USER_TOOL_DEFINITION,
   runCallUserTool,
@@ -131,11 +142,17 @@ import {
   INBOX_CLEANUP_TOOL_DEFINITION,
   runInboxCleanup,
 } from './tools/inbox-cleanup.js';
+import { formatMemoryCapacity, runMemoryWrite } from './tools/memory-write.js';
 import {
   PREFERENCES_TOOL_DEFINITION,
   runPreferencesTool,
 } from './tools/preferences.js';
 import { PROOF_TOOL_DEFINITION, runProofTool } from './tools/proof.js';
+import {
+  ASK_QUESTIONS_DEFINITION,
+  ASK_QUESTIONS_TOOL,
+  runAskQuestions,
+} from './tools/questions.js';
 import {
   runGlobSearch,
   runGrepSearch,
@@ -188,6 +205,14 @@ export { resetPersistentBashSessions } from './bash-session.js';
 
 // Heartbeat has no user-facing conversation for scheduled output.
 const CHANNELS_WITHOUT_PROACTIVE_DELIVERY = new Set(['heartbeat']);
+// Dispatch every advertised browser tool; a hand-copied case list once dropped
+// browser_downloads, so calls returned "Unknown tool". browser_evaluate keeps
+// its own case below.
+const BROWSER_TOOL_NAMES = new Set(
+  BROWSER_TOOL_DEFINITIONS.map((definition) => definition.function.name).filter(
+    (name) => name !== BROWSER_EVALUATE_TOOL,
+  ),
+);
 
 const CRON_FIELD_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0, 59], // minute
@@ -370,33 +395,6 @@ let memoryTimezoneCache: {
 } | null = null;
 const MAX_DELEGATION_BATCH_ITEMS = 6;
 const VISION_FETCH_TIMEOUT_MS = 12_000;
-type DiscordMessageToolAction =
-  | 'read'
-  | 'member-info'
-  | 'channel-info'
-  | 'send'
-  | 'react'
-  | 'quote-reply'
-  | 'edit'
-  | 'delete'
-  | 'pin'
-  | 'unpin'
-  | 'thread-create'
-  | 'thread-reply';
-
-class ToolExecutionFailure extends Error {
-  readonly output: string;
-
-  constructor(output: string) {
-    super(output);
-    this.name = 'ToolExecutionFailure';
-    this.output = output;
-  }
-}
-
-function failTool(output: string): never {
-  throw new ToolExecutionFailure(output);
-}
 
 function parseStructuredToolOutput(
   output: string,
@@ -462,14 +460,16 @@ export type ContainerSecretHandleCompileTimeGuards = {
   >;
 };
 
-const MESSAGE_TOOL_ACTION_LIST =
-  'read, member-info, channel-info, send, react, quote-reply, edit, delete, pin, unpin, thread-create, thread-reply';
+const MESSAGE_TOOL_ACTION_LIST = MESSAGE_TOOL_ACTIONS.join(', ');
+const MESSAGE_TOOL_ACTION_CHOICES = `${MESSAGE_TOOL_ACTIONS.slice(0, -1)
+  .map((action) => `"${action}"`)
+  .join(', ')}, or "${MESSAGE_TOOL_ACTIONS.at(-1)}"`;
 const MESSAGE_TOOL_DESCRIPTION_BASE =
   'Send or read messages on active communication channels.';
 let gatewayConfiguredChannels: string[] = [];
 const DISCORD_SNOWFLAKE_RE = /^\d{16,22}$/;
 function buildBashToolDescription(): string {
-  return `Run a shell command and return stdout/stderr. ${describeBashStatePersistence(isPersistentBashStateEnabled())} Use relative workspace paths instead of literal ${WORKSPACE_ROOT_DISPLAY} paths. Use bash for absolute paths outside the workspace, and prefer /tmp only for temporary scratch files. Final user-visible outputs should be written to workspace-relative paths so they persist and can be attached. Do not use for file creation or file editing; use write/edit tools for file authoring. Search file contents with the grep tool: shell \`grep -r\`, \`rg --hidden\`, \`find -exec\`, and \`find | xargs\` wait for user approval on every run unless they exclude .env* files (for example \`grep -r --exclude='.env*'\`).`;
+  return `Run a shell command and return stdout/stderr. ${describeBashStatePersistence(isPersistentBashStateEnabled())} Use relative workspace paths instead of literal ${WORKSPACE_ROOT_DISPLAY} paths. Use bash for absolute paths outside the workspace, and prefer /tmp only for temporary scratch files. Final user-visible outputs should be written to workspace-relative paths so they persist and can be attached. Do not use for file creation or file editing; use write/edit tools for file authoring. Use the grep tool to search the workspace. For an installed package directory outside it, list files with \`ls\` and search named files with \`grep -n -- PATTERN FILE\`. Recursive shell searches can require approval when the target is missing or the search may reach protected files. For Python package availability, use \`python3 -m pip index versions PACKAGE\`. Pip configuration may contain credentials. For APT package availability, use \`apt-cache policy PACKAGE\`. If package indexes are missing, run \`apt-get update\` as a separate call, then install once it succeeds. Leave update and install unpiped so their exit status is visible. Reads of \`/etc/apt\` configuration require approval.`;
 }
 
 export function setPersistentBashStateEnabled(enabled: boolean): void {
@@ -527,31 +527,6 @@ function shellEscape(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-function runTaskSandboxDocker(params: {
-  args: string[];
-  timeoutMs?: number;
-  input?: string;
-}): {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-  error?: Error;
-} {
-  const result = spawnSync('docker', params.args, {
-    encoding: 'utf-8',
-    input: params.input,
-    timeout: params.timeoutMs,
-    maxBuffer: BASH_EXEC_MAX_BUFFER_BYTES,
-    env: { ...process.env },
-  });
-  return {
-    status: typeof result.status === 'number' ? result.status : null,
-    stdout: result.stdout || '',
-    stderr: result.stderr || '',
-    error: result.error ?? undefined,
-  };
-}
-
 function ensureTaskSandboxSuccess(
   result: {
     status: number | null;
@@ -567,33 +542,6 @@ function ensureTaskSandboxSuccess(
     .join('\n')
     .trim();
   failTool(`Error: ${detail || result.error?.message || fallback}`);
-}
-
-function copyTaskSandboxFileToTemp(sandboxPath: string): {
-  tempDir: string;
-  localPath: string;
-} {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hybridclaw-taskfs-'));
-  const localPath = path.join(
-    tempDir,
-    path.posix.basename(sandboxPath) || 'file',
-  );
-  const result = runTaskSandboxDocker({
-    args: ['cp', `${BASH_DOCKER_CONTAINER}:${sandboxPath}`, localPath],
-  });
-  if (result.status !== 0) {
-    fs.rmSync(tempDir, { recursive: true, force: true });
-    const detail = [result.stdout, result.stderr].filter(Boolean).join('\n');
-    if (/no such file|could not find|not found/i.test(detail)) {
-      failTool(
-        `Error: File not found: ${replaceWorkspaceRootInOutput(sandboxPath)}`,
-      );
-    }
-    failTool(
-      `Error: ${detail.trim() || 'Failed to copy file from task sandbox'}`,
-    );
-  }
-  return { tempDir, localPath };
 }
 
 function writeTempFileToTaskSandbox(
@@ -746,7 +694,7 @@ export function setMediaContext(
   primaryModelSupportsVisualMedia = true,
 ): void {
   currentMediaContext = Array.isArray(media) ? media : [];
-  setReadableMediaPaths(readableMediaPaths);
+  setReadableMediaPaths(readableMediaPaths, currentMediaContext);
   setVisualMediaAllowed(visualMediaAllowed, primaryModelSupportsVisualMedia);
 }
 
@@ -847,61 +795,6 @@ function readPositiveNumberValue(value: unknown): number | null {
   const parsed = Number(trimmed);
   if (!Number.isFinite(parsed) || parsed <= 0) return null;
   return parsed;
-}
-
-function resolveDiscordMessageAction(
-  rawAction: unknown,
-): DiscordMessageToolAction | null {
-  const normalized = readStringValue(rawAction)?.toLowerCase();
-  if (!normalized) return null;
-  const compact = normalized.replace(/[\s_-]+/g, '');
-  if (
-    compact === 'read' ||
-    compact === 'readmessages' ||
-    compact === 'history' ||
-    compact === 'fetch'
-  ) {
-    return 'read';
-  }
-  if (compact === 'memberinfo' || compact === 'lookup' || compact === 'whois') {
-    return 'member-info';
-  }
-  if (compact === 'channelinfo') return 'channel-info';
-  if (
-    compact === 'react' ||
-    compact === 'reaction' ||
-    compact === 'reactions'
-  ) {
-    return 'react';
-  }
-  if (
-    compact === 'quotereply' ||
-    compact === 'replymessage' ||
-    compact === 'replyto'
-  ) {
-    return 'quote-reply';
-  }
-  if (compact === 'edit' || compact === 'update') return 'edit';
-  if (compact === 'delete' || compact === 'remove') return 'delete';
-  if (compact === 'pin') return 'pin';
-  if (compact === 'unpin') return 'unpin';
-  if (compact === 'threadcreate' || compact === 'createthread') {
-    return 'thread-create';
-  }
-  if (compact === 'threadreply' || compact === 'replythread') {
-    return 'thread-reply';
-  }
-  if (
-    compact === 'send' ||
-    compact === 'sendmessage' ||
-    compact === 'dm' ||
-    compact === 'post' ||
-    compact === 'reply' ||
-    compact === 'respond'
-  ) {
-    return 'send';
-  }
-  return null;
 }
 
 function normalizeDiscordMessageTarget(value: unknown): string | undefined {
@@ -1044,20 +937,13 @@ function withAutomaticGatewayAuth(
   return { ...args, headers };
 }
 
-function resolveGatewaySecretInjectUrl(): string | null {
+function resolveGatewayUrl(path: string): string | null {
   const base = gatewayBaseUrl.replace(/\/+$/, '');
-  if (!base) return null;
-  return `${base}/api/secret/inject`;
-}
-
-function resolveGatewayBrowserSignInUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
-  if (!base) return null;
-  return `${base}/api/browser/sign-in`;
+  return base ? `${base}${path}` : null;
 }
 
 async function callGatewayMessageAction(
-  payload: Record<string, unknown>,
+  payload: MessageActionRequest,
 ): Promise<string> {
   const url = resolveGatewayMessageActionUrl();
   if (!url) {
@@ -1074,12 +960,8 @@ async function callGatewayMessageAction(
   }
 
   let response: Response;
-  const requestPayload = { ...payload };
-  if (
-    currentSessionId &&
-    typeof requestPayload.sessionId !== 'string' &&
-    !Array.isArray(requestPayload.sessionId)
-  ) {
+  const requestPayload: MessageActionRequest = { ...payload };
+  if (currentSessionId && requestPayload.sessionId === undefined) {
     requestPayload.sessionId = currentSessionId;
   }
   try {
@@ -1469,12 +1351,16 @@ async function callGatewayHttpRequest(
       parsed && typeof parsed.error === 'string'
         ? parsed.error
         : rawText || `HTTP ${response.status}`;
-    return failTool(`Error: ${errorText}`);
+    return failTool(
+      `Error: ${errorText}`,
+      httpStatusErrorCode(response.status),
+    );
   }
 
   if (parsed && parsed.ok === false) {
     return failTool(
       JSON.stringify(summarizeGatewayHttpFailure(parsed), null, 2),
+      httpStatusErrorCode(parsed.status),
     );
   }
 
@@ -1485,7 +1371,7 @@ async function callGatewayHttpRequest(
 async function callGatewaySecretInject(
   args: Record<string, unknown>,
 ): Promise<ContainerSecretHandle> {
-  const url = resolveGatewaySecretInjectUrl();
+  const url = resolveGatewayUrl('/api/secret/inject');
   if (!url) {
     return failTool(
       'Error: browser_secret_type is unavailable because gatewayBaseUrl is not configured.',
@@ -1546,7 +1432,7 @@ async function callGatewaySecretInject(
   return new ContainerSecretHandle(value);
 }
 
-async function resolveCurrentBrowserPage(): Promise<{
+async function resolveCurrentBrowserPage(frame?: 'main'): Promise<{
   url: string;
   title: string;
   host: string;
@@ -1554,7 +1440,7 @@ async function resolveCurrentBrowserPage(): Promise<{
   try {
     const snapshot = await executeBrowserTool(
       'browser_snapshot',
-      { mode: 'interactive' },
+      { mode: 'interactive', ...(frame ? { frame } : {}) },
       currentSessionId || 'default',
     );
     const structured = parseStructuredToolOutput(snapshot);
@@ -1572,20 +1458,19 @@ async function resolveCurrentBrowserPage(): Promise<{
   }
 }
 
-async function resolveCurrentBrowserHost(): Promise<string> {
-  return (await resolveCurrentBrowserPage()).host;
-}
-
 async function executeBrowserSecretType(
   args: Record<string, unknown>,
+  oneTimeSignIn = false,
 ): Promise<string> {
   const selector = String(args.selector || '').trim();
   const ref = String(args.ref || '').trim();
   if (!selector && !ref) {
     return failTool('Error: ref or selector is required.');
   }
-  const host = await resolveCurrentBrowserHost();
-  if (!host) {
+  const { host, url } = await resolveCurrentBrowserPage(
+    oneTimeSignIn ? 'main' : undefined,
+  );
+  if (!host || (oneTimeSignIn && !url.startsWith('https://'))) {
     return failTool(
       'Error: browser_secret_type requires an active browser page with a resolvable host.',
     );
@@ -1598,25 +1483,35 @@ async function executeBrowserSecretType(
     selector: selector || (ref.startsWith('@') ? ref : `@${ref}`),
     host,
   });
-  return injectIntoElement(handle, {
-    ...(selector ? { selector } : { ref }),
-    ...(typeof args.frame === 'string' ? { frame: args.frame } : {}),
-  });
+  return injectIntoElement(
+    handle,
+    {
+      ...(selector ? { selector } : { ref }),
+      ...(typeof args.frame === 'string' ? { frame: args.frame } : {}),
+    },
+    oneTimeSignIn,
+  );
 }
 
 type SavedBrowserSignIn = {
+  once: boolean;
   usernameSecret?: string;
   passwordSecret: string;
 };
 
-/** Which store names hold the host's sign-in; never the values. */
-async function lookupBrowserSignIn(
-  host: string,
-): Promise<SavedBrowserSignIn | null> {
-  const url = resolveGatewayBrowserSignInUrl();
+/**
+ * Ask the gateway which secret names hold what the user gave for `host`
+ * (`/api/browser/sign-in`, `/api/browser/payment-card`); never the values.
+ */
+async function lookupBrowserSecretNames(
+  toolName: string,
+  path: string,
+  payload: { host: string; sessionId?: string },
+): Promise<Record<string, unknown> | null> {
+  const url = resolveGatewayUrl(path);
   if (!url) {
     return failTool(
-      'Error: browser_sign_in is unavailable because gatewayBaseUrl is not configured.',
+      `Error: ${toolName} is unavailable because gatewayBaseUrl is not configured.`,
     );
   }
   const headers: Record<string, string> = {
@@ -1630,7 +1525,7 @@ async function lookupBrowserSignIn(
     const response = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ host }),
+      body: JSON.stringify(payload),
     });
     const rawText = await response.text();
     parsed = parseStructuredToolOutput(rawText);
@@ -1643,17 +1538,28 @@ async function lookupBrowserSignIn(
     }
   } catch (err) {
     return failTool(
-      `Error: sign-in lookup failed: ${err instanceof Error ? err.message : String(err)}`,
+      `Error: ${toolName} lookup failed: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
-  if (parsed?.saved !== true || typeof parsed.passwordSecret !== 'string') {
-    return null;
-  }
+  return parsed?.saved === true ? parsed : null;
+}
+
+/** Which store names hold the host's sign-in; never the values. */
+async function lookupBrowserSignIn(
+  host: string,
+): Promise<SavedBrowserSignIn | null> {
+  const parsed = await lookupBrowserSecretNames(
+    'browser_sign_in',
+    '/api/browser/sign-in',
+    { host, sessionId: currentSessionId || undefined },
+  );
+  if (typeof parsed?.passwordSecret !== 'string') return null;
   return {
     ...(typeof parsed.usernameSecret === 'string'
       ? { usernameSecret: parsed.usernameSecret }
       : {}),
     passwordSecret: parsed.passwordSecret,
+    once: parsed.once === true,
   };
 }
 
@@ -1671,6 +1577,7 @@ async function typeSavedSecret(
   secretName: string,
   locator: { ref?: string; selector?: string },
   frame: unknown,
+  oneTimeSignIn = false,
 ): Promise<void> {
   const args = {
     ...locator,
@@ -1683,7 +1590,7 @@ async function typeSavedSecret(
         args,
         currentSessionId || 'default',
       )
-    : await executeBrowserSecretType(args);
+    : await executeBrowserSecretType(args, oneTimeSignIn);
   if (parseStructuredToolOutput(output)?.success === false) failTool(output);
 }
 
@@ -1704,16 +1611,25 @@ async function executeBrowserSignIn(
   const replace = args.replace === true;
   const signIn = replace ? null : await lookupBrowserSignIn(page.host);
   if (!signIn) {
-    emitBrowserSignInRequest(page, page.host);
+    emitBrowserUserRequest(page, 'signIn', page.host);
     return JSON.stringify(
       {
         success: true,
         host: page.host,
         sign_in_requested: true,
-        next: `No ${replace ? 'working ' : ''}sign-in is saved for ${page.host}. The user's chat now shows a Sign in card for ${page.host}, which saves it without you seeing it. Stop here and tell the user in one short sentence that you need their sign-in for ${page.host} to continue. Never ask for a username, password or code in chat. When the user says it is saved, call browser_sign_in again.`,
+        next: `No ${replace ? 'working ' : ''}sign-in is saved for ${page.host}. The user's chat now shows a Sign in card for ${page.host}, which lets them provide it without you seeing it. Stop here and tell the user in one short sentence that you need their sign-in for ${page.host} to continue. Never ask for a username, password or code in chat. When the user says they provided it, call browser_sign_in again without replace.`,
       },
       null,
       2,
+    );
+  }
+  const frame = signIn.once ? 'main' : args.frame;
+  if (
+    signIn.once &&
+    (!page.url.startsWith('https://') || (args.frame && args.frame !== frame))
+  ) {
+    return failTool(
+      'Error: a one-time sign-in can only fill the main document of the requested HTTPS site.',
     );
   }
   // Element refs and selectors, never values.
@@ -1737,11 +1653,11 @@ async function executeBrowserSignIn(
   }
   const filled: string[] = [];
   if (userField && signIn.usernameSecret) {
-    await typeSavedSecret(signIn.usernameSecret, userField, args.frame);
+    await typeSavedSecret(signIn.usernameSecret, userField, frame, signIn.once);
     filled.push('username');
   }
   if (passField) {
-    await typeSavedSecret(signIn.passwordSecret, passField, args.frame);
+    await typeSavedSecret(signIn.passwordSecret, passField, frame, signIn.once);
     filled.push('password');
   }
   return JSON.stringify(
@@ -1749,7 +1665,86 @@ async function executeBrowserSignIn(
       success: true,
       host: page.host,
       filled,
-      next: 'Submit the form, for example with its sign-in button. If the site says the sign-in is wrong, call browser_sign_in with replace: true.',
+      next: 'Click the form’s sign-in button. Inspect the resulting page for a successful sign-in, a verification step, or an explicit error. If the user needs to complete verification in the browser, open the Take over card with browser_take_over when available. If the site rejects the login, explain the error before asking for a replacement with browser_sign_in.',
+    },
+    null,
+    2,
+  );
+}
+
+// What `browser_fill_payment` types into each field it is given a ref for.
+const PAYMENT_FIELD_ARGS = [
+  ['number_ref', 'number'],
+  ['expiry_ref', 'expiry'],
+  ['expiry_month_ref', 'expiry_month'],
+  ['expiry_year_ref', 'expiry_year'],
+  ['cvc_ref', 'cvc'],
+] as const;
+
+/**
+ * Fill a payment form with the card the user entered for the page's site, or
+ * ask them for one. The ask is a `paymentCard` frame line: the Hy app turns it
+ * into a card sheet that hands the details to `/api/payment-cards`, which
+ * holds them in gateway memory for ten minutes.
+ */
+async function executeBrowserFillPayment(
+  args: Record<string, unknown>,
+): Promise<string> {
+  const page = await resolveCurrentBrowserPage();
+  if (!page.host) {
+    return failTool(
+      'Error: browser_fill_payment needs an open page with the payment form.',
+    );
+  }
+  const fields = PAYMENT_FIELD_ARGS.flatMap(([arg, field]) => {
+    const ref = String(args[arg] || '').trim();
+    return ref ? [{ ref, field }] : [];
+  });
+  if (fields.length === 0 && args.replace !== true) {
+    return failTool(
+      'Error: name the card fields to fill, for example number_ref, expiry_ref and cvc_ref.',
+    );
+  }
+  const card =
+    args.replace === true
+      ? null
+      : asRecord(
+          (
+            await lookupBrowserSecretNames(
+              'browser_fill_payment',
+              '/api/browser/payment-card',
+              { host: page.host },
+            )
+          )?.secrets,
+        );
+  if (!card) {
+    emitBrowserUserRequest(page, 'paymentCard', page.host);
+    return JSON.stringify(
+      {
+        success: true,
+        host: page.host,
+        card_requested: true,
+        next: `No card is ready for ${page.host}. The user's chat now shows a card for ${page.host} where they enter their card details, which reach the page without you seeing them. Stop here and tell the user in one short sentence that you need their card details for ${page.host} to continue. Never ask for a card number, expiry date or security code in chat. When the user says they entered it, call browser_fill_payment again.`,
+      },
+      null,
+      2,
+    );
+  }
+  const yearField =
+    args.expiry_year_format === 'YYYY' ? 'expiry_year' : 'expiry_year_short';
+  for (const { ref, field } of fields) {
+    const secretName = card[field === 'expiry_year' ? yearField : field];
+    if (typeof secretName !== 'string') {
+      return failTool(`Error: the card has no ${field}.`);
+    }
+    await typeSavedSecret(secretName, { ref }, args.frame);
+  }
+  return JSON.stringify(
+    {
+      success: true,
+      host: page.host,
+      filled: fields.map(({ field }) => field),
+      next: 'Fill the rest of the form, check the order, then place it with its button; that click asks the user first. If the site rejects the card, call browser_fill_payment with replace: true.',
     },
     null,
     2,
@@ -1759,8 +1754,10 @@ async function executeBrowserSignIn(
 async function injectIntoElement(
   handle: ContainerSecretHandle,
   locator: { ref?: string; selector?: string; frame?: string },
+  privateInput: boolean,
 ): Promise<string> {
   try {
+    recordTypedSecret(handle.unsafeReadStringForInjection());
     const output = await executeBrowserTool(
       'browser_type',
       {
@@ -1770,6 +1767,7 @@ async function injectIntoElement(
         ...(locator.frame ? { frame: locator.frame } : {}),
       },
       currentSessionId || 'default',
+      privateInput,
     );
     const structured = parseStructuredToolOutput(output);
     if (structured?.success === false) return output;
@@ -1927,10 +1925,9 @@ async function readVisionImageFromLocalPath(
       : null;
     return normalizedEntryPath === normalizedPath;
   });
-  const mimeType = inferImageMimeTypeFromPath(
-    normalizedPath,
-    mediaHint?.mimeType,
-  );
+  const mimeType =
+    sniffImageMimeType(buffer) ??
+    inferImageMimeTypeFromPath(normalizedPath, mediaHint?.mimeType);
   if (!mimeType.startsWith('image/')) {
     throw new Error(`unsupported local image type: ${mimeType}`);
   }
@@ -1983,7 +1980,7 @@ async function readVisionImageFromUrl(
     }
     return {
       buffer,
-      mimeType,
+      mimeType: sniffImageMimeType(buffer) ?? mimeType,
       source: rawUrl,
     };
   } finally {
@@ -2191,7 +2188,7 @@ function safeJoin(userPath: string): string {
 function writeCheckedFile(args: Record<string, unknown>): Promise<string> {
   return runFileWrite(
     args,
-    TASK_SANDBOX_FS_ENABLED ? resolveTaskSandboxPath : resolveWorkspacePath,
+    resolveFileToolPath,
     TASK_SANDBOX_FS_ENABLED
       ? { container: BASH_DOCKER_CONTAINER, run: runTaskSandboxDocker }
       : undefined,
@@ -2246,10 +2243,6 @@ function readWorkspaceText(userPath: string): string {
 
 const MEMORY_ROOT_FILES = new Set(['MEMORY.md', 'USER.md']);
 const DAILY_MEMORY_FILE_RE = /^memory\/\d{4}-\d{2}-\d{2}\.md$/;
-const ROOT_MEMORY_CHAR_LIMITS: Record<string, number> = {
-  'MEMORY.md': 12_000,
-  'USER.md': 8_000,
-};
 
 function normalizeDateStamp(input: string): string | null {
   const trimmed = input.trim();
@@ -2310,12 +2303,9 @@ function isTodayDailyMemoryPath(relativePath: string): boolean {
 
 function normalizeMemoryFilePath(rawPath: unknown): string | null {
   if (typeof rawPath !== 'string' || rawPath.trim() === '') return null;
-  const normalized = rawPath.trim().replace(/\\/g, '/');
-  const workspaceRelative = stripWorkspaceRootPrefix(normalized).replace(
-    /^\.?\//,
-    '',
-  );
-  const sanitized = workspaceRelative || normalized;
+  const resolved = resolveWorkspacePath(rawPath);
+  if (!resolved) return null;
+  const sanitized = toWorkspaceToolPath(resolved);
   if (MEMORY_ROOT_FILES.has(sanitized)) return sanitized;
   if (DAILY_MEMORY_FILE_RE.test(sanitized)) return sanitized;
   return null;
@@ -2363,10 +2353,6 @@ function listMemoryFiles(): string[] {
 
   files.sort((a, b) => a.localeCompare(b));
   return files;
-}
-
-function memoryCharLimit(relativePath: string): number {
-  return ROOT_MEMORY_CHAR_LIMITS[relativePath] || DAILY_MEMORY_MAX_CHARS;
 }
 
 interface TranscriptRow {
@@ -2901,6 +2887,26 @@ async function executeToolInternal(
     return callGatewayPluginTool(name, args as Record<string, unknown>);
   }
 
+  if (BROWSER_TOOL_NAMES.has(name)) {
+    const output =
+      name === 'browser_sign_in'
+        ? await executeBrowserSignIn(args)
+        : name === 'browser_fill_payment'
+          ? await executeBrowserFillPayment(args)
+          : name === 'browser_secret_type' && !usesGatewayManagedBrowser()
+            ? await executeBrowserSecretType(args)
+            : await executeBrowserTool(
+                name,
+                args,
+                currentSessionId || 'default',
+              );
+    const structured = parseStructuredToolOutput(output);
+    if (structured?.success === false) {
+      return failTool(output);
+    }
+    return output;
+  }
+
   switch (name) {
     case 'read': {
       if (typeof args.path !== 'string' || args.path.trim() === '') {
@@ -2908,30 +2914,20 @@ async function executeToolInternal(
       }
       let tempDirToCleanup: string | null = null;
       try {
-        let content = '';
+        const target = resolveReadToolPath(args.path);
+        if (!target)
+          return failTool(`Error: Path escapes workspace: ${args.path}`);
+        let localPath = target;
         if (TASK_SANDBOX_FS_ENABLED) {
-          const sandboxPath =
-            resolveSessionMediaSandboxPath(args.path, currentMediaContext) ||
-            resolveTaskSandboxPath(args.path);
-          if (!sandboxPath) {
-            return failTool(`Error: Path escapes workspace: ${args.path}`);
-          }
-          const copied = copyTaskSandboxFileToTemp(sandboxPath);
+          const copied = copyTaskSandboxFileToTemp(target);
           tempDirToCleanup = copied.tempDir;
-          const document = await readDocumentFile(copied.localPath, args);
-          if (document) return document;
-          content = fs.readFileSync(copied.localPath, 'utf-8');
-        } else {
-          const filePath =
-            resolveSessionMediaReadPath(args.path, currentMediaContext) ||
-            resolveHttpArtifactReadPath(args.path) ||
-            safeJoin(args.path);
-          if (!fs.existsSync(filePath))
-            return failTool(`Error: File not found: ${args.path}`);
-          const document = await readDocumentFile(filePath, args);
-          if (document) return document;
-          content = fs.readFileSync(filePath, 'utf-8');
+          localPath = copied.localPath;
+        } else if (!fs.existsSync(target)) {
+          return failTool(`Error: File not found: ${args.path}`);
         }
+        const document = await readDocumentFile(localPath, args);
+        if (document) return document;
+        const content = fs.readFileSync(localPath, 'utf-8');
         const excerpt = readTextExcerpt(content, args);
         if (excerpt !== undefined) return excerpt;
         const lines = content.split('\n');
@@ -3022,6 +3018,16 @@ async function executeToolInternal(
       }
     }
 
+    case ASK_QUESTIONS_TOOL: {
+      try {
+        return runAskQuestions(args, writeWorkspaceFile);
+      } catch (err) {
+        return failTool(
+          `Error: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
     case SHOW_DASHBOARD_TOOL: {
       try {
         return runShowDashboard(args, writeWorkspaceFile, readWorkspaceText);
@@ -3046,21 +3052,18 @@ async function executeToolInternal(
           return failTool('Error: old text is required for edit');
         }
         assertTextPayload(newText, 'new or new_text');
-        let content = '';
+        const target = resolveFileToolPath(args.path);
+        if (!target)
+          return failTool(`Error: Path escapes workspace: ${args.path}`);
+        let localPath = target;
         if (TASK_SANDBOX_FS_ENABLED) {
-          const sandboxPath = resolveTaskSandboxPath(args.path);
-          if (!sandboxPath) {
-            return failTool(`Error: Path escapes workspace: ${args.path}`);
-          }
-          const copied = copyTaskSandboxFileToTemp(sandboxPath);
+          const copied = copyTaskSandboxFileToTemp(target);
           tempDirToCleanup = copied.tempDir;
-          content = fs.readFileSync(copied.localPath, 'utf-8');
-        } else {
-          const filePath = safeJoin(args.path);
-          if (!fs.existsSync(filePath))
-            return failTool(`Error: File not found: ${args.path}`);
-          content = fs.readFileSync(filePath, 'utf-8');
+          localPath = copied.localPath;
+        } else if (!fs.existsSync(target)) {
+          return failTool(`Error: File not found: ${args.path}`);
         }
+        const content = fs.readFileSync(localPath, 'utf-8');
 
         const edited = replaceEditOccurrences(
           content,
@@ -3085,11 +3088,10 @@ async function executeToolInternal(
     }
 
     case 'delete': {
+      const target = resolveFileToolPath(args.path);
+      if (!target)
+        return failTool(`Error: Path escapes workspace: ${args.path}`);
       if (TASK_SANDBOX_FS_ENABLED) {
-        const sandboxPath = resolveTaskSandboxPath(args.path);
-        if (!sandboxPath) {
-          return failTool(`Error: Path escapes workspace: ${args.path}`);
-        }
         ensureTaskSandboxSuccess(
           runTaskSandboxDocker({
             args: [
@@ -3098,16 +3100,15 @@ async function executeToolInternal(
               BASH_DOCKER_CONTAINER,
               'bash',
               '-lc',
-              `rm -f -- ${shellEscape(sandboxPath)}`,
+              `rm -f -- ${shellEscape(target)}`,
             ],
           }),
           'Failed to delete file from task sandbox',
         );
       } else {
-        const filePath = safeJoin(args.path);
-        if (!fs.existsSync(filePath))
+        if (!fs.existsSync(target))
           return failTool(`Error: File not found: ${args.path}`);
-        fs.unlinkSync(filePath);
+        fs.unlinkSync(target);
       }
       return `Deleted ${args.path}`;
     }
@@ -3206,119 +3207,44 @@ async function executeToolInternal(
       }
 
       if (action === 'read') {
-        if (!fs.existsSync(filePath)) {
-          return `${relativePath}\n\n(empty)`;
-        }
-        const content = fs.readFileSync(filePath, 'utf-8');
-        return `${relativePath}\n\n${content || '(empty)'}`;
+        const content = fs.existsSync(filePath)
+          ? fs.readFileSync(filePath, 'utf-8')
+          : '';
+        const capacity = DAILY_MEMORY_FILE_RE.test(relativePath)
+          ? `${formatMemoryCapacity(content)}\n\n`
+          : '';
+        return `${relativePath}\n\n${capacity}${content || '(empty)'}`;
       }
 
-      const release = isMemoryWriteAction(action)
-        ? await waitForMemoryFileLock(filePath)
-        : undefined;
-      try {
-        if (action === 'append') {
-          const content =
-            typeof args.content === 'string' ? args.content.trim() : '';
-          if (!content)
-            return failTool('Error: content is required for memory append');
-
-          fs.mkdirSync(path.dirname(filePath), { recursive: true });
-          const existing = fs.existsSync(filePath)
-            ? fs.readFileSync(filePath, 'utf-8')
-            : '';
-          let next = existing.replace(/\s+$/, '');
-          if (next.length > 0) next += '\n\n';
-          next += `${content}\n`;
-          const limit = memoryCharLimit(relativePath);
-          if (next.length > limit) {
-            return failTool(
-              `Error: ${relativePath} would exceed ${limit} chars. Shorten content or remove older entries first.`,
-            );
-          }
-          writeMemoryFileAtomic(filePath, next);
-          return `Appended ${content.length} chars to ${relativePath}`;
-        }
-
-        if (action === 'write') {
-          if (args.confirm_overwrite !== true) {
-            return failTool(
-              'Error: memory write replaces the entire daily note. Set confirm_overwrite=true only to intentionally overwrite it; use append to save additional notes.',
-            );
-          }
-          const content = args.content;
-          assertTextPayload(content, 'content');
-          const limit = memoryCharLimit(relativePath);
-          if (content.length > limit) {
-            return failTool(
-              `Error: ${relativePath} exceeds ${limit} char limit.`,
-            );
-          }
-          fs.mkdirSync(path.dirname(filePath), { recursive: true });
-          writeMemoryFileAtomic(filePath, content);
-          return `Wrote ${content.length} chars to ${relativePath}`;
-        }
-
-        if (action === 'replace') {
-          const oldText =
-            typeof args.old_text === 'string' ? args.old_text : '';
-          const newText = args.new_text;
-          assertTextPayload(newText, 'new_text');
-          if (!oldText)
-            return failTool('Error: old_text is required for memory replace');
-          if (!fs.existsSync(filePath))
-            return failTool(`Error: File not found: ${relativePath}`);
-          const content = fs.readFileSync(filePath, 'utf-8');
-          if (!content.includes(oldText))
-            return failTool(`Error: old_text not found in ${relativePath}`);
-          const next = content.replace(oldText, () => newText);
-          const limit = memoryCharLimit(relativePath);
-          if (next.length > limit) {
-            return failTool(
-              `Error: replacement would exceed ${limit} chars for ${relativePath}.`,
-            );
-          }
-          writeMemoryFileAtomic(filePath, next);
-          return `Updated ${relativePath}`;
-        }
-
-        if (action === 'remove') {
-          const oldText =
-            typeof args.old_text === 'string' ? args.old_text : '';
-          if (!oldText)
-            return failTool('Error: old_text is required for memory remove');
-          if (!fs.existsSync(filePath))
-            return failTool(`Error: File not found: ${relativePath}`);
-          const content = fs.readFileSync(filePath, 'utf-8');
-          if (!content.includes(oldText))
-            return failTool(`Error: old_text not found in ${relativePath}`);
-          writeMemoryFileAtomic(filePath, content.replace(oldText, ''));
-          return `Removed matching text from ${relativePath}`;
-        }
-
+      if (!isMemoryWriteAction(action)) {
         return failTool(
           `Error: unknown memory action "${action}". Use read, append, write, replace, remove, list, or search.`,
         );
-      } finally {
-        release?.();
       }
+      return runMemoryWrite(
+        action,
+        relativePath,
+        filePath,
+        args,
+        currentSessionId,
+      );
     }
 
     case 'message': {
-      const action = resolveDiscordMessageAction(args.action);
+      const action = normalizeMessageToolAction(args.action);
       if (!action) {
         return failTool(
-          'Error: unsupported message action. Use "read", "member-info", "channel-info", "send", "react", "quote-reply", "edit", "delete", "pin", "unpin", "thread-create", or "thread-reply".',
+          `Error: unsupported message action. Use ${MESSAGE_TOOL_ACTION_CHOICES}.`,
         );
       }
 
-      const payload: Record<string, unknown> = { action };
-      const resolveAmbiguousRaw = readStringValue(args.resolveAmbiguous);
+      const payload: MessageActionRequest = { action };
+      const resolveAmbiguousRaw = readStringValue(
+        args.resolveAmbiguous,
+      )?.toLowerCase();
       const resolveAmbiguous =
-        resolveAmbiguousRaw &&
-        (resolveAmbiguousRaw.toLowerCase() === 'best' ||
-          resolveAmbiguousRaw.toLowerCase() === 'error')
-          ? resolveAmbiguousRaw.toLowerCase()
+        resolveAmbiguousRaw === 'best' || resolveAmbiguousRaw === 'error'
+          ? resolveAmbiguousRaw
           : undefined;
       const messageId = normalizeDiscordMessageTarget(args.messageId);
       const emoji = readStringValue(args.emoji);
@@ -3395,7 +3321,11 @@ async function executeToolInternal(
       }
 
       if (action === 'send') {
-        if (args.from !== undefined) payload.from = args.from;
+        if (typeof args.from === 'string' || args.from === null) {
+          payload.from = args.from;
+        } else if (args.from !== undefined) {
+          return failTool('Error: from must be a string.');
+        }
         const explicitChannelId =
           resolveDiscordMessageExplicitChannelTarget(args);
         const userLookupTarget =
@@ -3609,12 +3539,12 @@ async function executeToolInternal(
     }
 
     case 'work': {
-      const { ok, text } = await runWorkTool(args, {
+      const { ok, text, errorCode } = await runWorkTool(args, {
         baseUrl: gatewayBaseUrl,
         apiToken: gatewayApiToken,
         sessionId: currentSessionId,
       });
-      return ok ? text : failTool(text);
+      return ok ? text : failTool(text, errorCode);
     }
     case 'draft_email': {
       const { ok, text } = await runTrackedDraftEmailTool(args, {
@@ -3753,7 +3683,9 @@ async function executeToolInternal(
         .flatMap((dir) =>
           fs
             .readdirSync(dir)
-            .filter((name) => name.endsWith('.jsonl'))
+            // The apps' data chats repeat their own prompts every run and
+            // outrank the user's conversations on any word in them.
+            .filter((name) => name.endsWith('.jsonl') && !isAppDataChat(name))
             .map((name) => path.join(dir, name)),
         )
         .map((filePath) => ({
@@ -3847,6 +3779,7 @@ async function executeToolInternal(
         extractMode: args.extractMode,
         maxChars: args.maxChars,
       });
+      const isHttpError = result.status < 200 || result.status >= 300;
       const useLlmProcessing =
         args.llmProcess === true ||
         args.useLlmProcessing === true ||
@@ -3872,11 +3805,11 @@ async function executeToolInternal(
       }
       if (result.nextPageUrl) {
         lines.push(
-          `Next page: ${result.nextPageUrl} (paginated; fetch it for more items).`,
+          `Next link: ${result.nextPageUrl} (may lead to more items or a separate document; check relevance before fetching).`,
         );
       }
       let outputText = result.text;
-      if (useLlmProcessing && result.text.trim()) {
+      if (useLlmProcessing && !isHttpError && result.text.trim()) {
         try {
           outputText = await processWebExtractWithAuxiliary({
             runtimeContext: auxiliaryRuntimeContext,
@@ -3902,7 +3835,10 @@ async function executeToolInternal(
           );
         }
       }
-      return `${lines.join('\n')}\n\n${header}${outputText}`;
+      const output = `${lines.join('\n')}\n\n${header}${outputText}`;
+      if (isHttpError)
+        return failTool(output, httpStatusErrorCode(result.status));
+      return output;
     }
 
     case 'http_request': {
@@ -3973,43 +3909,6 @@ async function executeToolInternal(
           `Error: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
-    }
-
-    case 'browser_navigate':
-    case 'browser_take_over':
-    case 'browser_await_two_factor':
-    case 'browser_resume_interaction':
-    case 'browser_snapshot':
-    case 'browser_click':
-    case 'browser_type':
-    case 'browser_secret_type':
-    case 'browser_sign_in':
-    case 'browser_upload':
-    case 'browser_press':
-    case 'browser_scroll':
-    case 'browser_back':
-    case 'browser_screenshot':
-    case 'browser_pdf':
-    case 'browser_vision':
-    case 'browser_get_images':
-    case 'browser_console':
-    case 'browser_network':
-    case 'browser_close': {
-      const output =
-        name === 'browser_sign_in'
-          ? await executeBrowserSignIn(args)
-          : name === 'browser_secret_type' && !usesGatewayManagedBrowser()
-            ? await executeBrowserSecretType(args)
-            : await executeBrowserTool(
-                name,
-                args,
-                currentSessionId || 'default',
-              );
-      const structured = parseStructuredToolOutput(output);
-      if (structured?.success === false) {
-        return failTool(output);
-      }
-      return output;
     }
 
     case BROWSER_EVALUATE_TOOL: {
@@ -4269,27 +4168,36 @@ export async function executeToolWithMetadata(
 ): Promise<ToolRunResult> {
   const sentFiles: FileReferenceExpansion[] = [];
   try {
+    throwIfExecutionDeadlineExceeded(getCurrentExecutionDeadline());
     reserveToolCall(name);
     const result = await executeToolInternal(name, argsJson, sentFiles, boost);
     const metadata =
       typeof result === 'string' ? { output: result, isError: false } : result;
     return {
       ...metadata,
-      output: appendFileReferenceReceipt(metadata.output, sentFiles),
+      output: appendFileReferenceReceipt(
+        hideTypedSecrets(metadata.output),
+        sentFiles,
+      ),
     };
   } catch (err) {
+    const errorCode = thrownToolErrorCode(err);
     if (
       err instanceof ToolExecutionFailure ||
       err instanceof IncompleteVisionAnalysisError
     ) {
       return {
-        output: err.output,
+        output: hideTypedSecrets(err.output),
         isError: true,
+        ...(errorCode ? { errorCode } : {}),
       };
     }
     return {
-      output: `Tool error: ${err instanceof Error ? err.message : String(err)}`,
+      output: hideTypedSecrets(
+        `Tool error: ${err instanceof Error ? err.message : String(err)}`,
+      ),
       isError: true,
+      ...(errorCode ? { errorCode } : {}),
     };
   }
 }
@@ -4346,6 +4254,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   WRITE_TOOL_DEFINITION,
   SHOW_WIDGET_DEFINITION,
   DRAFT_TRANSFER_DEFINITION,
+  ASK_QUESTIONS_DEFINITION,
   SHOW_DASHBOARD_DEFINITION,
   {
     type: 'function',
@@ -4398,7 +4307,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     function: {
       name: 'memory',
       description:
-        "Manage agent memory files. Read/search/list can access MEMORY.md, USER.md, and daily files at memory/YYYY-MM-DD.md. Omitted write targets default to today’s daily note. Prefer append; write replaces the entire note and requires confirm_overwrite=true. Write actions append/write/replace/remove are restricted to today's daily file so durable MEMORY.md rewrites flow only through dream consolidation.",
+        "Manage agent memory files. Read/search/list can access MEMORY.md, USER.md, and daily files at memory/YYYY-MM-DD.md. Omitted write targets default to today’s daily note. Prefer append; write replaces the entire note and requires confirm_overwrite=true. Write actions append/write/replace/remove are restricted to today's daily file so durable MEMORY.md rewrites flow only through dream consolidation. Daily reads and writes report capacity; append_capacity_chars includes separator overhead. On a capacity error, read the note and condense duplicates with replace, preserving unique facts, before saving only new durable facts. Identical rejected writes are blocked until the payload or note changes; never bypass the cap or blindly overwrite the note. If recovery is unsafe, report unsaved memory and continue the user task.",
       parameters: {
         type: 'object',
         properties: {
@@ -4458,22 +4367,8 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         properties: {
           action: {
             type: 'string',
-            description:
-              'Action to perform: "read", "member-info", "channel-info", "send", "react", "quote-reply", "edit", "delete", "pin", "unpin", "thread-create", or "thread-reply".',
-            enum: [
-              'read',
-              'member-info',
-              'channel-info',
-              'send',
-              'react',
-              'quote-reply',
-              'edit',
-              'delete',
-              'pin',
-              'unpin',
-              'thread-create',
-              'thread-reply',
-            ],
+            description: `Action to perform: ${MESSAGE_TOOL_ACTION_CHOICES}.`,
+            enum: [...MESSAGE_TOOL_ACTIONS],
           },
           channelId: {
             type: 'string',
@@ -5253,7 +5148,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     function: {
       name: 'delegate',
       description:
-        'Delegate narrow, self-contained subtasks to subagents that have your tools. Use for reasoning-heavy/context-heavy work or independent parallel branches; avoid for trivial single tool calls. Modes: single (`prompt`), parallel (`tasks[]`), chain (`chain[]` with `{previous}`). Never forward the user prompt verbatim. Provide self-contained task context (goal, paths, constraints, expected output). By default the call waits and returns the subagent reports; check them and finish the answer yourself. Set `background` only for long work the user should not wait for: the reports then arrive later as a new message, so acknowledge the start briefly and do not poll or sleep.',
+        'Complete requests directly by default, including multi-step research. Delegate only when the user asks for subagents or a distinct, self-contained subtask benefits from separate context while you continue other useful work. Complexity alone is not a reason to hand off the whole request. Modes: single (`prompt`), parallel (`tasks[]`), chain (`chain[]` with `{previous}`). Never forward the user prompt verbatim. Provide self-contained task context (goal, paths, constraints, expected output). By default the call waits and returns reports; check them and finish the answer yourself. Set `background` only when the user requests background work or a later result: reports then arrive as a new message, so acknowledge the start briefly and do not poll or sleep.',
       parameters: {
         type: 'object',
         properties: {

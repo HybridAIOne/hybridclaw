@@ -8,6 +8,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { TOOL_ERROR_CODES } from '@hybridclaw/contracts/tool-error-code';
 import {
   type BoostAnswer,
   parseBoostOffer,
@@ -53,6 +54,7 @@ import {
   BOOST_OFFER_META,
   BOOST_OFFERS_META,
   DEFER_LOADING_META,
+  ERROR_CODE_META,
   type LiveHeaders,
   type McpClientHandle,
   type McpServerConfig,
@@ -306,14 +308,17 @@ export class McpClientManager {
     });
   }
 
-  async reconnectClient(name: string): Promise<void> {
-    const config = this.configs.get(name);
-    if (!config) throw new Error(`Unknown MCP server: ${name}`);
-    await this.replaceClient(name, config);
-  }
-
-  async rebuildClient(name: string): Promise<void> {
-    await this.reconnectClient(name);
+  /**
+   * Reconnects after `failed` stopped answering. Calls that failed on the same
+   * connection share one reconnect: once it replaced `failed`, the rest return.
+   */
+  async rebuildClient(name: string, failed: McpClientHandle): Promise<void> {
+    await this.runWithLock(name, async () => {
+      const config = this.configs.get(name);
+      if (!config) throw new Error(`Unknown MCP server: ${name}`);
+      if (this.clients.get(name) !== failed) return;
+      await this.connectClient(name, config);
+    });
   }
 
   getAllToolDefinitions(): ToolDefinition[] {
@@ -448,11 +453,17 @@ export class McpClientManager {
     }
 
     const client = new Client(MCP_CLIENT_INFO, { capabilities: {} });
-    await withTimeout(
-      client.connect(transport),
-      MCP_CONNECT_TIMEOUT_MS,
-      `Connect to MCP server ${name}`,
-    );
+    try {
+      await withTimeout(
+        client.connect(transport),
+        MCP_CONNECT_TIMEOUT_MS,
+        `Connect to MCP server ${name}`,
+      );
+    } catch (error) {
+      // A timed-out connect would otherwise keep its stdio child or stream.
+      await transport.close().catch(() => undefined);
+      throw error;
+    }
 
     const handle: McpClientHandle = {
       serverName: name,
@@ -538,8 +549,9 @@ export class McpClientManager {
       });
     };
     transport.onclose = () => {
-      if (this.closingServers.has(name)) return;
-      this.markServerUnhealthy(name, new Error('MCP transport closed'));
+      const current = this.clients.get(name);
+      if (current?.transport !== transport) return;
+      this.markUnhealthy(current, new Error('MCP transport closed'));
       void emitRuntimeEvent({
         event: 'mcp_server_disconnected',
         serverName: name,
@@ -709,15 +721,21 @@ export class McpClientManager {
         this.getToolBehavior(namespacedName)?.platformApproval && result.isError
           ? parseConnectorApproval(result._meta?.[CONNECTOR_APPROVAL_META])
           : null;
+      const errorCode = result.isError
+        ? TOOL_ERROR_CODES.find(
+            (code) => code === result._meta?.[ERROR_CODE_META],
+          )
+        : undefined;
       return {
         output: rendered,
         isError: result.isError === true,
+        ...(errorCode ? { errorCode } : {}),
         ...(connectorApproval ? { connectorApproval } : {}),
         ...(boostOffer ? { boostOffer } : {}),
       };
     } catch (error) {
       if (isAnsweredByServer(error)) throw error;
-      this.markServerUnhealthy(serverName, error);
+      this.markUnhealthy(handle, error);
       await emitRuntimeEvent({
         event: 'mcp_server_error',
         serverName,
@@ -725,7 +743,7 @@ export class McpClientManager {
       });
       if (retry === 'none') throw error;
       // Reconnect either way: a failed server has no tools until it does.
-      await this.rebuildClient(serverName);
+      await this.rebuildClient(serverName, handle);
       if (retry === 'reconnect') throw error;
       return this.callToolOnServer(
         serverName,
@@ -750,9 +768,10 @@ export class McpClientManager {
     });
   }
 
-  private markServerUnhealthy(name: string, error: unknown): void {
-    const handle = this.clients.get(name);
-    if (!handle) return;
+  // Only the current connection's failure drops the server's tools; a late
+  // failure on a replaced or orphaned connection says nothing about it.
+  private markUnhealthy(handle: McpClientHandle, error: unknown): void {
+    if (this.clients.get(handle.serverName) !== handle) return;
     handle.healthy = false;
     handle.lastError = error instanceof Error ? error.message : String(error);
     handle.tools = [];
@@ -811,19 +830,23 @@ export class McpClientManager {
     }
   }
 
-  private async runWithLock(
+  // Operations on one server run one at a time, in call order. The queue tail
+  // is taken synchronously so concurrent callers cannot both wait on the same
+  // predecessor, and a failed predecessor does not fail the next caller.
+  private runWithLock(
     name: string,
     operation: () => Promise<void>,
   ): Promise<void> {
-    const previous = this.replaceLocks.get(name);
-    if (previous) await previous;
-
-    const current = operation().finally(() => {
-      if (this.replaceLocks.get(name) === current) {
-        this.replaceLocks.delete(name);
-      }
+    const previous = this.replaceLocks.get(name) ?? Promise.resolve();
+    const current = previous.then(operation);
+    const tail = current.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.replaceLocks.set(name, tail);
+    void tail.then(() => {
+      if (this.replaceLocks.get(name) === tail) this.replaceLocks.delete(name);
     });
-    this.replaceLocks.set(name, current);
     return current;
   }
 }

@@ -572,11 +572,12 @@ export function fetchA2AInbox(
 export function fetchA2ADeliveryStatus(
   token: string,
   messageId: string,
+  signal?: AbortSignal,
 ): Promise<A2ADeliveryStatusResponse> {
   const search = new URLSearchParams({ messageId }).toString();
   return requestJson<A2ADeliveryStatusResponse>(
     `/api/admin/a2a/outbox/status?${search}`,
-    { token },
+    { token, signal },
   );
 }
 
@@ -1376,9 +1377,11 @@ export function fetchMcp(token: string): Promise<AdminMcpResponse> {
 
 export function fetchConnectors(
   token: string,
+  signal?: AbortSignal,
 ): Promise<AdminConnectorsResponse> {
   return requestJson<AdminConnectorsResponse>('/api/admin/connectors', {
     token,
+    signal,
   });
 }
 
@@ -1475,11 +1478,12 @@ export function startMcpOAuth(
 export function fetchMcpOAuthStatus(
   token: string,
   name: string,
+  signal?: AbortSignal,
 ): Promise<AdminMcpOAuthStatusResponse> {
   const params = new URLSearchParams({ name });
   return requestJson<AdminMcpOAuthStatusResponse>(
     `/api/admin/mcp/oauth/status?${params.toString()}`,
-    { token },
+    { token, signal },
   );
 }
 

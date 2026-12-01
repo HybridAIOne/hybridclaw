@@ -15,6 +15,7 @@ import {
   recordFileWriteConflict,
   resolveFileWriteConflict,
 } from '../file-write-conflicts.js';
+import { ToolExecutionFailure } from '../tool-errors.js';
 import type { ToolDefinition } from '../types.js';
 import { fileSyntaxFeedback } from './file-syntax-feedback.js';
 import { assertTextPayload } from './text-payload.js';
@@ -51,9 +52,13 @@ export const WRITE_TOOL_DEFINITION: ToolDefinition = {
   },
 };
 
+export function isFileWriteRevision(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+}
+
 const STALE_WRITE =
   'Stale write: expected_content does not match; read the file again.';
-function revisionOf(content: string | Buffer): string {
+export function fileWriteRevision(content: string | Buffer): string {
   return createHash('sha256').update(content).digest('hex');
 }
 const missingFinalEnding = (ending: 'LF' | 'CRLF') =>
@@ -143,8 +148,7 @@ export async function runFileWrite(
   try {
     if (
       args.expected_sha256 !== undefined &&
-      (typeof args.expected_sha256 !== 'string' ||
-        !/^[a-f0-9]{64}$/.test(args.expected_sha256))
+      !isFileWriteRevision(args.expected_sha256)
     ) {
       throw new Error('expected_sha256 must be a lowercase SHA-256 digest');
     }
@@ -205,15 +209,19 @@ export async function runFileWrite(
           }
           const current = fs.readFileSync(target);
           if (typeof args.expected_sha256 === 'string') {
-            if (revisionOf(current) !== args.expected_sha256) {
-              throw new Error(
+            if (fileWriteRevision(current) !== args.expected_sha256) {
+              throw new ToolExecutionFailure(
                 'Stale write: expected_sha256 does not match; read the file again.',
+                'FAILED_PRECONDITION',
               );
             }
           } else {
             const expected = Buffer.from(args.expected_content as string);
             if (!current.equals(expected))
-              throw new Error(staleWriteReason(current, expected));
+              throw new ToolExecutionFailure(
+                staleWriteReason(current, expected),
+                'FAILED_PRECONDITION',
+              );
           }
           writeMemoryFileAtomic(target, args.contents);
         } else {
@@ -221,8 +229,9 @@ export async function runFileWrite(
             writeFileAtomicExclusive(target, args.contents);
           } catch (err) {
             if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-            throw new Error(
-              'File already exists; use a separate path for a new deliverable, or intentional overwrite=true with exact expected_content',
+            throw new ToolExecutionFailure(
+              'File already exists; use a separate path for a new deliverable, or intentional overwrite=true with expected_sha256 or exact expected_content',
+              'ALREADY_EXISTS',
             );
           }
         }
@@ -235,7 +244,7 @@ export async function runFileWrite(
     if (!sandbox) {
       try {
         if (fs.lstatSync(target).isFile()) {
-          revision = ` Current revision SHA-256: ${revisionOf(fs.readFileSync(target))}. Read and review the file before retrying with overwrite=true and expected_sha256.`;
+          revision = ` Current revision SHA-256: ${fileWriteRevision(fs.readFileSync(target))}. Read and review the file before retrying with overwrite=true and expected_sha256.`;
         }
       } catch {
         /* The original write failure remains authoritative. */
@@ -256,5 +265,5 @@ export async function runFileWrite(
     throw error;
   }
   await resolveFileWriteConflict(sessionId, args.path);
-  return `Wrote ${Buffer.byteLength(args.contents)} bytes to ${args.path}\nRevision SHA-256: ${revisionOf(args.contents)}${fileSyntaxFeedback(args.path, args.contents)}`;
+  return `Wrote ${Buffer.byteLength(args.contents)} bytes to ${args.path}\nRevision SHA-256: ${fileWriteRevision(args.contents)}${fileSyntaxFeedback(args.path, args.contents)}`;
 }

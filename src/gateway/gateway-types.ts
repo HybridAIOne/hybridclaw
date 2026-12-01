@@ -8,10 +8,11 @@ import type { JsonWebKey } from 'node:crypto';
 import type {
   ApprovalReplyContext,
   ApprovalReplyInterpretation,
-} from '@hybridclaw/shared/approval-reply';
+  ExecutionDeadline,
+} from '@hybridclaw/contracts/agent-io';
+import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
+import type { ToolCallLimits } from '@hybridclaw/contracts/tool-call-limits';
 import type { MessageEmailDraft } from '@hybridclaw/shared/email-draft';
-import type { ReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
-import type { ToolCallLimits } from '@hybridclaw/shared/tool-call-limits';
 import type { BaseMessageOptions } from 'discord.js';
 import type { A2AEnvelope } from '../a2a/envelope.js';
 import type { A2AIncomingPairingRequest } from '../a2a/pairing.js';
@@ -312,6 +313,7 @@ export interface GatewayChatRequestBody {
 
 export interface GatewayChatRequest
   extends ApprovalReplyContext,
+    ExecutionDeadline,
     ToolCallLimits {
   /** Internal gateway claim; never accepted from HTTP request bodies. */
   approvalClaim?: PendingApprovalClaim;
@@ -328,6 +330,8 @@ export interface GatewayChatRequest
   executionSessionId?: string;
   executorModeOverride?: 'host' | 'container';
   autoApproveTools?: boolean;
+  /** Tools only read and nothing outlives the session, which the caller discards. */
+  dryRun?: boolean;
   neverAutoApproveTools?: string[];
   workspacePathOverride?: string;
   workspaceDisplayRootOverride?: string;

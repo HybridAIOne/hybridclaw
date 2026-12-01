@@ -1,6 +1,7 @@
 /**
  * Shared worker health, claiming and eviction obey each worker's lifecycle lease.
- * Host and Docker runners own their processes; these helpers never persist
+ * `worker-runner.ts` owns the pools these helpers act on, and its sandbox
+ * strategy starts and stops the processes; these helpers never persist
  * session state or choose tool permissions.
  */
 import type { ChildProcess } from 'node:child_process';
@@ -30,6 +31,8 @@ export const AGENT_OUTPUT_TIMEOUT_PREFIX =
 export const AGENT_READY_FOR_INPUT_LINE = '[hybridclaw-agent] ready for input';
 export const AGENT_REQUEST_START_LINE =
   '[hybridclaw-agent] agent request start';
+// Printed by `shutdownAgentProcess` (container/src/index.ts) before teardown.
+export const AGENT_SHUTTING_DOWN_PREFIX = '[hybridclaw-agent] shutting down';
 export const IDLE_TIMEOUT_MS = 300_000;
 export const STDERR_HISTORY_LIMIT = 20;
 export const MEMORY_SAMPLE_TTL_MS = 5_000;
@@ -59,6 +62,8 @@ export interface WarmPoolEligibilityParams {
   workspacePathOverride?: string;
   workspaceDisplayRootOverride?: string;
   bashProxy?: unknown;
+  /** Spares hold the unscoped runtime token, so a scoped run never uses one. */
+  runtimeScope?: unknown;
 }
 
 export interface MemorySample {
@@ -253,7 +258,82 @@ export function observeAgentLifecycleLine<T extends WarmRunnerEntry>(
     entry.lifecycle.activity?.notify();
     return true;
   }
+  // Kept in the stderr history: it explains the exit that follows.
+  if (line.startsWith(AGENT_SHUTTING_DOWN_PREFIX)) entry.lifecycle.retire();
   return false;
+}
+
+// 10s (agent call, 2026-11-09): the grace `docker stop` gives containers
+// before SIGKILL; the agent's teardown (bash, browser, MCP) fits in it.
+const HOST_STOP_GRACE_MS = 10_000;
+
+/** SIGTERM now; SIGKILL if the process is still running after the grace. */
+export function terminateProcess(
+  proc: Pick<ChildProcess, 'kill' | 'exitCode' | 'signalCode' | 'once'>,
+  sessionId: string,
+): void {
+  const kill = (signal: NodeJS.Signals) => {
+    try {
+      proc.kill(signal);
+      return true;
+    } catch (err) {
+      logger.debug({ sessionId, err, signal }, 'Failed to signal host agent');
+      return false;
+    }
+  };
+  if (!kill('SIGTERM')) return;
+  const escalate = setTimeout(() => {
+    if (proc.exitCode !== null || proc.signalCode !== null) return;
+    logger.warn({ sessionId }, 'Host agent ignored SIGTERM; sending SIGKILL');
+    kill('SIGKILL');
+  }, HOST_STOP_GRACE_MS);
+  escalate.unref();
+  proc.once('exit', () => clearTimeout(escalate));
+}
+
+/** A pooled worker that can take the session's next request over IPC. */
+export function isReusableWorker(entry: {
+  lifecycle: WorkerLifecycle;
+  process: Pick<ChildProcess, 'exitCode' | 'killed'>;
+}): boolean {
+  return (
+    entry.lifecycle.reusable &&
+    !entry.process.killed &&
+    entry.process.exitCode === null
+  );
+}
+
+/** Set by an attempt whose worker exited with the turn's input unread. */
+export interface WorkerAttempt {
+  inputRefused: boolean;
+}
+
+/**
+ * A worker can start its own idle shutdown just as the gateway hands it a
+ * turn. Such a turn never ran, so it goes once to a fresh worker; a second
+ * refusal is returned as the error it is.
+ */
+export async function retryRefusedInputOnce(
+  sessionId: string,
+  run: (attempt: WorkerAttempt) => Promise<ContainerOutput>,
+): Promise<ContainerOutput> {
+  const attempt: WorkerAttempt = { inputRefused: false };
+  const output = await run(attempt);
+  if (!attempt.inputRefused) return output;
+  logger.info(
+    { sessionId },
+    'Worker exited without reading the turn; retrying on a fresh worker',
+  );
+  return run({ inputRefused: false });
+}
+
+export function refusedInputOutput(output: ContainerOutput): ContainerOutput {
+  return {
+    status: 'error',
+    result: null,
+    toolsUsed: [],
+    error: `${output.error || 'Worker stopped.'}\nThe worker exited before reading this turn, so the turn did not run.`,
+  };
 }
 
 export function canUseWarmPool(
@@ -264,7 +344,8 @@ export function canUseWarmPool(
     warmPool.enabled &&
     !params.workspacePathOverride?.trim() &&
     !params.workspaceDisplayRootOverride?.trim() &&
-    !params.bashProxy
+    !params.bashProxy &&
+    !params.runtimeScope
   );
 }
 
@@ -310,19 +391,6 @@ export function removeWarmPoolEntry<T extends WarmRunnerEntry>(
   warmPool.delete(entry.id);
   for (const [sessionId, active] of pool) {
     if (active === entry) pool.delete(sessionId);
-  }
-}
-
-export function stopWarmEntries<T extends WarmRunnerEntry>(
-  entries: T[],
-  params: {
-    log: (entry: T) => void;
-    stop: (entry: T) => void;
-  },
-): void {
-  for (const entry of entries) {
-    params.log(entry);
-    params.stop(entry);
   }
 }
 
@@ -397,10 +465,17 @@ export function claimWarmEntry<T extends WarmRunnerEntry>(params: {
   sessionId: string;
   agentId: string;
   eligibility: WarmPoolEligibilityParams;
+  /** False for a spare whose spawn-time state has changed since. */
+  isCurrent: (entry: T) => boolean;
+  discard: (entry: T) => void;
   logClaim: (entry: T) => void;
 }): T | null {
   if (!canUseWarmPool(params.warmPool, params.eligibility)) return null;
-  const entry = params.warmPool.claim(params.agentId);
+  let entry = params.warmPool.claim(params.agentId);
+  while (entry && !params.isCurrent(entry)) {
+    params.discard(entry);
+    entry = params.warmPool.claim(params.agentId);
+  }
   if (!entry) return null;
   if (!entry.lifecycle.reusable) return null;
   entry.lifecycle.claim(params.sessionId);
@@ -424,9 +499,7 @@ export function collectIdleSessionEvictions<
   const now = Date.now();
   const candidates = Array.from(params.pool.values()).filter(
     (entry) =>
-      entry.lifecycle.reusable &&
-      !entry.process.killed &&
-      entry.process.exitCode === null &&
+      isReusableWorker(entry) &&
       now - entry.lastUsedAt >= IDLE_SESSION_EVICTION_MIN_AGE_MS,
   );
   candidates.sort((left, right) => left.lastUsedAt - right.lastUsedAt);
@@ -468,9 +541,12 @@ export function maintainWarmPool<T extends WarmRunnerEntry>(params: {
   maxProcessCount: number;
   agentId: string;
   eligibility: WarmPoolEligibilityParams;
+  /** `warmPool.generation` when the run began: a stop-all since then wins. */
+  generation: number;
   stopEntries: (entries: T[]) => void;
   spawnWarm: (sessionId: string, agentId: string) => void;
 }): void {
+  if (params.generation !== params.warmPool.generation) return;
   if (!canUseWarmPool(params.warmPool, params.eligibility)) return;
   const targetSize = params.warmPool.targetIdleForAgent(params.agentId);
   params.stopEntries(params.warmPool.trimAgent(params.agentId, targetSize));

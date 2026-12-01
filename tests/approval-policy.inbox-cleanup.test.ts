@@ -49,9 +49,13 @@ describe('inbox clean-up approvals', () => {
     }
   });
 
-  test('planning only reads', () => {
+  test.each([
+    {},
+    { sender: 'shop.example', older_than_days: 14 },
+  ])('planning only reads, with rule %j', (rule) => {
     const evaluation = evaluate(createRuntime('auto'), 'inbox_cleanup', {
       action: 'plan',
+      ...rule,
     });
     expect(evaluation).toMatchObject({ tier: 'green' });
     expect(evaluation.decision).not.toBe('required');

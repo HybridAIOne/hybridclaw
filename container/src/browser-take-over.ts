@@ -311,9 +311,9 @@ export async function runBrowserTakeOver(
       const status =
         asRecord(await deps.gateway('/api/browser/take-over/status', { id })) ??
         {};
-      state = text(status.state, 16) || 'finished';
+      state = text(status.state, 16) || 'expired';
       remember = status.remember === true;
-      if (state === 'finished') break;
+      if (state === 'finished' || state === 'expired') break;
       const elapsed = deps.now() - started;
       if (state === 'waiting' && elapsed > CONNECT_TIMEOUT_MS) break;
       if (elapsed > TAKE_OVER_TIMEOUT_MS) break;
@@ -338,22 +338,24 @@ export async function runBrowserTakeOver(
     return {
       taken_over: false,
       ...page,
-      next: 'The user did not open the browser. Tell them in one short sentence that the page is waiting for them, and stop.',
+      next: 'The handoff expired before the browser was opened. Tell the user it expired and they can ask to take over again.',
     };
   }
+  // Expired, replaced by a newer take-over, lost in a gateway restart, or out
+  // of time here: the user never said they were done.
   if (state !== 'finished') {
     return {
       taken_over: true,
-      timed_out: true,
+      expired: true,
       ...page,
-      next: 'The take-over ran out of time. Look at the page with browser_snapshot before you continue.',
+      next: 'The take-over ended before the user said they were done; they may still be in the middle of it. Look at the page with browser_snapshot. Continue only if it shows the step is done; otherwise tell the user in one short sentence and stop.',
     };
   }
   if (!remember) {
     return {
       taken_over: true,
       ...page,
-      next: 'The user is done and handed the browser back. Read the page with browser_snapshot and continue the task from there.',
+      next: 'The user handed the browser back. Check the page with browser_snapshot. If the same verification step remains, name the available options and wait for the user to request another handoff. Otherwise continue the task.',
     };
   }
   return {

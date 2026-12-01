@@ -50,3 +50,33 @@ test('an old worker exit removes only that worker, not its replacement', () => {
   removeWarmPoolEntry(active, spare, previous);
   expect(active.get('session')).toBe(replacement);
 });
+
+test('a worker that announced its shutdown takes no request, yet stop still reaches it', () => {
+  const worker = new WorkerLifecycle('session');
+  worker.ready(100);
+  worker.retire();
+  expect(worker.reusable).toBe(false);
+  worker.ready(200);
+  expect(worker.phase).toBe('retiring');
+  expect(() => worker.begin('request', activity())).toThrow();
+  expect(worker.stop()).toBe(true);
+  expect(worker.stop()).toBe(false);
+});
+
+test('a shutdown announced mid-request keeps its lease until the request finishes', () => {
+  const worker = new WorkerLifecycle('session');
+  const progress = activity();
+  worker.begin('request', progress);
+  worker.retire();
+  expect(worker.activity).toBe(progress);
+  expect(worker.finish('request')).toBe(true);
+  expect(worker.phase).toBe('retiring');
+  expect(worker.activity).toBeUndefined();
+});
+
+test('a gateway stop is not undone by the agent announcing its own shutdown', () => {
+  const worker = new WorkerLifecycle('session');
+  worker.stop();
+  worker.retire();
+  expect(worker.phase).toBe('stopping');
+});

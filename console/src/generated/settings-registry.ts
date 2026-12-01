@@ -2272,7 +2272,7 @@ export const GENERATED_SETTINGS_REGISTRY: ReadonlyArray<GeneratedSettingEntry> =
       path: 'sessionCompaction.tokenBudget',
       section: 'sessionCompaction',
       kind: 'number',
-      defaultValue: 100000,
+      defaultValue: 0,
     },
     {
       path: 'sessionReset.defaultPolicy.atHour',
@@ -2506,7 +2506,7 @@ export const GENERATED_SETTINGS_REGISTRY: ReadonlyArray<GeneratedSettingEntry> =
       path: 'speech.realtime.model',
       section: 'speech',
       kind: 'string',
-      defaultValue: 'gpt-realtime',
+      defaultValue: 'gpt-realtime-2.1',
     },
     {
       path: 'speech.realtime.provider',
@@ -2734,7 +2734,7 @@ export const GENERATED_SETTINGS_REGISTRY: ReadonlyArray<GeneratedSettingEntry> =
       path: 'version',
       section: 'version',
       kind: 'number',
-      defaultValue: 42,
+      defaultValue: 44,
     },
     {
       path: 'voice.allowFrom',

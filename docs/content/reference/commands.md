@@ -563,6 +563,10 @@ message about it, at most once a routine a day; a routine paused after
 repeated failures says so at once. Notices that arrive together become one
 message.
 
+A web task returns its report as the final response. The scheduler delivers that
+response to web chat, and the task can read mail through its enabled connectors.
+The built-in `message` tool is unavailable during the run.
+
 A web task replies in its agent's main chat: the web chat the HybridAI apps
 open with a session id starting with `main-` (the most recently active one, if
 there are several). A task created in another web chat of that agent runs
@@ -570,7 +574,17 @@ apart, as with `--reply-only`, and its reply is posted to the main chat and
 rings its phones. The main chat is looked up at each run, so tasks follow a new
 one. Tasks of agents without a main chat, tasks of messaging channels, and
 tasks of the apps' hidden data chats (`feed-…`, `ideas-…`, whose replies are
-JSON for the app) reply in the chat that created them.
+JSON for the app) reply in the chat that created them. The app reads those
+replies with `schedule results` or `runs` when it opens, so a data-chat task
+nobody read for 7 days skips its runs (`skipped`) until the next read; one
+with `--alert` keeps running, because it rings the phone.
+
+Output sent to a bare `web` target that has no chat of its own (an admin
+scheduler job, heartbeat, or a recently used web channel) goes to the agent's
+main chat (the default agent's for heartbeat), right away rather than queued
+outside active hours. Without a main chat the delivery fails with an explicit
+error; it is never posted into another web chat. A2A sessions cannot be a scheduling target: `/schedule add`,
+triggers, the `cron` tool, and admin jobs reject them.
 
 `--alert <kind>` (before the schedule) rings the creating operator's phones
 when a run's reply lists items: a JSON array of objects with a `title`, read

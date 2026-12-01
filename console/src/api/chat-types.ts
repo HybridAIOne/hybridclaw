@@ -1,6 +1,9 @@
-import type { ApprovalMode } from '@hybridclaw/shared/approval-mode';
+import type { OutputPresentationMetadata } from '@hybridclaw/contracts/agent-io';
+import type { ApprovalMode } from '@hybridclaw/contracts/approval-mode';
+import type { A2AOutboxDeliveryStatus } from '../../../src/a2a/a2a-outbox-persistence';
 import type { GatewayChatToolProgressEvent } from '../../../src/gateway/gateway-types';
 import type { StructuredReply } from '../../../src/gateway/structured-reply';
+import type { MessageApproval } from '../../../src/memory/message-approval';
 import type { PendingApproval } from '../../../src/types/execution';
 import type { RoutingTrace } from '../../../src/types/routing-trace';
 
@@ -68,6 +71,7 @@ export interface ChatActivityTraceToolStep {
   resultPreview?: string;
   durationMs?: number;
   signIn?: { host: string };
+  paymentCard?: { host: string };
 }
 
 export type ChatActivityTraceStep =
@@ -76,9 +80,12 @@ export type ChatActivityTraceStep =
   | ChatActivityTraceToolStep;
 
 /** Persisted per-message activity trace replayed from chat history. */
-export interface ChatActivityTrace {
+export interface ChatActivityTrace
+  extends Pick<
+    import('../../../src/types/activity-trace').ActivityTrace,
+    'running' | 'elapsedMs'
+  > {
   steps: ChatActivityTraceStep[];
-  elapsedMs?: number;
 }
 
 export interface ChatHistoryMessage extends StructuredReply {
@@ -91,6 +98,7 @@ export interface ChatHistoryMessage extends StructuredReply {
   assistantPresentation?: AssistantPresentation | null;
   routingTrace?: RoutingTrace | null;
   activityTrace?: ChatActivityTrace | null;
+  approval?: MessageApproval;
   /** Provenance of the turn, e.g. 'voice' for realtime speech transcripts. */
   source?: string | null;
 }
@@ -115,6 +123,7 @@ export interface BranchVariant {
 }
 
 export interface ChatHistoryResponse {
+  nextCursor?: string | null;
   sessionId?: string;
   agentId?: string | null;
   history: ChatHistoryMessage[];
@@ -182,20 +191,6 @@ export interface ChatArtifact {
   type?: string;
 }
 
-export type OutputSegmentKind =
-  | 'draft'
-  | 'final'
-  | 'tool_request'
-  | 'approval'
-  | 'status';
-export type OutputDisplaySurface = 'none' | 'assistant_bubble' | 'approval';
-
-export interface OutputPresentationMetadata {
-  segmentKind: OutputSegmentKind;
-  visible: boolean;
-  displaySurface: OutputDisplaySurface;
-}
-
 export interface ChatStreamTextDelta {
   type: 'text';
   delta: string;
@@ -247,7 +242,7 @@ export interface ChatMemoryAccess {
   recalledMemories: ChatMemoryCitation[];
 }
 
-export type A2ADeliveryState = 'pending' | 'delivered' | 'failed' | 'unknown';
+export type A2ADeliveryState = A2AOutboxDeliveryStatus['status'];
 
 /**
  * Describes an outbound A2A message a chat send produced, so the UI can render
@@ -335,6 +330,7 @@ export interface ChatMessage extends StructuredReply {
   artifacts?: ChatArtifact[];
   replayRequest?: { content: string; media: MediaItem[] } | null;
   pendingApproval?: ChatStreamApproval | null;
+  approvalDecision?: MessageApproval['decision'];
   assistantPresentation?: AssistantPresentation | null;
   routingTrace?: RoutingTrace | null;
   addressedAgentPresentation?: AssistantPresentation | null;

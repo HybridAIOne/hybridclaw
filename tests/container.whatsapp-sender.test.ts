@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { MessageActionRequestSchema } from '@hybridclaw/contracts/message-action';
 import { expect, test, vi } from 'vitest';
 import {
   executeTool,
@@ -12,22 +13,19 @@ import {
 } from '../src/channels/plugin-channel/tool-send.js';
 import {
   createFakeTransportInstance,
-  legacyWhatsAppRegistration,
+  fakeWhatsAppRegistration,
 } from './helpers/fake-channel-transport.js';
 import { useCleanMocks } from './test-utils.js';
 
-vi.mock('../src/channels/whatsapp/auth.js', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  getWhatsAppAuthStatus: async () => ({
-    linked: true,
-    jid: '15550100100:7@s.whatsapp.net',
-  }),
-}));
 vi.mock('../src/channels/plugin-channel/host.js', () => ({
   createChannelTransportHost: () => ({}),
 }));
 const instance = createFakeTransportInstance();
-registerChannelTransport(legacyWhatsAppRegistration(instance));
+registerChannelTransport({
+  ...fakeWhatsAppRegistration(instance),
+  getAuthStatus: async () => ({ linked: true }),
+  describeSend: () => ({ sentFrom: '+15550100100', recipient: '+15550100200' }),
+});
 useCleanMocks({
   unstubAllGlobals: true,
   restoreAllMocks: true,
@@ -45,6 +43,7 @@ test.each(['+15550100200', '', null])(
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       const payload = JSON.parse(String(init?.body));
       expect(payload).toHaveProperty('from', from);
+      expect(MessageActionRequestSchema.check(payload)).toBe(true);
       try {
         const target = resolvePluginChannelTarget(payload.channelId);
         if (!target) throw new Error('unresolved target');

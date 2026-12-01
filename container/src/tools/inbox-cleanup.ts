@@ -1,6 +1,7 @@
 /**
- * `inbox_cleanup`: archive bulk mail (newsletters, promotions, notifications)
- * from the user's own IMAP mailbox in groups the user approves, with undo.
+ * `inbox_cleanup`: archive bulk mail (newsletters, promotions, notifications),
+ * or the mail of a sender or an age the user names, from the user's own IMAP
+ * mailbox in groups the user approves, with undo.
  * `plan` reads headers and freezes the uids of each sender group in a plan file
  * under `.hybridclaw/`, which the agent's own file tools cannot edit. `apply`
  * moves exactly those uids to Archive and asks in every approval mode; `undo`
@@ -80,6 +81,7 @@ interface Group {
   oldest: string | null;
   samples: string[];
   sure: boolean;
+  kept?: 'replied' | 'people';
   uids: number[];
 }
 
@@ -87,6 +89,11 @@ type Protected = Record<
   'starred' | 'replied' | 'people' | 'recent' | 'not_bulk',
   number
 >;
+
+interface Rule {
+  sender?: string;
+  older_than_days?: number;
+}
 
 interface Receipt {
   applied_at: string;
@@ -106,8 +113,10 @@ interface Plan {
   created_at: string;
   folder: 'INBOX';
   uidvalidity: number;
-  inbox_total: number;
+  rule?: Rule;
+  inbox_total?: number;
   looked_at: number;
+  not_looked_at: number;
   groups: Group[];
   protected: Protected;
   receipt?: Receipt;
@@ -118,10 +127,13 @@ export const INBOX_CLEANUP_TOOL_DEFINITION: ToolDefinition = {
   function: {
     name: INBOX_CLEANUP_TOOL,
     description:
-      "Tidy the user's own mailbox (the mailbox connector) by archiving bulk mail in sender groups. " +
+      "Tidy the user's own mailbox (the mailbox connector) by archiving mail in sender groups. " +
       '`plan` looks at the newest inbox mail by sender and mail headers and returns groups of newsletters, ' +
       'promotions and notifications, plus how many emails it leaves alone (from people the user writes to, ' +
-      'starred, replied to, from the last 7 days, or not bulk mail). It changes nothing. ' +
+      'starred, replied to, from the last 7 days, or not bulk mail). ' +
+      'When the user names a sender or an age, pass `sender` and/or `older_than_days`: the plan then holds all mail ' +
+      'that matches, bulk or not, except starred mail; its groups from people the user writes to or replied to are ' +
+      'marked `kept`, not preselected, and count in `left_alone`. A plan changes nothing. ' +
       '`apply` archives the chosen groups of a plan; the user approves it on a card, every time. ' +
       '`undo` moves a plan’s archived mail back to the inbox, for 30 days. Nothing is ever deleted.',
     parameters: {
@@ -140,11 +152,24 @@ export const INBOX_CLEANUP_TOOL_DEFINITION: ToolDefinition = {
           type: 'array',
           items: { type: 'string' },
           description:
-            'For apply: the group ids to archive. Start from the plan’s `preselected`; leave out what the user wants to keep.',
+            'For apply: the group ids to archive. Start from the plan’s `preselected`; leave out what the user wants to keep. ' +
+            'Add a `kept` group only when the user asks for that sender’s mail.',
+        },
+        sender: {
+          type: 'string',
+          description:
+            'For plan, when the user names a sender: its address, or a domain for every address at it (news@shop.example, shop.example).',
+        },
+        older_than_days: {
+          type: 'number',
+          description:
+            'For plan, when the user names an age: only mail older than this many days, in place of the 7 days.',
         },
         max_messages: {
           type: 'number',
-          description: `For plan: how many of the newest inbox emails to look at (default ${DEFAULT_SCAN}, at most ${MAX_SCAN}).`,
+          description:
+            `For plan: how many of the newest inbox emails to look at (default ${DEFAULT_SCAN}, at most ${MAX_SCAN}). ` +
+            'The plan’s `not_looked_at` counts the older ones beyond that.',
         },
       },
       required: ['action'],
@@ -246,6 +271,39 @@ function groupKey(message: Header, sender: string): string {
   return listId ? `list:${listId.toLowerCase()}` : `from:${sender}`;
 }
 
+// An address, or a domain: that one stands for every address at or below it.
+const SENDER_RULE = /^(?:[^\s<>,;"()@]+@)?[^\s<>,;"()@]+\.[^\s<>,;"()@]+$/;
+
+function planRule(args: Record<string, unknown>): Rule | undefined {
+  const rule: Rule = {};
+  const sender = String(args.sender ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@/, '');
+  if (sender) {
+    if (!SENDER_RULE.test(sender)) {
+      throw new Error(
+        '`sender` must be an email address or a domain, like news@shop.example or shop.example.',
+      );
+    }
+    rule.sender = sender;
+  }
+  if (args.older_than_days != null) {
+    const days = Number(args.older_than_days);
+    if (!Number.isInteger(days) || days < 1) {
+      throw new Error('`older_than_days` must be a whole number, 1 or more.');
+    }
+    rule.older_than_days = days;
+  }
+  return rule.sender || rule.older_than_days ? rule : undefined;
+}
+
+function isFrom(address: string, sender: string): boolean {
+  return sender.includes('@')
+    ? address === sender
+    : address.endsWith(`@${sender}`) || address.endsWith(`.${sender}`);
+}
+
 async function sentRecipients(mcp: McpCaller): Promise<Set<string>> {
   const { folders } = await call<{
     folders: { name: string; role: string | null }[];
@@ -280,20 +338,22 @@ async function makePlan(
   args: Record<string, unknown>,
   now: number,
 ): Promise<Plan> {
+  const rule = planRule(args);
   const requested = Number(args.max_messages);
   const limit =
     Number.isFinite(requested) && requested > 0
       ? Math.min(Math.floor(requested), MAX_SCAN)
       : DEFAULT_SCAN;
   const people = await sentRecipients(mcp);
-  const messages: Header[] = [];
+  const fetched: Header[] = [];
   let uidvalidity = 0;
-  let inboxTotal = 0;
+  let matched = 0;
   let before: number | null = null;
   do {
     const page: HeaderPage = await call<HeaderPage>(mcp, LIST_HEADERS, {
       folder: 'INBOX',
-      limit: Math.min(PAGE, limit - messages.length),
+      limit: Math.min(PAGE, limit - fetched.length),
+      ...(rule?.sender ? { sender: rule.sender } : {}),
       ...(before ? { before_uid: before } : {}),
     });
     if (uidvalidity && page.uidvalidity !== uidvalidity) {
@@ -302,10 +362,15 @@ async function makePlan(
       );
     }
     uidvalidity = page.uidvalidity;
-    inboxTotal ||= page.matched;
-    messages.push(...page.messages);
+    matched ||= page.matched;
+    fetched.push(...page.messages);
     before = page.next_before_uid;
-  } while (before && messages.length < limit);
+  } while (before && fetched.length < limit);
+  // The server matches `sender` anywhere in From; the rule means the address.
+  const named = rule?.sender;
+  const messages = named
+    ? fetched.filter((m) => isFrom(addresses(m.from)[0] ?? '', named))
+    : fetched;
 
   const kept: Protected = {
     starred: 0,
@@ -320,36 +385,49 @@ async function makePlan(
       .filter((m) => m.is_answered)
       .flatMap((m) => addresses(m.from).slice(0, 1)),
   );
+  const personOf = (sender: string): Group['kept'] =>
+    repliedSenders.has(sender)
+      ? 'replied'
+      : people.has(sender)
+        ? 'people'
+        : undefined;
+  // A rule's age replaces the 7 days; a sender alone means all of its mail.
+  const keepDays = rule ? (rule.older_than_days ?? 0) : RECENT_DAYS;
+  const minGroup = rule ? 1 : MIN_GROUP;
   const byKey = new Map<string, Header[]>();
   for (const message of messages) {
     const sender = addresses(message.from)[0] ?? '';
     const sent = message.date ? Date.parse(message.date) : Number.NaN;
+    const person = personOf(sender);
+    const recent =
+      keepDays > 0 &&
+      (!Number.isFinite(sent) || now - sent < keepDays * DAY_MS);
+    // Mail newer than a rule's age does not match it, whoever sent it.
     const reason: keyof Protected | undefined = message.is_flagged
       ? 'starred'
-      : repliedSenders.has(sender)
-        ? 'replied'
-        : people.has(sender)
-          ? 'people'
-          : !Number.isFinite(sent) || now - sent < RECENT_DAYS * DAY_MS
+      : rule && recent
+        ? 'recent'
+        : (person ??
+          (recent
             ? 'recent'
-            : !sender || !isBulk(message)
+            : !sender || (!rule && !isBulk(message))
               ? 'not_bulk'
-              : undefined;
-    if (reason) {
-      kept[reason] += 1;
-      continue;
-    }
-    const key = groupKey(message, sender);
+              : undefined));
+    if (reason) kept[reason] += 1;
+    // A rule offers a person's mail too, unselected: it counts as left alone.
+    if (reason && !(rule && reason === person)) continue;
+    const key = person ? `from:${sender}` : groupKey(message, sender);
     byKey.set(key, [...(byKey.get(key) ?? []), message]);
   }
 
   const groups = [...byKey.values()]
-    .filter((members) => members.length >= MIN_GROUP)
+    .filter((members) => members.length >= minGroup)
     .sort((a, b) => b.length - a.length)
     .map((members, index): Group => {
       const newest = members.reduce((a, b) => (a.uid > b.uid ? a : b));
       const oldest = members.reduce((a, b) => (a.uid < b.uid ? a : b));
       const sender = addresses(newest.from)[0] ?? '';
+      const person = personOf(sender);
       return {
         id: `g${index + 1}`,
         name: displayName(newest.from, sender),
@@ -364,15 +442,17 @@ async function makePlan(
           .map((m) => m.subject ?? '')
           .filter(Boolean)
           .slice(0, 3),
-        sure:
-          members.length >= SURE_GROUP &&
-          members.every((m) => Boolean(m.list_id) || m.list_unsubscribe),
+        sure: rule
+          ? !person
+          : members.length >= SURE_GROUP &&
+            members.every((m) => Boolean(m.list_id) || m.list_unsubscribe),
+        ...(person ? { kept: person } : {}),
         uids: members.map((m) => m.uid).sort((a, b) => a - b),
       };
     });
   // Single bulk messages and their senders stay in the inbox too.
   for (const members of byKey.values()) {
-    if (members.length < MIN_GROUP) kept.not_bulk += members.length;
+    if (members.length < minGroup) kept.not_bulk += members.length;
   }
   return {
     version: 1,
@@ -380,8 +460,10 @@ async function makePlan(
     created_at: new Date(now).toISOString(),
     folder: 'INBOX',
     uidvalidity,
-    inbox_total: inboxTotal,
+    ...(rule ? { rule } : {}),
+    ...(named ? {} : { inbox_total: matched }),
     looked_at: messages.length,
+    not_looked_at: Math.max(0, matched - fetched.length),
     groups,
     protected: kept,
   };
@@ -391,8 +473,10 @@ function planSummary(plan: Plan): Record<string, unknown> {
   const archivable = plan.groups.reduce((sum, g) => sum + g.count, 0);
   return {
     plan_id: plan.id,
+    rule: plan.rule,
     inbox_total: plan.inbox_total,
     looked_at: plan.looked_at,
+    not_looked_at: plan.not_looked_at,
     archivable,
     group_count: plan.groups.length,
     groups: plan.groups.slice(0, SHOWN_GROUPS).map((g) => ({
@@ -403,6 +487,7 @@ function planSummary(plan: Plan): Record<string, unknown> {
       unread: g.unread,
       newest: g.newest,
       sure: g.sure,
+      kept: g.kept,
       samples: g.samples,
     })),
     more_groups: Math.max(0, plan.groups.length - SHOWN_GROUPS),
@@ -597,6 +682,7 @@ export function inboxCleanupReview(argsJson: string): string | undefined {
     return JSON.stringify({
       kind: 'inbox_cleanup',
       plan_id: plan.id,
+      rule: plan.rule,
       total: groups.reduce((sum, g) => sum + g.count, 0),
       groups: groups.map((g) => ({
         id: g.id,
@@ -606,7 +692,9 @@ export function inboxCleanupReview(argsJson: string): string | undefined {
         unread: g.unread,
         samples: g.samples,
       })),
-      left_alone: plan.protected,
+      // Cards word these counts as "anything that isn't bulk mail stays",
+      // which a rule's plan does not promise.
+      ...(plan.rule ? {} : { left_alone: plan.protected }),
     });
   } catch {
     return undefined;
@@ -619,7 +707,9 @@ function applySummary(args: Record<string, unknown>): string {
     const groups = chosenGroups(plan, args.groups);
     const total = groups.reduce((sum, g) => sum + g.count, 0);
     const senders = groups.length === 1 ? 'sender' : 'senders';
-    return `archive ${total} emails from ${groups.length} ${senders}`;
+    const days = plan.rule?.older_than_days;
+    const age = days ? ` older than ${days} days` : '';
+    return `archive ${total} emails${age} from ${groups.length} ${senders}`;
   } catch {
     return 'archive emails from your inbox';
   }

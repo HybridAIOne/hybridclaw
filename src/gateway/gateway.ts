@@ -31,6 +31,10 @@ import {
   stopObservabilityIngest,
 } from '../audit/observability-ingest.js';
 import { startHybridAIAccessTokenMaintenance } from '../auth/hybridai-oauth.js';
+import {
+  closeAllGatewayBrowserSessions,
+  closeBrowserSessionsOnConfigChange,
+} from '../browser/session-registry.js';
 import type { ExternalChannelKind } from '../channels/channel.js';
 import type { ChannelDescriptor } from '../channels/channel-descriptor.js';
 import {
@@ -114,6 +118,7 @@ import {
 import { runManagedMediaCleanup } from './managed-media-cleanup.js';
 import {
   hasQueuedProactiveDeliveryPath,
+  isWebProactiveTarget,
   resolveHeartbeatDeliveryChannelId,
 } from './proactive-delivery.js';
 import { deliverProactiveMessage } from './proactive-dispatch.js';
@@ -233,7 +238,8 @@ function logGatewayStartup(params: {
 function resolveLastUsedDeliverableChannelId(): string | null {
   const channelId = getMostRecentSessionChannelId();
   if (!channelId) return null;
-  return hasQueuedProactiveDeliveryPath({ channel_id: channelId })
+  return isWebProactiveTarget(channelId) ||
+    hasQueuedProactiveDeliveryPath({ channel_id: channelId })
     ? channelId
     : null;
 }
@@ -404,11 +410,20 @@ function setupShutdown(broadcastShutdown: () => void): void {
       broadcastShutdown();
       stopAllExecutions();
     }
+    // Close paid cloud sessions alongside channel stops, before plugins and the
+    // database go away; launches after this point are refused.
+    const browserSessionsClose = runShutdownStep(
+      'close gateway browser sessions',
+      async () => {
+        await closeAllGatewayBrowserSessions();
+      },
+    );
     for (const descriptor of Object.values(CHANNEL_DESCRIPTORS)) {
       await runShutdownStep(`stop ${descriptor.kind} runtime`, () =>
         descriptor.stop(opts),
       );
     }
+    await browserSessionsClose;
     await runShutdownStep('run managed media cleanup', () =>
       runManagedMediaCleanup('shutdown'),
     );
@@ -642,6 +657,14 @@ async function main(): Promise<void> {
       );
       startDiscoveryLoop();
       localBackendsProbe.invalidate();
+    }
+    if (JSON.stringify(next.browser) !== JSON.stringify(prev.browser)) {
+      void closeBrowserSessionsOnConfigChange().catch((error) => {
+        logger.warn(
+          { error },
+          'Failed to close stale gateway browser sessions after browser config change',
+        );
+      });
     }
     if (!shouldRestartObservability) return;
 
