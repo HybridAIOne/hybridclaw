@@ -95,6 +95,7 @@ import {
   getSessionPaths,
   readOutput,
   removeUnclaimedWarmSessionDir,
+  withdrawUnreadInput,
   writeInput,
 } from './ipc.js';
 import {
@@ -121,6 +122,7 @@ import {
   getCachedObservedMemoryBytes,
   getTotalWarmProcessCount,
   IDLE_TIMEOUT_MS,
+  isReusableWorker,
   isTimedOutAgentOutput,
   type MemorySample,
   maintainWarmPool,
@@ -128,11 +130,15 @@ import {
   observeAgentLifecycleLine,
   pingWarmRunnerHealthEntry,
   processLimitForRun,
+  refusedInputOutput,
   rememberStderrLine,
   removeWarmPoolEntry,
+  retryRefusedInputOnce,
   sendWarmWorkerFrame,
   stopWarmEntries as stopWarmPoolEntries,
+  terminateProcess,
   type WarmRunnerEntry,
+  type WorkerAttempt,
 } from './warm-runner-utils.js';
 import { resolveWebSearchRuntimeConfig } from './web-search-runtime-config.js';
 import { WorkerLifecycle } from './worker-lifecycle.js';
@@ -439,15 +445,7 @@ function ensureWorkspaceNodeModulesLink(workspacePath: string): void {
 }
 
 function stopHostProcess(entry: PoolEntry): void {
-  if (!entry.lifecycle.stop()) return;
-  try {
-    entry.process.kill('SIGTERM');
-  } catch (err) {
-    logger.debug(
-      { sessionId: entry.sessionId, err },
-      'Failed to stop host agent',
-    );
-  }
+  if (entry.lifecycle.stop()) terminateProcess(entry.process, entry.sessionId);
 }
 
 // Runs past their capacity check whose process is not in the pool yet. They
@@ -581,6 +579,7 @@ function claimWarmHostProcess(params: {
 
 function maintainWarmHostPool(params: {
   agentId: string;
+  generation: number;
   workspacePathOverride?: string;
   workspaceDisplayRootOverride?: string;
   bashProxy?: ExecutorRequest['bashProxy'];
@@ -591,6 +590,7 @@ function maintainWarmHostPool(params: {
     maxProcessCount: MAX_CONCURRENT_CONTAINERS,
     agentId: params.agentId,
     eligibility: params,
+    generation: params.generation,
     stopEntries: stopWarmEntries,
     spawnWarm: (sessionId, agentId) => {
       const entry = getOrSpawnHostProcess({ sessionId, agentId, warm: true });
@@ -620,12 +620,7 @@ function getOrSpawnHostProcess(
   const ipcSessionId = params.ipcSessionId || sessionId;
   const agentId = params.agentId || DEFAULT_AGENT_ID;
   const existing = params.warm ? null : pool.get(sessionId);
-  if (
-    existing &&
-    existing.lifecycle.reusable &&
-    !existing.process.killed &&
-    existing.process.exitCode === null
-  ) {
+  if (existing && isReusableWorker(existing)) {
     logger.debug({ sessionId }, 'Reusing host agent process');
     return existing;
   }
@@ -912,13 +907,17 @@ export async function runHostProcess(
         'hybridclaw.agent_id': params.agentId || '',
         'hybridclaw.model': params.model || '',
       },
-      async () => runHostProcessInner(params),
+      async () =>
+        retryRefusedInputOnce(params.sessionId, (attempt) =>
+          runHostProcessInner(params, attempt),
+        ),
     ),
   );
 }
 
 async function runHostProcessInner(
   params: ExecutorRequest,
+  attempt: WorkerAttempt,
 ): Promise<ContainerOutput> {
   const {
     sessionId,
@@ -1008,6 +1007,7 @@ async function runHostProcessInner(
   }
 
   const startTime = Date.now();
+  const poolGeneration = warmPool.generation;
   const webSearchRuntime = resolveWebSearchRuntimeConfig(agentId);
   // The process is spawned without another await after this one.
   const starting = pool.has(sessionId) ? 0 : 1;
@@ -1124,10 +1124,8 @@ async function runHostProcessInner(
     removePoolEntry(existingEntry);
   }
 
-  const isNewProcess =
-    !pool.has(sessionId) ||
-    pool.get(sessionId)?.process.killed ||
-    pool.get(sessionId)?.process.exitCode !== null;
+  const pooled = pool.get(sessionId);
+  const isNewProcess = !pooled || !isReusableWorker(pooled);
 
   let entry: PoolEntry;
   try {
@@ -1176,7 +1174,6 @@ async function runHostProcessInner(
     displayRoot: params.workspaceDisplayRootOverride,
   };
   entry.onApprovalProgress = onApprovalProgress;
-  entry.lifecycle.begin(requestId, activity);
 
   const onAbort = () => {
     logger.info(
@@ -1185,13 +1182,15 @@ async function runHostProcessInner(
     );
     stopHostProcess(entry);
   };
-  if (abortSignal) {
-    abortSignal.addEventListener('abort', onAbort, { once: true });
-    if (abortSignal.aborted) onAbort();
-  }
 
   const reviewContext = beginFileWriteReviewContext(input, entry.ipcAuthSecret);
   try {
+    // Inside the `try`, so its `finally` always ends the lease it opens.
+    entry.lifecycle.begin(requestId, activity);
+    if (abortSignal) {
+      abortSignal.addEventListener('abort', onAbort, { once: true });
+      if (abortSignal.aborted) onAbort();
+    }
     if (abortSignal?.aborted) {
       return interruptedHostOutput();
     }
@@ -1234,6 +1233,17 @@ async function runHostProcessInner(
     // Before anything else can run: a note from here on is refused.
     params.steerInbox?.close();
     const timedOut = isTimedOutAgentOutput(output);
+    if (
+      !isNewProcess &&
+      !timedOut &&
+      !abortSignal?.aborted &&
+      entry.lifecycle.terminalError &&
+      withdrawUnreadInput(entry.ipcSessionId)
+    ) {
+      attempt.inputRefused = true;
+      removePoolEntry(entry);
+      return refusedInputOutput(output);
+    }
     if (timedOut) {
       logger.warn(
         { sessionId },
@@ -1279,6 +1289,7 @@ async function runHostProcessInner(
       try {
         maintainWarmHostPool({
           agentId,
+          generation: poolGeneration,
           workspacePathOverride: params.workspacePathOverride,
           workspaceDisplayRootOverride: params.workspaceDisplayRootOverride,
           bashProxy: params.bashProxy,

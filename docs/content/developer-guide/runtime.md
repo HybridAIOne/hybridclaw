@@ -245,6 +245,14 @@ the user, steering and assistant messages with their semantic memory atomically.
 Host and Docker runners use `WorkerLifecycle` for spare/session ownership and
 request leases. Stop and exit are terminal for reuse; a late readiness marker
 or request finalizer cannot revive a stopped process or release a newer request.
+A worker that prints its shutting-down line (for example after its own idle
+deadline) is `retiring`: the gateway sends it no further turns, but a gateway
+stop still signals it. If a worker exits with the turn's `input.json` still
+unread, that turn never reached it; the gateway withdraws the file and runs
+the turn once on a fresh worker. A turn the worker had already read is never
+replayed. Host workers that ignore SIGTERM for 10 seconds get SIGKILL, the
+same grace `docker stop` gives containers. A warm-pool refill from a turn that
+was still running at stop-all is dropped.
 These are gateway process handles, not durable session state. Gateway runtime
 token or web-search configuration changes invalidate worker reuse on the next
 turn, so process-cached credentials are refreshed.

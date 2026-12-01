@@ -112,6 +112,7 @@ import {
   getSessionPaths,
   readOutput,
   removeUnclaimedWarmSessionDir,
+  withdrawUnreadInput,
   writeInput,
 } from './ipc.js';
 import {
@@ -142,6 +143,7 @@ import {
   getCachedObservedMemoryBytes,
   getTotalWarmProcessCount,
   IDLE_TIMEOUT_MS,
+  isReusableWorker,
   isTimedOutAgentOutput,
   type MemorySample,
   maintainWarmPool,
@@ -149,11 +151,14 @@ import {
   observeAgentLifecycleLine,
   pingWarmRunnerHealthEntry,
   processLimitForRun,
+  refusedInputOutput,
   rememberStderrLine,
   removeWarmPoolEntry,
+  retryRefusedInputOnce,
   sendWarmWorkerFrame,
   stopWarmEntries as stopWarmPoolEntries,
   type WarmRunnerEntry,
+  type WorkerAttempt,
 } from './warm-runner-utils.js';
 import { resolveWebSearchRuntimeConfig } from './web-search-runtime-config.js';
 import { WorkerLifecycle } from './worker-lifecycle.js';
@@ -556,6 +561,7 @@ function claimWarmContainer(params: {
 
 function maintainWarmContainerPool(params: {
   agentId: string;
+  generation: number;
   workspacePathOverride?: string;
   workspaceDisplayRootOverride?: string;
   bashProxy?: ExecutorRequest['bashProxy'];
@@ -566,6 +572,7 @@ function maintainWarmContainerPool(params: {
     maxProcessCount: MAX_CONCURRENT_CONTAINERS,
     agentId: params.agentId,
     eligibility: params,
+    generation: params.generation,
     stopEntries: stopWarmEntries,
     spawnWarm: (sessionId, agentId) => {
       const entry = getOrSpawnContainer({ sessionId, agentId, warm: true });
@@ -771,12 +778,7 @@ function getOrSpawnContainer(
   const ipcSessionId = params.ipcSessionId || sessionId;
   const agentId = params.agentId || DEFAULT_AGENT_ID;
   const existing = params.warm ? null : pool.get(sessionId);
-  if (
-    existing &&
-    existing.lifecycle.reusable &&
-    !existing.process.killed &&
-    existing.process.exitCode === null
-  ) {
+  if (existing && isReusableWorker(existing)) {
     logger.debug(
       { sessionId, containerName: existing.containerName },
       'Reusing container',
@@ -1114,13 +1116,17 @@ export async function runContainer(
         'hybridclaw.agent_id': params.agentId || '',
         'hybridclaw.model': params.model || '',
       },
-      async () => runContainerInner(params),
+      async () =>
+        retryRefusedInputOnce(params.sessionId, (attempt) =>
+          runContainerInner(params, attempt),
+        ),
     ),
   );
 }
 
 async function runContainerInner(
   params: ExecutorRequest,
+  attempt: WorkerAttempt,
 ): Promise<ContainerOutput> {
   const {
     sessionId,
@@ -1217,6 +1223,7 @@ async function runContainerInner(
   }
 
   const startTime = Date.now();
+  const poolGeneration = warmPool.generation;
   const webSearchRuntime = resolveWebSearchRuntimeConfig(agentId);
   // The container is spawned without another await after this one.
   const starting = pool.has(sessionId) ? 0 : 1;
@@ -1341,10 +1348,8 @@ async function runContainerInner(
     removePoolEntry(existingEntry);
   }
 
-  const isNewContainer =
-    !pool.has(sessionId) ||
-    pool.get(sessionId)?.process.killed ||
-    pool.get(sessionId)?.process.exitCode !== null;
+  const pooled = pool.get(sessionId);
+  const isNewContainer = !pooled || !isReusableWorker(pooled);
 
   let entry: PoolEntry;
   try {
@@ -1407,7 +1412,6 @@ async function runContainerInner(
     displayRoot: params.workspaceDisplayRootOverride,
   };
   entry.onApprovalProgress = onApprovalProgress;
-  entry.lifecycle.begin(requestId, activity);
   const onAbort = () => {
     logger.info(
       { sessionId, containerName: entry.containerName },
@@ -1418,13 +1422,15 @@ async function runContainerInner(
     // exits; drop the entry so the next turn cannot reuse a dying container.
     removePoolEntry(entry);
   };
-  if (abortSignal) {
-    abortSignal.addEventListener('abort', onAbort, { once: true });
-    if (abortSignal.aborted) onAbort();
-  }
 
   const reviewContext = beginFileWriteReviewContext(input, entry.ipcAuthSecret);
   try {
+    // Inside the `try`, so its `finally` always ends the lease it opens.
+    entry.lifecycle.begin(requestId, activity);
+    if (abortSignal) {
+      abortSignal.addEventListener('abort', onAbort, { once: true });
+      if (abortSignal.aborted) onAbort();
+    }
     if (isNewContainer) {
       entry.pendingColdStartProbeStartedAt = Date.now();
       // First request: send full input (including apiKey and the per-worker IPC
@@ -1458,6 +1464,17 @@ async function runContainerInner(
     // Before anything else can run: a note from here on is refused.
     params.steerInbox?.close();
     const timedOut = isTimedOutAgentOutput(output);
+    if (
+      !isNewContainer &&
+      !timedOut &&
+      !abortSignal?.aborted &&
+      entry.lifecycle.terminalError &&
+      withdrawUnreadInput(entry.ipcSessionId)
+    ) {
+      attempt.inputRefused = true;
+      removePoolEntry(entry);
+      return refusedInputOutput(output);
+    }
     if (timedOut) {
       logger.warn(
         { sessionId, containerName: entry.containerName },
@@ -1503,6 +1520,7 @@ async function runContainerInner(
       try {
         maintainWarmContainerPool({
           agentId,
+          generation: poolGeneration,
           workspacePathOverride: params.workspacePathOverride,
           workspaceDisplayRootOverride: params.workspaceDisplayRootOverride,
           bashProxy: params.bashProxy,
