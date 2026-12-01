@@ -2129,6 +2129,7 @@ async function tryRouteTuiInteractiveReply(
 
   await gatewayResumeInteractiveEscalation({
     sessionId: session.sessionId,
+    approvalId: session.approvalId,
     text: trimmed,
   });
   printInfo(

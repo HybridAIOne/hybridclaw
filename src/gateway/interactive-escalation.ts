@@ -454,9 +454,20 @@ function statusForResponse(response: OperatorReturn): SuspendedSessionStatus {
   return 'resumed';
 }
 
-function assertSuspendedSessionCapacity(nextSessionId: string): void {
-  const existing = getSuspendedSession(nextSessionId);
-  if (existing?.status === 'pending') return;
+/**
+ * A suspended session holds one pending operator prompt at a time. A second
+ * prompt for the same session is refused rather than written over the first:
+ * an operator answering the first would otherwise resolve the second (a code
+ * typed for a browser TOTP handover approving an A2A retry, say).
+ */
+export class SuspendedSessionConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SuspendedSessionConflictError';
+  }
+}
+
+function assertSuspendedSessionCapacity(): void {
   const pendingCount = listSuspendedSessions().length;
   if (pendingCount >= INTERACTION_SESSION_MAX_PENDING) {
     throw new Error(
@@ -608,7 +619,18 @@ export function createSuspendedSession(
 ): SuspendedSession {
   const createdAt = Date.now();
   const sessionId = input.sessionId?.trim() || randomUUID();
-  assertSuspendedSessionCapacity(sessionId);
+  const approvalId = input.approvalId?.trim() || randomUUID();
+  const existing = loadPendingSuspendedSession(sessionId, createdAt);
+  if (existing) {
+    // The same prompt raised again (a retried delivery) is the one on file.
+    if (existing.approvalId === approvalId) return existing;
+    throw new SuspendedSessionConflictError(
+      `Suspended session ${sessionId} already has a pending interaction (${existing.approvalId}); resolve it or let it expire first.`,
+    );
+  }
+  assertSuspendedSessionCapacity();
+  // An answer left from this session's previous prompt is not this one's.
+  operatorReturnBySession.delete(sessionId);
   const artifactRefs = persistSuspendedSessionArtifacts(
     sessionId,
     input.artifacts,
@@ -632,7 +654,7 @@ export function createSuspendedSession(
   const session: SuspendedSession = {
     schemaVersion: 1,
     sessionId,
-    approvalId: input.approvalId?.trim() || randomUUID(),
+    approvalId,
     prompt: input.prompt,
     userId: input.userId,
     createdAt,
@@ -657,13 +679,64 @@ export function createSuspendedSession(
   return session;
 }
 
+/**
+ * For a caller that raises a prompt on a chat's session as a side effect of
+ * its own work (an A2A delivery failure): when the chat already waits on
+ * another prompt, the refusal is audited and null comes back instead of the
+ * caller's work failing.
+ */
+export function createSuspendedSessionIfFree(
+  input: CreateSuspendedSessionInput,
+): SuspendedSession | null {
+  try {
+    return createSuspendedSession(input);
+  } catch (error) {
+    if (!(error instanceof SuspendedSessionConflictError)) throw error;
+    recordAuditEvent({
+      sessionId: input.sessionId?.trim() || 'interactive-escalation',
+      runId: makeAuditRunId('interaction-refused'),
+      event: {
+        type: 'escalation.interaction_refused',
+        approvalId: input.approvalId || null,
+        skillId: input.skillId || null,
+        reason: error.message,
+      },
+    });
+    return null;
+  }
+}
+
+/** The session's pending record, expiring it first if its time is up. */
+function loadPendingSuspendedSession(
+  sessionId: string,
+  now: number,
+): SuspendedSession | null {
+  const session = getSuspendedSession(sessionId);
+  if (session?.status !== 'pending') return null;
+  if (session.expiresAt <= now) {
+    expireSuspendedSession(session, now);
+    return null;
+  }
+  return session;
+}
+
+/**
+ * Answer one prompt. `approvalId` names the prompt the operator saw, so an
+ * answer never resolves a different prompt that later took the session's slot.
+ */
 export function resumeWith(
   sessionId: string,
+  approvalId: string,
   response: OperatorReturn,
 ): SuspendedSession {
   const session = loadSuspendedSession(sessionId, { failOnMalformed: true });
   if (!session) {
     throw new Error(`Suspended session not found: ${sessionId}`);
+  }
+  if (session.approvalId !== approvalId.trim()) {
+    throw new SuspendedSessionConflictError(
+      `Suspended session ${sessionId} is waiting on a different interaction than ${approvalId || 'the one answered'}.`,
+    );
   }
   if (session.status !== 'pending') {
     throw new Error(`Suspended session is already ${session.status}.`);
@@ -726,6 +799,7 @@ export function clearOperatorReturn(sessionId: string): void {
 
 export function resumeWithText(
   sessionId: string,
+  approvalId: string,
   text: string,
 ): ResumeWithTextResult {
   const session = loadSuspendedSession(sessionId, { failOnMalformed: true });
@@ -740,7 +814,7 @@ export function resumeWithText(
   }
   return {
     response,
-    session: resumeWith(sessionId, response),
+    session: resumeWith(sessionId, approvalId, response),
   };
 }
 

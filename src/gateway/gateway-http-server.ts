@@ -482,6 +482,7 @@ import {
   peekOperatorReturn,
   resumeWith,
   resumeWithText,
+  SuspendedSessionConflictError,
 } from './interactive-escalation.js';
 import { handleLocalClassifierAdmin } from './local-classifier-admin.js';
 import { consumeGatewayMediaUploadQuota } from './media-upload-quota.js';
@@ -6766,7 +6767,12 @@ function queueInteractionNotification(
 }
 
 function sendApiInteractiveError(res: ServerResponse, error: unknown): void {
-  const status = error instanceof GatewayRequestError ? error.statusCode : 500;
+  const status =
+    error instanceof GatewayRequestError
+      ? error.statusCode
+      : error instanceof SuspendedSessionConflictError
+        ? 409
+        : 500;
   sendJson(res, status, {
     error: error instanceof Error ? error.message : String(error),
   });
@@ -6792,15 +6798,19 @@ async function handleApiResumeInteractiveEscalation(
   try {
     const body = await readInteractiveBody(req);
     const sessionId = normalizeOptionalString(body.sessionId);
-    if (!sessionId) {
-      throw new GatewayRequestError(400, 'Expected non-empty `sessionId`.');
+    const approvalId = normalizeOptionalString(body.approvalId);
+    if (!sessionId || !approvalId) {
+      throw new GatewayRequestError(
+        400,
+        'Expected non-empty `sessionId` and `approvalId`.',
+      );
     }
     const response = parseOperatorReturn(body.response);
     const text = normalizeOptionalString(body.text);
     const result = response
-      ? { response, session: resumeWith(sessionId, response) }
+      ? { response, session: resumeWith(sessionId, approvalId, response) }
       : text
-        ? resumeWithText(sessionId, text)
+        ? resumeWithText(sessionId, approvalId, text)
         : null;
     if (!result) {
       throw new GatewayRequestError(
@@ -6851,10 +6861,17 @@ async function handleApiSmsReplyInteractiveEscalation(
       throw new GatewayRequestError(400, 'Expected SMS reply `text`.');
     }
     const sessionId = normalizeOptionalString(body.sessionId);
+    const approvalId = normalizeOptionalString(body.approvalId);
     if (!sessionId && !from) {
       throw new GatewayRequestError(
         400,
         'Expected non-empty `sessionId` or `from` for SMS reply matching.',
+      );
+    }
+    if (sessionId && !approvalId) {
+      throw new GatewayRequestError(
+        400,
+        'Expected `approvalId` with `sessionId` for SMS reply matching.',
       );
     }
     if (!sessionId && from && /\s/.test(from)) {
@@ -6870,7 +6887,8 @@ async function handleApiSmsReplyInteractiveEscalation(
           modality: 'sms',
         });
     const targetSessionId = sessionId || session?.sessionId || '';
-    if (!targetSessionId) {
+    const targetApprovalId = approvalId || session?.approvalId || '';
+    if (!targetSessionId || !targetApprovalId) {
       throw new GatewayRequestError(
         404,
         'No pending SMS suspended session matched this reply.',
@@ -6880,7 +6898,7 @@ async function handleApiSmsReplyInteractiveEscalation(
     if (!parsed) {
       throw new GatewayRequestError(400, 'Could not parse SMS reply.');
     }
-    const resumed = resumeWith(targetSessionId, parsed);
+    const resumed = resumeWith(targetSessionId, targetApprovalId, parsed);
     const result = { response: parsed, session: resumed };
     broadcastSseEvent(activeSseResponses, 'interaction_response', result);
     sendJson(res, 200, result);

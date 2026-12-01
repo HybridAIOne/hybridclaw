@@ -1550,6 +1550,7 @@ export function resumeInteractiveEscalation(
   token: string,
   params: {
     sessionId: string;
+    approvalId: string;
     response?: AdminInteractionResponse;
     text?: string;
   },
