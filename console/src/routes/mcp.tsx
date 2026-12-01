@@ -147,6 +147,8 @@ function describeAuthStatus(auth: AdminMcpAuthStatus): {
   if (auth.state === 'connected')
     return { label: 'connected', connected: true };
   if (auth.state === 'expired') return { label: 'expired', connected: false };
+  if (auth.state === 'refresh_failed')
+    return { label: 'refresh failed', connected: false };
   return { label: 'login required', connected: false };
 }
 
@@ -544,7 +546,9 @@ export function McpPage() {
                               ? 'Connected. Tokens refresh automatically.'
                               : authStatus?.state === 'expired'
                                 ? 'The session expired. Reconnect to continue.'
-                                : 'Not connected yet. Saving happens automatically when you connect.'}
+                                : authStatus?.state === 'refresh_failed'
+                                  ? 'Refreshing the session failed. Reconnect to continue.'
+                                  : 'Not connected yet. Saving happens automatically when you connect.'}
                           {pendingAuthUrl && connectMutation.isPending ? (
                             <>
                               {' '}

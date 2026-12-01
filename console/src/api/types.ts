@@ -8,6 +8,7 @@ import type {
   GatewayStatus as RuntimeGatewayStatus,
 } from '../../../src/gateway/gateway-types.js';
 import type { LocalModelMetrics } from '../../../src/inference/local-model-metrics.js';
+import type { McpOAuthConnectionState } from '../../../src/mcp/mcp-oauth.js';
 import type { ModelStatus } from '../../../src/providers/model-status.js';
 import type { SkillInstallKind } from '../../../src/skills/skills-install-spec.js';
 export const LOG_LEVELS = [
@@ -1368,7 +1369,7 @@ export interface AdminBoardBudgetResponse {
 
 export type AdminMcpConfig = McpServerConfig;
 
-export type AdminMcpAuthState = 'connected' | 'expired' | 'unauthorized';
+export type AdminMcpAuthState = McpOAuthConnectionState;
 
 export interface AdminMcpAuthStatus {
   method: 'oauth' | 'none';
