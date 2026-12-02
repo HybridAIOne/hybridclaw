@@ -11,7 +11,7 @@ The authenticated message/history APIs include `work`. `POST /api/push/read` onl
 ## Boundary and failure notes
 
 - `POST /api/work` requires the gateway's existing internal API credential. Tool arguments cannot choose an owner or report delivery. A verified active turn determines the owner and agent; overlapping runs cannot record an ambiguous reason.
-- Reasons can be recorded only before execution ends and cannot be rewritten later. Runs without verified ownership cannot record or expose private evidence through the tool.
+- Reasons can be recorded only before execution ends. A repeat `record` call during the active run returns the existing work ID with `alreadyRecorded: true` and preserves the original rationale and evidence. Runs without verified ownership cannot record or expose private evidence through the tool.
 - Message reads and seen receipts enforce the existing web-session operator binding. Unknown and unauthorized seen IDs are ignored without disclosing existence.
 - Schema version 70 adds work records to the gateway SQLite database. No existing result is assigned fabricated provenance. The database must be retained with the runtime's other durable data.
 - Alert errors are categories, never tokens, relay response bodies, or raw exception messages. Artifact references are paths, not file contents. This change does not read references automatically or grant permission to execute an action.

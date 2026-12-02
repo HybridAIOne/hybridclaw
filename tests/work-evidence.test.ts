@@ -32,8 +32,12 @@ test('rationale is immutable, persists across database reopen and is scoped to t
   const body = { sessionId: 'cron', action: 'record', rationale: 'The meeting needs a decision on the launch.', evidence: [
     { reference: 'calendar:event-42', summary: 'The invitation asks for the launch decision.' },
   ] };
-  expect(tool.runWorkTool(body)).toMatchObject({ ok: true });
-  expect(tool.runWorkTool({ ...body, rationale: 'rewritten' })).toMatchObject({ ok: false, errorCode: 'ALREADY_EXISTS' });
+  const first = tool.runWorkTool(body);
+  expect(first.ok).toBe(true);
+  expect(JSON.parse(first.result!)).toEqual({ id: 'run-1', recorded: true });
+  const repeat = tool.runWorkTool({ ...body, rationale: 'rewritten', evidence: [] });
+  expect(repeat.ok).toBe(true);
+  expect(JSON.parse(repeat.result!)).toEqual({ id: 'run-1', recorded: true, alreadyRecorded: true });
   endWork(); endUser();
   expect(tool.runWorkTool(body).ok).toBe(false);
   const endBob = turn.beginTurnUser('chat', 'bob');

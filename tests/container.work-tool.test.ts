@@ -13,10 +13,13 @@ test('the work tool sends the real session and preserves a gateway refusal', asy
   const init = fetch.mock.calls[0]?.[1] as RequestInit;
   expect(JSON.parse(String(init.body))).toMatchObject({ sessionId: 'current', action: 'get', id: 'run-1' });
 });
-test('the work tool keeps the code of a gateway refusal', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: false, error: 'Already recorded.', errorCode: 'ALREADY_EXISTS' }))));
+test('the work tool reports a saved record and preserves a real gateway error', async () => {
+  const saved = JSON.stringify({ id: 'run-1', recorded: true, alreadyRecorded: true });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true, result: saved }))));
   const target = { baseUrl: 'http://gateway', apiToken: 'test-key', sessionId: 'current' };
-  expect(await runWorkTool({ action: 'record' }, target)).toEqual({ ok: false, text: 'Error: Already recorded.', errorCode: 'ALREADY_EXISTS' });
+  expect(await runWorkTool({ action: 'record' }, target)).toEqual({ ok: true, text: saved });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: false, error: 'Forbidden.', errorCode: 'PERMISSION_DENIED' }))));
+  expect(await runWorkTool({ action: 'record' }, target)).toEqual({ ok: false, text: 'Error: Forbidden.', errorCode: 'PERMISSION_DENIED' });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: false, error: 'No.', errorCode: 'NOT_A_CODE' }))));
   expect(await runWorkTool({ action: 'record' }, target)).toEqual({ ok: false, text: 'Error: No.' });
 });
