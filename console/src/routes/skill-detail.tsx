@@ -65,10 +65,6 @@ import { renderMarkdown } from '../lib/markdown';
 type SkillDetailTab = 'description' | 'tutorial' | 'prompts';
 type SkillScreenshot = NonNullable<AdminSkill['docs']>['screenshots'][number];
 
-export function skillDetailPath(skillName: string): string {
-  return `/admin/skills/${encodeURIComponent(skillName)}`;
-}
-
 function decodeSkillNameParam(value: string | undefined): string {
   if (!value) return '';
   try {
