@@ -57,8 +57,9 @@ values are still redacted from structured audit logs.
 ## Can I attach files or paste screenshots in the web chat or TUI?
 
 Yes. The built-in web chat accepts uploads and pasted clipboard files or
-images before send. TUI can queue a copied local file or clipboard image with
-`/paste` or `Ctrl-V`.
+images before send. Attach an original email as an `.eml` file to give the agent
+the complete message, including any embedded attachments. TUI can queue a copied
+local file or clipboard image with `/paste` or `Ctrl-V`.
 
 ## Where do built-in channel attachments get stored locally?
 

@@ -17,7 +17,10 @@ import {
   MessageActionRequestSchema,
 } from '@hybridclaw/contracts/message-action';
 import { platformApprovalId } from '@hybridclaw/shared/connector-approval';
-import { normalizeMimeType } from '@hybridclaw/shared/media-kind';
+import {
+  EML_MIME_TYPE,
+  normalizeMimeType,
+} from '@hybridclaw/shared/media-kind';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
 import { EXTRACT_TWO_FACTOR_PAGE_STATE_FUNCTION_SOURCE } from '@hybridclaw/shared/two-factor-detection';
@@ -679,6 +682,7 @@ const ALLOWED_MEDIA_UPLOAD_MIME_TYPES = new Set([
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/x-zip-compressed',
   'application/zip',
+  EML_MIME_TYPE,
   'text/csv',
   'text/markdown',
   'text/plain',

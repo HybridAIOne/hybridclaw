@@ -1,3 +1,7 @@
+import {
+  EML_FILE_EXTENSION,
+  EML_MIME_TYPE,
+} from '@hybridclaw/shared/media-kind';
 import type {
   BranchResponse,
   ChatCleanupResponse,
@@ -193,12 +197,18 @@ export function uploadMedia(
   token: string,
   file: File,
 ): Promise<MediaUploadResponse> {
+  const mimeType = file.type || 'application/octet-stream';
+  const contentType =
+    mimeType === 'application/octet-stream' &&
+    file.name.toLowerCase().endsWith(EML_FILE_EXTENSION)
+      ? EML_MIME_TYPE
+      : mimeType;
   return requestJson<MediaUploadResponse>('/api/media/upload', {
     token,
     method: 'POST',
     rawBody: file,
     extraHeaders: {
-      'Content-Type': file.type || 'application/octet-stream',
+      'Content-Type': contentType,
       'X-Hybridclaw-Filename': encodeURIComponent(file.name || 'upload'),
     },
   });
