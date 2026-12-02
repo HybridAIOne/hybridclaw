@@ -7,7 +7,9 @@
  *
  * Guarantees teardown is idempotent (stop, server `ended`, socket close,
  * session switch, and unmount all funnel through one cleanup path) so the mic
- * never stays hot after voice mode closes.
+ * never stays hot after voice mode closes. Each call holds a token: a stop
+ * while the mic permission prompt is open cancels the call, and frames from a
+ * replaced socket never change the status.
  *
  * NOT the UI: the status bar lives in `voice-panel.tsx` and transcripts
  * render inline in the chat page's conversation view.
@@ -46,10 +48,12 @@ export function useVoiceSession(options: {
   const [consultActivity, setConsultActivity] = useState<string | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const pipelineRef = useRef<VoiceAudioPipeline | null>(null);
+  const callRef = useRef(0);
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
   const stop = useCallback(() => {
+    callRef.current += 1;
     const socket = socketRef.current;
     socketRef.current = null;
     if (socket && socket.readyState === WebSocket.OPEN) {
@@ -65,9 +69,8 @@ export function useVoiceSession(options: {
   }, []);
 
   const start = useCallback(async () => {
-    // pipelineRef is set before the mic await, so a second start (or one
-    // racing a slow permission prompt) cannot open a second mic.
     if (socketRef.current || pipelineRef.current) return;
+    const call = ++callRef.current;
     setError(null);
     setStatus('connecting');
     const pipeline = new VoiceAudioPipeline();
@@ -91,15 +94,14 @@ export function useVoiceSession(options: {
       });
     } catch {
       pipeline.stop();
-      if (pipelineRef.current !== pipeline) return;
+      if (callRef.current !== call) return;
       pipelineRef.current = null;
       setError('Microphone access was denied.');
       setStatus('error');
       return;
     }
-    // stop() (close, session switch, unmount) ran while the mic was opening:
-    // this attempt is over, so release the mic it just got.
-    if (pipelineRef.current !== pipeline) {
+    if (callRef.current !== call) {
+      // Stopped while the mic permission prompt was open.
       pipeline.stop();
       return;
     }
@@ -115,6 +117,7 @@ export function useVoiceSession(options: {
       );
     });
     socket.addEventListener('message', (event) => {
+      if (socketRef.current !== socket) return;
       let frame: { type?: string } & Record<string, unknown>;
       try {
         frame = JSON.parse(String(event.data)) as typeof frame;
@@ -180,6 +183,7 @@ export function useVoiceSession(options: {
       }
     });
     socket.addEventListener('error', () => {
+      if (socketRef.current !== socket) return;
       setError('Voice connection failed.');
       setStatus('error');
     });

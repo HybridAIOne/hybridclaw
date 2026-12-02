@@ -1,9 +1,9 @@
 {
   "lockfiles": {
-    "package-lock.json": "fc545db6b3fccf8222b57310f8d5a65e7974c5f964cd84568f4cd52f17c4d6d5",
-    "npm-shrinkwrap.json": "fc545db6b3fccf8222b57310f8d5a65e7974c5f964cd84568f4cd52f17c4d6d5",
-    "container/package-lock.json": "e9205570a2a2ee2614c3841cff9f02d2b8b74ba9b1257a4b043097ed7eff6057",
-    "container/npm-shrinkwrap.json": "e9205570a2a2ee2614c3841cff9f02d2b8b74ba9b1257a4b043097ed7eff6057",
+    "package-lock.json": "1a37e06698ae2ba95b4ba7c4f06882b55506371086b758d8142f7fcd68f94b4a",
+    "npm-shrinkwrap.json": "1a37e06698ae2ba95b4ba7c4f06882b55506371086b758d8142f7fcd68f94b4a",
+    "container/package-lock.json": "c2ced005a4aef2eebe3bcfe79a713ace12bea543d82d30b08ea8024dda0b011f",
+    "container/npm-shrinkwrap.json": "c2ced005a4aef2eebe3bcfe79a713ace12bea543d82d30b08ea8024dda0b011f",
     "plugins/brevo-email/package-lock.json": "af4a4e9674a21282ec59d044c11123509a9bb104ff45924430d1010b3ee4ea86",
     "plugins/line/package-lock.json": "e628d76d46f034c643792afc19d5f337768413a7c1996ad55bbc98b139c0aba6",
     "container/tools/package-lock.json": "91d9a3694946b36934802df597a68cce07f07cad685d0d8b4656996d9b0b096c",

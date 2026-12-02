@@ -180,6 +180,21 @@ export function writeInput(
   return inputPath;
 }
 
+/**
+ * Removes the follow-up input the worker has not read. The agent unlinks
+ * `input.json` when it takes a request, so `true` proves the turn never
+ * reached it; call only once the worker has exited.
+ */
+export function withdrawUnreadInput(sessionId: string): boolean {
+  try {
+    fs.unlinkSync(ipcFilePath(sessionId, 'input.json'));
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 export function writeHealthInput(
   sessionId: string,
   input: ContainerInput,

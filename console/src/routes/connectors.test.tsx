@@ -408,6 +408,60 @@ describe('ConnectorsPage', () => {
     ).toBeNull();
   });
 
+  it('lets Cancel close the Google dialog while it waits for authorization', async () => {
+    startConnectorOAuthMock.mockResolvedValue({
+      provider: 'google',
+      authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+      state: 'state',
+      expiresAt: Date.now() + 600_000,
+    });
+    const openSpy = vi
+      .spyOn(window, 'open')
+      .mockReturnValue(null as unknown as Window);
+
+    renderWithProviders(<ConnectorsPage />);
+
+    const connectButtons = await screen.findAllByRole('button', {
+      name: 'Connect',
+    });
+    fireEvent.click(connectButtons[1]);
+    fireEvent.change(await screen.findByLabelText('Google account'), {
+      target: { value: 'user@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Client ID'), {
+      target: { value: 'client-id' },
+    });
+    fireEvent.change(screen.getByLabelText('Client secret'), {
+      target: { value: 'client-secret' },
+    });
+    const dialogConnect = screen
+      .getAllByRole('button', { name: 'Connect' })
+      .at(-1);
+    if (!dialogConnect) throw new Error('dialog Connect button missing');
+    fireEvent.click(dialogConnect);
+
+    expect(
+      await screen.findByText('Waiting for authorization in the browser.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() =>
+      expect(screen.queryByText('Connect Google Workspace')).toBeNull(),
+    );
+    openSpy.mockRestore();
+  });
+
+  it('shows a platform connector as the server reports it after a ?connected= redirect', async () => {
+    window.history.replaceState(null, '', '/admin/connectors?connected=github');
+
+    renderWithProviders(<ConnectorsPage />);
+
+    expect(
+      await screen.findByRole('button', { name: 'Connect GitHub' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Manage GitHub' })).toBeNull();
+  });
+
   it('opens HybridAI login and saves the pasted API key', async () => {
     const connected = makeConnectorsResponse();
     connected.connectors[0] = {

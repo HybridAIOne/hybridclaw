@@ -333,3 +333,33 @@ test.each(RUNNERS)(
     expect(request).toMatchObject({ sessionId: 'session-b', mcpServers: servers });
   },
 );
+
+test.each(RUNNERS)(
+  '$runner does not refill the warm pool for a turn that outlived stopAll',
+  async ({ createExecutor }) => {
+    vi.stubEnv('HOME', makeTempDir());
+    const warmProcesses: ReturnType<typeof makeFakeChildProcess>[] = [];
+    let release = () => {};
+    let reading = false;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockRunnerDeps({
+      spawn: spawnCollectingWarm(warmProcesses),
+      readOutput: async () => {
+        reading = true;
+        await gate;
+        return { status: 'success' as const, result: 'done', toolsUsed: [] };
+      },
+    });
+
+    const executor = await createExecutor();
+    const pending = executor.exec(turn('session-stop-all'));
+    await vi.waitFor(() => expect(reading).toBe(true));
+    executor.stopAll();
+    release();
+    await pending;
+
+    expect(warmProcesses).toHaveLength(0);
+  },
+);

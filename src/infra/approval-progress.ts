@@ -3,6 +3,7 @@
  * facts for the authenticated client; never logs them or changes grant scope.
  * Review arguments are projected at the producer, separately from diagnostic prose.
  */
+import { OrderReviewSchema } from '@hybridclaw/contracts/agent-io';
 import { parseApprovalRule } from '@hybridclaw/shared/approval-rules';
 import { parseBoostPrompt } from '@hybridclaw/shared/boost-offer';
 import { redactCredentialSecrets } from '../security/redact.js';
@@ -53,6 +54,9 @@ export function parseApprovalProgress(line: string): PendingApproval | null {
       ...(typeof parsed.reviewArguments === 'string' &&
       Buffer.byteLength(parsed.reviewArguments, 'utf8') <= 262_144
         ? { reviewArguments: parsed.reviewArguments }
+        : {}),
+      ...(OrderReviewSchema.check(parsed.orderReview)
+        ? { orderReview: parsed.orderReview }
         : {}),
       allowSession: parsed.allowSession === true,
       allowAgent: parsed.allowAgent === true,

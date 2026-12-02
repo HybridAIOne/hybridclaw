@@ -169,3 +169,87 @@ test('aborts in-flight Telegram handlers during shutdown', async () => {
   expect(typingStart).toHaveBeenCalledTimes(1);
   expect(typingStop).toHaveBeenCalledTimes(1);
 });
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+const TEST_BOT_USER = {
+  id: 999001,
+  is_bot: true,
+  first_name: 'HybridClaw',
+  username: 'hybridclawbot',
+};
+
+test('concurrent initTelegram calls start a single polling loop', async () => {
+  const { callTelegramApi, runtime } = await importFreshTelegramRuntime();
+  const getMe = deferred<typeof TEST_BOT_USER>();
+  callTelegramApi.mockImplementation(
+    async (_token: string, method: string, _body?: unknown, signal?: AbortSignal) => {
+      if (method === 'getMe') return getMe.promise;
+      // Long poll that only ends on shutdown.
+      return await new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason), {
+          once: true,
+        });
+      });
+    },
+  );
+
+  const first = runtime.initTelegram(vi.fn());
+  const second = runtime.initTelegram(vi.fn());
+  getMe.resolve(TEST_BOT_USER);
+  await Promise.all([first, second]);
+  await vi.waitFor(() =>
+    expect(
+      callTelegramApi.mock.calls.filter(([, method]) => method === 'getUpdates'),
+    ).toHaveLength(1),
+  );
+
+  expect(
+    callTelegramApi.mock.calls.filter(([, method]) => method === 'getMe'),
+  ).toHaveLength(1);
+  await runtime.shutdownTelegram();
+});
+
+test('shutdown during getMe keeps polling from starting', async () => {
+  const { callTelegramApi, runtime } = await importFreshTelegramRuntime();
+  const getMe = deferred<typeof TEST_BOT_USER>();
+  callTelegramApi.mockImplementation(async (_token: string, method: string) => {
+    if (method === 'getMe') return getMe.promise;
+    return [];
+  });
+
+  const init = runtime.initTelegram(vi.fn());
+  await vi.waitFor(() => expect(callTelegramApi).toHaveBeenCalledTimes(1));
+  await runtime.shutdownTelegram();
+  getMe.resolve(TEST_BOT_USER);
+  await init;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(
+    callTelegramApi.mock.calls.filter(([, method]) => method === 'getUpdates'),
+  ).toHaveLength(0);
+});
+
+test('shutdown wakes a polling loop sleeping in retry backoff', async () => {
+  const { callTelegramApi, runtime } = await importFreshTelegramRuntime();
+  const pollFailed = deferred<void>();
+  callTelegramApi.mockImplementation(async (_token: string, method: string) => {
+    if (method === 'getMe') return TEST_BOT_USER;
+    pollFailed.resolve();
+    throw new Error('network down');
+  });
+
+  await runtime.initTelegram(vi.fn());
+  await pollFailed.promise;
+  const startedAt = Date.now();
+  await runtime.shutdownTelegram();
+
+  // The first retry backoff is 1.5 s; shutdown must not wait it out.
+  expect(Date.now() - startedAt).toBeLessThan(1_000);
+});

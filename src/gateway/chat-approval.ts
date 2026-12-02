@@ -57,6 +57,7 @@ export function extractGatewayChatApprovalEvent(
     ...(approval.reviewArguments
       ? { reviewArguments: approval.reviewArguments }
       : {}),
+    ...(approval.orderReview ? { orderReview: approval.orderReview } : {}),
     summary,
     allowSession: approval.allowSession === true,
     allowAgent: approval.allowAgent === true,

@@ -10,7 +10,16 @@
  * chooses and types. Passwords, codes, card numbers and sign-in names are
  * never written down, only that something was typed. The steps reach the
  * model only when the user asks it to remember how they did it.
+ *
+ * The gateway owns the time limit and says why a take-over ended; only its
+ * `handed_back` lets the tool tell the agent the user is done (or hand back
+ * steps). A time-out, a replacement or a lost take-over each get their own
+ * instruction, and an unknown reason is read as lost.
  */
+import {
+  TAKE_OVER_END_REASONS,
+  type TakeOverEndReason,
+} from '@hybridclaw/contracts/browser-take-over';
 import { asRecord } from '@hybridclaw/shared/primitive-values';
 
 export const TAKE_OVER_TOOL_NAME = 'browser_take_over';
@@ -18,8 +27,9 @@ export const TAKE_OVER_TOOL_NAME = 'browser_take_over';
 const POLL_MS = 1_000;
 // The phone has this long to open the browser before the agent gives up.
 const CONNECT_TIMEOUT_MS = 3 * 60_000;
-// The gateway's limit; the tool stops a little after it.
-const TAKE_OVER_TIMEOUT_MS = 10 * 60_000 + 15_000;
+// The gateway owns the time limit and reports `timed_out`; the tool stops
+// this long after the limit the gateway gave it, in case that report is lost.
+const TIMEOUT_GRACE_MS = 15_000;
 const MAX_STEPS = 120;
 // A phone's portrait shape in CSS pixels. The stream pictures the whole window,
 // and Chrome's window is at least 500 wide, so a narrower page would leave an
@@ -227,6 +237,12 @@ function pageUrl(raw: unknown): string {
   }
 }
 
+// A reason this build does not know is treated as the gateway not knowing
+// the take-over: never as the user handing it back.
+function endReason(raw: unknown): TakeOverEndReason {
+  return TAKE_OVER_END_REASONS.find((reason) => reason === raw) ?? 'lost';
+}
+
 async function streamPort(deps: TakeOverDeps): Promise<number> {
   let status = await deps.browser('stream', ['status']);
   if (status.success && asRecord(status.data)?.enabled !== true) {
@@ -275,7 +291,10 @@ export async function runBrowserTakeOver(
       }),
     ) ?? {};
   const id = text(opened.id, 64);
-  if (!id) throw new Error('the gateway did not open the take-over');
+  const limitMs = Number(opened.expiresInSeconds) * 1000;
+  if (!id || !(limitMs > 0)) {
+    throw new Error('the gateway did not open the take-over');
+  }
 
   await deps.browser('set', [
     'viewport',
@@ -287,6 +306,7 @@ export async function runBrowserTakeOver(
   let lastUrl = '';
   let lastTitle = '';
   let state = 'waiting';
+  let ended: TakeOverEndReason | null = null;
   let remember = false;
   const started = deps.now();
   try {
@@ -311,12 +331,19 @@ export async function runBrowserTakeOver(
       const status =
         asRecord(await deps.gateway('/api/browser/take-over/status', { id })) ??
         {};
-      state = text(status.state, 16) || 'finished';
-      remember = status.remember === true;
-      if (state === 'finished') break;
+      if (status.state === 'waiting' || status.state === 'active') {
+        state = status.state;
+      } else {
+        ended = endReason(status.reason);
+        remember = ended === 'handed_back' && status.remember === true;
+        break;
+      }
       const elapsed = deps.now() - started;
       if (state === 'waiting' && elapsed > CONNECT_TIMEOUT_MS) break;
-      if (elapsed > TAKE_OVER_TIMEOUT_MS) break;
+      if (elapsed > limitMs + TIMEOUT_GRACE_MS) {
+        ended = 'timed_out';
+        break;
+      }
       await deps.sleep(POLL_MS);
     }
   } finally {
@@ -334,30 +361,45 @@ export async function runBrowserTakeOver(
   }
 
   const page = { url: lastUrl, title: lastTitle };
-  if (state === 'waiting') {
+  if (state === 'waiting' && ended !== 'replaced') {
     return {
       taken_over: false,
+      ended: ended ?? 'timed_out',
       ...page,
       next: 'The handoff expired before the browser was opened. Tell the user it expired and they can ask to take over again.',
     };
   }
-  if (state !== 'finished') {
+  if (ended === 'replaced') {
+    return {
+      taken_over: state !== 'waiting',
+      ended,
+      ...page,
+      next: 'A newer take-over of this chat replaced this one, so the user is driving the browser there. Do not touch the browser and do not continue the task from this call; stop here.',
+    };
+  }
+  // Timed out or lost: the user never said they were done.
+  if (ended !== 'handed_back') {
     return {
       taken_over: true,
-      timed_out: true,
+      ended: ended ?? 'lost',
       ...page,
-      next: 'The take-over ran out of time. Look at the page with browser_snapshot before you continue.',
+      next:
+        ended === 'timed_out'
+          ? 'The take-over ran out of time before the user said they were done; they may still be in the middle of it. Look at the page with browser_snapshot. Continue only if it shows the step is done; otherwise tell the user in one short sentence that it timed out and stop.'
+          : 'The take-over was lost (the gateway restarted) before the user said they were done. Look at the page with browser_snapshot. Continue only if it shows the step is done; otherwise tell the user in one short sentence and stop.',
     };
   }
   if (!remember) {
     return {
       taken_over: true,
+      ended,
       ...page,
       next: 'The user handed the browser back. Check the page with browser_snapshot. If the same verification step remains, name the available options and wait for the user to request another handoff. Otherwise continue the task.',
     };
   }
   return {
     taken_over: true,
+    ended,
     remember: true,
     ...page,
     steps: describeSteps(steps),

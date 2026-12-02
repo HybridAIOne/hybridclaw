@@ -7,11 +7,13 @@ import fs from 'node:fs';
 import type http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { ChatHistoryResponse } from '../console/src/api/chat-types.js';
 import type { ChatMessage } from '../container/src/types.js';
 import {
   GATEWAY_PROACTIVE_PATH,
+  type GatewayMediaItem,
   type GatewayProactivePullResponse,
 } from '../src/gateway/gateway-types.js';
 import {
@@ -103,6 +105,13 @@ function scriptedAgent(body: ModelRequestBody): Record<string, unknown> {
   if (command) return toolCall('bash', { command }, body.tools);
   const readPath = /READ: (\S+)/.exec(text)?.[1];
   if (readPath) return toolCall('read', { path: readPath }, body.tools);
+  const documentPaths = /^DocumentMediaPaths: (.+)$/m.exec(text)?.[1];
+  if (documentPaths) {
+    const [attachmentPath] = JSON.parse(documentPaths) as string[];
+    if (attachmentPath) {
+      return toolCall('read', { path: attachmentPath }, body.tools);
+    }
+  }
   return { role: 'assistant', content: 'ok' };
 }
 
@@ -221,6 +230,24 @@ async function chat(
   );
   expect(body.status, JSON.stringify(body)).toBe('success');
   return String(body.result ?? '');
+}
+
+function upload(
+  gateway: Gateway,
+  filename: string,
+  mimeType: string,
+  body: Buffer<ArrayBuffer>,
+): Promise<Response> {
+  return fetch(`${gateway.url}/api/media/upload`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${WEB_API_TOKEN}`,
+      'Content-Type': mimeType,
+      'X-Hybridclaw-Filename': encodeURIComponent(filename),
+    },
+    body,
+    signal: AbortSignal.timeout(10_000),
+  });
 }
 
 /** The checkout CLI against a gateway's data dir, as an operator runs it. */
@@ -505,6 +532,103 @@ describe.runIf(RUN)('host-sandbox runtime libraries outside the npm tarball', ()
       },
       TURN_TIMEOUT_MS,
     );
+
+    test(
+      'web chat hands the original multipart email to the agent',
+      async () => {
+        if (!gateway) throw new Error('gateway did not start');
+        const pdf = await PDFDocument.create();
+        pdf.addPage();
+        const attachment = Buffer.from(await pdf.save());
+        const boundary = 'hybridclaw-test-boundary';
+        const email = Buffer.from(
+          [
+            'From: sender@example.test',
+            'To: receiver@example.test',
+            'Subject: Synthetic multipart email',
+            'MIME-Version: 1.0',
+            `Content-Type: multipart/mixed; boundary="${boundary}"`,
+            '',
+            `--${boundary}`,
+            'Content-Type: text/plain; charset=UTF-8',
+            '',
+            'A small PDF is attached.',
+            `--${boundary}`,
+            'Content-Type: application/pdf',
+            'Content-Disposition: attachment; filename="sample.pdf"',
+            'Content-Transfer-Encoding: base64',
+            '',
+            ...(attachment.toString('base64').match(/.{1,76}/g) ?? []),
+            `--${boundary}--`,
+            '',
+          ].join('\r\n'),
+        );
+
+        const response = await upload(
+          gateway,
+          'original email.eml',
+          'message/rfc822',
+          email,
+        );
+        const uploaded = await response.text();
+        expect(response.status, uploaded).toBe(200);
+        const { media } = JSON.parse(uploaded) as { media: GatewayMediaItem };
+        expect(media).toMatchObject({
+          filename: 'original-email.eml',
+          mimeType: 'message/rfc822',
+          sizeBytes: email.length,
+        });
+        expect(path.dirname(path.dirname(media.path ?? ''))).toBe(
+          path.join(gateway.dataDir, 'data', 'uploaded-media-cache'),
+        );
+
+        const download = await fetch(`${gateway.url}${media.url}`, {
+          headers: { Authorization: `Bearer ${WEB_API_TOKEN}` },
+          signal: AbortSignal.timeout(10_000),
+        });
+        expect(download.status).toBe(200);
+        expect(download.headers.get('content-disposition')).toMatch(
+          /^attachment;/,
+        );
+        expect(Buffer.from(await download.arrayBuffer())).toEqual(email);
+
+        const before = modelRequests.length;
+        const result = await post<{ status: string }>(gateway, '/api/chat', {
+          sessionId: 'host-runtime-email-upload',
+          agentId: 'main',
+          content: 'Read the attached original email.',
+          media: [media],
+        });
+        expect(result.status).toBe('success');
+        const toolReply = modelRequests
+          .slice(before)
+          .flatMap((request) => request.messages)
+          .find((message) => message.role === 'tool');
+        expect(messageText(toolReply)).toBe(email.toString('utf8'));
+      },
+      TURN_TIMEOUT_MS,
+    );
+
+    test('web chat email uploads retain the media type and size limits', async () => {
+      if (!gateway) throw new Error('gateway did not start');
+      const unsupported = await upload(
+        gateway,
+        'unsupported.eml',
+        'text/html',
+        Buffer.from('<p>HTML</p>'),
+      );
+      expect(unsupported.status).toBe(415);
+      await unsupported.arrayBuffer();
+
+      const oversized = await upload(
+        gateway,
+        'oversized.eml',
+        'message/rfc822',
+        Buffer.alloc(20 * 1024 * 1024 + 1),
+      );
+      expect(oversized.status).toBe(413);
+      await oversized.arrayBuffer();
+    });
 
     test(
       'the bundled gateway previews a referenced PDF',

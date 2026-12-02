@@ -159,6 +159,7 @@ import {
   type EscalationTarget,
   normalizeEscalationTarget,
 } from './types.js';
+import type { WooCheckout } from './woo-checkout.js';
 
 export type {
   NetworkPolicyAction,
@@ -284,6 +285,7 @@ export interface ApprovalPrelude {
   approvedToolCall?: {
     toolName: string;
     argsJson: string;
+    reviewedOrderFingerprint?: string;
     /** The user's boost answer the repeated call carries (`boost-offers.ts`). */
     boost?: BoostAnswer;
   };
@@ -292,6 +294,7 @@ export interface ApprovalPrelude {
 }
 
 export interface ToolApprovalEvaluation {
+  checkoutOrder?: Extract<WooCheckout, { status: 'ready' }>;
   approvalObservation?: ApprovalObservation;
   approvalUnavailable?: boolean;
   baseTier: ApprovalTier;
@@ -330,6 +333,8 @@ export interface ToolCallContext {
     escalationTarget?: EscalationTarget;
     now?: Date;
     fileWriteReplanAvailable?: boolean;
+    checkoutOrder?: Extract<WooCheckout, { status: 'ready' | 'unavailable' }>;
+    reviewedOrderFingerprint?: string;
   };
   args: Record<string, unknown>;
   policy: ApprovalPolicyConfig;
@@ -1463,6 +1468,9 @@ function buildEvaluation(
     decision: nextDecision,
     actionKey: classified.actionKey,
     fingerprint,
+    ...(context.params.checkoutOrder?.status === 'ready'
+      ? { checkoutOrder: context.params.checkoutOrder }
+      : {}),
     ...(overrides.requestId ? { requestId: overrides.requestId } : {}),
     ...(typeof overrides.expiresAtMs === 'number'
       ? { expiresAtMs: overrides.expiresAtMs }
@@ -1608,12 +1616,14 @@ export const approvalRules: Record<ApprovalRuleName, ApprovalRule> = {
 
   fingerprint(context) {
     const classified = requireClassified(context);
+    const order = context.params.checkoutOrder;
     context.fingerprint = stableHash(
       [
         context.params.toolName,
         classified.actionKey,
         normalizePreview(classified.commandPreview),
         normalizeText(JSON.stringify(context.args)),
+        ...(order?.status === 'ready' ? [order.digest] : []),
       ].join('|'),
     );
     return nextRule();
@@ -1755,8 +1765,14 @@ export const approvalRules: Record<ApprovalRuleName, ApprovalRule> = {
   red_one_shot(context) {
     if (!isRedRuleActive(context)) return nextRule();
     const fingerprint = requireFingerprint(context);
-    if (!context.helpers.hasOneShotFingerprint(fingerprint)) return nextRule();
-    context.helpers.consumeOneShotFingerprint(fingerprint);
+    if (context.params.checkoutOrder?.status === 'ready') {
+      if (context.params.reviewedOrderFingerprint !== fingerprint)
+        return nextRule();
+    } else {
+      if (!context.helpers.hasOneShotFingerprint(fingerprint))
+        return nextRule();
+      context.helpers.consumeOneShotFingerprint(fingerprint);
+    }
     context.tier = requirePinned(context) ? 'red' : 'yellow';
     context.decision = 'approved_once';
     return nextRule();
@@ -2463,7 +2479,9 @@ export class TrustedAgentApprovalRuntime {
     let mode: ApprovalMode = requestedMode;
     this.pending.delete(target.id);
     this.persistPendingApprovals();
-    if (requestedMode === 'session') {
+    if (target.reviewedOrder) {
+      mode = 'once';
+    } else if (requestedMode === 'session') {
       if (target.pinned) {
         // Pinned-red actions are never session-trusted. Approve only this single run.
         this.oneShotFingerprints.add(target.fingerprint);
@@ -2515,6 +2533,9 @@ export class TrustedAgentApprovalRuntime {
             approvedToolCall: {
               toolName: target.toolName,
               argsJson: target.argsJson,
+              ...(target.reviewedOrder
+                ? { reviewedOrderFingerprint: target.fingerprint }
+                : {}),
             },
           }
         : {}),
@@ -2547,13 +2568,37 @@ export class TrustedAgentApprovalRuntime {
   }
 
   evaluateToolCall(params: ToolCallContext['params']): ToolApprovalEvaluation {
+    const helpers = this.createToolCallContextHelpers();
+    const order = params.checkoutOrder;
+    if (order) {
+      helpers.classifyAction = () => {
+        const checkout =
+          order.status === 'ready'
+            ? {
+                kind: 'purchase' as const,
+                url: order.url,
+                host: new URL(order.url).hostname,
+                label: order.label,
+              }
+            : { kind: 'purchase' as const, url: '', host: '', label: '' };
+        const action = this.classifyBrowserPurchase(checkout);
+        return order.status === 'ready'
+          ? action
+          : {
+              ...action,
+              hardDeny: true,
+              reason:
+                'the final order details could not be verified. Review and finish checkout on the store’s website.',
+            };
+      };
+    }
     const context: ToolCallContext = {
       params,
       args: parseJsonObject(params.argsJson),
       policy: this.loadedPolicy,
       outOfBoundByAutonomy: false,
       escalationTarget: normalizeEscalationTarget(params.escalationTarget),
-      helpers: this.createToolCallContextHelpers(),
+      helpers,
     };
     return runApprovalRulePipeline(context).evaluation;
   }

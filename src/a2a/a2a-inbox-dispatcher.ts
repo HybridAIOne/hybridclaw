@@ -75,9 +75,9 @@ type DispatchOutcome =
 let a2aInboxDispatchProcessorTimer: ReturnType<typeof setInterval> | null =
   null;
 let a2aInboxDispatchProcessorRunning = false;
-// Items this process is dispatching right now. A persisted `running` item that
-// is not in here was left by a process that stopped mid-dispatch.
-const dispatchingItemIds = new Set<string>();
+// A `running` item started before this process loaded was interrupted by a
+// crash or restart: no dispatch of this process owns it.
+const PROCESS_LOADED_AT = new Date().toISOString();
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -453,7 +453,6 @@ async function processA2AInboxDispatchItem(
     dispatchRunId,
   };
   persistA2AInboxDispatchItem(running);
-  dispatchingItemIds.add(running.id);
   recordDispatchAudit({
     item: running,
     eventType: 'a2a.dispatch.start',
@@ -531,30 +530,7 @@ async function processA2AInboxDispatchItem(
       nextAttemptAt: retry ? next.nextAttemptAt : undefined,
     });
     return retry ? 'retried' : 'failed';
-  } finally {
-    dispatchingItemIds.delete(running.id);
   }
-}
-
-/**
- * Fails items a stopped process left `running`. They are not dispatched again:
- * the recipient agent may already have acted on them (same rule as
- * interrupted task runs and stale delegation jobs). Left alone they would stay
- * `running` forever and keep counting toward the thread's loop budget.
- */
-export function failInterruptedA2AInboxDispatches(now = new Date()): number {
-  let failed = 0;
-  for (const item of listA2AInboxDispatchItems({ status: 'running' })) {
-    if (dispatchingItemIds.has(item.id)) continue;
-    markTerminal({
-      item,
-      status: 'failed',
-      now,
-      reason: 'The gateway stopped during dispatch.',
-    });
-    failed += 1;
-  }
-  return failed;
 }
 
 export async function processA2AInboxDispatchQueue(
@@ -615,6 +591,38 @@ export async function processA2AInboxDispatchQueue(
   return result;
 }
 
+/**
+ * Settles items an earlier process left `running`. They fail rather than
+ * retry (implementation call, 2026-11-09; owner review pending): the
+ * interrupted turn may already have acted, and a dispatch is not retry-safe
+ * once it started.
+ */
+export function failInterruptedA2AInboxDispatches(now = new Date()): number {
+  const interrupted = listA2AInboxDispatchItems({ status: 'running' }).filter(
+    (item) => (item.startedAt ?? '') < PROCESS_LOADED_AT,
+  );
+  const reason = 'Dispatch was interrupted by a gateway restart.';
+  for (const item of interrupted) {
+    const failedAt = now.toISOString();
+    const failed: A2AInboxDispatchItem = {
+      ...item,
+      status: 'failed',
+      updatedAt: failedAt,
+      nextAttemptAt: failedAt,
+      failedAt,
+      lastError: reason,
+    };
+    persistA2AInboxDispatchItem(failed);
+    recordDispatchAudit({
+      item: failed,
+      eventType: 'a2a.dispatch.failed',
+      reason,
+      attempts: failed.attempts,
+    });
+  }
+  return interrupted.length;
+}
+
 async function drainA2AInboxDispatch(
   source: 'startup' | 'interval',
   dispatch: A2AInboxDispatchHandler,
@@ -628,6 +636,7 @@ async function drainA2AInboxDispatch(
   }
   a2aInboxDispatchProcessorRunning = true;
   try {
+    if (source === 'startup') failInterruptedA2AInboxDispatches();
     const result = await processA2AInboxDispatchQueue({ dispatch });
     if (result.processed > 0) {
       logger.info({ source, ...result }, 'A2A inbox dispatch queue drained');
@@ -644,13 +653,6 @@ export function startA2AInboxDispatchProcessor(
   intervalMs = A2A_INBOX_DISPATCH_DRAIN_INTERVAL_MS,
 ): void {
   stopA2AInboxDispatchProcessor();
-  const interrupted = failInterruptedA2AInboxDispatches();
-  if (interrupted > 0) {
-    logger.warn(
-      { interrupted },
-      'Failed A2A inbox dispatches interrupted by a gateway stop',
-    );
-  }
   const normalizedIntervalMs =
     parsePositiveInteger(intervalMs) ?? A2A_INBOX_DISPATCH_DRAIN_INTERVAL_MS;
   void drainA2AInboxDispatch('startup', dispatch);

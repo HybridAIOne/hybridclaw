@@ -257,12 +257,14 @@ export function createEmailConnectionManager(
   const persistedCursorState = new Map<string, PersistedFolderCursorState>();
 
   let client: ImapFlow | null = null;
-  let started = false;
-  let stopped = false;
+  // The run started by start(), null while stopped. Client handlers and an
+  // in-flight connect check their own run, so stop→start never lets a
+  // superseded connect install its client into the new run.
+  let activeRun: symbol | null = null;
   let reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
-  let connectingPromise: Promise<void> | null = null;
+  let connecting: { run: symbol; promise: Promise<void> } | null = null;
   let stateLoaded = false;
 
   const clearPollTimer = (): void => {
@@ -315,7 +317,7 @@ export function createEmailConnectionManager(
   const scheduleReconnect = (reason: string, error?: unknown): void => {
     clearPollTimer();
     void closeClient();
-    if (stopped || reconnectTimer) return;
+    if (!activeRun || reconnectTimer) return;
 
     const delayMs = reconnectDelayMs;
     reconnectDelayMs = Math.min(reconnectDelayMs * 2, MAX_RECONNECT_DELAY_MS);
@@ -350,14 +352,15 @@ export function createEmailConnectionManager(
         `Email IMAP reconnect scheduled in ${formatReconnectDelay(delayMs)}.`,
       );
     }
+    const run = activeRun;
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
-      void connect().catch(() => {});
+      void connect(run).catch(() => {});
     }, delayMs);
   };
 
   const scheduleNextPoll = (): void => {
-    if (stopped || pollTimer) return;
+    if (!activeRun || pollTimer) return;
     pollTimer = setTimeout(
       () => {
         pollTimer = null;
@@ -520,7 +523,7 @@ export function createEmailConnectionManager(
   };
 
   const pollInbox = async (): Promise<void> => {
-    if (stopped) return;
+    if (!activeRun) return;
 
     try {
       if (!client) {
@@ -537,11 +540,16 @@ export function createEmailConnectionManager(
     }
   };
 
-  const connect = async (): Promise<void> => {
-    if (stopped) return;
-    if (connectingPromise) return connectingPromise;
+  // `initial` is the connect start() awaits: an unexpected failure there
+  // (bad credentials, TLS misconfiguration) rejects start() without
+  // scheduling retries, so a rejected login is not replayed until lockout.
+  const connect = async (run: symbol, initial = false): Promise<void> => {
+    const pending = connecting;
+    if (pending?.run === run) return pending.promise;
+    if (pending) await pending.promise.catch(() => {});
+    if (activeRun !== run) return;
 
-    connectingPromise = (async () => {
+    const promise = (async () => {
       const nextClient = new ImapFlow({
         host: config.imapHost,
         port: config.imapPort,
@@ -554,16 +562,16 @@ export function createEmailConnectionManager(
       });
 
       nextClient.on('close', () => {
-        if (stopped) return;
+        if (activeRun !== run) return;
         scheduleReconnect('client-closed');
       });
       nextClient.on('error', (error) => {
-        if (stopped) return;
+        if (activeRun !== run) return;
         scheduleReconnect('client-error', error);
       });
 
       await nextClient.connect();
-      if (stopped) {
+      if (activeRun !== run) {
         await nextClient.logout().catch(() => {});
         return;
       }
@@ -574,34 +582,43 @@ export function createEmailConnectionManager(
       await pollInbox();
     })()
       .catch((error) => {
-        scheduleReconnect('connect-error', error);
-        if (!isExpectedTransportError(error)) {
-          throw error;
-        }
+        const expected = isExpectedTransportError(error);
+        if (initial && !expected) throw error;
+        if (activeRun === run) scheduleReconnect('connect-error', error);
+        if (!expected) throw error;
       })
       .finally(() => {
-        connectingPromise = null;
+        if (connecting?.promise === promise) connecting = null;
       });
+    connecting = { run, promise };
 
-    await connectingPromise;
+    await promise;
+  };
+
+  const resetRun = async (): Promise<void> => {
+    activeRun = null;
+    clearPollTimer();
+    clearReconnectTimer();
+    persistedCursorState.clear();
+    stateLoaded = false;
+    await closeClient();
   };
 
   return {
     async start(): Promise<void> {
-      if (started) return;
-      started = true;
-      stopped = false;
-      await connect();
+      if (activeRun) return;
+      const run = Symbol('email-connection-run');
+      activeRun = run;
+      try {
+        await connect(run, true);
+      } catch (error) {
+        if (activeRun === run) await resetRun();
+        throw error;
+      }
     },
     async stop(): Promise<void> {
-      if (stopped) return;
-      stopped = true;
-      started = false;
-      clearPollTimer();
-      clearReconnectTimer();
-      persistedCursorState.clear();
-      stateLoaded = false;
-      await closeClient();
+      if (!activeRun) return;
+      await resetRun();
     },
   };
 }

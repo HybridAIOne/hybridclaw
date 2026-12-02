@@ -8,7 +8,7 @@ import {
 } from '../config/runtime-config-revisions.js';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import {
-  createSuspendedSession,
+  createSuspendedSessionIfFree,
   emitInteractionNeededEvent,
 } from '../gateway/interactive-escalation.js';
 import { logger } from '../logger.js';
@@ -365,7 +365,7 @@ function createWebhookEscalation(
   const sessionId = resolveItemSessionId(item);
   const runId = resolveItemRunId(item, 'a2a-webhook');
   const approvalId = `a2a-webhook-${item.envelope.id}`;
-  const session = createSuspendedSession({
+  const session = createSuspendedSessionIfFree({
     sessionId,
     approvalId,
     prompt: [
@@ -389,7 +389,7 @@ function createWebhookEscalation(
     skillId: 'a2a.webhook-outbound',
     escalationTarget: item.escalationTarget,
   });
-  emitInteractionNeededEvent({ session, runId });
+  if (session) emitInteractionNeededEvent({ session, runId });
 }
 
 function failWebhookItem(

@@ -1,8 +1,10 @@
 /**
  * Gateway claims coordinate human responses across transports, never tool consent.
- * A failed or interrupted dispatch retains its claim until expiry; restart cannot
- * turn an ambiguous handoff into a retry. OpenAI pauses retain gateway-selected
- * dispatch context; HTTP answers cannot replace it. The worker validates tools.
+ * Execution that settles without accepting dispatched nothing, so its claim rolls
+ * back and the answer can be resent. After acceptance a failure keeps the claim
+ * handed off, and a restart mid-window retains it until expiry: neither turns an
+ * ambiguous handoff into a retry. OpenAI pauses retain gateway-selected dispatch
+ * context; HTTP answers cannot replace it. The worker validates tools.
  */
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import type { GatewayChatRequest, GatewayChatResult } from './gateway-types.js';
@@ -12,6 +14,7 @@ import {
   handoffPendingApprovalClaim,
   isPendingApprovalClaim,
   type PendingApprovalClaim,
+  rollbackPendingApprovalClaim,
   setPendingApproval,
 } from './pending-approvals.js';
 
@@ -68,13 +71,20 @@ export function coordinateGatewayApproval(
     const resumed = executionContext
       ? { ...request, ...executionContext }
       : request;
-    const result = await execute(resumed, () => {
-      if (claim && !handoffPendingApprovalClaim(claim))
-        throw new GatewayRequestError(
-          409,
-          'This approval is no longer pending.',
-        );
-    });
+    let accepted = false;
+    let result: GatewayChatResult;
+    try {
+      result = await execute(resumed, () => {
+        if (claim && !handoffPendingApprovalClaim(claim))
+          throw new GatewayRequestError(
+            409,
+            'This approval is no longer pending.',
+          );
+        accepted = true;
+      });
+    } finally {
+      if (claim && !accepted) rollbackPendingApprovalClaim(claim);
+    }
     // OpenAI callers resume via structured /api/chat answers in the same session.
     if (request.channelId === 'openai' && result.pendingApproval) {
       const approval = result.pendingApproval;

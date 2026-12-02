@@ -203,11 +203,15 @@ test('relays frames and the page out and only known input in, then reports the o
 
   expect(
     (await post(takeOver.TAKE_OVER_STATUS_PATH, { id })).body,
-  ).toEqual({ state: 'active', remember: false });
+  ).toEqual({ state: 'active' });
   await post(takeOver.TAKE_OVER_FINISH_PATH, { id, remember: true });
   expect(
     (await post(takeOver.TAKE_OVER_STATUS_PATH, { id })).body,
-  ).toEqual({ state: 'finished', remember: true });
+  ).toEqual({ state: 'ended', reason: 'handed_back', remember: true });
+  // A retried tap answers as the first did, and audits once.
+  expect(
+    (await post(takeOver.TAKE_OVER_FINISH_PATH, { id, remember: false })).body,
+  ).toEqual({ finished: true, remember: true });
   await vi.waitFor(() => expect(phone.readyState).toBe(WebSocket.CLOSED));
   expect(audits.map((event) => event.type)).toEqual([
     'browser.take_over_started',
@@ -279,4 +283,56 @@ test.each([
   });
   expect(opened.status).toBe(409);
   expect(String(opened.body.error)).toContain('browser_sign_in');
+});
+
+test.each([
+  ['replaced by a newer take-over in the chat', 'replaced'],
+  ['unknown to the gateway', 'lost'],
+])('a take-over %s ends as %s, never as handed back', async (_label, reason) => {
+  const first = await post(takeOver.TAKE_OVER_OPEN_PATH, {
+    sessionId: 'main-abc',
+    port: browserPort,
+  });
+  await post(takeOver.TAKE_OVER_OPEN_PATH, {
+    sessionId: 'main-abc',
+    port: browserPort,
+  });
+  const id = reason === 'replaced' ? first.body.id : 'unknown-id';
+  expect((await post(takeOver.TAKE_OVER_STATUS_PATH, { id })).body).toEqual({
+    state: 'ended',
+    reason,
+    remember: false,
+  });
+});
+
+test('the gateway times a take-over out and says so to the worker', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const opened = await post(takeOver.TAKE_OVER_OPEN_PATH, {
+      sessionId: 'main-abc',
+      port: browserPort,
+    });
+    const id = opened.body.id;
+    vi.setSystemTime(
+      Date.now() + Number(opened.body.expiresInSeconds) * 1000 + 1,
+    );
+    expect((await post(takeOver.TAKE_OVER_STATUS_PATH, { id })).body).toEqual({
+      state: 'ended',
+      reason: 'timed_out',
+      remember: false,
+    });
+    // The phone can no longer finish it as a hand-back.
+    expect(
+      (await post(takeOver.TAKE_OVER_FINISH_PATH, { id, remember: true }))
+        .status,
+    ).toBe(404);
+    expect(audits).toContainEqual(
+      expect.objectContaining({
+        type: 'browser.take_over_ended',
+        reason: 'timed_out',
+      }),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });

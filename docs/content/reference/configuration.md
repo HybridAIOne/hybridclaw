@@ -13,6 +13,12 @@ pressure), it falls back to detecting config changes via periodic stat
 polling. One-shot CLI commands read the config once at startup and do not
 watch the file.
 
+A client with an older schema can read compatible settings, such as the
+gateway URL, from a newer `config.json` at startup. The client leaves the file
+and its revision history intact. Edits, reloads, and revision restores require
+a HybridClaw version that supports the schema on disk. Older supported schemas
+migrate at startup.
+
 Use `config.example.json` as the reference shape when you need to inspect the
 full runtime config surface before editing your local file.
 

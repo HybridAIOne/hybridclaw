@@ -17,9 +17,16 @@ const SIGNAL_LINK_URI_RE = /sgnl:\/\/linkdevice\?[^\s"'<>]+/i;
 const SIGNAL_LINK_URI_GLOBAL_RE = /sgnl:\/\/linkdevice\?[^\s"'<>]+/gi;
 const OUTPUT_LIMIT = 8_000;
 
-let activeLinkProcess: ChildProcess | null = null;
-let activeTimeout: NodeJS.Timeout | null = null;
-let capturedOutput = '';
+// One `signal-cli link` run. Its child's handlers write pairing state only
+// while it is still the active flow, so a killed or replaced child that
+// closes late cannot overwrite a newer flow's QR or status.
+interface SignalLinkFlow {
+  child: ChildProcess;
+  output: string;
+  timeout: NodeJS.Timeout | null;
+}
+
+let activeFlow: SignalLinkFlow | null = null;
 
 function normalizeSignalCliPath(value: unknown): string {
   const normalized = String(value || '').trim();
@@ -47,9 +54,10 @@ function renderPairingQrText(uri: string): string {
   return pairingQrText;
 }
 
-function appendOutput(chunk: Buffer | string): void {
-  capturedOutput = `${capturedOutput}${String(chunk)}`.slice(-OUTPUT_LIMIT);
-  const match = SIGNAL_LINK_URI_RE.exec(capturedOutput);
+function appendOutput(flow: SignalLinkFlow, chunk: Buffer | string): void {
+  if (activeFlow !== flow) return;
+  flow.output = `${flow.output}${String(chunk)}`.slice(-OUTPUT_LIMIT);
+  const match = SIGNAL_LINK_URI_RE.exec(flow.output);
   if (!match) return;
 
   const pairingUri = match[0];
@@ -67,16 +75,12 @@ function redactPairingUris(value: string): string {
   );
 }
 
-function clearActiveTimeout(): void {
-  if (!activeTimeout) return;
-  clearTimeout(activeTimeout);
-  activeTimeout = null;
-}
-
-function clearActiveProcess(process: ChildProcess): void {
-  if (activeLinkProcess !== process) return;
-  activeLinkProcess = null;
-  clearActiveTimeout();
+/** Ends `flow` if it is still active; returns whether it was. */
+function endFlow(flow: SignalLinkFlow): boolean {
+  if (activeFlow !== flow) return false;
+  activeFlow = null;
+  if (flow.timeout) clearTimeout(flow.timeout);
+  return true;
 }
 
 export function getSignalLinkState(): SignalPairingState {
@@ -127,7 +131,7 @@ export function startSignalLink(params?: {
   cliPath?: string;
   deviceName?: string;
 }): SignalPairingState {
-  if (activeLinkProcess && !activeLinkProcess.killed) {
+  if (activeFlow) {
     return getSignalPairingState();
   }
 
@@ -138,39 +142,38 @@ export function startSignalLink(params?: {
   }
 
   const deviceName = normalizeDeviceName(params?.deviceName);
-  capturedOutput = '';
   setSignalPairingStarting();
 
   const child = spawn(cliPath, ['link', '-n', deviceName], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  activeLinkProcess = child;
+  const flow: SignalLinkFlow = { child, output: '', timeout: null };
+  activeFlow = flow;
 
-  child.stdout?.on('data', appendOutput);
-  child.stderr?.on('data', appendOutput);
+  child.stdout?.on('data', (chunk) => appendOutput(flow, chunk));
+  child.stderr?.on('data', (chunk) => appendOutput(flow, chunk));
   child.on('error', (error) => {
-    clearActiveProcess(child);
+    if (!endFlow(flow)) return;
     setSignalPairingError(error.message);
   });
   child.on('close', (code) => {
-    clearActiveProcess(child);
+    if (!endFlow(flow)) return;
     if (code === 0) {
       setSignalPairingComplete();
       return;
     }
-    if (getSignalPairingState().status === 'error') return;
     setSignalPairingError(
-      redactPairingUris(capturedOutput).trim() ||
+      redactPairingUris(flow.output).trim() ||
         `signal-cli link exited with code ${code ?? 'unknown'}.`,
     );
   });
 
-  activeTimeout = setTimeout(() => {
-    if (activeLinkProcess !== child) return;
+  flow.timeout = setTimeout(() => {
+    if (!endFlow(flow)) return;
     child.kill('SIGTERM');
     setSignalPairingError('Signal linked-device QR expired. Start a new link.');
   }, SIGNAL_LINK_TIMEOUT_MS);
-  activeTimeout.unref();
+  flow.timeout.unref();
 
   return getSignalPairingState();
 }

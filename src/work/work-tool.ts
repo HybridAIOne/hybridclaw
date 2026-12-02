@@ -3,7 +3,6 @@
  * Retrieval requires the verified turn user and agent, never a model-supplied owner.
  * Models cannot write completion, delivery, or seen receipts.
  */
-import type { ToolErrorCode } from '@hybridclaw/contracts/tool-error-code';
 import { SILENT_REPLY_TOKEN } from '../agent/silent-reply.js';
 import { getSessionById } from '../memory/db.js';
 import { currentTurnUser } from '../session/turn-user.js';
@@ -38,7 +37,6 @@ export function runWorkTool(body: unknown): {
   ok: boolean;
   result?: string;
   error?: string;
-  errorCode?: ToolErrorCode;
 } {
   try {
     if (!isRecord(body) || typeof body.sessionId !== 'string')
@@ -100,9 +98,12 @@ export function runWorkTool(body: unknown): {
     // The first reason is immutable; later calls cannot rewrite why this run acted.
     if (current.rationale !== null)
       return {
-        ok: false,
-        error: 'The reason is already recorded. Retrieve it with get.',
-        errorCode: 'ALREADY_EXISTS',
+        ok: true,
+        result: JSON.stringify({
+          id: current.id,
+          recorded: true,
+          alreadyRecorded: true,
+        }),
       };
     updateWork(current.id, (work) => {
       work.rationale = rationale;
@@ -131,5 +132,5 @@ export function workPrompt(prompt: string, noticeEvidence = false): string {
       'as the primary evidence when other findings merely add context. For a non-mail event use event:<source-reference>. ' +
       `Never guess a missing reference. If nothing qualifies, leave the work unrecorded and return only ${SILENT_REPLY_TOKEN}.`
     : 'If no evidence is available, record an empty evidence list and state the gap in the reason.';
-  return `${prompt}\n\nBefore suggesting or preparing something, use work(record) to save the concrete reason and the supporting evidence you actually read (source identifiers or URLs plus a short factual summary). Do this before taking the action. One work id links this run, its action receipts, prepared files, chat reply and alert. Do not invent evidence. ${evidenceRule} When asked why a suggestion was made, use work(get) or work(list) and explain the recorded reason; say when it was not recorded. A completed run, a saved reply, an attempted notification, transport acceptance and the user seeing it are separate facts.`;
+  return `${prompt}\n\nBefore suggesting or preparing something, call work(record) once per run to save the concrete reason and the supporting evidence you actually read (source identifiers or URLs plus a short factual summary). Once it succeeds, use work(get) if you need to retrieve the record. One work id links this run, its action receipts, prepared files, chat reply and alert. Do not invent evidence. ${evidenceRule} When asked why a suggestion was made, use work(get) or work(list) and explain the recorded reason; say when it was not recorded. A completed run, a saved reply, an attempted notification, transport acceptance and the user seeing it are separate facts.`;
 }

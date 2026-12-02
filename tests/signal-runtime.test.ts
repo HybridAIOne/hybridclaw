@@ -108,6 +108,27 @@ test('uses configured reconnect interval as Signal stream retry base delay', asy
   expect(runtime.aborts.at(-1)).toHaveBeenCalledTimes(1);
 });
 
+test('a stopped Signal loop exits and stop/start leaves one live subscription', async () => {
+  vi.useFakeTimers();
+
+  const runtime = await importSignalRuntime({ reconnectIntervalMs: 1_000 });
+
+  await runtime.initSignal(async () => {});
+  await runtime.shutdownSignal();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(runtime.streamSignalEvents).toHaveBeenCalledTimes(1);
+
+  await runtime.initSignal(async () => {});
+  await runtime.shutdownSignal();
+  await runtime.initSignal(async () => {});
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(runtime.streamSignalEvents).toHaveBeenCalledTimes(3);
+  expect(runtime.aborts.slice(0, 2).map((abort) => abort.mock.calls.length)).toEqual([1, 1]);
+  expect(runtime.aborts[2]).not.toHaveBeenCalled();
+
+  await runtime.shutdownSignal();
+});
+
 test('prefixes Signal Note-to-Self replies with HybridClaw', async () => {
   const runtime = await importSignalRuntime({ reconnectIntervalMs: 4_000 });
 

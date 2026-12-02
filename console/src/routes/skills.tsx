@@ -58,7 +58,6 @@ import {
   formatRelativeTime,
 } from '../lib/format';
 import { compareBoolean, compareNumber, compareText } from '../lib/sort';
-import { skillDetailPath } from './skill-detail';
 
 const DEFAULT_SKILL_CATEGORIES = [
   'agents',
@@ -74,6 +73,10 @@ const DEFAULT_SKILL_CATEGORIES = [
   'security',
   'uncategorized',
 ];
+
+function skillDetailPath(skillName: string): string {
+  return `/admin/skills/${encodeURIComponent(skillName)}`;
+}
 
 function formatFeedbackCounts(
   metrics: AdminAdaptiveSkillHealthMetric,

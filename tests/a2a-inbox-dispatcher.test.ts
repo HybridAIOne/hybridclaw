@@ -183,6 +183,36 @@ describe('A2A inbox dispatch processor', () => {
     ).toHaveLength(1);
   });
 
+  test('fails items an earlier process left running, not ones this process runs', async () => {
+    const { dispatchStore, dispatcher } = await loadDispatchModules();
+    const interrupted = dispatchStore.enqueueA2AInboxDispatch(
+      a2aEnvelope('msg-dispatch-interrupted'),
+    );
+    const live = dispatchStore.enqueueA2AInboxDispatch(
+      a2aEnvelope('msg-dispatch-live'),
+    );
+    dispatchStore.persistA2AInboxDispatchItem({
+      ...interrupted,
+      status: 'running',
+      startedAt: '2000-01-01T00:00:00.000Z',
+    });
+    dispatchStore.persistA2AInboxDispatchItem({
+      ...live,
+      status: 'running',
+      startedAt: new Date(Date.now() + 1_000).toISOString(),
+    });
+
+    expect(dispatcher.failInterruptedA2AInboxDispatches()).toBe(1);
+    expect(dispatcher.failInterruptedA2AInboxDispatches()).toBe(0);
+
+    const failed = dispatchStore.getA2AInboxDispatchItem(interrupted.id);
+    expect(failed?.status).toBe('failed');
+    expect(failed?.lastError).toBeTruthy();
+    expect(dispatchStore.getA2AInboxDispatchItem(live.id)?.status).toBe(
+      'running',
+    );
+  });
+
   test('fails closed when the recipient does not resolve to a local agent', async () => {
     const { dispatchStore, dispatcher } = await loadDispatchModules();
     dispatchStore.enqueueA2AInboxDispatch(
@@ -233,46 +263,6 @@ describe('A2A inbox dispatch processor', () => {
       attempts: 1,
       lastError: 'recipient runtime crashed',
     });
-  });
-
-  test('fails dispatches a stopped gateway left running, but not in-flight ones', async () => {
-    const { dispatchStore, dispatcher } = await loadDispatchModules();
-    const left = dispatchStore.enqueueA2AInboxDispatch(
-      a2aEnvelope('msg-dispatch-left-running'),
-    );
-    dispatchStore.persistA2AInboxDispatchItem({
-      ...left,
-      status: 'running',
-      attempts: 1,
-    });
-    dispatchStore.enqueueA2AInboxDispatch(
-      a2aEnvelope('msg-dispatch-in-flight', { thread_id: 'thread-other' }),
-    );
-    let release: () => void = () => {};
-    const dispatch = vi.fn(
-      () =>
-        new Promise<{ status: 'success' }>((resolve) => {
-          release = () => resolve({ status: 'success' });
-        }),
-    );
-    const drain = dispatcher.processA2AInboxDispatchQueue({ dispatch });
-    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
-
-    expect(dispatcher.failInterruptedA2AInboxDispatches()).toBe(1);
-    const [failed] = dispatchStore.listA2AInboxDispatchItems({
-      status: 'failed',
-    });
-    expect(failed?.id).toBe(left.id);
-    expect(
-      dispatchStore.listA2AInboxDispatchItems({ status: 'running' }),
-    ).toHaveLength(1);
-
-    release();
-    await drain;
-    expect(
-      dispatchStore.listA2AInboxDispatchItems({ status: 'succeeded' }),
-    ).toHaveLength(1);
-    expect(dispatcher.failInterruptedA2AInboxDispatches()).toBe(0);
   });
 
   test('stores ack envelopes without auto-dispatching them', async () => {

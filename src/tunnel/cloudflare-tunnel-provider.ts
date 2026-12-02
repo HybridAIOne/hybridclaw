@@ -1,3 +1,13 @@
+/**
+ * Cloudflare Tunnel provider: owns one cloudflared child and its lifecycle.
+ *
+ * Invariant: stop() always wins. start() and stop() bump a generation that
+ * every async path (start, reconnect, health check) re-checks after each
+ * await, so no older operation can mark the tunnel up or schedule a reconnect
+ * after a stop, and a spawn it supersedes is killed rather than orphaned.
+ * Concurrent start() calls share one spawn. NOT the admin-request queue
+ * (`gateway/gateway-tunnel-service.ts` orders operator stop/reconnect).
+ */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -203,10 +213,18 @@ export class CloudflareTunnelProvider implements TunnelProvider {
   private readonly tempRootDir: string;
   private readonly tokenSecretName: string;
   private readonly tunnelJsonSecretName: string;
+  // Bumped by every start() and stop(). Each async path (start, reconnect,
+  // health check) captures it first and abandons its work after any await
+  // where it changed, so a stop can never be undone by an older operation.
+  private generation = 0;
   private healthTimer: TunnelTimer | null = null;
+  // Spawned but not yet ready; stop() and a newer start() kill it so a
+  // superseded spawn never outlives its operation.
+  private pendingProcess: CloudflaredProcess | null = null;
   private process: CloudflaredProcess | null = null;
   private processTempDir: string | null = null;
   private reconnectTimer: TunnelTimer | null = null;
+  private startInFlight: Promise<TunnelStartResult> | null = null;
   private tunnelRunId: string | null = null;
 
   constructor(options: CloudflareTunnelProviderOptions = {}) {
@@ -269,7 +287,20 @@ export class CloudflareTunnelProvider implements TunnelProvider {
     if (this.process && this.publicUrl) {
       return { public_url: this.publicUrl };
     }
+    if (this.startInFlight) return this.startInFlight;
 
+    const operation = this.startFresh();
+    this.startInFlight = operation;
+    try {
+      return await operation;
+    } finally {
+      if (this.startInFlight === operation) this.startInFlight = null;
+    }
+  }
+
+  private async startFresh(): Promise<TunnelStartResult> {
+    const generation = ++this.generation;
+    const superseded = this.takePendingProcess();
     const startReason =
       this.statusTracker.state === 'reconnecting'
         ? 'manual_reconnect'
@@ -286,13 +317,27 @@ export class CloudflareTunnelProvider implements TunnelProvider {
 
     let auth: CloudflareAuth | null = null;
     try {
+      if (superseded) await this.stopProcess(superseded);
+      this.assertCurrent(generation);
       const publicUrl = this.requirePublicUrl();
       auth = this.resolveAuth(publicUrl);
       const process = await this.startCloudflared(auth);
+      if (generation !== this.generation) {
+        await this.stopProcess(process);
+        this.assertCurrent(generation);
+      }
       await this.markTunnelUp(process, auth.tempDir, publicUrl, startReason);
+      this.assertCurrent(generation);
       this.scheduleHealthCheck();
       return { public_url: publicUrl };
     } catch (error) {
+      if (generation !== this.generation) {
+        // A stop (or newer start) owns the state now; only drop our files.
+        removeTempDir(auth?.tempDir ?? null);
+        throw new Error(
+          'Cloudflare Tunnel start was cancelled by a newer stop or start.',
+        );
+      }
       const message = redactSecrets(errorMessage(error), auth?.secrets ?? []);
       this.clearActiveTunnel({
         lastCheckedAt: null,
@@ -311,8 +356,10 @@ export class CloudflareTunnelProvider implements TunnelProvider {
   }
 
   async stop(): Promise<void> {
+    this.generation += 1;
     this.clearTimer('healthTimer');
     this.clearTimer('reconnectTimer');
+    const pending = this.takePendingProcess();
     const { process, publicUrl, tempDir, tunnelRunId } = this.clearActiveTunnel(
       {
         lastCheckedAt: null,
@@ -329,10 +376,22 @@ export class CloudflareTunnelProvider implements TunnelProvider {
         runId: tunnelRunId,
       });
     }
-    if (process) {
-      await this.stopProcess(process);
-    }
+    await Promise.all(
+      [process, pending].map((child) => child && this.stopProcess(child)),
+    );
     removeTempDir(tempDir);
+  }
+
+  private assertCurrent(generation: number): void {
+    if (generation !== this.generation) {
+      throw new Error('superseded');
+    }
+  }
+
+  private takePendingProcess(): CloudflaredProcess | null {
+    const pending = this.pendingProcess;
+    this.pendingProcess = null;
+    return pending;
   }
 
   status(): TunnelStatus {
@@ -418,11 +477,13 @@ export class CloudflareTunnelProvider implements TunnelProvider {
     auth: CloudflareAuth,
   ): Promise<CloudflaredProcess> {
     const process = this.runProcess(auth.args, { env: auth.env });
+    this.pendingProcess = process;
     let output = '';
 
     return await new Promise((resolve, reject) => {
       let settled = false;
       const cleanup = (): void => {
+        if (this.pendingProcess === process) this.pendingProcess = null;
         clearTimeout(timer);
         process.off('error', onError);
         process.off('exit', onExit);
@@ -598,12 +659,13 @@ export class CloudflareTunnelProvider implements TunnelProvider {
   private async runHealthCheck(): Promise<void> {
     const process = this.process;
     const publicUrl = this.publicUrl;
+    const generation = this.generation;
     if (!process || !publicUrl || this.statusTracker.state !== 'up') return;
 
     const checkedAt = new Date().toISOString();
     try {
       await this.checkTunnelHealth(publicUrl);
-      if (this.process !== process || this.publicUrl !== publicUrl) return;
+      if (this.process !== process || generation !== this.generation) return;
       this.statusTracker.update({
         lastCheckedAt: checkedAt,
         lastError: null,
@@ -612,7 +674,7 @@ export class CloudflareTunnelProvider implements TunnelProvider {
       });
       this.scheduleHealthCheck();
     } catch (error) {
-      if (this.process !== process || this.publicUrl !== publicUrl) return;
+      if (this.process !== process || generation !== this.generation) return;
       const message = errorMessage(error);
       const { tempDir } = await this.markTunnelDown({
         lastCheckedAt: checkedAt,
@@ -622,6 +684,7 @@ export class CloudflareTunnelProvider implements TunnelProvider {
       });
       removeTempDir(tempDir);
       await this.stopProcess(process);
+      if (generation !== this.generation) return;
       this.scheduleReconnect(message);
     }
   }
@@ -678,16 +741,23 @@ export class CloudflareTunnelProvider implements TunnelProvider {
 
   private async reconnect(): Promise<void> {
     if (this.statusTracker.state !== 'reconnecting' || this.process) return;
+    const generation = this.generation;
     let auth: CloudflareAuth | null = null;
     try {
       const publicUrl = this.requirePublicUrl();
       auth = this.resolveAuth(publicUrl);
       const process = await this.startCloudflared(auth);
+      if (generation !== this.generation) {
+        await this.stopProcess(process);
+        this.assertCurrent(generation);
+      }
       await this.markTunnelUp(process, auth.tempDir, publicUrl, 'reconnected');
+      this.assertCurrent(generation);
       this.scheduleHealthCheck();
     } catch (error) {
-      const message = redactSecrets(errorMessage(error), auth?.secrets ?? []);
       removeTempDir(auth?.tempDir ?? null);
+      if (generation !== this.generation) return;
+      const message = redactSecrets(errorMessage(error), auth?.secrets ?? []);
       this.scheduleReconnect(message);
     }
   }

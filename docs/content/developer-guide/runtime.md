@@ -186,6 +186,11 @@ remaining-time notes to model history without rewriting prior context; checkpoin
 refuse new model/tool calls after expiry and retain completed artifacts and usage.
 The gateway owns cancellation; worker checkpoints do not interrupt running tools.
 
+Reviewed browser orders keep their approval fingerprint and review marker in the
+existing pending-approval store. Replacement workers must reread the checkout
+before using a consent. If the browser session is lost or the order details
+cannot be verified, the approval does not fall back to an unchecked click.
+
 Daily-memory capacity rejections persist as note-revision and payload hashes in
 `memory-capacity-<path hash>.json` in the session state directory. Replacement
 workers block the same rejected mutation against unchanged content. A changed
@@ -295,8 +300,15 @@ ownership and request leases. `container-runner.ts` and `host-runner.ts` only
 define how a worker starts, stops, reports memory and sees host URLs; the env
 both modes give a worker is built once in `src/infra/worker-env.ts`. Stop and
 exit are terminal for reuse; a late readiness marker or request finalizer
-cannot revive a stopped process or release a newer request. These are gateway
-process handles, not durable session state. A warm spare is claimed, and a
+cannot revive a stopped process or release a newer request. A worker that
+prints its shutting-down line (for example after its own idle deadline) is
+`retiring`: it gets no further turns, but a gateway stop still signals it. If a
+worker exits with the turn's `input.json` still unread, the turn never reached
+it; the gateway withdraws the file and runs the turn once on a fresh worker. A
+turn the worker had already read is never replayed. Host workers that ignore
+SIGTERM for 10 seconds get SIGKILL, the grace `docker stop` gives containers. A
+warm-pool refill from a turn still running at stop-all is dropped. These are
+gateway process handles, not durable session state. A warm spare is claimed, and a
 session's own worker reused, only while the env it was spawned with (the
 shared worker env and, in host mode, the stored runtime env) still matches what
 a new spawn for that request and its runtime scope would get; otherwise the
@@ -2064,7 +2076,9 @@ authority for exact executable arguments, approving identity, and trust scope.
 Claims, rollbacks, expiry, and cleanup are guarded by session ID, approval ID,
 and a rotating claim identity. Replacement is durable before any asynchronous
 button cleanup, which only touches the captured old prompt. Cleanup failure
-cannot restore an actionable card or remove its replacement. A restart retains
+cannot restore an actionable card or remove its replacement. A response turned
+away before handoff (the shutdown drain, or a connector save that fails or times
+out) rolls its claim back, so the same answer can be resent. A restart retains
 claimed prompts without authorizing or replaying them; request the action again
 when a response was interrupted before handoff. Dispatch failures after handoff
 also require a fresh request rather than automatic approval retry.

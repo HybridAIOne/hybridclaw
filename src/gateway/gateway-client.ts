@@ -154,6 +154,7 @@ export async function gatewayListInteractiveEscalations(): Promise<{
 
 export async function gatewayResumeInteractiveEscalation(params: {
   sessionId: string;
+  approvalId: string;
   text: string;
 }): Promise<unknown> {
   return requestJson<unknown>('/api/interactive-escalations/resume', {

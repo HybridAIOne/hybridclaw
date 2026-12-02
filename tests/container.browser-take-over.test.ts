@@ -7,7 +7,11 @@ import {
 
 // A browser on a sign-in page where the user signs in and opens invoices, and
 // a gateway that says the user finished after `polls` polls.
-function fakes(outcome: { remember: boolean }, polls = 2) {
+function fakes(
+  outcome: { remember: boolean; reason?: string; state?: string },
+  polls = 2,
+  clock = { now: 0 },
+) {
   const commands: string[][] = [];
   const gatewayCalls: Array<{ path: string; body: Record<string, unknown> }> =
     [];
@@ -80,17 +84,23 @@ function fakes(outcome: { remember: boolean }, polls = 2) {
     },
     async gateway(path, body) {
       gatewayCalls.push({ path, body });
-      if (path === '/api/browser/take-over') return { id: 'take-1' };
+      if (path === '/api/browser/take-over') {
+        return { id: 'take-1', expiresInSeconds: 600 };
+      }
       if (path === '/api/browser/take-over/status') {
         poll += 1;
         return poll >= polls
-          ? { state: 'finished', remember: outcome.remember }
-          : { state: 'active', remember: false };
+          ? {
+              state: outcome.state ?? 'ended',
+              reason: outcome.reason ?? 'handed_back',
+              remember: outcome.remember,
+            }
+          : { state: 'active' };
       }
       return { closed: true };
     },
     async sleep() {},
-    now: () => 0,
+    now: () => clock.now,
   };
   return { deps, commands, gatewayCalls };
 }
@@ -136,6 +146,43 @@ test('handing the browser back tells the agent to carry on, without the steps', 
   expect(result.steps).toBeUndefined();
   expect(String(result.next)).toContain('continue the task');
   expect(String(result.next)).toContain('wait for the user to request another handoff');
+});
+
+test.each([
+  ['timed_out', 'ran out of time'],
+  ['lost', 'gateway restarted'],
+  ['replaced', 'newer take-over'],
+  ['from-a-newer-gateway', 'gateway restarted'],
+])('a take-over that ended as %s is not reported as handed back', async (reason, says) => {
+  // remember: true must not leak steps out of a take-over the user never finished.
+  const { deps, gatewayCalls } = fakes({ remember: true, reason });
+  const result = await runBrowserTakeOver('main-abc', { reason: 'Sign in' }, deps);
+  expect(result).toMatchObject({
+    taken_over: true,
+    ended: reason === 'from-a-newer-gateway' ? 'lost' : reason,
+  });
+  expect(result.steps).toBeUndefined();
+  expect(String(result.next)).toContain(says);
+  expect(String(result.next)).not.toContain('handed the browser back');
+  expect(
+    gatewayCalls.filter((call) => call.path === '/api/browser/take-over/status'),
+  ).toHaveLength(2);
+  expect(gatewayCalls.at(-1)?.path).toBe('/api/browser/take-over/close');
+});
+
+test('past the gateway’s own limit the tool reports a time-out itself', async () => {
+  const clock = { now: 0 };
+  const { deps } = fakes({ remember: false }, Number.POSITIVE_INFINITY, clock);
+  const slow: TakeOverDeps = {
+    ...deps,
+    async sleep() {
+      clock.now += 60_000;
+    },
+  };
+  const result = await runBrowserTakeOver('main-abc', { reason: 'Sign in' }, slow);
+  expect(result).toMatchObject({ taken_over: true, ended: 'timed_out' });
+  expect(clock.now).toBeGreaterThan(600_000);
+  expect(clock.now).toBeLessThanOrEqual(720_000);
 });
 
 test('without an open page there is nothing to hand over', async () => {

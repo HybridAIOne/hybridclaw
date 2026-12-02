@@ -93,3 +93,70 @@ test('shutdown prevents a late init completion from sticking', async () => {
   expect(cleanup).toHaveBeenCalledTimes(2);
   expect(registerChannel).toHaveBeenCalledTimes(2);
 });
+
+test('a superseded init cleans up only its own instance, never the next one', async () => {
+  const { EMAIL_CAPABILITIES, createChannelRuntime } =
+    await importFreshRuntimeFactory();
+  const firstStartEntered = createDeferred<void>();
+  const releaseFirstStart = createDeferred<void>();
+  // Mirrors the Slack runtime: the instance lives in a module global and
+  // cleanup tears down whatever instance is there.
+  let activeInstance: string | null = null;
+  let starts = 0;
+  const start = vi.fn(async () => {
+    starts += 1;
+    const instance = `instance-${starts}`;
+    activeInstance = instance;
+    if (starts === 1) {
+      firstStartEntered.resolve();
+      await releaseFirstStart.promise;
+    }
+  });
+  const cleanup = vi.fn(async () => {
+    activeInstance = null;
+  });
+
+  const runtime = createChannelRuntime<void>()({
+    kind: 'email',
+    capabilities: EMAIL_CAPABILITIES,
+    start,
+    cleanup,
+  });
+
+  const staleInit = runtime.init(undefined);
+  await firstStartEntered.promise;
+  await runtime.shutdown();
+  const freshInit = runtime.init(undefined);
+  releaseFirstStart.resolve();
+  await Promise.all([staleInit, freshInit]);
+
+  expect(start).toHaveBeenCalledTimes(2);
+  expect(activeInstance).toBe('instance-2');
+  await runtime.init(undefined);
+  expect(start).toHaveBeenCalledTimes(2);
+});
+
+test('shutdown aborts the signal handed to the init it supersedes', async () => {
+  const { EMAIL_CAPABILITIES, createChannelRuntime } =
+    await importFreshRuntimeFactory();
+  const signals: AbortSignal[] = [];
+  const runtime = createChannelRuntime<void>()({
+    kind: 'email',
+    capabilities: EMAIL_CAPABILITIES,
+    start: async ({ signal }) => {
+      signals.push(signal);
+      await new Promise<void>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), {
+          once: true,
+        });
+      });
+    },
+  });
+
+  const initPromise = runtime.init(undefined);
+  await vi.waitFor(() => expect(signals).toHaveLength(1));
+  await runtime.shutdown();
+
+  expect(signals[0]?.aborted).toBe(true);
+  await expect(initPromise).resolves.toBeUndefined();
+});
