@@ -37,11 +37,15 @@ test.each([
   expect(sanitizeFilenameSegment(value)).toBe(expected);
 });
 
-test('sanitizeUploadedMediaFilename infers a preferred extension when missing', () => {
-  expect(sanitizeUploadedMediaFilename('clipboard image', 'image/png')).toBe(
-    'clipboard-image.png',
-  );
-});
+test.each([
+  ['clipboard image', 'image/png', 'clipboard-image.png'],
+  ['original email', 'message/rfc822', 'original-email.eml'],
+])(
+  'sanitizeUploadedMediaFilename infers an extension for %s with type %s',
+  (filename, mimeType, expected) => {
+    expect(sanitizeUploadedMediaFilename(filename, mimeType)).toBe(expected);
+  },
+);
 
 test('resolveUploadedMediaCacheHostDir follows DATA_DIR changes', async () => {
   vi.resetModules();

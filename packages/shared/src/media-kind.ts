@@ -7,6 +7,9 @@
  * a provider accepts natively is decided by the agent's provider code.
  */
 
+export const EML_FILE_EXTENSION = '.eml';
+export const EML_MIME_TYPE = 'message/rfc822';
+
 export const IMAGE_FILE_EXTENSION_RE =
   /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|tiff?)$/i;
 

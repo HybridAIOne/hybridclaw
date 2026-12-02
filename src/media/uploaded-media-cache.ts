@@ -6,7 +6,11 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { normalizeMimeType } from '@hybridclaw/shared/media-kind';
+import {
+  EML_FILE_EXTENSION,
+  EML_MIME_TYPE,
+  normalizeMimeType,
+} from '@hybridclaw/shared/media-kind';
 import * as config from '../config/config.js';
 import { logger } from '../logger.js';
 import type { MediaContextItem } from '../types/container.js';
@@ -38,6 +42,7 @@ const MIME_EXTENSION_MAP: Record<string, string> = {
   'image/png': '.png',
   'image/svg+xml': '.svg',
   'image/webp': '.webp',
+  [EML_MIME_TYPE]: EML_FILE_EXTENSION,
   'text/csv': '.csv',
   'text/html': '.html',
   'text/markdown': '.md',
