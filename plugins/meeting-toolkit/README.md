@@ -1,6 +1,6 @@
-# Meeting Toolkit for Hy
+# HybridMeet
 
-Meeting Toolkit lets Hy join Google Meet, speak on request, and post a recap in the chat that started it.
+HybridMeet lets Hy join Google Meet, speak on request, and post a recap in the chat that started it.
 
 ## Run in a HybridAI sandbox
 
@@ -24,7 +24,7 @@ docker buildx build --load --file Dockerfile.meetings \
   --tag hybridclaw-gateway:meetings .
 ```
 
-Set `GATEWAY_IMAGE` to an image digest for the target sandbox architecture and `TOOLKIT_CHECKOUT` to the prepared checkout. Use the resulting image for an opt-in staging sandbox. Its default command starts the gateway, Meeting Toolkit, and the recap model. The toolkit starts Chromium as an unprivileged user in the same container. The API and model listen on loopback.
+Set `GATEWAY_IMAGE` to an image digest for the target sandbox architecture and `TOOLKIT_CHECKOUT` to the prepared checkout. Use the resulting image for an opt-in staging sandbox. Its default command starts the gateway, HybridMeet, and the recap model. HybridMeet starts Chromium as an unprivileged user in the same container. The API and model listen on loopback.
 
 Install the included plugin from a shell in that sandbox:
 
@@ -37,7 +37,7 @@ The sandbox needs enough memory for the roughly 3 GB of recap weights, model con
 
 ## Workstation development
 
-Run Meeting Toolkit and the recap model in the same network namespace as the gateway. Install the plugin from the HybridClaw checkout:
+Run HybridMeet and the recap model in the same network namespace as the gateway. Install the plugin from the HybridClaw checkout:
 
 ```sh
 hybridclaw plugin install ./plugins/meeting-toolkit
@@ -51,6 +51,6 @@ hybridclaw plugin config meeting-toolkit port 18787
 
 ## Use in chat
 
-In a signed-in Hy web or mobile chat, paste a Google Meet link. Hy joins as a visible guest and posts its transcription notice. Say “Hy, say ‘The checklist is ready’ in the meeting” to speak, or “Hy, leave the meeting” to end capture. Hy posts notes, decisions, and action items to the same chat after the meeting ends or you ask it to leave.
+In a signed-in Hy web or mobile chat, paste a Google Meet link. Hy joins as a visible guest and posts its transcription notice. In the chat that started it, you can ask Hy to speak or stop speaking, read or send a Meet chat message, present a text slide or image, set a virtual camera avatar, or leave. Hy posts notes, decisions, and action items to the same chat after the meeting ends or you ask it to leave.
 
 The plugin saves the meeting ID and originating chat on the gateway so polling can resume after a gateway restart. It uses the toolkit’s ID-scoped controls and keeps the raw transcript out of chat. Completed recaps are stored in the originating chat’s history and announced through the in-app update stream. If that chat is replaced or deleted, the gateway skips delivery. Both the gateway and toolkit need versions that support this plugin’s exact-chat and meeting-ID contracts.

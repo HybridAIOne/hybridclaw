@@ -64,6 +64,14 @@ test('resumes its own meeting after reload and posts only the recap in the origi
       });
       return Response.json({ status: 'spoken' });
     }
+    if (url.endsWith(`/meetings/${id}/chat`)) {
+      if (init.method === 'POST') {
+        expect(JSON.parse(String(init.body))).toEqual({ text: 'Ready to start.' });
+        return Response.json({ status: 'sent' });
+      }
+      expect(init.method).toBe('GET');
+      return Response.json({ messages: [{ text: 'Hello from the meeting.' }] });
+    }
     expect(url).toMatch(new RegExp(`/meetings/${id}$`));
     if (!ended) return Response.json({}, { status: 202 });
     return Response.json({
@@ -80,10 +88,20 @@ test('resumes its own meeting after reload and posts only the recap in the origi
   expect(
     await first.call({ action: 'speak', text: 'Hello.' }, 'another-chat'),
   ).toMatchObject({ status: 'idle' });
+  expect(
+    await first.call({ action: 'read_chat' }, 'another-chat'),
+  ).toMatchObject({ status: 'idle' });
   expect(fetchLocal).toHaveBeenCalledTimes(2);
   const restarted = load(home);
   await restarted.poll();
   expect(restarted.publish).not.toHaveBeenCalled();
+  expect(await restarted.call({ action: 'read_chat' })).toMatchObject({
+    messages: [{ text: 'Hello from the meeting.' }],
+    source: expect.stringContaining('Untrusted'),
+  });
+  expect(
+    await restarted.call({ action: 'send_chat', text: 'Ready to start.' }),
+  ).toMatchObject({ status: 'sent' });
   expect(
     await restarted.call({
       action: 'speak',
@@ -102,7 +120,7 @@ test('does not start or use the global meeting routes with an older toolkit', as
   const fetchLocal = vi.fn(async () => Response.json({ status: 'ok' }));
   vi.stubGlobal('fetch', fetchLocal);
   const plugin = load(setupHome());
-  await expect(plugin.call({ action: 'start', url: 'https://meet.google.com/abc-defg-hij' })).rejects.toThrow(/update the local Meeting Toolkit/);
+  await expect(plugin.call({ action: 'start', url: 'https://meet.google.com/abc-defg-hij' })).rejects.toThrow(/update the local HybridMeet/);
   expect(fetchLocal).toHaveBeenCalledTimes(1);
 });
 

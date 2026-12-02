@@ -1,5 +1,5 @@
 id: meeting-toolkit
-name: Meeting Toolkit
+name: HybridMeet
 version: 0.1.0
 kind: tool
 description: Google Meet attendance, speech, and local recaps for Hy’s web and mobile chats.
