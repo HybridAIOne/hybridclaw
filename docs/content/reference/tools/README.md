@@ -73,7 +73,10 @@ right away instead of waiting. While the user drives, a page script records
 clicks, choices and typed values; passwords, one-time codes, card fields and
 sign-in names are recorded only as "typed". The steps reach the model only when
 the user picks "Remember how I did that", and the agent then saves them as a
-mini skill.
+mini skill. The tool result's `ended` field says how the take-over ended:
+`handed_back` (the user finished), `timed_out`, `replaced` (a newer take-over
+of the same chat), or `lost` (the gateway restarted). Only `handed_back` tells
+the agent to carry on.
 
 ## Sending Local Files Through Tools
 

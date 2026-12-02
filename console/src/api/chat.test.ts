@@ -1,13 +1,46 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { artifactUrl, executeCommand, fetchChatHistory } from './chat';
+import {
+  artifactUrl,
+  executeCommand,
+  fetchChatHistory,
+  uploadMedia,
+} from './chat';
 
-describe('chat artifact helpers', () => {
+describe('chat API', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn());
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['mail.eml', 'message/rfc822', 'message/rfc822'],
+    ['original mail.EML', '', 'message/rfc822'],
+    ['mail.eml', 'application/octet-stream', 'message/rfc822'],
+    ['mail.eml', 'text/html', 'text/html'],
+    ['file.bin', '', 'application/octet-stream'],
+  ])('uploads %s with browser MIME %j as %s', async (name, type, expected) => {
+    const file = new File(['Subject: Synthetic\r\n\r\nTest\r\n'], name, {
+      type,
+    });
+    vi.mocked(fetch).mockResolvedValue(new Response('{}'));
+
+    await uploadMedia('test-token', file);
+
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/media/upload',
+      expect.objectContaining({
+        method: 'POST',
+        body: file,
+        headers: expect.objectContaining({
+          Authorization: 'Bearer test-token',
+          'Content-Type': expected,
+          'X-Hybridclaw-Filename': encodeURIComponent(name),
+        }),
+      }),
+    );
   });
 
   it('builds artifact URLs without embedding the auth token', () => {

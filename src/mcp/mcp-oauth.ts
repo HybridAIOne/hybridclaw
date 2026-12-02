@@ -11,6 +11,13 @@
  * (`~/.hybridclaw/credentials.json`) under one `MCP_OAUTH_*` entry per server
  * and injected as `Authorization` headers when MCP server configs are handed
  * to the container.
+ *
+ * Lifecycle: a login is `awaiting_callback → exchanging → stored`; logout
+ * cancels both pending phases, so a callback that lands after it never writes
+ * tokens back. Refreshes are single-flight per server and write only when the
+ * stored refresh token is still the one they sent; a login or logout that
+ * lands meanwhile wins. A failed refresh is recorded on the record, so status
+ * reports `refresh_failed` instead of `connected`.
  */
 import { createHash } from 'node:crypto';
 
@@ -20,6 +27,7 @@ import {
   fetchJson,
   generateOAuthState,
   generatePkcePair,
+  OAuthTokenRequestError,
   type OAuthTokenSet,
   registerPublicClient,
   requestToken,
@@ -52,10 +60,20 @@ export interface McpOAuthRecord {
   redirectUri: string;
   scope?: string;
   tokens?: OAuthTokenSet;
+  /**
+   * Last refresh failure for the stored tokens; cleared by the next successful
+   * refresh or login. `rejected` (invalid_grant) also drops the tokens, since
+   * the grant is gone; `unavailable` (network, 5xx) keeps them for a retry.
+   */
+  refreshFailure?: { reason: 'rejected' | 'unavailable'; at: string };
   updatedAt: string;
 }
 
-export type McpOAuthConnectionState = 'connected' | 'expired' | 'unauthorized';
+export type McpOAuthConnectionState =
+  | 'connected'
+  | 'expired'
+  | 'refresh_failed'
+  | 'unauthorized';
 
 export interface McpOAuthStatus {
   method: 'oauth' | 'none';
@@ -72,6 +90,7 @@ export interface McpOAuthStartResult {
 }
 
 interface PendingMcpOAuthFlow {
+  phase: 'awaiting_callback' | 'exchanging';
   serverName: string;
   verifier: string;
   record: McpOAuthRecord;
@@ -79,6 +98,23 @@ interface PendingMcpOAuthFlow {
 }
 
 const pendingFlows = new Map<string, PendingMcpOAuthFlow>();
+
+/**
+ * - `fresh`: the stored access token has more than the refresh skew left.
+ * - `refreshed`: a new access token is stored (by this refresh, or by a login
+ *   that replaced the record while it was in flight).
+ * - `signed-out`: no refresh token, or the provider rejected it; log in again.
+ * - `unavailable`: transient failure (network, 5xx); retried on next launch.
+ * - `unauthorized`: no stored credentials, or they were cleared meanwhile.
+ */
+type McpTokenRefreshOutcome =
+  | 'fresh'
+  | 'refreshed'
+  | 'signed-out'
+  | 'unavailable'
+  | 'unauthorized';
+
+const refreshInFlight = new Map<string, Promise<McpTokenRefreshOutcome>>();
 
 /**
  * Map a server name to its runtime secret name. Hex encoding keeps the result
@@ -122,7 +158,10 @@ function writeMcpOAuthRecordToStore(
 function pruneExpiredFlows(): void {
   const now = Date.now();
   for (const [state, flow] of pendingFlows) {
-    if (now - flow.createdAt > PENDING_FLOW_TTL_MS) {
+    if (
+      flow.phase === 'awaiting_callback' &&
+      now - flow.createdAt > PENDING_FLOW_TTL_MS
+    ) {
       pendingFlows.delete(state);
     }
   }
@@ -259,6 +298,7 @@ export async function startMcpOAuthFlow(input: {
   };
 
   pendingFlows.set(state, {
+    phase: 'awaiting_callback',
     serverName: input.serverName,
     verifier: pkce.verifier,
     record,
@@ -291,12 +331,13 @@ export async function completeMcpOAuthFlow(input: {
 }): Promise<{ serverName: string }> {
   pruneExpiredFlows();
   const flow = pendingFlows.get(input.state);
-  if (!flow) {
+  if (flow?.phase !== 'awaiting_callback') {
     throw new Error(
       'Unknown or expired MCP OAuth state. Restart the login flow.',
     );
   }
-  pendingFlows.delete(input.state);
+  // Stays in the map while the code is exchanged so a logout can cancel it.
+  flow.phase = 'exchanging';
 
   const params = new URLSearchParams({
     grant_type: 'authorization_code',
@@ -309,7 +350,20 @@ export async function completeMcpOAuthFlow(input: {
   if (flow.record.clientSecret) {
     params.set('client_secret', flow.record.clientSecret);
   }
-  const tokens = await requestToken(flow.record.tokenEndpoint, params);
+  let tokens: OAuthTokenSet;
+  try {
+    tokens = await requestToken(flow.record.tokenEndpoint, params);
+  } catch (err) {
+    pendingFlows.delete(input.state);
+    throw err;
+  }
+  // A logout during the exchange removed the flow; the logout wins.
+  if (pendingFlows.get(input.state) !== flow) {
+    throw new Error(
+      'MCP OAuth login was cancelled by a logout. Restart the login flow.',
+    );
+  }
+  pendingFlows.delete(input.state);
 
   writeMcpOAuthRecordToStore(flow.serverName, {
     ...flow.record,
@@ -323,7 +377,15 @@ export function getMcpOAuthRecord(serverName: string): McpOAuthRecord | null {
   return readMcpOAuthRecordFromStore(serverName);
 }
 
+/**
+ * Forget a server's credentials and cancel its pending logins. Returns whether
+ * stored credentials existed. An in-flight refresh sees the record gone and
+ * does not write it back.
+ */
 export function clearMcpOAuth(serverName: string): boolean {
+  for (const [state, flow] of pendingFlows) {
+    if (flow.serverName === serverName) pendingFlows.delete(state);
+  }
   const secretName = mcpOAuthSecretName(serverName);
   if (!readStoredRuntimeSecret(secretName)) return false;
   saveNamedRuntimeSecrets({ [secretName]: null });
@@ -336,10 +398,20 @@ export function getMcpOAuthStatus(
 ): McpOAuthStatus {
   if (config.auth !== 'oauth') return { method: 'none' };
   const record = readMcpOAuthRecordFromStore(serverName);
+  if (!record || (config.url && record.serverUrl !== config.url.trim())) {
+    return { method: 'oauth', state: 'unauthorized' };
+  }
   if (
-    !record?.tokens?.accessToken ||
-    (config.url && record.serverUrl !== config.url.trim())
+    record.refreshFailure &&
+    (!record.tokens?.accessToken || tokenExpiresSoon(record.tokens))
   ) {
+    return {
+      method: 'oauth',
+      state: 'refresh_failed',
+      expiresAt: record.tokens?.expiresAt ?? null,
+    };
+  }
+  if (!record.tokens?.accessToken) {
     return { method: 'oauth', state: 'unauthorized' };
   }
   const expiresAt = record.tokens.expiresAt ?? null;
@@ -358,43 +430,93 @@ export function getMcpOAuthStatus(
  * Return a fresh access token for a server, refreshing via the stored refresh
  * token when the current one is missing or about to expire. Returns null when
  * the server has no usable credentials (the user must re-run the login flow).
+ * Concurrent callers for one server share a single refresh request, since
+ * providers that rotate refresh tokens revoke the grant on reuse.
  */
 export async function ensureFreshMcpAccessToken(
   serverName: string,
 ): Promise<string | null> {
+  let refresh = refreshInFlight.get(serverName);
+  if (!refresh) {
+    refresh = refreshMcpAccessToken(serverName).finally(() => {
+      refreshInFlight.delete(serverName);
+    });
+    refreshInFlight.set(serverName, refresh);
+  }
+  const outcome = await refresh;
+  if (outcome !== 'fresh' && outcome !== 'refreshed') return null;
+  return readMcpOAuthRecordFromStore(serverName)?.tokens?.accessToken ?? null;
+}
+
+async function refreshMcpAccessToken(
+  serverName: string,
+): Promise<McpTokenRefreshOutcome> {
   const record = readMcpOAuthRecordFromStore(serverName);
   const tokens = record?.tokens;
-  if (!record || !tokens?.accessToken) return null;
+  if (!record || !tokens?.accessToken) return 'unauthorized';
 
-  if (!tokenExpiresSoon(tokens)) return tokens.accessToken;
-  if (!tokens.refreshToken) return null;
+  if (!tokenExpiresSoon(tokens)) return 'fresh';
+  const sentRefreshToken = tokens.refreshToken;
+  if (!sentRefreshToken) return 'signed-out';
 
   const params = new URLSearchParams({
     grant_type: 'refresh_token',
-    refresh_token: tokens.refreshToken,
+    refresh_token: sentRefreshToken,
     client_id: record.clientId,
     resource: record.resource,
   });
   if (record.clientSecret) params.set('client_secret', record.clientSecret);
 
+  let result:
+    | { refreshed: OAuthTokenSet }
+    | { failure: 'rejected' | 'unavailable' };
   try {
-    const refreshed = await requestToken(record.tokenEndpoint, params);
-    writeMcpOAuthRecordToStore(serverName, {
-      ...record,
-      tokens: {
-        ...refreshed,
-        refreshToken: refreshed.refreshToken || tokens.refreshToken,
-      },
-      updatedAt: new Date().toISOString(),
-    });
-    return refreshed.accessToken;
+    result = { refreshed: await requestToken(record.tokenEndpoint, params) };
   } catch (err) {
+    const failure =
+      err instanceof OAuthTokenRequestError && err.code === 'invalid_grant'
+        ? 'rejected'
+        : 'unavailable';
     logger.warn(
-      { serverName, err: err instanceof Error ? err.message : String(err) },
+      {
+        serverName,
+        reason: failure,
+        err: err instanceof Error ? err.message : String(err),
+      },
       'MCP OAuth token refresh failed',
     );
-    return null;
+    result = { failure };
   }
+
+  // Re-read after the await: a login, logout, or another process may have
+  // replaced the record meanwhile, and its write wins over this one.
+  const current = readMcpOAuthRecordFromStore(serverName);
+  if (current?.tokens?.refreshToken !== sentRefreshToken) {
+    return current?.tokens?.accessToken && !tokenExpiresSoon(current.tokens)
+      ? 'refreshed'
+      : 'unauthorized';
+  }
+  const updatedAt = new Date().toISOString();
+  if ('refreshed' in result) {
+    writeMcpOAuthRecordToStore(serverName, {
+      ...current,
+      tokens: {
+        ...result.refreshed,
+        refreshToken: result.refreshed.refreshToken || sentRefreshToken,
+      },
+      refreshFailure: undefined,
+      updatedAt,
+    });
+    return 'refreshed';
+  }
+  const rejected = result.failure === 'rejected';
+  writeMcpOAuthRecordToStore(serverName, {
+    ...current,
+    tokens: rejected ? undefined : current.tokens,
+    refreshFailure: { reason: result.failure, at: updatedAt },
+    updatedAt,
+  });
+  return rejected ? 'signed-out' : 'unavailable';
 }
 
 /**

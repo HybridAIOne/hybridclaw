@@ -4,6 +4,11 @@ import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import {
+  isOneTimeSignInSecretName,
+  ONE_TIME_SIGN_IN_TTL_MS,
+  resolveOneTimeBrowserSignInSecret,
+} from '../security/browser-one-time-sign-ins.js';
+import {
   isPaymentCardSecretName,
   resolveBrowserPaymentCardSecret,
 } from '../security/browser-payment-cards.js';
@@ -111,6 +116,7 @@ export function recordSecretResolved(params: {
   skillName?: string;
   secretSource:
     | 'store'
+    | 'one-time-sign-in'
     | 'payment-card'
     | 'google-oauth'
     | 'hubspot-oauth'
@@ -173,21 +179,69 @@ export function recordSecretUnsafeEscaped(params: {
   });
 }
 
-export function resolveStoredSecretForInjection(params: {
+type SecretInjectionParams = {
   secretName: string;
   sessionId?: string;
   agentId?: string;
   skillName?: string;
-  sinkKind: SecretSinkKind;
   host?: string;
   selector?: string;
-}): string {
+};
+
+function unavailableOneTimeSignIn(): GatewayRequestError {
+  return new GatewayRequestError(
+    403,
+    'The one-time sign-in is unavailable for this page and chat. Ask for the sign-in again.',
+  );
+}
+
+// Only browser fills can consume the transient credentials.
+export function resolveDomSecretForInjection(
+  params: SecretInjectionParams,
+): string {
+  const secretName = normalizeString(params.secretName);
+  if (
+    !isOneTimeSignInSecretName(secretName) ||
+    !isRuntimeSecretName(secretName)
+  ) {
+    return resolveStoredSecretForInjection({
+      ...params,
+      secretName,
+      sinkKind: 'dom',
+    });
+  }
+  const value = resolveOneTimeBrowserSignInSecret({
+    ...params,
+    name: secretName,
+  });
+  if (value === null) throw unavailableOneTimeSignIn();
+  recordSecretResolved({
+    ...params,
+    secretSource: 'one-time-sign-in',
+    secretId: secretName,
+    sinkKind: 'dom',
+  });
+  rememberResolvedSecretForLeakScan({
+    sessionId: normalizeSecretSessionId(params.sessionId),
+    secretId: secretName,
+    value,
+    ttlMs: ONE_TIME_SIGN_IN_TTL_MS,
+  });
+  return value;
+}
+
+export function resolveStoredSecretForInjection(
+  params: SecretInjectionParams & { sinkKind: SecretSinkKind },
+): string {
   const secretName = normalizeString(params.secretName);
   if (!isRuntimeSecretName(secretName)) {
     throw new GatewayRequestError(400, `Invalid secret name: ${secretName}`);
   }
   if (isPaymentCardSecretName(secretName)) {
     return resolvePaymentCardForInjection({ ...params, secretName });
+  }
+  if (isOneTimeSignInSecretName(secretName)) {
+    throw unavailableOneTimeSignIn();
   }
   assertSecretResolveAllowed({
     sessionId: params.sessionId,
@@ -280,12 +334,11 @@ export async function handleApiSecretInject(
       '`/api/secret/inject` only supports DOM injection.',
     );
   }
-  const value = resolveStoredSecretForInjection({
+  const value = resolveDomSecretForInjection({
     secretName,
     sessionId: normalizeString(body.sessionId),
     agentId: normalizeString(body.agentId),
     skillName: normalizeString(body.skillName),
-    sinkKind: 'dom',
     host: normalizeString(body.host),
     selector: normalizeString(body.selector),
   });

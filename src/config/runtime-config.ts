@@ -1,5 +1,6 @@
 /**
  * Runtime configuration validates source data before making it active.
+ * Startup reads compatible fields from newer schemas without persisting them.
  * Saves validate mode assignments and preserve explicit local-only boundaries.
  * Invalid local endpoints and disabled named defaults block normalization writes;
  * refresh-based updates cannot replace those files with an in-memory fallback.
@@ -15,7 +16,6 @@ import {
   DEFAULT_APPROVAL_MODE,
   normalizeApprovalMode,
 } from '@hybridclaw/shared/approval-mode';
-import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
 import {
   CONTEXT_GUARD_DEFAULTS,
   normalizeContextGuardConfig,
@@ -164,6 +164,15 @@ import {
   type RemoteProviderConfigs,
 } from './remote-provider-config.js';
 import {
+  CONFIG_PATH,
+  CONFIG_VERSION,
+  readConfigFile,
+  readConfigSchemaVersion,
+  requireSupportedConfigSchema,
+  UnsupportedConfigSchemaError,
+  writeSerializedConfigFile,
+} from './runtime-config-file.js';
+import {
   clearRuntimeAssetRevisions as clearTrackedRuntimeAssetRevisions,
   clearRuntimeConfigRevisions as clearTrackedRuntimeConfigRevisions,
   deleteRuntimeAssetRevision as deleteTrackedRuntimeAssetRevision,
@@ -194,10 +203,7 @@ import {
 } from './runtime-config-values.js';
 import { DEFAULT_RUNTIME_HOME_DIR } from './runtime-paths.js';
 
-export const CONFIG_FILE_NAME = 'config.json';
-// 42: audit keeps truncated tool results unless `full` is chosen again.
-// 43: the session budget follows the model's context window unless capped again.
-export const CONFIG_VERSION = 43;
+export { CONFIG_FILE_NAME, CONFIG_VERSION } from './runtime-config-file.js';
 export const SECURITY_POLICY_VERSION = '2026-02-28';
 export const DEFAULT_HYBRIDAI_MODEL = 'gpt-6-luna';
 export const DEFAULT_HYBRIDAI_ONBOARDING_MODEL = '';
@@ -216,6 +222,12 @@ const LEGACY_HYBRIDAI_DEFAULT_MODELS: ReadonlyArray<{
     models: new Set(['gpt-5.6-luna', 'hybridai/gpt-5.6-luna']),
   },
 ];
+// Realtime voice models OpenAI shuts down on 2027-01-20, each moved to the
+// replacement OpenAI names for it once, by configs older than v44.
+const RETIRED_REALTIME_MODELS = new Map([
+  ['gpt-realtime', 'gpt-realtime-2.1'],
+  ['gpt-realtime-mini', 'gpt-realtime-2.1-mini'],
+]);
 const LEGACY_DEFAULT_DB_PATH = 'data/hybridclaw.db';
 const DEFAULT_VOICE_CHANNEL_INSTRUCTIONS = [
   'This is a live phone call. Produce plain spoken text only.',
@@ -1683,7 +1695,7 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   speech: {
     realtime: {
       provider: 'auto',
-      model: 'gpt-realtime',
+      model: 'gpt-realtime-2.1',
       voice: 'marin',
       greeting: 'Hello! How can I help you today?',
       instructions: '',
@@ -2029,7 +2041,6 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   },
 };
 
-const CONFIG_PATH = path.join(DEFAULT_RUNTIME_HOME_DIR, CONFIG_FILE_NAME);
 const SECRET_INPUT_PATHS = [
   'ops.webApiToken',
   'ops.gatewayApiToken',
@@ -3960,18 +3971,23 @@ function normalizeVoiceConfig(
 function normalizeSpeechConfig(
   value: unknown,
   fallback: RuntimeSpeechConfig,
+  sourceVersion: number | null,
 ): RuntimeSpeechConfig {
   const raw = isRecord(value) ? value : {};
   const rawRealtime = isRecord(raw.realtime) ? raw.realtime : {};
+  const model = normalizeString(rawRealtime.model, fallback.realtime.model, {
+    allowEmpty: false,
+  });
   return {
     realtime: {
       provider: normalizeSpeechRealtimeProvider(
         rawRealtime.provider,
         fallback.realtime.provider,
       ),
-      model: normalizeString(rawRealtime.model, fallback.realtime.model, {
-        allowEmpty: false,
-      }),
+      model:
+        (sourceVersion === null || sourceVersion < 44
+          ? RETIRED_REALTIME_MODELS.get(model)
+          : undefined) ?? model,
       voice: normalizeString(rawRealtime.voice, fallback.realtime.voice, {
         allowEmpty: false,
       }),
@@ -6264,6 +6280,7 @@ function parseConfigPatch(payload: unknown): DeepPartial<RuntimeConfig> {
 
 function normalizeRuntimeConfig(
   patch?: DeepPartial<RuntimeConfig>,
+  allowFutureSchema = false,
 ): RuntimeConfig {
   const normalizeAnthropicMethodValue = (
     value: unknown,
@@ -6291,10 +6308,8 @@ function normalizeRuntimeConfig(
   };
 
   const raw = patch ?? {};
-  const sourceVersion =
-    typeof raw.version === 'number' && Number.isFinite(raw.version)
-      ? raw.version
-      : null;
+  const sourceVersion = readConfigSchemaVersion(raw);
+  if (!allowFutureSchema) requireSupportedConfigSchema(sourceVersion);
 
   const rawSecurity = isRecord(raw.security) ? raw.security : {};
   const rawDeployment = isRecord(raw.deployment) ? raw.deployment : {};
@@ -6672,7 +6687,7 @@ function normalizeRuntimeConfig(
   ];
 
   return {
-    version: CONFIG_VERSION,
+    version: Math.max(sourceVersion ?? CONFIG_VERSION, CONFIG_VERSION),
     audit: {
       toolResults: {
         // Before v42 every config carried the then-default `full`.
@@ -7080,7 +7095,11 @@ function normalizeRuntimeConfig(
     voice: normalizeVoiceConfig(rawVoice, DEFAULT_RUNTIME_CONFIG.voice, {
       authToken: resolvedVoiceAuthToken,
     }),
-    speech: normalizeSpeechConfig(rawSpeech, DEFAULT_RUNTIME_CONFIG.speech),
+    speech: normalizeSpeechConfig(
+      rawSpeech,
+      DEFAULT_RUNTIME_CONFIG.speech,
+      sourceVersion,
+    ),
     imessage: normalizeIMessageConfig(
       rawIMessage,
       DEFAULT_RUNTIME_CONFIG.imessage,
@@ -7759,7 +7778,8 @@ function loadConfigPatchFromDisk(): {
   patch: DeepPartial<RuntimeConfig>;
   source: Record<string, unknown>;
 } {
-  if (!fs.existsSync(CONFIG_PATH)) {
+  const raw = readConfigFile();
+  if (raw === null) {
     return {
       observedFile: {
         exists: false,
@@ -7770,7 +7790,6 @@ function loadConfigPatchFromDisk(): {
     };
   }
 
-  const raw = fs.readFileSync(CONFIG_PATH, 'utf-8');
   const parsed = JSON.parse(raw) as unknown;
   return {
     observedFile: {
@@ -7815,45 +7834,17 @@ function buildSerializableConfig(
   return serializable;
 }
 
-function serializeConfigFile(
-  config: RuntimeConfig,
-  opts?: { omitImplicitSandboxMode?: boolean },
-  sourceConfig?: Record<string, unknown>,
-): string {
-  return `${JSON.stringify(buildSerializableConfig(config, opts, sourceConfig), null, 2)}\n`;
-}
-
 function writeConfigFile(
   config: RuntimeConfig,
   opts?: { omitImplicitSandboxMode?: boolean },
   meta?: RuntimeConfigChangeMeta,
   sourceConfig?: Record<string, unknown>,
 ): boolean {
-  const dir = path.dirname(CONFIG_PATH);
-  fs.mkdirSync(dir, { recursive: true });
-
-  const nextText = serializeConfigFile(config, opts, sourceConfig);
-  if (fs.existsSync(CONFIG_PATH)) {
-    try {
-      const currentText = fs.readFileSync(CONFIG_PATH, 'utf-8');
-      if (currentText === nextText) return false;
-    } catch {
-      // fall through and rewrite the file
-    }
-  }
-
-  writeFileAtomic(CONFIG_PATH, nextText, { mode: 0o600 });
-  try {
-    syncRuntimeConfigRevisionState(CONFIG_PATH, meta, {
-      exists: true,
-      content: nextText,
-    });
-  } catch (err) {
-    console.warn(
-      `[runtime-config] revision sync failed after save: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
-  return true;
+  const serializable = buildSerializableConfig(config, opts, sourceConfig);
+  return writeSerializedConfigFile(
+    `${JSON.stringify(serializable, null, 2)}\n`,
+    meta,
+  );
 }
 
 function applyConfig(next: RuntimeConfig): void {
@@ -7875,6 +7866,7 @@ function applyConfig(next: RuntimeConfig): void {
 
 function loadRuntimeConfigFromSources(
   syncMeta?: RuntimeConfigChangeMeta,
+  allowFutureSchema = false,
 ): RuntimeConfig {
   const {
     observedFile,
@@ -7882,14 +7874,16 @@ function loadRuntimeConfigFromSources(
     source: diskSource,
   } = loadConfigPatchFromDisk();
   // A rejected file must not replace the last known valid recovery snapshot.
-  const normalized = normalizeRuntimeConfig(diskPatch);
-  try {
-    syncRuntimeConfigRevisionState(CONFIG_PATH, syncMeta, observedFile);
-  } catch {
-    // Revision history is best-effort on load; saves report sync failures.
+  const normalized = normalizeRuntimeConfig(diskPatch, allowFutureSchema);
+  if (normalized.version === CONFIG_VERSION) {
+    try {
+      syncRuntimeConfigRevisionState(CONFIG_PATH, syncMeta, observedFile);
+    } catch {
+      // Revision history is best-effort on load; saves report sync failures.
+    }
+    rememberLegacySchedulerJobs(diskSource);
   }
   const rawContainer = isRecord(diskPatch.container) ? diskPatch.container : {};
-  rememberLegacySchedulerJobs(diskSource);
   currentConfigSource = cloneConfig(diskSource);
   currentConfigMetadata = {
     containerSandboxModeExplicit: hasOwn(rawContainer, 'sandboxMode'),
@@ -7898,20 +7892,14 @@ function loadRuntimeConfigFromSources(
   return normalized;
 }
 
-function reloadRuntimeConfigFromSources(
-  syncMeta?: RuntimeConfigChangeMeta,
-): RuntimeConfig {
-  const next = loadRuntimeConfigFromSources(syncMeta);
-  applyConfig(next);
-  return cloneConfig(currentConfig);
-}
-
-function reloadFromDisk(trigger: string): void {
+function reloadFromDisk(trigger: string, allowFutureSchema = false): void {
   try {
-    reloadRuntimeConfigFromSources({
-      route: `runtime-config.reload:${trigger}`,
-      source: 'external',
-    });
+    applyConfig(
+      loadRuntimeConfigFromSources(
+        { route: `runtime-config.reload:${trigger}`, source: 'external' },
+        allowFutureSchema,
+      ),
+    );
   } catch (err) {
     currentConfigLoadError = {
       trigger,
@@ -8056,13 +8044,11 @@ function ensureInitialConfigFile(): void {
 }
 
 function migrateConfigSchemaOnStartup(): void {
-  if (!fs.existsSync(CONFIG_PATH)) return;
-
-  let raw: string;
   let parsed: unknown;
   try {
-    raw = fs.readFileSync(CONFIG_PATH, 'utf-8');
-    parsed = JSON.parse(raw) as unknown;
+    const raw = readConfigFile();
+    if (raw === null) return;
+    parsed = JSON.parse(raw);
   } catch (err) {
     console.warn(
       `[runtime-config] schema migration skipped (invalid JSON): ${err instanceof Error ? err.message : String(err)}`,
@@ -8077,8 +8063,7 @@ function migrateConfigSchemaOnStartup(): void {
     return;
   }
 
-  const previousVersion =
-    typeof parsed.version === 'number' ? parsed.version : null;
+  const previousVersion = readConfigSchemaVersion(parsed);
   let migrated: RuntimeConfig;
   try {
     migrated = normalizeRuntimeConfig(parseConfigPatch(parsed));
@@ -8153,7 +8138,8 @@ function migrateConfigSchemaOnStartup(): void {
 function initializeRuntimeConfig(): void {
   ensureInitialConfigFile();
   migrateConfigSchemaOnStartup();
-  reloadFromDisk('startup');
+  // Client imports need access to known fields such as the gateway URL.
+  reloadFromDisk('startup', true);
 }
 
 initializeRuntimeConfig();
@@ -8183,10 +8169,12 @@ export function reloadRuntimeConfig(trigger = 'manual'): RuntimeConfig {
   }
 
   try {
-    return reloadRuntimeConfigFromSources({
+    const next = loadRuntimeConfigFromSources({
       route: `runtime-config.reload:${trigger}`,
       source: 'external',
     });
+    applyConfig(next);
+    return cloneConfig(currentConfig);
   } catch (err) {
     currentConfigLoadError = {
       trigger,
@@ -8413,7 +8401,11 @@ function refreshBeforeConfigUpdate(
   try {
     return loadRuntimeConfigFromSources({ route, source: 'external' });
   } catch (err) {
-    if (err instanceof LocalModelConfigError) throw err;
+    if (
+      err instanceof LocalModelConfigError ||
+      err instanceof UnsupportedConfigSchemaError
+    )
+      throw err;
     console.warn(
       `[runtime-config] ${operation} using in-memory config after reload failure: ${err instanceof Error ? err.message : String(err)}`,
     );

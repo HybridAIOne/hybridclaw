@@ -12,7 +12,8 @@ const RECEIVED_HOLD_MS = 1_200;
 const DELIVERY_STATUS_CACHE_MAX_ENTRIES = 200;
 // Stop polling after ~2 minutes; outbox retries back off well beyond a chat
 // viewer's attention span, and a page reload re-reads the persisted state.
-const MAX_POLLS = 60;
+// The budget covers the whole send, not each state the poll observes.
+export const MAX_POLLS = 60;
 
 type A2ADeliveryDisplayState = 'sending' | 'received' | 'waiting' | 'failed';
 
@@ -105,12 +106,15 @@ export function A2ADeliveryChip(props: {
     initialSnapshot.displayState,
   );
   const [detail, setDetail] = useState<string | null>(initialSnapshot.detail);
+  // Polling gave up before the send settled: show that instead of pulsing.
+  const [pollBudgetSpent, setPollBudgetSpent] = useState(false);
 
   useEffect(() => {
     const snapshot = initialStatusSnapshot(messageId, descriptorStatus);
     setState(snapshot.state);
     setDisplayState(snapshot.displayState);
     setDetail(snapshot.detail);
+    setPollBudgetSpent(false);
   }, [messageId, descriptorStatus]);
 
   useEffect(() => {
@@ -154,17 +158,22 @@ export function A2ADeliveryChip(props: {
     return () => window.clearTimeout(timer);
   }, [detail, messageId, state]);
 
+  const settled = isTerminal(state);
   useEffect(() => {
-    if (isTerminal(state)) return;
-    let cancelled = false;
+    if (settled) return;
+    const controller = new AbortController();
     let polls = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const poll = async (): Promise<void> => {
       polls += 1;
       try {
-        const status = await fetchA2ADeliveryStatus(token, messageId);
-        if (cancelled) return;
+        const status = await fetchA2ADeliveryStatus(
+          token,
+          messageId,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
         if (status.status !== 'unknown') {
           setState(status.status);
           const nextDetail =
@@ -179,20 +188,26 @@ export function A2ADeliveryChip(props: {
             detail: nextDetail,
           });
         }
-        if (isTerminal(status.status) || polls >= MAX_POLLS) return;
+        if (isTerminal(status.status)) return;
       } catch {
-        if (cancelled || polls >= MAX_POLLS) return;
+        if (controller.signal.aborted) return;
+      }
+      if (polls >= MAX_POLLS) {
+        setPollBudgetSpent(true);
+        return;
       }
       timer = setTimeout(() => void poll(), POLL_INTERVAL_MS);
     };
 
     void poll();
     return () => {
-      cancelled = true;
+      controller.abort();
       if (timer) clearTimeout(timer);
     };
-    // descriptor.messageId identifies the send; state drives the terminal guard.
-  }, [messageId, token, state]);
+    // Only settling stops the poll; non-terminal state changes keep its budget.
+  }, [messageId, token, settled]);
+
+  const unconfirmed = pollBudgetSpent && !settled;
 
   return (
     <div
@@ -203,16 +218,21 @@ export function A2ADeliveryChip(props: {
       )}
       role="status"
       aria-live="polite"
-      title={detail ?? undefined}
+      title={
+        unconfirmed
+          ? 'Stopped checking delivery. Reload to see the latest status.'
+          : (detail ?? undefined)
+      }
     >
       <span
         className={cx(
           css.a2aDeliveryDot,
-          (displayState === 'sending' || displayState === 'waiting') &&
+          !unconfirmed &&
+            (displayState === 'sending' || displayState === 'waiting') &&
             css.a2aDeliveryDotPulse,
         )}
       />
-      <span>{LABELS[displayState]}</span>
+      <span>{unconfirmed ? 'Not confirmed' : LABELS[displayState]}</span>
       {detail ? (
         <span className={css.a2aDeliveryDetail}>· {detail}</span>
       ) : null}

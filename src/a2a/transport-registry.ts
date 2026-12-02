@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import {
-  createSuspendedSession,
+  createSuspendedSessionIfFree,
   emitInteractionNeededEvent,
 } from '../gateway/interactive-escalation.js';
 import type { EscalationTarget } from '../types/execution.js';
@@ -110,7 +110,7 @@ function createTransportEscalationSession(input: {
   sessionId: string;
   approvalId: string;
 }): void {
-  const session = createSuspendedSession({
+  const session = createSuspendedSessionIfFree({
     sessionId: input.sessionId,
     approvalId: input.approvalId,
     prompt: transportEscalationPrompt(input),
@@ -128,10 +128,7 @@ function createTransportEscalationSession(input: {
     skillId: 'a2a.transport-registry',
     escalationTarget: input.escalationTarget,
   });
-  emitInteractionNeededEvent({
-    session,
-    runId: input.runId,
-  });
+  if (session) emitInteractionNeededEvent({ session, runId: input.runId });
 }
 
 const COMPOSITE_KEY_PART_PATTERN = /^[A-Za-z0-9._@-]{1,128}$/;

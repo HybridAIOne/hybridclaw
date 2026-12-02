@@ -1,5 +1,5 @@
 {
-  "version": 43,
+  "version": 44,
   "audit": {
     "toolResults": {
       "mode": "truncate",
@@ -349,7 +349,7 @@
   "speech": {
     "realtime": {
       "provider": "auto",
-      "model": "gpt-realtime",
+      "model": "gpt-realtime-2.1",
       "voice": "marin",
       "greeting": "Hello! How can I help you today?",
       "instructions": "",

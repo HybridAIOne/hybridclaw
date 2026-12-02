@@ -11667,6 +11667,7 @@ describe('gateway HTTP server', () => {
     expect(createRes.statusCode).toBe(200);
     const created = JSON.parse(createRes.body);
     const sessionId = String(created.session?.sessionId || '');
+    const approvalId = String(created.session?.approvalId || '');
     expect(sessionId).toBeTruthy();
 
     const resumeReq = makeRequest({
@@ -11674,6 +11675,7 @@ describe('gateway HTTP server', () => {
       url: '/api/interactive-escalations/resume',
       body: {
         sessionId,
+        approvalId,
         response: {
           kind: 'code',
           value: '123 456',
@@ -18664,7 +18666,7 @@ describe('gateway HTTP server', () => {
     expect(JSON.parse(res.body)).toEqual({
       available: true,
       provider: 'hybridai',
-      model: 'gpt-realtime',
+      model: 'gpt-realtime-2.1',
       voice: 'marin',
     });
   });
@@ -18684,7 +18686,7 @@ describe('gateway HTTP server', () => {
     expect(JSON.parse(res.body)).toEqual({
       available: false,
       provider: null,
-      model: 'gpt-realtime',
+      model: 'gpt-realtime-2.1',
       voice: 'marin',
     });
   });

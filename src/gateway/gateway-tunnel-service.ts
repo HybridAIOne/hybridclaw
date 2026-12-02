@@ -1,3 +1,10 @@
+/**
+ * Admin tunnel service: config, status, and operator stop/reconnect.
+ *
+ * Operator actions run one at a time in request order, so the latest request
+ * decides the final tunnel state. Provider-internal races (health-check
+ * reconnects vs. stop) are the provider's job (`tunnel/*-tunnel-provider.ts`).
+ */
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import {
   getRuntimeConfig,
@@ -29,8 +36,13 @@ import type {
 
 let managedProvider: TunnelProvider | null = null;
 let managedProviderKey: string | null = null;
-let reconnectInFlight: Promise<GatewayAdminTunnelStatus> | null = null;
-let stopInFlight: Promise<GatewayAdminTunnelStatus> | null = null;
+// One admin tunnel operation runs at a time; later requests queue behind it,
+// so the most recent request decides the final state (a stop issued during a
+// reconnect leaves the tunnel down). A repeat of the queued tail joins it.
+let tunnelOperation: {
+  kind: 'reconnect' | 'stop';
+  promise: Promise<GatewayAdminTunnelStatus>;
+} | null = null;
 
 type ManagedTunnelFactory = (options: {
   addr: string;
@@ -330,23 +342,10 @@ export async function reconnectGatewayAdminTunnel(): Promise<GatewayAdminTunnelS
     );
   }
 
-  if (reconnectInFlight) {
-    return reconnectInFlight;
-  }
-
-  const operation = (async () => {
+  return runTunnelOperation('reconnect', provider, async () => {
     await provider.stop();
     await provider.start();
-    return getGatewayAdminTunnelStatus();
-  })();
-  reconnectInFlight = operation;
-  try {
-    return await operation;
-  } finally {
-    if (reconnectInFlight === operation) {
-      reconnectInFlight = null;
-    }
-  }
+  });
 }
 
 export async function stopGatewayAdminTunnel(): Promise<GatewayAdminTunnelStatus> {
@@ -370,27 +369,43 @@ export async function stopGatewayAdminTunnel(): Promise<GatewayAdminTunnelStatus
     );
   }
 
-  if (stopInFlight) {
-    return stopInFlight;
-  }
+  return runTunnelOperation('stop', provider, () => provider.stop());
+}
 
-  const operation = (async () => {
-    await provider.stop();
-    return getGatewayAdminTunnelStatus();
-  })();
-  stopInFlight = operation;
-  try {
-    return await operation;
-  } finally {
-    if (stopInFlight === operation) {
-      stopInFlight = null;
-    }
-  }
+function runTunnelOperation(
+  kind: 'reconnect' | 'stop',
+  provider: TunnelProvider,
+  run: () => Promise<void>,
+): Promise<GatewayAdminTunnelStatus> {
+  if (tunnelOperation?.kind === kind) return tunnelOperation.promise;
+  const previous = tunnelOperation?.promise.catch(() => undefined);
+  const operation = {
+    kind,
+    promise: (async () => {
+      await previous;
+      // Config may have switched providers while queued; the stale one was
+      // already stopped by getManagedTunnelProvider, so do not revive it.
+      if (getManagedTunnelProvider() !== provider) {
+        throw new GatewayRequestError(
+          409,
+          'Tunnel provider changed while the request was queued.',
+        );
+      }
+      await run();
+      return getGatewayAdminTunnelStatus();
+    })(),
+  };
+  tunnelOperation = operation;
+  void operation.promise
+    .finally(() => {
+      if (tunnelOperation === operation) tunnelOperation = null;
+    })
+    .catch(() => undefined);
+  return operation.promise;
 }
 
 export function resetGatewayAdminTunnelForTests(): void {
   managedProvider = null;
   managedProviderKey = null;
-  reconnectInFlight = null;
-  stopInFlight = null;
+  tunnelOperation = null;
 }

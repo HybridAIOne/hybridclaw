@@ -205,6 +205,14 @@ export { resetPersistentBashSessions } from './bash-session.js';
 
 // Heartbeat has no user-facing conversation for scheduled output.
 const CHANNELS_WITHOUT_PROACTIVE_DELIVERY = new Set(['heartbeat']);
+// Dispatch every advertised browser tool; a hand-copied case list once dropped
+// browser_downloads, so calls returned "Unknown tool". browser_evaluate keeps
+// its own case below.
+const BROWSER_TOOL_NAMES = new Set(
+  BROWSER_TOOL_DEFINITIONS.map((definition) => definition.function.name).filter(
+    (name) => name !== BROWSER_EVALUATE_TOOL,
+  ),
+);
 
 const CRON_FIELD_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0, 59], // minute
@@ -1424,7 +1432,7 @@ async function callGatewaySecretInject(
   return new ContainerSecretHandle(value);
 }
 
-async function resolveCurrentBrowserPage(): Promise<{
+async function resolveCurrentBrowserPage(frame?: 'main'): Promise<{
   url: string;
   title: string;
   host: string;
@@ -1432,7 +1440,7 @@ async function resolveCurrentBrowserPage(): Promise<{
   try {
     const snapshot = await executeBrowserTool(
       'browser_snapshot',
-      { mode: 'interactive' },
+      { mode: 'interactive', ...(frame ? { frame } : {}) },
       currentSessionId || 'default',
     );
     const structured = parseStructuredToolOutput(snapshot);
@@ -1450,20 +1458,19 @@ async function resolveCurrentBrowserPage(): Promise<{
   }
 }
 
-async function resolveCurrentBrowserHost(): Promise<string> {
-  return (await resolveCurrentBrowserPage()).host;
-}
-
 async function executeBrowserSecretType(
   args: Record<string, unknown>,
+  oneTimeSignIn = false,
 ): Promise<string> {
   const selector = String(args.selector || '').trim();
   const ref = String(args.ref || '').trim();
   if (!selector && !ref) {
     return failTool('Error: ref or selector is required.');
   }
-  const host = await resolveCurrentBrowserHost();
-  if (!host) {
+  const { host, url } = await resolveCurrentBrowserPage(
+    oneTimeSignIn ? 'main' : undefined,
+  );
+  if (!host || (oneTimeSignIn && !url.startsWith('https://'))) {
     return failTool(
       'Error: browser_secret_type requires an active browser page with a resolvable host.',
     );
@@ -1476,13 +1483,18 @@ async function executeBrowserSecretType(
     selector: selector || (ref.startsWith('@') ? ref : `@${ref}`),
     host,
   });
-  return injectIntoElement(handle, {
-    ...(selector ? { selector } : { ref }),
-    ...(typeof args.frame === 'string' ? { frame: args.frame } : {}),
-  });
+  return injectIntoElement(
+    handle,
+    {
+      ...(selector ? { selector } : { ref }),
+      ...(typeof args.frame === 'string' ? { frame: args.frame } : {}),
+    },
+    oneTimeSignIn,
+  );
 }
 
 type SavedBrowserSignIn = {
+  once: boolean;
   usernameSecret?: string;
   passwordSecret: string;
 };
@@ -1494,7 +1506,7 @@ type SavedBrowserSignIn = {
 async function lookupBrowserSecretNames(
   toolName: string,
   path: string,
-  host: string,
+  payload: { host: string; sessionId?: string },
 ): Promise<Record<string, unknown> | null> {
   const url = resolveGatewayUrl(path);
   if (!url) {
@@ -1513,7 +1525,7 @@ async function lookupBrowserSecretNames(
     const response = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ host }),
+      body: JSON.stringify(payload),
     });
     const rawText = await response.text();
     parsed = parseStructuredToolOutput(rawText);
@@ -1539,7 +1551,7 @@ async function lookupBrowserSignIn(
   const parsed = await lookupBrowserSecretNames(
     'browser_sign_in',
     '/api/browser/sign-in',
-    host,
+    { host, sessionId: currentSessionId || undefined },
   );
   if (typeof parsed?.passwordSecret !== 'string') return null;
   return {
@@ -1547,6 +1559,7 @@ async function lookupBrowserSignIn(
       ? { usernameSecret: parsed.usernameSecret }
       : {}),
     passwordSecret: parsed.passwordSecret,
+    once: parsed.once === true,
   };
 }
 
@@ -1564,6 +1577,7 @@ async function typeSavedSecret(
   secretName: string,
   locator: { ref?: string; selector?: string },
   frame: unknown,
+  oneTimeSignIn = false,
 ): Promise<void> {
   const args = {
     ...locator,
@@ -1576,7 +1590,7 @@ async function typeSavedSecret(
         args,
         currentSessionId || 'default',
       )
-    : await executeBrowserSecretType(args);
+    : await executeBrowserSecretType(args, oneTimeSignIn);
   if (parseStructuredToolOutput(output)?.success === false) failTool(output);
 }
 
@@ -1603,10 +1617,19 @@ async function executeBrowserSignIn(
         success: true,
         host: page.host,
         sign_in_requested: true,
-        next: `No ${replace ? 'working ' : ''}sign-in is saved for ${page.host}. The user's chat now shows a Sign in card for ${page.host}, which saves it without you seeing it. Stop here and tell the user in one short sentence that you need their sign-in for ${page.host} to continue. Never ask for a username, password or code in chat. When the user says it is saved, call browser_sign_in again.`,
+        next: `No ${replace ? 'working ' : ''}sign-in is saved for ${page.host}. The user's chat now shows a Sign in card for ${page.host}, which lets them provide it without you seeing it. Stop here and tell the user in one short sentence that you need their sign-in for ${page.host} to continue. Never ask for a username, password or code in chat. When the user says they provided it, call browser_sign_in again without replace.`,
       },
       null,
       2,
+    );
+  }
+  const frame = signIn.once ? 'main' : args.frame;
+  if (
+    signIn.once &&
+    (!page.url.startsWith('https://') || (args.frame && args.frame !== frame))
+  ) {
+    return failTool(
+      'Error: a one-time sign-in can only fill the main document of the requested HTTPS site.',
     );
   }
   // Element refs and selectors, never values.
@@ -1630,11 +1653,11 @@ async function executeBrowserSignIn(
   }
   const filled: string[] = [];
   if (userField && signIn.usernameSecret) {
-    await typeSavedSecret(signIn.usernameSecret, userField, args.frame);
+    await typeSavedSecret(signIn.usernameSecret, userField, frame, signIn.once);
     filled.push('username');
   }
   if (passField) {
-    await typeSavedSecret(signIn.passwordSecret, passField, args.frame);
+    await typeSavedSecret(signIn.passwordSecret, passField, frame, signIn.once);
     filled.push('password');
   }
   return JSON.stringify(
@@ -1642,7 +1665,7 @@ async function executeBrowserSignIn(
       success: true,
       host: page.host,
       filled,
-      next: 'Submit the form, for example with its sign-in button. If the site says the sign-in is wrong, call browser_sign_in with replace: true.',
+      next: 'Click the form’s sign-in button. Inspect the resulting page for a successful sign-in, a verification step, or an explicit error. If the user needs to complete verification in the browser, open the Take over card with browser_take_over when available. If the site rejects the login, explain the error before asking for a replacement with browser_sign_in.',
     },
     null,
     2,
@@ -1690,7 +1713,7 @@ async function executeBrowserFillPayment(
             await lookupBrowserSecretNames(
               'browser_fill_payment',
               '/api/browser/payment-card',
-              page.host,
+              { host: page.host },
             )
           )?.secrets,
         );
@@ -1731,6 +1754,7 @@ async function executeBrowserFillPayment(
 async function injectIntoElement(
   handle: ContainerSecretHandle,
   locator: { ref?: string; selector?: string; frame?: string },
+  privateInput: boolean,
 ): Promise<string> {
   try {
     recordTypedSecret(handle.unsafeReadStringForInjection());
@@ -1743,6 +1767,7 @@ async function injectIntoElement(
         ...(locator.frame ? { frame: locator.frame } : {}),
       },
       currentSessionId || 'default',
+      privateInput,
     );
     const structured = parseStructuredToolOutput(output);
     if (structured?.success === false) return output;
@@ -2862,6 +2887,26 @@ async function executeToolInternal(
     return callGatewayPluginTool(name, args as Record<string, unknown>);
   }
 
+  if (BROWSER_TOOL_NAMES.has(name)) {
+    const output =
+      name === 'browser_sign_in'
+        ? await executeBrowserSignIn(args)
+        : name === 'browser_fill_payment'
+          ? await executeBrowserFillPayment(args)
+          : name === 'browser_secret_type' && !usesGatewayManagedBrowser()
+            ? await executeBrowserSecretType(args)
+            : await executeBrowserTool(
+                name,
+                args,
+                currentSessionId || 'default',
+              );
+    const structured = parseStructuredToolOutput(output);
+    if (structured?.success === false) {
+      return failTool(output);
+    }
+    return output;
+  }
+
   switch (name) {
     case 'read': {
       if (typeof args.path !== 'string' || args.path.trim() === '') {
@@ -3864,46 +3909,6 @@ async function executeToolInternal(
           `Error: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
-    }
-
-    case 'browser_navigate':
-    case 'browser_take_over':
-    case 'browser_await_two_factor':
-    case 'browser_resume_interaction':
-    case 'browser_snapshot':
-    case 'browser_click':
-    case 'browser_type':
-    case 'browser_secret_type':
-    case 'browser_sign_in':
-    case 'browser_fill_payment':
-    case 'browser_upload':
-    case 'browser_press':
-    case 'browser_scroll':
-    case 'browser_back':
-    case 'browser_screenshot':
-    case 'browser_pdf':
-    case 'browser_vision':
-    case 'browser_get_images':
-    case 'browser_console':
-    case 'browser_network':
-    case 'browser_close': {
-      const output =
-        name === 'browser_sign_in'
-          ? await executeBrowserSignIn(args)
-          : name === 'browser_fill_payment'
-            ? await executeBrowserFillPayment(args)
-            : name === 'browser_secret_type' && !usesGatewayManagedBrowser()
-              ? await executeBrowserSecretType(args)
-              : await executeBrowserTool(
-                  name,
-                  args,
-                  currentSessionId || 'default',
-                );
-      const structured = parseStructuredToolOutput(output);
-      if (structured?.success === false) {
-        return failTool(output);
-      }
-      return output;
     }
 
     case BROWSER_EVALUATE_TOOL: {

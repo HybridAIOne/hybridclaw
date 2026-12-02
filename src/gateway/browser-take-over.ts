@@ -9,6 +9,11 @@
  * (`/api/browser/take-over/finish`), with or without "remember how I did
  * that", and the tool returns.
  *
+ * Every take-over ends exactly once, and the worker's status poll learns why
+ * (`TakeOverEndReason`): the user handed it back, it ran out of time here, or
+ * a newer take-over in the chat replaced it. Only a hand-back means the user
+ * is done, so the gateway, which owns the time limit, says which it was.
+ *
  * The stream server listens on the worker's loopback, so this needs host
  * sandbox mode, where the worker shares the gateway's network.
  *
@@ -20,6 +25,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
+import type {
+  TakeOverEndReason,
+  TakeOverStatus,
+} from '@hybridclaw/contracts/browser-take-over';
 import WebSocket, * as wsModule from 'ws';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { getResolvedSandboxMode } from '../config/config.js';
@@ -42,12 +51,16 @@ export const TAKE_OVER_STREAM_PATH = '/api/browser/take-over/stream';
 const TAKE_OVER_TTL_MS = 10 * 60_000;
 const STREAM_TOKEN_TTL_MS = 60_000;
 const MAX_TAKE_OVERS = 8;
+// How long an ended take-over's reason waits for the worker's next status
+// poll, which comes every second while the tool waits.
+const ENDED_TTL_MS = 5 * 60_000;
+const MAX_ENDED = 64;
 // A frame is one JPEG of the viewport; a phone that falls behind skips some.
 const MAX_FRAME_BYTES = 2 * 1024 * 1024;
 const MAX_CLIENT_BUFFER_BYTES = 1024 * 1024;
 const MAX_INPUT_BYTES = 4 * 1024;
 
-type TakeOverState = 'waiting' | 'active' | 'finished';
+type TakeOverState = 'waiting' | 'active';
 
 interface TakeOver {
   id: string;
@@ -62,6 +75,10 @@ interface TakeOver {
 }
 
 const takeOvers = new Map<string, TakeOver>();
+const endedTakeOvers = new Map<
+  string,
+  { reason: TakeOverEndReason; remember: boolean; expiresAt: number }
+>();
 const streamTokens = new Map<string, { id: string; expiresAt: number }>();
 
 export interface TakeOverAuditContext {
@@ -76,7 +93,10 @@ function text(value: unknown, max: number): string {
 function prune(): void {
   const now = Date.now();
   for (const takeOver of takeOvers.values()) {
-    if (takeOver.expiresAt <= now) end(takeOver);
+    if (takeOver.expiresAt <= now) end(takeOver, 'timed_out');
+  }
+  for (const [id, ended] of endedTakeOvers) {
+    if (ended.expiresAt <= now) endedTakeOvers.delete(id);
   }
   for (const [token, entry] of streamTokens) {
     if (entry.expiresAt <= now || !takeOvers.has(entry.id)) {
@@ -92,10 +112,43 @@ function disconnect(takeOver: TakeOver): void {
   takeOver.upstream = null;
 }
 
-function end(takeOver: TakeOver): void {
+/**
+ * The one way a take-over ends. `reason` is what the worker's next status
+ * poll reports; the worker closing its own take-over needs none.
+ */
+function end(takeOver: TakeOver, reason: TakeOverEndReason | null): void {
   takeOvers.delete(takeOver.id);
-  takeOver.state = 'finished';
   disconnect(takeOver);
+  if (!reason) return;
+  if (endedTakeOvers.size >= MAX_ENDED) {
+    const oldest = endedTakeOvers.keys().next().value;
+    if (oldest) endedTakeOvers.delete(oldest);
+  }
+  endedTakeOvers.set(takeOver.id, {
+    reason,
+    remember: takeOver.remember,
+    expiresAt: Date.now() + ENDED_TTL_MS,
+  });
+  if (reason !== 'handed_back') {
+    recordAuditEvent({
+      sessionId: takeOver.sessionId,
+      runId: makeAuditRunId('take-over'),
+      event: {
+        type: 'browser.take_over_ended',
+        takeOverId: takeOver.id,
+        reason,
+      },
+    });
+  }
+}
+
+function takeOverStatus(id: string): TakeOverStatus {
+  const live = takeOvers.get(id);
+  if (live) return { state: live.state };
+  const ended = endedTakeOvers.get(id);
+  return ended
+    ? { state: 'ended', reason: ended.reason, remember: ended.remember }
+    : { state: 'ended', reason: 'lost', remember: false };
 }
 
 function audit(
@@ -165,7 +218,7 @@ export async function handleApiTakeOverRuntime(
     prune();
     // One take-over per chat: a new one replaces what is left of the last.
     for (const existing of takeOvers.values()) {
-      if (existing.sessionId === sessionId) end(existing);
+      if (existing.sessionId === sessionId) end(existing, 'replaced');
     }
     if (takeOvers.size >= MAX_TAKE_OVERS) {
       throw new GatewayRequestError(429, 'Too many open take-overs.');
@@ -190,17 +243,12 @@ export async function handleApiTakeOverRuntime(
   }
   if (pathname === TAKE_OVER_STATUS_PATH) {
     prune();
-    const takeOver = takeOvers.get(text(body.id, 64));
-    // Gone means finished: by time, or by a newer take-over in the chat.
-    sendJson(res, 200, {
-      state: takeOver?.state ?? 'finished',
-      remember: takeOver?.remember ?? false,
-    });
+    sendJson(res, 200, takeOverStatus(text(body.id, 64)));
     return;
   }
   if (pathname === TAKE_OVER_CLOSE_PATH) {
     const takeOver = takeOvers.get(text(body.id, 64));
-    if (takeOver) end(takeOver);
+    if (takeOver) end(takeOver, null);
     sendJson(res, 200, { closed: true });
     return;
   }
@@ -220,8 +268,7 @@ export async function handleApiTakeOver(
     const sessionId = text(body.sessionId, 256);
     prune();
     const takeOver = [...takeOvers.values()].find(
-      (candidate) =>
-        candidate.sessionId === sessionId && candidate.state !== 'finished',
+      (candidate) => candidate.sessionId === sessionId,
     );
     if (!takeOver) {
       throw new GatewayRequestError(404, 'Nothing to take over in this chat.');
@@ -241,15 +288,18 @@ export async function handleApiTakeOver(
     return;
   }
   if (pathname === TAKE_OVER_FINISH_PATH) {
-    const takeOver = requireTakeOver(body.id);
-    if (takeOver.state !== 'finished') {
-      takeOver.remember = body.remember === true;
-      takeOver.state = 'finished';
-      audit('browser.take_over_finished', takeOver, context);
-      disconnect(takeOver);
-      // Kept for the worker's next status poll, which then closes it.
-      takeOver.expiresAt = Math.min(takeOver.expiresAt, Date.now() + 60_000);
+    const id = text(body.id, 64);
+    prune();
+    // Finishing twice (a retried tap) answers as the first time did.
+    const handedBack = endedTakeOvers.get(id);
+    if (handedBack?.reason === 'handed_back') {
+      sendJson(res, 200, { finished: true, remember: handedBack.remember });
+      return;
     }
+    const takeOver = requireTakeOver(id);
+    takeOver.remember = body.remember === true;
+    audit('browser.take_over_finished', takeOver, context);
+    end(takeOver, 'handed_back');
     sendJson(res, 200, { finished: true, remember: takeOver.remember });
     return;
   }
@@ -294,7 +344,7 @@ export function handleTakeOverUpgrade(
 ): void {
   wss.handleUpgrade(req, socket, head, (client: WebSocket) => {
     const takeOver = takeOvers.get(id);
-    if (!takeOver || takeOver.state === 'finished') {
+    if (!takeOver) {
       client.close(1008, 'Take-over ended');
       return;
     }
@@ -483,6 +533,7 @@ function displayUrl(raw: unknown): string {
 }
 
 export function resetBrowserTakeOversForTests(): void {
-  for (const takeOver of takeOvers.values()) end(takeOver);
+  for (const takeOver of takeOvers.values()) end(takeOver, null);
+  endedTakeOvers.clear();
   streamTokens.clear();
 }

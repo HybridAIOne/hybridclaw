@@ -488,6 +488,7 @@ describe('JobsPage', () => {
         'test-token',
         {
           sessionId: 'session-2fa',
+          approvalId: 'approval-2fa',
           response: { kind: 'code', value: '123456' },
         },
       );

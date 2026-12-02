@@ -24,6 +24,7 @@ import { ensureBehaviorAnomalyTrajectoryStoreDir } from './behavior-anomaly-runt
 import { ensureHostRuntimeReady } from './host-runtime-setup.js';
 import { hostWorkspaceStateRoot } from './host-workspace.js';
 import { resolveInstallRoot } from './install-root.js';
+import { terminateProcess } from './warm-runner-utils.js';
 import {
   createWorkerRunner,
   type WorkerSpawnRequest,
@@ -178,16 +179,7 @@ export const hostRunner = createWorkerRunner({
   runtimeLabel: 'Host agent process',
   spawnErrorLabel: 'Host agent spawn error',
   spawn: spawnHostProcess,
-  stop: (entry) => {
-    try {
-      entry.process.kill('SIGTERM');
-    } catch (err) {
-      logger.debug(
-        { sessionId: entry.sessionId, err },
-        'Failed to stop host agent',
-      );
-    }
-  },
+  stop: (entry) => terminateProcess(entry.process, entry.sessionId),
   memoryKey: (entry) =>
     typeof entry.process.pid === 'number' ? String(entry.process.pid) : null,
   readMemoryBytes: async (pids) => {

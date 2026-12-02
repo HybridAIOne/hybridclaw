@@ -421,3 +421,199 @@ test('getMcpOAuthStatus reports unauthorized, connected, and url changes', async
     }).state,
   ).toBe('unauthorized');
 });
+
+const LINEAR_CONFIG = {
+  auth: 'oauth' as const,
+  url: 'https://mcp.example.com/mcp',
+};
+
+function deferred<T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+/** Token endpoint stub that holds every request until `release` is called. */
+function stubHeldTokenEndpoint(): {
+  calls: URLSearchParams[];
+  release: (response: Response) => void;
+} {
+  const calls: URLSearchParams[] = [];
+  const held = deferred<Response>();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(init?.body as URLSearchParams);
+      return (await held.promise).clone();
+    }),
+  );
+  return { calls, release: held.resolve };
+}
+
+test('concurrent launches share one refresh request per server', async () => {
+  const homeDir = makeTempHome();
+  const mod = await importFreshMcpOAuth(homeDir);
+  await seedConnectedServer(mod, { expires_in: 1 });
+
+  const endpoint = stubHeldTokenEndpoint();
+  const launches = Promise.all([
+    mod.ensureFreshMcpAccessToken('linear'),
+    mod.ensureFreshMcpAccessToken('linear'),
+    mod.ensureFreshMcpAccessToken('linear'),
+  ]);
+  await vi.waitFor(() => expect(endpoint.calls).toHaveLength(1));
+  endpoint.release(
+    jsonResponse({
+      access_token: 'access-2',
+      refresh_token: 'refresh-2',
+      expires_in: 3600,
+    }),
+  );
+
+  await expect(launches).resolves.toEqual(['access-2', 'access-2', 'access-2']);
+  expect(endpoint.calls).toHaveLength(1);
+  expect(endpoint.calls[0].get('refresh_token')).toBe('refresh-1');
+  expect(mod.getMcpOAuthRecord('linear')?.tokens?.refreshToken).toBe(
+    'refresh-2',
+  );
+});
+
+test('a login that lands during a refresh is not overwritten', async () => {
+  const homeDir = makeTempHome();
+  const mod = await importFreshMcpOAuth(homeDir);
+  await seedConnectedServer(mod, { expires_in: 1 });
+
+  const endpoint = stubHeldTokenEndpoint();
+  const refresh = mod.ensureFreshMcpAccessToken('linear');
+  await vi.waitFor(() => expect(endpoint.calls).toHaveLength(1));
+
+  // The user logs in again while the refresh request is in flight.
+  await seedConnectedServer(mod, {
+    access_token: 'access-login',
+    refresh_token: 'refresh-login',
+  });
+  endpoint.release(
+    jsonResponse({ access_token: 'access-stale', expires_in: 3600 }),
+  );
+
+  await expect(refresh).resolves.toBe('access-login');
+  expect(mod.getMcpOAuthRecord('linear')?.tokens).toMatchObject({
+    accessToken: 'access-login',
+    refreshToken: 'refresh-login',
+  });
+});
+
+test('logout during a refresh stays logged out', async () => {
+  const homeDir = makeTempHome();
+  const mod = await importFreshMcpOAuth(homeDir);
+  await seedConnectedServer(mod, { expires_in: 1 });
+
+  const endpoint = stubHeldTokenEndpoint();
+  const refresh = mod.ensureFreshMcpAccessToken('linear');
+  await vi.waitFor(() => expect(endpoint.calls).toHaveLength(1));
+  expect(mod.clearMcpOAuth('linear')).toBe(true);
+  endpoint.release(
+    jsonResponse({ access_token: 'access-2', expires_in: 3600 }),
+  );
+
+  await expect(refresh).resolves.toBeNull();
+  expect(mod.getMcpOAuthRecord('linear')).toBeNull();
+});
+
+test.each([
+  ['before the callback', false],
+  ['during the code exchange', true],
+])('logout %s cancels the pending login', async (_label, duringExchange) => {
+  const homeDir = makeTempHome();
+  const mod = await importFreshMcpOAuth(homeDir);
+  stubOAuthServerFetch();
+  const started = await mod.startMcpOAuthFlow({
+    serverName: 'linear',
+    serverUrl: 'https://mcp.example.com/mcp',
+    redirectUri: 'http://127.0.0.1:8787/api/mcp/oauth/callback',
+  });
+
+  let completion: Promise<unknown>;
+  if (duringExchange) {
+    const endpoint = stubHeldTokenEndpoint();
+    completion = mod.completeMcpOAuthFlow({
+      state: started.state,
+      code: 'code-1',
+    });
+    await vi.waitFor(() => expect(endpoint.calls).toHaveLength(1));
+    mod.clearMcpOAuth('linear');
+    endpoint.release(
+      jsonResponse({ access_token: 'access-1', expires_in: 3600 }),
+    );
+  } else {
+    mod.clearMcpOAuth('linear');
+    completion = mod.completeMcpOAuthFlow({
+      state: started.state,
+      code: 'code-1',
+    });
+  }
+
+  await expect(completion).rejects.toThrow(/Restart the login flow/);
+  expect(mod.getMcpOAuthRecord('linear')).toBeNull();
+  expect(mod.getMcpOAuthStatus('linear', LINEAR_CONFIG).state).toBe(
+    'unauthorized',
+  );
+});
+
+test.each([
+  ['rejected', 400, { error: 'invalid_grant' }, false],
+  ['unavailable', 503, { error: 'temporarily_unavailable' }, true],
+])(
+  'a %s refresh reports refresh_failed until the next login',
+  async (reason, status, payload, keepsTokens) => {
+    const homeDir = makeTempHome();
+    const mod = await importFreshMcpOAuth(homeDir);
+    await seedConnectedServer(mod, { expires_in: 1 });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(payload, status)),
+    );
+    await expect(mod.ensureFreshMcpAccessToken('linear')).resolves.toBeNull();
+
+    expect(mod.getMcpOAuthStatus('linear', LINEAR_CONFIG).state).toBe(
+      'refresh_failed',
+    );
+    const record = mod.getMcpOAuthRecord('linear');
+    expect(record?.refreshFailure?.reason).toBe(reason);
+    expect(Boolean(record?.tokens)).toBe(keepsTokens);
+
+    await seedConnectedServer(mod);
+    expect(mod.getMcpOAuthStatus('linear', LINEAR_CONFIG).state).toBe(
+      'connected',
+    );
+    expect(mod.getMcpOAuthRecord('linear')?.refreshFailure).toBeUndefined();
+  },
+);
+
+test('a successful retry after an unavailable refresh clears the failure', async () => {
+  const homeDir = makeTempHome();
+  const mod = await importFreshMcpOAuth(homeDir);
+  await seedConnectedServer(mod, { expires_in: 1 });
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => jsonResponse({ error: 'server_error' }, 503)),
+  );
+  await mod.ensureFreshMcpAccessToken('linear');
+
+  stubOAuthServerFetch({
+    tokenResponse: { access_token: 'access-2', expires_in: 3600 },
+  });
+  await expect(mod.ensureFreshMcpAccessToken('linear')).resolves.toBe(
+    'access-2',
+  );
+  expect(mod.getMcpOAuthStatus('linear', LINEAR_CONFIG).state).toBe(
+    'connected',
+  );
+});

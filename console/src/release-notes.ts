@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.45.0',
+  version: '0.45.3',
   highlights: [
-    'Connect Microsoft Teams through HybridAI',
-    'Receive scheduled messages in Teams',
-    'Pause unread Feed and Ideas tasks',
-    'Wait for a busy container worker',
+    'Clearer browser takeover status',
+    'More reliable channel restarts',
+    'Cancel pending sign-ins',
+    'Recover unread chat turns',
   ],
 } as const;
 

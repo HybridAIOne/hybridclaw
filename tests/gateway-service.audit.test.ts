@@ -948,6 +948,38 @@ test.each([
   );
 });
 
+test('a message HybridAI refused for lack of credit says so, with the plans that keep it going', async () => {
+  setupHome();
+  runAgentMock.mockResolvedValue({
+    status: 'error',
+    result: null,
+    toolsUsed: [],
+    error:
+      'Provider API error 429: Free usage limit reached; add credits or try again after 2026-11-28 05:00 UTC.',
+  });
+
+  const { initDatabase } = await import('../src/memory/db.ts');
+  const { handleGatewayMessage } = await import(
+    '../src/gateway/gateway-chat-service.ts'
+  );
+
+  initDatabase({ quiet: true });
+  const result = await handleGatewayMessage({
+    sessionId: 'session-out-of-credit',
+    guildId: null,
+    channelId: 'web',
+    userId: 'user-1',
+    username: 'alice',
+    content: 'hello',
+    model: 'gpt-4o-mini',
+    chatbotId: 'bot-1',
+  });
+
+  expect(result.error).toBe(
+    "Hy's free use is used up until Sat, Nov 28, 05:00 UTC. [See plans](https://hybridai.one/app/admin/account) to keep going now.",
+  );
+});
+
 test('handleGatewayMessage persists the user message and an assistant placeholder for error turns', async () => {
   setupHome();
 

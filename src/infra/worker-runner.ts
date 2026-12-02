@@ -50,6 +50,7 @@ import {
   getSessionPaths,
   interruptedAgentOutput,
   readOutput,
+  withdrawUnreadInput,
   writeInput,
 } from './ipc.js';
 import { flushCollapsedStreamDebugSummary } from './stream-debug.js';
@@ -60,15 +61,19 @@ import {
   enforceWarmPoolPressure,
   getCachedObservedMemoryBytes,
   getTotalWarmProcessCount,
+  isReusableWorker,
   isTimedOutAgentOutput,
   type MemorySample,
   maintainWarmPool,
   normalizeWarmProcessPoolRuntimeConfig,
   pingWarmRunnerHealthEntry,
   processLimitForRun,
+  refusedInputOutput,
   removeWarmPoolEntry,
+  retryRefusedInputOnce,
   sendWarmWorkerFrame,
   type WarmRunnerMode,
+  type WorkerAttempt,
 } from './warm-runner-utils.js';
 import { redactOutputText, remapOutputArtifacts } from './worker-artifacts.js';
 import { buildWorkerEnv } from './worker-env.js';
@@ -147,15 +152,6 @@ export interface WorkerStrategy {
     model: string;
     task: string;
   }): { stop(): void } | undefined;
-}
-
-/** Whether a pooled worker can take its session's next request. */
-function isLive(entry: WorkerEntry): boolean {
-  return (
-    entry.lifecycle.reusable &&
-    !entry.process.killed &&
-    entry.process.exitCode === null
-  );
 }
 
 function resolveWorkspacePath(params: {
@@ -303,7 +299,7 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
     const sessionId = params.sessionId;
     const agentId = params.agentId || DEFAULT_AGENT_ID;
     const existing = params.warm ? null : pool.get(sessionId);
-    if (existing && isLive(existing)) {
+    if (existing && isReusableWorker(existing)) {
       logger.debug(
         { sessionId, ...strategy.logFields(existing) },
         `Reusing ${worker}`,
@@ -350,13 +346,16 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
     return entry;
   }
 
-  function maintainWarm(params: WorkerSpawnParams & { agentId: string }): void {
+  function maintainWarm(
+    params: WorkerSpawnParams & { agentId: string; generation: number },
+  ): void {
     maintainWarmPool({
       pool,
       warmPool,
       maxProcessCount: MAX_CONCURRENT_CONTAINERS,
       agentId: params.agentId,
       eligibility: params,
+      generation: params.generation,
       stopEntries: stopWarmEntries,
       spawnWarm: (sessionId, agentId) => {
         const entry = getOrSpawn({ sessionId, agentId, warm: true });
@@ -377,7 +376,11 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
     return true;
   }
 
-  async function runInner(params: ExecutorRequest): Promise<ContainerOutput> {
+  async function runInner(
+    params: ExecutorRequest,
+    attempt: WorkerAttempt,
+  ): Promise<ContainerOutput> {
+    const poolGeneration = warmPool.generation;
     const {
       sessionId,
       chatbotId,
@@ -507,7 +510,7 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
     }
 
     const current = pool.get(sessionId);
-    const isNewWorker = !current || !isLive(current);
+    const isNewWorker = !current || !isReusableWorker(current);
 
     let entry: WorkerEntry;
     try {
@@ -640,6 +643,17 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
       // Before anything else can run: a note from here on is refused.
       params.steerInbox?.close();
       const timedOut = isTimedOutAgentOutput(output);
+      if (
+        !isNewWorker &&
+        !timedOut &&
+        !abortSignal?.aborted &&
+        entry.lifecycle.terminalError &&
+        withdrawUnreadInput(entry.ipcSessionId)
+      ) {
+        attempt.inputRefused = true;
+        removeEntry(entry);
+        return refusedInputOutput(output);
+      }
       if (timedOut) {
         logger.warn(
           { sessionId, ...strategy.logFields(entry) },
@@ -670,7 +684,7 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
         if (params.client === 'mobile') warmPool.recordPhoneUser(agentId);
         // Best-effort: a failed refill must not discard the finished turn.
         try {
-          maintainWarm(spawnParams);
+          maintainWarm({ ...spawnParams, generation: poolGeneration });
         } catch (err) {
           logger.warn({ agentId, err }, `Warm ${worker} refill failed`);
         }
@@ -736,7 +750,10 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
             'hybridclaw.agent_id': params.agentId || '',
             'hybridclaw.model': params.model || '',
           },
-          async () => runInner(params),
+          async () =>
+            retryRefusedInputOnce(params.sessionId, (attempt) =>
+              runInner(params, attempt),
+            ),
         ),
       ),
     getWorkspacePath(agentId) {
