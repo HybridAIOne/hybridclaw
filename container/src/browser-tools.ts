@@ -9,6 +9,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { OrderReviewSchema } from '@hybridclaw/contracts/agent-io';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
 import { assertBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
 import { BROWSER_PROFILE_CHROMIUM_ARGS } from '@hybridclaw/shared/browser-profile';
@@ -22,7 +23,9 @@ import {
 } from '@hybridclaw/shared/two-factor-detection';
 import { runAgentBrowserCommand } from './agent-browser-command.js';
 import {
+  classifyBrowserCheckout,
   currentBrowserPage,
+  hideTypedSecrets,
   pauseBrowserFramesUntilNavigation,
   recordBrowserPage,
   recordBrowserSnapshotRefs,
@@ -47,6 +50,7 @@ import {
   WORKSPACE_STATE_ROOT,
 } from './runtime-paths.js';
 import type { ToolDefinition } from './types.js';
+import { type WooCheckout, wooCheckoutScript } from './woo-checkout.js';
 
 const BROWSER_SOCKET_ROOT = '/tmp/hybridclaw-browser';
 const BROWSER_ARTIFACT_ROOT = path.join(WORKSPACE_ROOT, '.browser-artifacts');
@@ -2735,6 +2739,62 @@ export async function executeBrowserTool(
   }
   if (name === 'browser_close') resetBrowserPage();
   return output;
+}
+
+export async function inspectCheckoutOrder(
+  sessionId: string,
+  toolName: string,
+  argsJson: string,
+  reviewedOrder = false,
+  expected?: string,
+): Promise<WooCheckout> {
+  const args = asRecord(safeJsonParse(argsJson)) || {};
+  const action = classifyBrowserCheckout(toolName, args);
+  if (!reviewedOrder && action?.kind !== 'purchase')
+    return { status: 'unsupported' };
+  const click =
+    toolName === 'browser_click' && !args.frame && !args.waitForDownload;
+  const label = click && (args.ref || args.text) ? action?.label : undefined;
+  const target = {
+    selector:
+      click && args.selector === '#place_order' && !args.ref && !args.text,
+    label,
+    replay: reviewedOrder && click,
+  };
+  const unavailable: WooCheckout = { status: 'unavailable' };
+  const response = asRecord(
+    safeJsonParse(
+      await runBrowserTool(
+        'browser_evaluate',
+        { expression: wooCheckoutScript(target, expected) },
+        sessionId,
+      ),
+    ),
+  );
+  const result = asRecord(response?.result);
+  if (!result) return reviewedOrder ? unavailable : { status: 'unsupported' };
+  if (result.status === 'unsupported')
+    return reviewedOrder ? unavailable : { status: 'unsupported' };
+  if (result.status === 'changed') return { status: 'changed' };
+  if (result.status === 'submitted' && expected) return { status: 'submitted' };
+  if (
+    expected ||
+    result.status !== 'ready' ||
+    typeof result.url !== 'string' ||
+    typeof result.label !== 'string' ||
+    typeof result.digest !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(result.digest)
+  )
+    return unavailable;
+  const review = safeJsonParse(hideTypedSecrets(JSON.stringify(result.review)));
+  if (!OrderReviewSchema.check(review)) return unavailable;
+  return {
+    status: 'ready',
+    url: result.url,
+    label: result.label,
+    digest: result.digest,
+    review,
+  };
 }
 
 function safeJsonParse(text: string): unknown {

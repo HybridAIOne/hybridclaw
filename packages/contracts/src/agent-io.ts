@@ -388,6 +388,20 @@ export const ToolExecutionSchema = object({
 });
 export type ToolExecution = Infer<typeof ToolExecutionSchema>;
 
+export const OrderReviewSchema = object({
+  items: array(
+    object({ name: string(), quantity: number(), amount: string() }),
+  ),
+  subtotal: optional(string()),
+  shippingCost: optional(string()),
+  total: string(),
+  deliveryMethod: string(),
+  destination: string(),
+  deliveryEstimate: optional(string()),
+  changed: optional(boolean()),
+});
+export type OrderReview = Infer<typeof OrderReviewSchema>;
+
 export const PendingApprovalSchema = object({
   approvalId: string(),
   prompt: string(),
@@ -398,6 +412,7 @@ export const PendingApprovalSchema = object({
   commandPreview: optional(string()),
   /** Complete allowlisted review facts; never credentials or attachment bytes. */
   reviewArguments: optional(string()),
+  orderReview: optional(OrderReviewSchema),
   allowSession: boolean(),
   allowAgent: boolean(),
   allowAll: boolean(),

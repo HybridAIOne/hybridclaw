@@ -65,6 +65,28 @@ test('returns null when there is no structured pending approval metadata', () =>
   ).toBeNull();
 });
 
+test('order details survive worker progress and the gateway approval event', () => {
+  const orderReview = {
+    items: [{ name: 'Notebook', quantity: 2, amount: '€24.00' }],
+    total: '€28.90',
+    deliveryMethod: 'Standard shipping',
+    destination: 'Pat E., 10115 Berlin, DE',
+    changed: true,
+  };
+  const pending = parseApprovalProgress(
+    `[approval] ${Buffer.from(JSON.stringify({
+      approvalId: 'aabbccdd',
+      prompt: 'Review the updated order.',
+      intent: 'place an order on shop.example',
+      reason: 'Places an order',
+      orderReview,
+    })).toString('base64')}`,
+  );
+  expect(pending?.orderReview).toEqual(orderReview);
+  expect(extractGatewayChatApprovalEvent({ pendingApproval: pending || undefined }))
+    .toMatchObject({ type: 'approval', approvalId: 'aabbccdd', orderReview, allowAgent: false });
+});
+
 test('a boost question keeps its popup fields from the worker to the app', () => {
   const boost = { category: 'image', modelName: 'Flux 2 Pro', available: 3 };
   const line = (fields: object) =>

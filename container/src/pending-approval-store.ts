@@ -25,6 +25,7 @@ export interface PendingApproval {
   expiresAtMs: number;
   originalPrompt: string;
   pinned: boolean;
+  reviewedOrder?: true;
 }
 
 interface PersistedPendingApprovalStore {
@@ -94,6 +95,7 @@ function parsePersistedPendingApproval(value: unknown): PendingApproval | null {
     expiresAtMs,
     originalPrompt,
     pinned: record.pinned === true,
+    ...(record.reviewedOrder === true ? { reviewedOrder: true } : {}),
   };
 }
 

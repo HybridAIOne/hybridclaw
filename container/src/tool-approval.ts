@@ -22,6 +22,7 @@ import {
 } from './approval-policy.js';
 import { approvalReviewArguments } from './approval-review.js';
 import { evaluateBashSafety } from './bash-safety.js';
+import { inspectCheckoutOrder } from './browser-tools.js';
 import { emitRuntimeEvent } from './extensions.js';
 import { FILE_WRITE_CONFLICT_ACTION_PREFIX } from './file-write-conflicts.js';
 import { reviewFileWriteIntent } from './file-write-review.js';
@@ -64,6 +65,7 @@ export function buildPendingApproval(
   toolName: string,
   argsJson: string,
   description?: string,
+  orderChanged = false,
 ): PendingApproval {
   if (!approval.requestId) {
     throw new Error('Approval-required tool call is missing a request id.');
@@ -75,12 +77,22 @@ export function buildPendingApproval(
   return {
     approvalId: approval.requestId,
     prompt,
-    intent: description || approval.intent,
+    intent: approval.checkoutOrder
+      ? approval.intent
+      : description || approval.intent,
     reason: approval.reason,
     approvalTier: approval.tier,
     toolName,
     commandPreview: approval.commandPreview,
     reviewArguments: approvalReviewArguments(toolName, argsJson, description),
+    ...(approval.checkoutOrder
+      ? {
+          orderReview: {
+            ...approval.checkoutOrder.review,
+            ...(orderChanged ? { changed: true } : {}),
+          },
+        }
+      : {}),
     allowSession: !approval.pinned,
     allowAgent: !approval.pinned,
     allowAll: !approval.pinned,
@@ -178,6 +190,8 @@ export function createToolApprovalResolver(params: {
 }): (input: {
   toolName: string;
   argsJson: string;
+  reviewedOrderFingerprint?: string;
+  recheckOrder?: boolean;
 }) => Promise<ToolApprovalEvaluation> {
   // One per turn (Codex, 2026-11-07): allow a safe alternative before asking
   // for consent. Worker replacement may repeat the refusal, never grant consent.
@@ -186,10 +200,24 @@ export function createToolApprovalResolver(params: {
     await haltIfShuttingDown();
     const blocked = evaluateBashSafety(input);
     if (blocked) return blocked;
+    const order = await inspectCheckoutOrder(
+      params.sessionId,
+      input.toolName,
+      input.argsJson,
+      !!input.reviewedOrderFingerprint || input.recheckOrder === true,
+    );
+    const checkoutOrder =
+      order.status === 'ready'
+        ? order
+        : order.status === 'unsupported'
+          ? undefined
+          : { status: 'unavailable' as const };
+    await haltIfShuttingDown();
     const latestUserPrompt = steeredUserPrompt(params.latestUserPrompt);
     const approvalEvaluatedAt = new Date();
     let evaluation = approvalRuntime.evaluateToolCall({
       ...input,
+      checkoutOrder,
       latestUserPrompt,
       channelId: params.channelId,
       escalationTarget: params.escalationTarget,
@@ -214,6 +242,7 @@ export function createToolApprovalResolver(params: {
       );
       evaluation = approvalRuntime.evaluateToolCall({
         ...input,
+        checkoutOrder,
         latestUserPrompt,
         channelId: params.channelId,
         escalationTarget: params.escalationTarget,

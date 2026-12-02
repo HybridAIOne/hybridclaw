@@ -186,6 +186,11 @@ remaining-time notes to model history without rewriting prior context; checkpoin
 refuse new model/tool calls after expiry and retain completed artifacts and usage.
 The gateway owns cancellation; worker checkpoints do not interrupt running tools.
 
+Reviewed browser orders keep their approval fingerprint and review marker in the
+existing pending-approval store. Replacement workers must reread the checkout
+before using a consent. If the browser session is lost or the order details
+cannot be verified, the approval does not fall back to an unchecked click.
+
 Daily-memory capacity rejections persist as note-revision and payload hashes in
 `memory-capacity-<path hash>.json` in the session state directory. Replacement
 workers block the same rejected mutation against unchanged content. A changed
