@@ -5,6 +5,7 @@
  */
 import katex from 'katex';
 import type { MarkedExtension } from 'marked';
+import 'katex/dist/katex.min.css';
 
 export function createMathRenderer(): {
   extension: MarkedExtension;

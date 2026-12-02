@@ -2,93 +2,14 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Outlet,
   redirect,
   useRouterState,
 } from '@tanstack/react-router';
-import { lazy, Suspense, useEffect } from 'react';
+import { useEffect } from 'react';
 import { AppShell } from './components/app-shell';
 import { updateBrowserTitle } from './lib/browser-title';
-import { ActivityPage } from './routes/activity';
-import { AgentsHubPage } from './routes/agents-hub';
-import { ApprovalsPage } from './routes/approvals';
-import { AutomationPage } from './routes/automation';
-import { ChannelsPage } from './routes/channels';
-import { ConfigPage } from './routes/config';
-import { ConnectorsPage } from './routes/connectors';
-import { CredentialsPage } from './routes/credentials';
-import { DashboardPage } from './routes/dashboard';
-import { DistillPage } from './routes/distill';
-import { EmailPage } from './routes/email';
-import { ExtensionsPage } from './routes/extensions';
-import { FederationPage } from './routes/federation';
-import { GatewayPage } from './routes/gateway';
-import { LocalModelsPage } from './routes/local-models';
-import { LogsPage } from './routes/logs';
-import { McpPage } from './routes/mcp';
-import { ModelRoutingPage } from './routes/model-routing';
-import { ModelsPage } from './routes/models';
-import { OutputGuardPage } from './routes/output-guard';
-import { PublishedToolsPage } from './routes/published-tools';
-import { RelationshipMemoryPage } from './routes/relationship-memory';
-import { RoutingEvaluatorPage } from './routes/routing-evaluator';
-import { SafetyRulesPage } from './routes/safety-rules';
-import { SecurityPage } from './routes/security';
-import { SkillsDetailPage } from './routes/skill-detail';
-import { SkillsPage } from './routes/skills';
-import { TeamsPage } from './routes/teams';
-
-const LazyTerminalPage = lazy(async () => {
-  const mod = await import('./routes/terminal');
-  return { default: mod.TerminalPage };
-});
-
-function TerminalRouteComponent() {
-  return (
-    <Suspense fallback={<div className="empty-state">Loading terminal…</div>}>
-      <LazyTerminalPage />
-    </Suspense>
-  );
-}
-
-const LazyChatPage = lazy(async () => {
-  const mod = await import('./routes/chat');
-  return { default: mod.ChatPage };
-});
-
-function ChatRouteComponent() {
-  return (
-    <Suspense fallback={<div className="empty-state">Loading chat…</div>}>
-      <LazyChatPage />
-    </Suspense>
-  );
-}
-
-const LazyAppsPage = lazy(async () => {
-  const mod = await import('./routes/apps');
-  return { default: mod.AppsPage };
-});
-
-function AppsRouteComponent() {
-  return (
-    <Suspense fallback={<div className="empty-state">Loading apps…</div>}>
-      <LazyAppsPage />
-    </Suspense>
-  );
-}
-
-const LazyIdeasPage = lazy(async () => {
-  const mod = await import('./routes/ideas');
-  return { default: mod.IdeasPage };
-});
-
-function IdeasRouteComponent() {
-  return (
-    <Suspense fallback={<div className="empty-state">Loading ideas…</div>}>
-      <LazyIdeasPage />
-    </Suspense>
-  );
-}
 
 function optionalStringSearchValue(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
@@ -148,7 +69,10 @@ const legacyAgentsRoute = createRoute({
 const dashboardRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin',
-  component: DashboardPage,
+  component: lazyRouteComponent(
+    () => import('./routes/dashboard'),
+    'DashboardPage',
+  ),
 });
 
 const activityRoute = createRoute({
@@ -166,7 +90,10 @@ const activityRoute = createRoute({
       ...(sessionId ? { sessionId } : {}),
     };
   },
-  component: ActivityPage,
+  component: lazyRouteComponent(
+    () => import('./routes/activity'),
+    'ActivityPage',
+  ),
 });
 
 const legacyStatisticsRoute = createRoute({
@@ -184,7 +111,10 @@ const legacyStatisticsRoute = createRoute({
 const networkPolicyRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/network-policy',
-  component: ApprovalsPage,
+  component: lazyRouteComponent(
+    () => import('./routes/approvals'),
+    'ApprovalsPage',
+  ),
 });
 
 const securityRoute = createRoute({
@@ -194,13 +124,19 @@ const securityRoute = createRoute({
     const tab = optionalStringSearchValue(search.tab);
     return tab ? { tab } : {};
   },
-  component: SecurityPage,
+  component: lazyRouteComponent(
+    () => import('./routes/security'),
+    'SecurityPage',
+  ),
 });
 
 const safetyRulesRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/safety-rules',
-  component: SafetyRulesPage,
+  component: lazyRouteComponent(
+    () => import('./routes/safety-rules'),
+    'SafetyRulesPage',
+  ),
 });
 
 const legacyApprovalsRoute = createRoute({
@@ -218,7 +154,10 @@ const federationRoute = createRoute({
     const tab = optionalStringSearchValue(search.tab);
     return tab ? { tab } : {};
   },
-  component: FederationPage,
+  component: lazyRouteComponent(
+    () => import('./routes/federation'),
+    'FederationPage',
+  ),
 });
 
 const legacyA2AInboxRoute = createRoute({
@@ -258,7 +197,10 @@ const agentsRoute = createRoute({
       ...(file ? { file } : {}),
     };
   },
-  component: AgentsHubPage,
+  component: lazyRouteComponent(
+    () => import('./routes/agents-hub'),
+    'AgentsHubPage',
+  ),
 });
 
 const legacyAgentScoreboardRoute = createRoute({
@@ -276,19 +218,26 @@ const legacyAgentScoreboardRoute = createRoute({
 const terminalRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/terminal',
-  component: TerminalRouteComponent,
+  component: lazyRouteComponent(
+    () => import('./routes/terminal'),
+    'TerminalPage',
+  ),
+  pendingComponent: () => <div className="empty-state">Loading terminal…</div>,
 });
 
 const gatewayRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/gateway',
-  component: GatewayPage,
+  component: lazyRouteComponent(
+    () => import('./routes/gateway'),
+    'GatewayPage',
+  ),
 });
 
 const logsRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/logs',
-  component: LogsPage,
+  component: lazyRouteComponent(() => import('./routes/logs'), 'LogsPage'),
 });
 
 const fleetTopologyRoute = createRoute({
@@ -321,7 +270,10 @@ const sessionsRoute = createRoute({
 const channelsRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/channels',
-  component: ChannelsPage,
+  component: lazyRouteComponent(
+    () => import('./routes/channels'),
+    'ChannelsPage',
+  ),
 });
 
 const legacyTeamsRoute = createRoute({
@@ -339,7 +291,7 @@ const legacyTeamsRoute = createRoute({
 const emailRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/email',
-  component: EmailPage,
+  component: lazyRouteComponent(() => import('./routes/email'), 'EmailPage'),
 });
 
 const configRoute = createRoute({
@@ -353,19 +305,22 @@ const configRoute = createRoute({
       ...(q ? { q } : {}),
     };
   },
-  component: ConfigPage,
+  component: lazyRouteComponent(() => import('./routes/config'), 'ConfigPage'),
 });
 
 const modelRoutingRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/model-routing',
-  component: ModelRoutingPage,
+  component: lazyRouteComponent(
+    () => import('./routes/model-routing'),
+    'ModelRoutingPage',
+  ),
 });
 
 const modelsRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/models',
-  component: ModelsPage,
+  component: lazyRouteComponent(() => import('./routes/models'), 'ModelsPage'),
 });
 
 const automationRoute = createRoute({
@@ -379,7 +334,10 @@ const automationRoute = createRoute({
       ...(jobId ? { jobId } : {}),
     };
   },
-  component: AutomationPage,
+  component: lazyRouteComponent(
+    () => import('./routes/automation'),
+    'AutomationPage',
+  ),
 });
 
 const schedulerRoute = createRoute({
@@ -412,32 +370,53 @@ const jobsRoute = createRoute({
 const localModelsRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/local-models',
-  component: LocalModelsPage,
+  component: lazyRouteComponent(
+    () => import('./routes/local-models'),
+    'LocalModelsPage',
+  ),
 });
 
 const routingEvaluatorRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/routing-evaluator',
-  component: RoutingEvaluatorPage,
+  component: lazyRouteComponent(
+    () => import('./routes/routing-evaluator'),
+    'RoutingEvaluatorPage',
+  ),
 });
 
 const distillRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/distill',
-  component: DistillPage,
+  component: lazyRouteComponent(
+    () => import('./routes/distill'),
+    'DistillPage',
+  ),
 });
 
 const mcpRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/mcp',
-  component: McpPage,
+  component: lazyRouteComponent(() => import('./routes/mcp'), 'McpPage'),
 });
 
 const publishedToolsRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/published-tools',
-  component: PublishedToolsPage,
+  component: lazyRouteComponent(
+    () => import('./routes/published-tools'),
+    'PublishedToolsPage',
+  ),
 });
+
+const ConnectorsPage = lazyRouteComponent(
+  () => import('./routes/connectors'),
+  'ConnectorsPage',
+);
+const TeamsPage = lazyRouteComponent(
+  () => import('./routes/teams'),
+  'TeamsPage',
+);
 
 function ConnectorsRouteComponent() {
   const hash = useRouterState({
@@ -480,13 +459,16 @@ const auditRoute = createRoute({
 const skillsRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/skills',
-  component: SkillsPage,
+  component: lazyRouteComponent(() => import('./routes/skills'), 'SkillsPage'),
 });
 
 const skillDetailRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/skills/$skillName',
-  component: SkillsDetailPage,
+  component: lazyRouteComponent(
+    () => import('./routes/skill-detail'),
+    'SkillsDetailPage',
+  ),
 });
 
 const extensionsRoute = createRoute({
@@ -496,7 +478,10 @@ const extensionsRoute = createRoute({
     const tab = optionalStringSearchValue(search.tab);
     return tab ? { tab } : {};
   },
-  component: ExtensionsPage,
+  component: lazyRouteComponent(
+    () => import('./routes/extensions'),
+    'ExtensionsPage',
+  ),
 });
 
 const pluginsRoute = createRoute({
@@ -514,7 +499,10 @@ const pluginsRoute = createRoute({
 const outputGuardRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/output-guard',
-  component: OutputGuardPage,
+  component: lazyRouteComponent(
+    () => import('./routes/output-guard'),
+    'OutputGuardPage',
+  ),
 });
 
 const toolsRoute = createRoute({
@@ -536,7 +524,10 @@ const credentialsRoute = createRoute({
     const tab = optionalStringSearchValue(search.tab);
     return tab ? { tab } : {};
   },
-  component: CredentialsPage,
+  component: lazyRouteComponent(
+    () => import('./routes/credentials'),
+    'CredentialsPage',
+  ),
 });
 
 const secretsRoute = createRoute({
@@ -591,7 +582,8 @@ const chatRoute = createRoute({
       ...(kind ? { kind } : {}),
     };
   },
-  component: ChatRouteComponent,
+  component: lazyRouteComponent(() => import('./routes/chat'), 'ChatPage'),
+  pendingComponent: () => <div className="empty-state">Loading chat…</div>,
 });
 
 const chatSessionRoute = createRoute({
@@ -602,7 +594,8 @@ const chatSessionRoute = createRoute({
 const appsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/apps',
-  component: AppsRouteComponent,
+  component: lazyRouteComponent(() => import('./routes/apps'), 'AppsPage'),
+  pendingComponent: () => <div className="empty-state">Loading apps…</div>,
 });
 
 // A sibling of `/chat`, not a child: the chat route renders the chat page for
@@ -614,13 +607,17 @@ const ideasRoute = createRoute({
     const agent = optionalStringSearchValue(search.agent);
     return agent ? { agent } : {};
   },
-  component: IdeasRouteComponent,
+  component: lazyRouteComponent(() => import('./routes/ideas'), 'IdeasPage'),
+  pendingComponent: () => <div className="empty-state">Loading ideas…</div>,
 });
 
 const relationshipMemoryRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/memory',
-  component: RelationshipMemoryPage,
+  component: lazyRouteComponent(
+    () => import('./routes/relationship-memory'),
+    'RelationshipMemoryPage',
+  ),
 });
 
 const routeTree = rootRoute.addChildren([
@@ -677,6 +674,11 @@ const routeTree = rootRoute.addChildren([
 
 export const router = createRouter({
   routeTree,
+  defaultPendingComponent: () => (
+    <div className="empty-state" role="status">
+      Loading…
+    </div>
+  ),
 });
 
 declare module '@tanstack/react-router' {
