@@ -2,7 +2,7 @@ id: meeting-toolkit
 name: Meeting Toolkit
 version: 0.1.0
 kind: tool
-description: Google Meet attendance and local recaps for Hy’s web and mobile chats.
+description: Google Meet attendance, speech, and local recaps for Hy’s web and mobile chats.
 entrypoint: src/index.js
 requires:
   node: '>=22.23.4 <23'

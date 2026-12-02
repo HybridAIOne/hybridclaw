@@ -1,0 +1,57 @@
+# Build the native tools against the same Debian release as the gateway image.
+FROM rust:1.92.0-bookworm@sha256:e90e846de4124376164ddfbaab4b0774c7bdeef5e738866295e5a90a34a307a2 AS meeting-build
+
+RUN sed -i 's|http://|https://|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends cmake=3.25.1-1 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY --from=meeting_toolkit /inputs.lock /build/inputs.lock
+COPY --from=meeting_toolkit /inputs/llama-b12359.tar.gz /inputs/whisper-1.9.6.tar.gz /build/
+RUN --network=none set -eu; \
+    printf '%s  %s\n' "$(sed -n 's/^whisper-source-sha256=//p' inputs.lock)" whisper-1.9.6.tar.gz \
+        "$(sed -n 's/^notes-source-sha256=//p' inputs.lock)" llama-b12359.tar.gz | sha256sum -c --strict; \
+    mkdir whisper llama /output; \
+    tar xf whisper-1.9.6.tar.gz --strip-components=1 -C whisper; \
+    tar xf llama-b12359.tar.gz --strip-components=1 -C llama; \
+    cmake -S whisper -B whisper/build -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF; \
+    cmake --build whisper/build --target whisper-cli --parallel 3; \
+    cmake -S llama -B llama/build -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DLLAMA_BUILD_TESTS=OFF; \
+    cmake --build llama/build --target llama-server --parallel 3; \
+    install whisper/build/bin/whisper-cli llama/build/bin/llama-server /output/
+
+COPY --from=meeting_toolkit /Cargo.toml /Cargo.lock /rust-toolchain.toml /build/
+COPY --from=meeting_toolkit /.cargo/config.toml /build/.cargo/config.toml
+COPY --from=meeting_toolkit /vendor /build/vendor
+COPY --from=meeting_toolkit /src /build/src
+COPY --from=meeting_toolkit /scripts/run-poc.sh /output/run-meeting-poc
+RUN --network=none cargo test --frozen && cargo build --release --frozen \
+    && install target/release/meeting-toolkit /output/
+
+# Supply the regular HybridClaw gateway image through the named build context.
+FROM hybridclaw_gateway
+
+RUN . /etc/os-release && test "$VERSION_CODENAME" = bookworm \
+    && sed -i 's|http://|https://|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        chromium=156.0.8078.114-1~deb12u1 chromium-driver=156.0.8078.114-1~deb12u1 \
+        chromium-sandbox=156.0.8078.114-1~deb12u1 \
+        pulseaudio=16.1+dfsg1-2+b1 pulseaudio-utils=16.1+dfsg1-2+b1 \
+        espeak-ng=1.51+dfsg-10+deb12u2 libgomp1=12.2.0-14+deb12u1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10001 --user-group --create-home meeting
+
+COPY --from=meeting-build /output/ /usr/local/bin/
+COPY --from=meeting-build /build/inputs.lock /opt/meeting-toolkit/inputs.lock
+COPY --from=meeting_toolkit /inputs/ggml-tiny.bin /inputs/Qwen3.5-4B-Q4_K_M.gguf /opt/meeting-toolkit/models/
+RUN --network=none set -eu; cd /opt/meeting-toolkit; \
+    printf '%s  %s\n' "$(sed -n 's/^whisper-model-sha256=//p' inputs.lock)" models/ggml-tiny.bin \
+        "$(sed -n 's/^notes-model-sha256=//p' inputs.lock)" models/Qwen3.5-4B-Q4_K_M.gguf | sha256sum -c --strict; \
+    test -x /usr/local/bin/run-meeting-poc
+
+COPY plugins/meeting-toolkit/ /opt/meeting-toolkit/plugin/
+CMD ["node", "/opt/meeting-toolkit/plugin/image/start.mjs"]

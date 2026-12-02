@@ -1,0 +1,5 @@
+**
+!plugins/
+!plugins/meeting-toolkit/
+!plugins/meeting-toolkit/**
+plugins/meeting-toolkit/node_modules/

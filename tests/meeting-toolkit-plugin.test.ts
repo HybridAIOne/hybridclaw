@@ -57,6 +57,13 @@ test('resumes its own meeting after reload and posts only the recap in the origi
       ended = true;
       return Response.json({}, { status: 202 });
     }
+    if (url.endsWith(`/meetings/${id}/speak`)) {
+      expect(JSON.parse(String(init.body))).toEqual({
+        text: 'Die Liste ist fertig.',
+        language: 'de',
+      });
+      return Response.json({ status: 'spoken' });
+    }
     expect(url).toMatch(new RegExp(`/meetings/${id}$`));
     if (!ended) return Response.json({}, { status: 202 });
     return Response.json({
@@ -70,10 +77,20 @@ test('resumes its own meeting after reload and posts only the recap in the origi
   const first = load(home);
   expect(await first.call({ action: 'start', url: 'https://meet.google.com/abc-defg-hij?authuser=0' })).toMatchObject({ status: 'joining' });
   expect(await first.call({ action: 'leave' }, 'another-chat')).toMatchObject({ status: 'idle' });
+  expect(
+    await first.call({ action: 'speak', text: 'Hello.' }, 'another-chat'),
+  ).toMatchObject({ status: 'idle' });
   expect(fetchLocal).toHaveBeenCalledTimes(2);
   const restarted = load(home);
   await restarted.poll();
   expect(restarted.publish).not.toHaveBeenCalled();
+  expect(
+    await restarted.call({
+      action: 'speak',
+      text: 'Die Liste ist fertig.',
+      language: 'de',
+    }),
+  ).toMatchObject({ status: 'spoken' });
   expect(await restarted.call({ action: 'leave' })).toMatchObject({ status: 'leaving' });
   await restarted.poll();
   await restarted.poll();
