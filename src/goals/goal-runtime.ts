@@ -346,6 +346,7 @@ export async function maybeContinueGoalAfterTurn(params: {
         : 'active',
     reason: verdict.reason,
     parseFailure: verdict.parseFailure,
+    createdAt: goal.createdAt,
   });
   if (updated?.status !== 'active') return;
 

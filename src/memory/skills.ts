@@ -825,6 +825,21 @@ export function getStagedAmendments(): SkillAmendment[] {
   ).map(mapSkillAmendmentRow);
 }
 
+// The one transition table for amendment rows: target status → statuses it
+// may be reached from. `staged` is insert-only. Every UPDATE is guarded by it,
+// so a writer that lost a race (another process rolled back first) changes
+// nothing instead of resurrecting a finished row.
+const AMENDMENT_STATUS_FROM: Record<
+  SkillAmendmentStatus,
+  readonly SkillAmendmentStatus[]
+> = {
+  staged: [],
+  applied: ['staged', 'applied'],
+  rolled_back: ['applied'],
+  rejected: ['staged'],
+};
+
+/** Returns the updated row, or null when the transition was not allowed. */
 export function updateAmendmentStatus(input: {
   amendmentId: number;
   status: SkillAmendmentStatus;
@@ -834,6 +849,9 @@ export function updateAmendmentStatus(input: {
 }): SkillAmendment | null {
   const amendmentId = Math.floor(input.amendmentId);
   if (!Number.isFinite(amendmentId) || amendmentId <= 0) return null;
+
+  const allowedFrom = AMENDMENT_STATUS_FROM[input.status];
+  if (allowedFrom.length === 0) return null;
 
   const reviewedBy = input.reviewedBy?.trim() || null;
   const nowSql = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
@@ -860,17 +878,18 @@ export function updateAmendmentStatus(input: {
     SET status = ?,
         updated_at = ${nowSql}
         ${extraAssignments.length > 0 ? `, ${extraAssignments.join(', ')}` : ''}
-    WHERE id = ?
+    WHERE id = ? AND status IN (${allowedFrom.map(() => '?').join(', ')})
   `;
   const args: Array<string | number | null> = [input.status];
   if (reviewedBy) args.push(reviewedBy);
   if (typeof input.metricsPostApply !== 'undefined') {
     args.push(serializeSkillMetricsJson(input.metricsPostApply));
   }
-  args.push(amendmentId);
-  getSkillDatabase()
+  args.push(amendmentId, ...allowedFrom);
+  const result = getSkillDatabase()
     .prepare(sql)
     .run(...args);
+  if (result.changes === 0) return null;
   return getSkillAmendmentById(amendmentId);
 }
 

@@ -354,6 +354,12 @@ export function recordThreadGoalTurn(params: {
   verdict: string;
   reason: string;
   parseFailure?: boolean;
+  /**
+   * The judged goal's `createdAt`. A verdict counts only for the goal it
+   * judged: `/goal <new text>` during the judge call replaces the row (new
+   * createdAt), and the stale verdict then changes nothing.
+   */
+  createdAt?: string;
 }): ThreadGoal | null {
   const threadId = params.threadId.trim();
   if (!threadId) return null;
@@ -373,11 +379,17 @@ export function recordThreadGoalTurn(params: {
                 END
           WHERE thread_id = ?
             AND status = 'active'
+            AND (? IS NULL OR created_at = ?)
          RETURNING ${THREAD_GOAL_COLUMNS}`,
       )
-      .get(verdict, reason, params.parseFailure === true ? 1 : 0, threadId) as
-      | ThreadGoalRow
-      | undefined;
+      .get(
+        verdict,
+        reason,
+        params.parseFailure === true ? 1 : 0,
+        threadId,
+        params.createdAt ?? null,
+        params.createdAt ?? null,
+      ) as ThreadGoalRow | undefined;
     return row ? mapThreadGoal(row) : null;
   });
 }

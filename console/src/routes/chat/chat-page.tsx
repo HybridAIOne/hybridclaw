@@ -666,6 +666,12 @@ export function ChatPage() {
       stopVoice();
     }
   }, [voiceOpen, startVoice, stopVoice]);
+  // useVoiceSession ends the call on a session switch; close its panel too
+  // rather than leaving it on "ended" until the user toggles voice.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on session switch only.
+  useEffect(() => {
+    setVoiceOpen(false);
+  }, [sessionId]);
 
   const deleteSessionMutation = useMutation({
     mutationFn: (targetSessionId: string) =>

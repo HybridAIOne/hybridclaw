@@ -6,6 +6,7 @@ import { useVoiceSession } from './use-voice-session';
 const pipelines: Array<{
   stop: ReturnType<typeof vi.fn>;
   grant: () => void;
+  deny: (error: Error) => void;
 }> = [];
 
 vi.mock('../../api/client', () => ({
@@ -17,8 +18,8 @@ vi.mock('./voice-audio', () => ({
     playAudio = vi.fn();
     clearPlayback = vi.fn();
     start() {
-      return new Promise<void>((resolve) => {
-        pipelines.push({ stop: this.stop, grant: resolve });
+      return new Promise<void>((resolve, reject) => {
+        pipelines.push({ stop: this.stop, grant: resolve, deny: reject });
       });
     }
   },
@@ -87,6 +88,42 @@ test('frames from a replaced socket do not change the status', async () => {
   act(() => {
     first.frame({ type: 'ready' });
     first.dispatchEvent(new Event('error'));
+  });
+
+  expect(result.current.status).toBe('ended');
+  expect(result.current.error).toBeNull();
+});
+
+test('a second start while the mic prompt is open opens no second mic', async () => {
+  const { result } = renderHook(() => useVoiceSession({ sessionId: 's1' }));
+
+  let starting: Promise<void> = Promise.resolve();
+  act(() => {
+    starting = result.current.start();
+  });
+  await act(async () => {
+    await result.current.start();
+  });
+  await act(async () => {
+    pipelines[0].grant();
+    await starting;
+  });
+
+  expect(pipelines).toHaveLength(1);
+  expect(sockets).toHaveLength(1);
+});
+
+test('a mic denial after the call was closed leaves it ended', async () => {
+  const { result } = renderHook(() => useVoiceSession({ sessionId: 's1' }));
+
+  let starting: Promise<void> = Promise.resolve();
+  act(() => {
+    starting = result.current.start();
+  });
+  act(() => result.current.stop());
+  await act(async () => {
+    pipelines[0].deny(new Error('denied'));
+    await starting;
   });
 
   expect(result.current.status).toBe('ended');

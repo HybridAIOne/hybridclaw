@@ -70,12 +70,19 @@ export function evaluateAmendment(input: {
     };
   }
 
-  updateAmendmentStatus({
+  const kept = updateAmendmentStatus({
     amendmentId: amendment.id,
     status: 'applied',
     metricsPostApply: currentMetrics,
     resetRunsSinceApply: false,
   });
+  if (!kept) {
+    return {
+      action: 'insufficient_data',
+      reason: 'Amendment is no longer applied.',
+      amendmentId: amendment.id,
+    };
+  }
   return {
     action: 'keep',
     reason: `Success rate improved by ${improvement.toFixed(2)}.`,

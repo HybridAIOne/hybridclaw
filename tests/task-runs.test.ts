@@ -239,6 +239,47 @@ test('failed runs keep their error and the chat hears of it once a day', async (
   expect(notices()[1]?.content).toContain('I paused it after 5 failed runs');
 });
 
+test('a run that already ended keeps its outcome and is not announced again', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(BASE + 30_000));
+  const { jobs, runs, command, notices, session } = await setup();
+  const taskId = jobs.createJob({
+    kind: 'scheduled_task',
+    sessionId: session.id,
+    channelId: 'web',
+    cronExpr: '*/30 * * * *',
+    title: 'Morning briefing',
+    prompt: 'Write my briefing',
+  });
+  const stored = jobs.getJob(taskId, { kind: 'scheduled_task' });
+  if (!stored) throw new Error('task missing');
+  const task = { ...stored, last_run: at(0.5), updated_at: at(0.5) };
+
+  const done = runs.startTaskRun(task, BASE + HOUR);
+  runs.finishTaskRun(task, done);
+  runs.finishTaskRun(task, done, { error: new Error('late failure') });
+  const failed = runs.startTaskRun(
+    { ...task, last_run: at(1), updated_at: at(1) },
+    BASE + 1.5 * HOUR,
+  );
+  runs.interruptTaskRuns();
+  runs.interruptTaskRuns();
+  runs.finishTaskRun(task, failed, { error: new Error('second failure') });
+  await vi.advanceTimersByTimeAsync(0);
+
+  const answer = command(['schedule', 'runs', String(taskId), '--json']);
+  expect(
+    answer.runs.map((run: { outcome: string; error: string | null }) => [
+      run.outcome,
+      run.error,
+    ]),
+  ).toEqual([
+    ['failed', 'The runtime stopped during the run.'],
+    ['done', null],
+  ]);
+  expect(notices()).toHaveLength(1);
+});
+
 test('runs refused for lack of credit neither pause the routine nor add a routine notice', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(BASE + 30_000));
