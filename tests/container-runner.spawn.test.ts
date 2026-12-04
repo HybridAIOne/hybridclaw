@@ -280,12 +280,13 @@ test('containerRunner hands a reused worker the running relays of its current tu
 
   expect(workers).toHaveLength(1);
   const first = firstInput(workers[0]);
-  const { decodeAuthenticatedInput } = await import(
+  const { decodeAuthenticatedInput, IPC_MAC_PURPOSES } = await import(
     '@hybridclaw/shared/ipc-input-auth'
   );
   const decoded = decodeAuthenticatedInput(
     String(first.ipcAuthSecret),
     followUp,
+    IPC_MAC_PURPOSES.input,
   );
   if (decoded.status !== 'ok') throw new Error('expected authentic input');
   const second = JSON.parse(decoded.body) as Record<string, unknown>;

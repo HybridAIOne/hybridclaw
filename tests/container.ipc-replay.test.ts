@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { encodeAuthenticatedInput } from '@hybridclaw/shared/ipc-input-auth';
+import { encodeAuthenticatedInput, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
 import { mockIpcWatcher } from './helpers/ipc-watcher.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
@@ -25,6 +25,7 @@ function envelope(requestId: string, signingSecret = secret): string {
   return encodeAuthenticatedInput(
     signingSecret,
     JSON.stringify({ sessionId: 'session-a', requestId, messages: [] }),
+    IPC_MAC_PURPOSES.input,
   );
 }
 
