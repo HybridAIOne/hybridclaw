@@ -4,41 +4,30 @@ export interface SensitiveEnvRules {
   suffixes: readonly string[];
 }
 
+// Names are not listed one per provider: every provider and runtime-secret key
+// ends in a suffix below, and tests/sensitive-env.test.ts fails if one does not.
+// The host runner adds the names of stored runtime secrets at spawn time.
 export const SENSITIVE_ENV_RULES: SensitiveEnvRules = {
   exact: new Set([
-    'ANTHROPIC_API_KEY',
-    'AWS_ACCESS_KEY_ID',
-    'AWS_SECRET_ACCESS_KEY',
-    'AWS_SESSION_TOKEN',
-    'AWS_SECURITY_TOKEN',
-    'DOCKER_AUTH_CONFIG',
-    'GH_TOKEN',
     'GIT_ASKPASS',
-    'GITHUB_TOKEN',
-    'GITLAB_TOKEN',
-    'HYBRIDAI_API_KEY',
-    'NPM_CONFIG__AUTH',
-    'NPM_CONFIG__AUTH_TOKEN',
-    'NPM_TOKEN',
-    'NODE_AUTH_TOKEN',
-    'OPENAI_API_KEY',
     'SSH_AGENT_PID',
     'SSH_ASKPASS',
     'SSH_AUTH_SOCK',
   ]),
   prefixes: ['AWS_'],
   // Callers must explicitly re-add any legitimate runtime config that matches
-  // these broad secret-shaped patterns.
+  // these broad secret-shaped patterns; a bare suffix (`KEY`, `TOKEN`) matches
+  // too. `_KEY` rather than `_API_KEY` (fail closed, owner call 2026-12-04):
+  // `API_KEY`, `BREVO_SMTP_KEY` and `HYBRIDCLAW_MASTER_KEY` reached host-mode
+  // workers.
   suffixes: [
-    '_ACCESS_KEY',
-    '_API_KEY',
     '_AUTH',
     '_AUTH_CONFIG',
     '_CREDENTIAL',
     '_CREDENTIALS',
+    '_KEY',
     '_PASS',
     '_PASSWORD',
-    '_PRIVATE_KEY',
     '_SECRET',
     '_TOKEN',
   ],
@@ -56,19 +45,27 @@ export function isSensitiveEnvName(
   if (rules.prefixes.some((prefix) => normalized.startsWith(prefix))) {
     return true;
   }
-  return rules.suffixes.some((suffix) => normalized.endsWith(suffix));
+  return rules.suffixes.some(
+    (suffix) => normalized.endsWith(suffix) || `_${normalized}` === suffix,
+  );
 }
 
+/** `extraNames` are further credential names, matched case-insensitively. */
 export function buildSanitizedEnv(
   sourceEnv: Record<string, string | undefined>,
+  extraNames: Iterable<string> = [],
 ): Record<string, string> {
   if (!sourceEnv || typeof sourceEnv !== 'object' || Array.isArray(sourceEnv)) {
     throw new TypeError('buildSanitizedEnv: sourceEnv must be an object');
   }
+  const extra = new Set(
+    [...extraNames].map((name) => name.trim().toUpperCase()),
+  );
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(sourceEnv)) {
     if (typeof value !== 'string') continue;
     if (isSensitiveEnvName(name)) continue;
+    if (extra.has(name.trim().toUpperCase())) continue;
     env[name] = value;
   }
   return env;
