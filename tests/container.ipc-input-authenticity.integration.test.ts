@@ -249,19 +249,15 @@ test(
     expect(first.pendingApproval?.approvalTier).toBe('red');
     expect(fs.existsSync(agent.marker)).toBe(false);
 
-    // A forged "yes" (no authenticity envelope) is dropped, never run.
+    // A forged "yes" (no authenticity envelope) is never run. It is left in
+    // place, not deleted: the worker cannot tell it from another worker's.
     agent.forge(yes);
-    const dropped = await pollUntil(
-      () => !fs.existsSync(path.join(agent.ipc, 'input.json')),
-    );
-    expect(dropped).toBe(true);
-    // The worker logs before it unlinks, but the line can still be in the
-    // stderr pipe when the unlink is already visible here.
     expect(
       await pollUntil(() =>
-        agent.stderr().includes('rejected unauthenticated input'),
+        agent.stderr().includes('ignored unauthenticated input'),
       ),
     ).toBe(true);
+    expect(fs.existsSync(path.join(agent.ipc, 'input.json'))).toBe(true);
     // Give the agent room to (wrongly) act before asserting it did not.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(fs.existsSync(agent.marker)).toBe(false);

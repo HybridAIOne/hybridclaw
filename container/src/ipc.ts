@@ -10,7 +10,11 @@
  * `input.json` lives where this agent's own tools can write, so a follow-up is
  * honored only when its authenticity envelope verifies against the per-worker
  * secret received on stdin (`setIpcAuthSecret`, see packages/shared/src/ipc-input-auth.ts);
- * an input that fails to verify or was already consumed is dropped, not run.
+ * an input that fails to verify or was already consumed is not run. Only an
+ * input this agent verified is deleted: one it cannot verify may be signed for
+ * another worker on the same IPC dir (a stale worker whose stop has not landed
+ * yet), so it is left for that worker and the gateway overwrites or withdraws
+ * it.
  * `health-input.json` is read as a liveness probe only: it yields a turn's input never — just the
  * nonce to echo — so an unauthenticated health file cannot become a turn.
  *
@@ -51,6 +55,8 @@ const HEALTH_OUTPUT_PATH = path.join(IPC_DIR, 'health-output.json');
 // never read from or written to a file.
 let ipcAuthSecret = '';
 const consumedInputs = new Set<string>();
+// Log a rejected input once, not on every poll while it waits for its worker.
+let lastRejectedInput = '';
 
 /** Record the secret received on stdin so follow-up inputs can be verified. */
 export function setIpcAuthSecret(secret: string): void {
@@ -93,13 +99,12 @@ function readInputFile(inputPath: string): ContainerInput | null {
     return null;
   }
   if (decoded.status === 'rejected') {
-    // A complete but unauthenticated input reached the IPC directory. Drop it
-    // so it never becomes a turn, and do not report the reason (untrusted).
-    console.error('[ipc] rejected unauthenticated input');
-    try {
-      fs.unlinkSync(inputPath);
-    } catch {
-      // already gone
+    // Not run, and not deleted: it may be another worker's input. Do not
+    // report the reason (untrusted).
+    const fingerprint = hash('sha256', raw);
+    if (fingerprint !== lastRejectedInput) {
+      lastRejectedInput = fingerprint;
+      console.error('[ipc] ignored unauthenticated input');
     }
     return null;
   }
