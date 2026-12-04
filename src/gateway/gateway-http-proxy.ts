@@ -137,7 +137,6 @@ type ApiHttpRequestBody = {
   includeResponseCookies?: unknown;
   tlsCertificateSha256?: unknown;
   tlsCertificateSha256SecretName?: unknown;
-  allowSelfSignedTls?: unknown;
   timeoutMs?: unknown;
   maxResponseBytes?: unknown;
   sessionId?: unknown;
@@ -1632,19 +1631,6 @@ function createPinnedTlsDispatcher(
   return new UndiciAgent({ connect: pinnedConnector });
 }
 
-function createSelfSignedTlsDispatcher(
-  timeoutMs: number,
-  connectLookup: LookupFunction | undefined,
-): UndiciAgent {
-  return new UndiciAgent({
-    connect: buildUndiciConnector({
-      rejectUnauthorized: false,
-      timeout: Math.min(timeoutMs, 10_000),
-      lookup: connectLookup,
-    }),
-  });
-}
-
 function normalizeSha256Fingerprint(value: unknown, path: string): string {
   const raw = typeof value === 'string' ? value.trim() : '';
   const normalized = raw
@@ -2311,6 +2297,12 @@ export async function handleApiHttpRequest(
   res: ServerResponse,
 ): Promise<void> {
   const body = (await readJsonBody(req)) as ApiHttpRequestBody;
+  if (Object.hasOwn(body, 'allowSelfSignedTls')) {
+    throw new GatewayRequestError(
+      400,
+      'Use a trusted CA or an independently verified tlsCertificateSha256 pin.',
+    );
+  }
   const replacePlaceholders = body.replaceSecretPlaceholders !== false;
   const baseSecretContext: SecretResolveContext = {
     sessionId: normalizeSecretString(body.sessionId),
@@ -2353,13 +2345,6 @@ export async function handleApiHttpRequest(
     body,
     secretContext,
   );
-  const allowSelfSignedTls = body.allowSelfSignedTls === true;
-  if (allowSelfSignedTls && tlsCertificateSha256) {
-    throw new GatewayRequestError(
-      400,
-      'Use only one of `allowSelfSignedTls`, `tlsCertificateSha256`, or `tlsCertificateSha256SecretName`.',
-    );
-  }
   const config = getRuntimeConfig();
 
   const headers = normalizeHttpRequestHeaders(body.headers);
@@ -2500,13 +2485,10 @@ export async function handleApiHttpRequest(
     });
   }
 
-  if (
-    (tlsCertificateSha256 || allowSelfSignedTls) &&
-    url.protocol !== 'https:'
-  ) {
+  if (tlsCertificateSha256 && url.protocol !== 'https:') {
     throw new GatewayRequestError(
       400,
-      '`allowSelfSignedTls` and `tlsCertificateSha256` can only be used with https URLs.',
+      'TLS certificate pins can only be used with https URLs.',
     );
   }
 
@@ -2517,9 +2499,7 @@ export async function handleApiHttpRequest(
   const connectLookup = privateNetworkAllowed ? undefined : ssrfGuardedLookup;
   const tlsDispatcher = tlsCertificateSha256
     ? createPinnedTlsDispatcher(tlsCertificateSha256, timeoutMs, connectLookup)
-    : allowSelfSignedTls
-      ? createSelfSignedTlsDispatcher(timeoutMs, connectLookup)
-      : undefined;
+    : undefined;
   const dispatcher =
     tlsDispatcher ??
     (privateNetworkAllowed ? undefined : GUARDED_HTTP_REQUEST_DISPATCHER);
