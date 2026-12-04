@@ -328,6 +328,7 @@ export interface GatewayChatRequest
   toolStatus?: GatewayChatRequestBody['toolStatus'];
   sessionId: GatewayChatRequestBody['sessionId'];
   executionSessionId?: string;
+  promptCacheKey?: string;
   executorModeOverride?: 'host' | 'container';
   autoApproveTools?: boolean;
   /** Tools only read and nothing outlives the session, which the caller discards. */

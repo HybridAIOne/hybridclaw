@@ -218,6 +218,8 @@ export interface ContainerInput
     nonce: string;
   };
   sessionId: string;
+  /** Optional stable upstream prompt-cache key when `sessionId` is per-request. */
+  promptCacheKey?: string;
   runId?: string;
   /** Names this request's reply file; see packages/shared/src/ipc-output-files.ts. */
   requestId?: string;

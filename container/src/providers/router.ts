@@ -66,6 +66,7 @@ const DEFAULT_VISION_INSTRUCTIONS =
 
 export interface RoutedModelContext extends ExecutionDeadline {
   sessionId?: string;
+  promptCacheKey?: string;
   provider: RuntimeProviderId | undefined;
   providerMethod?: string;
   baseUrl: string;
@@ -109,6 +110,7 @@ export interface RoutedVisionCallParams extends RoutedModelContext {
 function buildCallArgs(params: RoutedModelCallParams): NormalizedCallArgs {
   return {
     sessionId: params.sessionId,
+    promptCacheKey: params.promptCacheKey,
     executionDeadlineAtMs: params.executionDeadlineAtMs,
     provider: params.provider,
     providerMethod: params.providerMethod,

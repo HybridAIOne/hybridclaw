@@ -122,7 +122,7 @@ async function callOpenAIResponsesProviderStreamInternal(
       model: args.model,
       messages: args.messages,
       tools: args.tools,
-      promptCacheKey: args.sessionId,
+      promptCacheKey: args.promptCacheKey || args.sessionId,
       maxTokens: args.maxTokens,
     }),
     stream: true,

@@ -2311,6 +2311,7 @@ async function handleGatewayMessageInner(
     }) =>
       runAgent({
         sessionId: req.executionSessionId || req.sessionId,
+        ...(req.promptCacheKey ? { promptCacheKey: req.promptCacheKey } : {}),
         runId,
         messages,
         chatbotId: params.chatbotId,

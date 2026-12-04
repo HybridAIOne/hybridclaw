@@ -942,6 +942,7 @@ async function callModelWithRetry(
 ): Promise<ChatCompletionResponse> {
   const {
     sessionId,
+    promptCacheKey,
     provider,
     providerMethod,
     baseUrl,
@@ -996,6 +997,7 @@ async function callModelWithRetry(
               executionDeadlineAtMs: params.executionDeadlineAtMs,
               providerMethod,
               sessionId,
+              promptCacheKey,
               baseUrl,
               apiKey,
               model,
@@ -1037,6 +1039,7 @@ async function callModelWithRetry(
               executionDeadlineAtMs: params.executionDeadlineAtMs,
               providerMethod,
               sessionId,
+              promptCacheKey,
               baseUrl,
               apiKey,
               model,
@@ -1062,6 +1065,7 @@ async function callModelWithRetry(
             executionDeadlineAtMs: params.executionDeadlineAtMs,
             providerMethod,
             sessionId,
+            promptCacheKey,
             baseUrl,
             apiKey,
             model,
@@ -1181,6 +1185,7 @@ async function processRequestInner(
 ): Promise<ContainerOutput> {
   const {
     sessionId,
+    promptCacheKey,
     messages,
     apiKey,
     baseUrl,
@@ -1643,6 +1648,7 @@ async function processRequestInner(
     try {
       response = await callHybridAIWithRetry({
         sessionId,
+        promptCacheKey,
         executionDeadlineAtMs: params.executionDeadlineAtMs,
         provider,
         providerMethod,
@@ -2594,6 +2600,7 @@ async function main(): Promise<void> {
     firstOutput = await processRequestWithMediaFallback(firstInput.messages, {
       turnToolHistory: firstTurnHistory,
       sessionId: firstInput.sessionId,
+      promptCacheKey: firstInput.promptCacheKey,
       messages: firstMessagesForRequest,
       apiKey: storedApiKey,
       baseUrl: firstInput.baseUrl,
@@ -2796,6 +2803,7 @@ async function main(): Promise<void> {
     const output = await processRequestWithMediaFallback(input.messages, {
       turnToolHistory: requestTurnHistory,
       sessionId: input.sessionId,
+      promptCacheKey: input.promptCacheKey,
       messages: messagesForRequestWithSkillCache,
       apiKey,
       baseUrl: input.baseUrl,
