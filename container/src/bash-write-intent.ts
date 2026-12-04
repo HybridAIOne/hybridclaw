@@ -14,6 +14,26 @@ import { shellLiteralDataArgs } from './bash-pinned-reach.js';
 const WRITE_INTENT_RE =
   /\b(mkdir|touch|mv|cp|chmod|chown|tee)\b|(^|[^>])>>?(?!=)(?!(?:&(?:\d+|-)|&?\s*\/dev\/null)(?:$|[\s;|&)]))[^>]|sed\s+-i|perl\s+-pi/i;
 
+export function writesSkillState(words: string[]): boolean {
+  const { program, args } = commandProgram(words);
+  return (
+    program === 'hybridclaw' &&
+    args[0] === 'skill' &&
+    [
+      'import',
+      'install',
+      'sync',
+      'upgrade',
+      'uninstall',
+      'rollback',
+      'enable',
+      'disable',
+      'unblock',
+      'setup',
+    ].includes(args[1])
+  );
+}
+
 export function hasBashWriteIntent(inspectionSurface: string): boolean {
   return splitShellCommands(inspectionSurface).some(({ words }) => {
     const { start, program, args, unresolvedPrefix } = commandProgram(words);

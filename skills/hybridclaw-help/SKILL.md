@@ -1,6 +1,6 @@
 ---
 name: hybridclaw-help
-description: HybridClaw help. Primary skill for product questions about setup, configuration, commands, runtime behavior, and release notes.
+description: HybridClaw help. Install supplied community skills and answer product questions about setup, commands, configuration, and releases.
 user-invocable: true
 metadata:
   hybridclaw:
@@ -31,10 +31,13 @@ This is the default skill for HybridClaw product questions. Prefer it over
 generic service skills when the question is about HybridClaw itself, its built-in
 features, its channel integrations, or its documented configuration.
 
+## Installing a supplied skill
+
+When the user asks to install a community skill, pass the supplied listing URL, folder, or ZIP as one quoted source argument to `hybridclaw skill import <source>`. The importer checks the publisher and scans the files. Check the returned catalog status before reporting the skill as enabled. If the CLI belongs to a disposable worker, use the operator’s gateway `/skill import <source>` command for a persistent installation. Consult the skills reference if the command reports an error.
+
 ## Core Rule
 
-For HybridClaw behavior, commands, configuration, architecture, release notes,
-or runtime locations: consult public docs URLs first. Do not assume repo source
+When answering questions about HybridClaw behavior, commands, configuration, architecture, release notes, or runtime locations, consult public docs URLs first. Do not assume repo source
 files are present in the current workspace. npm installs may include packaged
 docs, but the agent may still only have direct access to web URLs.
 

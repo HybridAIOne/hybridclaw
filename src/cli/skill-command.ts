@@ -370,6 +370,10 @@ export async function handleSkillCommand(args: string[]): Promise<void> {
         `${result.action === 'upgrade' ? 'Upgraded' : 'Installed'} ${result.manifest.name} v${result.manifest.version} from ${result.resolvedSource}`,
       );
       console.log(`Installed to ${result.skillDir}`);
+      const { importedSkillCatalogLine } = await import(
+        '../skills/skills-management.js'
+      );
+      console.log(importedSkillCatalogLine(result));
       return;
     }
 
@@ -537,6 +541,10 @@ export async function handleSkillCommand(args: string[]): Promise<void> {
       `${result.replacedExisting ? 'Replaced' : 'Imported'} ${result.skillName} from ${result.resolvedSource}`,
     );
     console.log(`Installed to ${result.skillDir}`);
+    const { importedSkillCatalogLine } = await import(
+      '../skills/skills-management.js'
+    );
+    console.log(importedSkillCatalogLine(result));
     return;
   }
 

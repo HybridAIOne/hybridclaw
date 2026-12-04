@@ -560,10 +560,14 @@ export async function handleSkillCommand(
         force: installMode.force,
         skipGuard: installMode.skipSkillScan,
       });
+      const { importedSkillCatalogLine } = await import(
+        '../skills/skills-management.js'
+      );
       const lines = [
         ...buildGuardWarningLines(result),
         `${result.action === 'upgrade' ? 'Upgraded' : 'Installed'} ${result.manifest.name} v${result.manifest.version} from ${result.resolvedSource}`,
         `Installed to ${result.skillDir}`,
+        importedSkillCatalogLine(result),
       ];
       return context.infoCommand('Skill Package Installed', lines.join('\n'));
     }
@@ -764,10 +768,14 @@ export async function handleSkillCommand(
       force,
       skipGuard: skipSkillScan,
     });
+    const { importedSkillCatalogLine } = await import(
+      '../skills/skills-management.js'
+    );
     const lines = [
       ...buildGuardWarningLines(result),
       `${result.replacedExisting ? 'Replaced' : 'Imported'} ${result.skillName} from ${result.resolvedSource}`,
       `Installed to ${result.skillDir}`,
+      importedSkillCatalogLine(result),
     ];
     return context.infoCommand('Skill Import', lines.join('\n'));
   }

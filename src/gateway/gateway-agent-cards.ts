@@ -129,6 +129,16 @@ function summarizeAgentAuditPreview(row: StructuredAuditEntry): string {
       typeof payload?.finishReason === 'string' && payload.finishReason.trim()
         ? payload.finishReason.trim()
         : 'completed';
+    if (payload?.skillImportOutcome && finishReason === 'completed') {
+      return `turn completed · skill installation ${payload.skillImportOutcome}`;
+    }
+    if (
+      finishReason === 'completed' &&
+      typeof payload?.failedToolCalls === 'number' &&
+      payload.failedToolCalls > 0
+    ) {
+      return `turn completed · failed tool calls: ${payload.failedToolCalls}`;
+    }
     return finishReason === 'completed'
       ? 'turn completed'
       : `turn ${finishReason}`;

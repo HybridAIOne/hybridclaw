@@ -12,6 +12,7 @@ import {
   redactSecretsDeep,
   URL_SECRET_QUERY_PARAM_RE,
 } from '../security/redact.js';
+import { skillImportOutcome } from '../skills/skill-import-outcome.js';
 import type { ToolExecution } from '../types/execution.js';
 import {
   type AuditEventPayload,
@@ -140,9 +141,24 @@ export function addressDomains(
 
 /** A turn's tool use for its `turn.end` event, so readers need not scan tool events. */
 export function turnToolSummary(
-  tools: readonly Pick<ToolExecution, 'name' | 'isError' | 'blocked'>[],
-): { toolCalls: number; failedToolCalls: number; toolNames: string[] } {
+  tools: readonly (Pick<ToolExecution, 'name' | 'isError' | 'blocked'> &
+    Partial<Pick<ToolExecution, 'arguments' | 'result'>>)[],
+) {
+  const skillOutcome = skillImportOutcome(
+    tools.flatMap((tool) =>
+      tool.name === 'bash' && tool.arguments
+        ? [
+            {
+              command: parseJsonObject(tool.arguments).command,
+              failed: tool.isError === true || tool.blocked === true,
+              result: tool.result || '',
+            },
+          ]
+        : [],
+    ),
+  );
   return {
+    ...(skillOutcome ? { skillImportOutcome: skillOutcome } : {}),
     toolCalls: tools.length,
     failedToolCalls: tools.filter(
       (tool) => tool.isError === true || tool.blocked === true,

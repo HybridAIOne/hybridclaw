@@ -4,7 +4,8 @@
  * owner). Skill locations name their admitted assets even when execution moves;
  * audit events and preference text never grant execution authority.
  * A turn's context carries a daily note only when the history in the prompt
- * does not already show the same text.
+ * does not already show the same text. A supplied skill listing keeps earlier
+ * dialogue while bounding the older tool exchanges replayed for it.
  */
 
 import os from 'node:os';
@@ -36,6 +37,7 @@ import {
   optimizeHistoryMessagesForPrompt,
 } from '../session/token-efficiency.js';
 import { expandStoredMessage } from '../session/tool-history.js';
+import { hasClawHubListing } from '../skills/clawhub-source.js';
 import {
   loadSkills,
   resolveSkillInvocationForTurn,
@@ -86,6 +88,7 @@ function sanitizeDynamicContextValue(value: string): string {
 export interface HistoryWindowNote {
   droppedTurns: number;
   droppedMessages: number;
+  compactedTurns?: number;
   /** True when stored rows older than the loaded history were not fetched. */
   historyTruncated: boolean;
 }
@@ -95,6 +98,11 @@ export function buildHistoryWindowPrompt(
 ): string {
   if (!note) return '';
   const lines: string[] = [];
+  if (note.compactedTurns) {
+    lines.push(
+      'Older tool exchanges and runtime context were omitted. Earlier dialogue is retained within the history window. Use session_search for details if needed.',
+    );
+  }
   if (note.droppedTurns > 0) {
     lines.push(
       `The oldest ${note.droppedTurns} turn(s) (${note.droppedMessages} messages) of this session were omitted from the messages above to fit the history budget.`,
@@ -106,9 +114,10 @@ export function buildHistoryWindowPrompt(
     );
   }
   if (lines.length === 0) return '';
-  lines.push(
-    'The omitted turns are not summarized; do not assume you have seen them.',
-  );
+  if (note.droppedTurns || note.historyTruncated)
+    lines.push(
+      'The omitted turns are not summarized; do not assume you have seen them.',
+    );
   return ['## History Window', ...lines].join('\n');
 }
 
@@ -476,8 +485,27 @@ export function buildConversationContext(params: {
       ? estimateMessageTokens([...messages, buildDynamicContext(null, [])])
       : 0;
 
-  const historyMessages = [...history].reverse().flatMap(expandStoredMessage);
+  // Engineering choice, 2026-12-04: a complete registry listing supplies the
+  // target; keep 16k of detailed replay plus dialogue for contextual requests.
+  const replay =
+    typeof currentUserContent === 'string' &&
+    hasClawHubListing(currentUserContent)
+      ? { budgetTokens: 16_000, dialogue: new Map<ChatMessage, ChatMessage>() }
+      : undefined;
+  const historyMessages = [...history].reverse().flatMap((stored) => {
+    const exchange = expandStoredMessage(stored);
+    const last = exchange.at(-1);
+    if (
+      replay &&
+      last &&
+      (stored.role === 'user' || stored.role === 'assistant')
+    ) {
+      replay.dialogue.set(last, { role: stored.role, content: stored.content });
+    }
+    return exchange;
+  });
   const optimizedHistory = optimizeHistoryMessagesForPrompt(historyMessages, {
+    replay,
     maxTokens: resolveHistoryBudgetTokens({
       model: runtimeInfo?.model,
       promptOverheadTokens,
@@ -487,12 +515,15 @@ export function buildConversationContext(params: {
   messages.push(...optimizedHistory.messages);
   let dynamicContext: string | null = null;
   if (systemPromptBlocks.length > 0) {
-    const { droppedTurns, droppedCount } = optimizedHistory.stats;
+    const { droppedTurns, droppedCount, compactedTurns } =
+      optimizedHistory.stats;
     const contextMessage = buildDynamicContext(
-      droppedTurns > 0 || historyTruncated
+      droppedTurns > 0 || compactedTurns || historyTruncated
         ? {
             droppedTurns,
-            droppedMessages: droppedCount,
+            compactedTurns,
+            droppedMessages:
+              droppedCount - (optimizedHistory.stats.compactedMessages ?? 0),
             historyTruncated,
           }
         : null,
