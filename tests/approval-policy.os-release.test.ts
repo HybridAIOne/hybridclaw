@@ -1,11 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { TrustedAgentApprovalRuntime } from '../container/src/approval-policy.js';
+import { agentWorkspaceDir } from '../src/infra/ipc.js';
+import { ensureBootstrapFiles } from '../src/workspace.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
 const tempDir = useTempDir('hybridclaw-os-release-');
 useCleanMocks({ unstubAllEnvs: true });
+
+// The policy.yaml every new workspace starts with; it restates the defaults.
+let seededPolicy = '';
+beforeAll(() => {
+  ensureBootstrapFiles('os-release-test');
+  seededPolicy = fs.readFileSync(
+    path.join(agentWorkspaceDir('os-release-test'), '.hybridclaw/policy.yaml'),
+    'utf-8',
+  );
+});
 
 beforeEach(() => {
   const realpath = fs.realpathSync;
@@ -114,9 +126,18 @@ describe('OS identification reads', () => {
           'which R Rscript 2>&1; echo "---version---"; R --version 2>&1 | head -3; echo "---os---"; cat /etc/os-release 2>&1 | head -5; echo "---arch---"; uname -m',
       },
     ],
+    [
+      'bash',
+      {
+        command:
+          'cat /etc/os-release; apt-cache policy python3; python3 -m pip --version',
+      },
+    ],
   ])('permits %s %j without pinned approval', (tool, args) => {
-    expect(evaluate(tool, args)).toMatchObject({ pinned: false });
-    expect(evaluate(tool, args).decision).not.toBe('required');
+    for (const policy of [undefined, seededPolicy]) {
+      expect(evaluate(tool, args, policy)).toMatchObject({ pinned: false });
+      expect(evaluate(tool, args, policy).decision).not.toBe('required');
+    }
   });
 
   test.each([
@@ -153,10 +174,12 @@ describe('OS identification reads', () => {
     ['read', { path: '/etc/os-release.backup' }],
     ['read', { path: '/etc/passwd' }],
   ])('keeps %s %j pinned', (tool, args) => {
-    expect(evaluate(tool, args)).toMatchObject({
-      pinned: true,
-      decision: 'required',
-    });
+    for (const policy of [undefined, seededPolicy]) {
+      expect(evaluate(tool, args, policy)).toMatchObject({
+        pinned: true,
+        decision: 'required',
+      });
+    }
   });
 
   test.each([
