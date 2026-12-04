@@ -1,5 +1,4 @@
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import type http from 'node:http';
 import os from 'node:os';
@@ -11,6 +10,7 @@ import {
   waitForHealth,
 } from './helpers/docker-test-setup.js';
 import { lastWorkflowMessage, startScriptedModelServer } from './helpers/scripted-model-server.js';
+import { createHostedLaunchForm, HOSTED_TEST_AUDIENCE, HOSTED_TEST_ISSUER } from './helpers/hosted-launch.js';
 import { cleanupTrackedTempDirs } from './test-utils.js';
 
 // Full-binary e2e: a real gateway (host sandbox, isolated data dir, broken
@@ -70,7 +70,8 @@ async function startGateway(
       ops: { healthPort: port, webApiToken: WEB_API_TOKEN },
       container: { sandboxMode: 'host' },
       // Unroutable so the gateway never calls the hosted HybridAI API.
-      hybridai: { baseUrl: 'http://127.0.0.1:9' },
+      hybridai: { baseUrl: HOSTED_TEST_ISSUER },
+      deployment: { public_url: HOSTED_TEST_AUDIENCE },
       ...(modelPort
         ? {
             local: {
@@ -156,21 +157,13 @@ async function createScopedSession(
   gw: GatewayHarness,
   actions: string,
 ): Promise<string> {
-  const segment = (value: unknown) =>
-    Buffer.from(JSON.stringify(value)).toString('base64url');
-  const unsigned = `${segment({ alg: 'HS256', typ: 'JWT' })}.${segment({
-    sub: 'operator@example.com',
-    actions,
-    exp: Math.floor(Date.now() / 1000) + 600,
-  })}`;
-  const signature = createHmac('sha256', AUTH_SECRET)
-    .update(unsigned)
-    .digest('base64url');
-  const response = await fetch(
-    `${gw.baseUrl}/auth/callback?token=${unsigned}.${signature}`,
-    { redirect: 'manual' },
-  );
-  expect(response.status).toBe(302);
+  const response = await fetch(`${gw.baseUrl}/auth/callback`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { origin: HOSTED_TEST_ISSUER },
+    body: createHostedLaunchForm(AUTH_SECRET, actions),
+  });
+  expect(response.status).toBe(303);
   const cookie = response.headers.get('set-cookie')?.split(';')[0];
   if (!cookie) throw new Error('No session cookie');
   return cookie;
@@ -191,7 +184,7 @@ async function api(
       ...('token' in caller
         ? { authorization: `Bearer ${caller.token}` }
         : { cookie: caller.cookie }),
-      origin: gw.baseUrl,
+      origin: HOSTED_TEST_AUDIENCE,
       ...(body ? { 'content-type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,

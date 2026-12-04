@@ -170,6 +170,12 @@ function requireVerifiedToken(token: string): VerifiedAuthTokenPayload {
   return payload;
 }
 
+function hostedSessionSigningKey(sharedSecret: string): string {
+  return createHmac('sha256', sharedSecret)
+    .update('hybridclaw:hosted-web-session:v1')
+    .digest('hex');
+}
+
 const localWebSessionSecret = randomBytes(32).toString('hex');
 
 function signPayload(payload: Record<string, unknown>, secret: string): string {
@@ -249,12 +255,36 @@ export interface VerifiedDeviceHandoff extends VerifiedAuthTokenPayload {
   jti: string;
 }
 
-export function verifyLaunchToken(token: string): VerifiedAuthTokenPayload {
+// A five-minute exchange window bounds the lifetime of spent grant records.
+const HOSTED_LAUNCH_MAX_SECONDS = 5 * 60;
+
+export function verifyLaunchToken(
+  token: string,
+  audience: string,
+): VerifiedAuthTokenPayload & { jti: string; session_exp: number } {
   const payload = requireVerifiedToken(token);
-  if (payload.typ === DEVICE_HANDOFF_TOKEN_TYPE) {
+  const now = Math.floor(Date.now() / 1000);
+  const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
+  const jti = typeof payload.jti === 'string' ? payload.jti.trim() : '';
+  const sessionExpiresAt = payload.session_exp;
+  if (
+    payload.typ !== 'launch' ||
+    payload.aud !== audience ||
+    !sub ||
+    !jti ||
+    jti.length > 128 ||
+    payload.exp > now + HOSTED_LAUNCH_MAX_SECONDS ||
+    (payload.nbf !== undefined &&
+      (typeof payload.nbf !== 'number' ||
+        !Number.isSafeInteger(payload.nbf) ||
+        payload.nbf > now)) ||
+    typeof sessionExpiresAt !== 'number' ||
+    !Number.isSafeInteger(sessionExpiresAt) ||
+    sessionExpiresAt <= now
+  ) {
     throw new Error('Invalid or expired auth token.');
   }
-  return payload;
+  return { ...payload, sub, jti, session_exp: sessionExpiresAt };
 }
 
 export function verifyDeviceHandoffToken(token: string): VerifiedDeviceHandoff {
@@ -275,8 +305,10 @@ function readHostedSession(req: IncomingMessage): {
   if (!token) return null;
 
   try {
-    const payload = requireVerifiedToken(token);
-    if (payload.typ !== 'session') return null;
+    const secret = readSharedSecret();
+    if (!secret) return null;
+    const payload = verifySignedToken(token, hostedSessionSigningKey(secret));
+    if (payload?.typ !== 'session') return null;
     const parsed = parseSignedToken(token);
     if (!parsed) return null;
     return {
@@ -429,7 +461,13 @@ export function setSessionCookie(
 
   const issuedAt = Math.floor(Date.now() / 1000);
   pruneHostedWebSessions(issuedAt);
-  const expiresAt = issuedAt + SESSION_TTL_SECONDS;
+  const sourceExpiry =
+    payload.typ === 'session' ? payload.exp : payload.session_exp;
+  const expiresAt =
+    typeof sourceExpiry === 'number'
+      ? Math.min(sourceExpiry, issuedAt + SESSION_TTL_SECONDS)
+      : issuedAt + SESSION_TTL_SECONDS;
+  if (expiresAt <= issuedAt) throw new Error('Hosted login has expired.');
   const token = signPayload(
     {
       ...payload,
@@ -438,7 +476,7 @@ export function setSessionCookie(
       sid: randomBytes(32).toString('base64url'),
       typ: 'session',
     },
-    secret,
+    hostedSessionSigningKey(secret),
   );
 
   appendSetCookie(
@@ -446,7 +484,7 @@ export function setSessionCookie(
     buildSessionCookieValue({
       name: SESSION_COOKIE_NAME,
       token,
-      ttlSeconds: SESSION_TTL_SECONDS,
+      ttlSeconds: expiresAt - issuedAt,
       expiresAtSeconds: expiresAt,
       sameSite: 'Lax',
       secure: true,

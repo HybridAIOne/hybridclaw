@@ -31,11 +31,12 @@ import {
 import type { CanonicalSessionMessage, Session } from '../../types/session.js';
 import { createWorkSchema } from '../../work/work-schema.js';
 import { createChannelUsersSchema } from '../channel-users-schema.js';
+import { createHostedLaunchGrantSchema } from '../hosted-launch-grants.js';
 import { createHostedWebSessionSchema } from '../hosted-web-sessions.js';
 import { createProactiveClaimSchema } from '../proactive-queue-schema.js';
 import { createSemanticMemoryIndexes } from '../semantic-memory-index.js';
 
-export const DATABASE_SCHEMA_VERSION = 83;
+export const DATABASE_SCHEMA_VERSION = 84;
 const AGENT_CANONICAL_ID_COLLISION_LIMIT = 20;
 const AUDIT_ACTOR_MIGRATION_BATCH_SIZE = 500;
 const ACTOR_ID_MAX_LENGTH =
@@ -4099,6 +4100,10 @@ export function runMigrations(
       83,
       'Track hosted browser session inactivity and revocation',
     );
+  }
+  if (currentVersion < 84) {
+    createHostedLaunchGrantSchema(database);
+    recordMigration(database, 84, 'Consume hosted console launch grants once');
   }
   setSchemaVersion(database, DATABASE_SCHEMA_VERSION);
   if (!quiet && currentVersion < DATABASE_SCHEMA_VERSION) {
