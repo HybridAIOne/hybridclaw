@@ -242,8 +242,22 @@ export function callLiveAppTool(
   );
 }
 
-/** Token-bearing URL for embedding a generated app in a sandboxed iframe. */
-export function appViewUrl(id: string, token: string): string {
-  const params = new URLSearchParams({ token });
-  return `/api/apps/${encodeURIComponent(id)}/view?${params.toString()}`;
+export function submitAppView(id: string, token: string, target: string): void {
+  const form = document.createElement('form');
+  form.hidden = true;
+  form.method = 'POST';
+  form.action = `/api/apps/${encodeURIComponent(id)}/view`;
+  form.target = target;
+  if (target === '_blank') form.rel = 'noopener noreferrer';
+  const field = document.createElement('input');
+  field.type = 'hidden';
+  field.name = 'token';
+  field.value = token;
+  form.append(field);
+  document.body.append(form);
+  try {
+    form.submit();
+  } finally {
+    form.remove();
+  }
 }
