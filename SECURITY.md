@@ -465,6 +465,11 @@ registry signatures. Review lockfile diffs before merging; unexpected new
 maintainers, new install scripts, git/tarball URLs, or large transitive churn
 should be treated as security review triggers.
 
+## Cryptographic Inventory
+
+See the [cryptographic inventory](docs/content/developer-guide/cryptography.md)
+for key custody, permitted uses, and the post-quantum migration priorities.
+
 ## Incident Response
 
 If compromise is suspected:
