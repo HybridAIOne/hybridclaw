@@ -763,6 +763,32 @@ describe('resolved secret leak corpus', () => {
     expect(dehydrated[0].content).not.toContain('datev-cleartext-secret');
   });
 
+  test.each([
+    ['?token=', '&x=1'],
+    ['Bearer ', '_suffix'],
+    ['prefix', ''],
+    ['', '1'],
+    ['"', '%3D'],
+  ])('finds a resolved secret between %j and %j', async (before, after) => {
+    const { rememberResolvedSecretForLeakScan, withResolvedSecretLeakRules } =
+      await import('../src/security/secret-leak-corpus.js');
+    const { scanForLeaks } = await import(
+      '../src/security/confidential-redact.js'
+    );
+    rememberResolvedSecretForLeakScan({
+      sessionId: 'session-secret-corpus-boundary',
+      secretId: 'MY_TOKEN',
+      value: 'Zq7pW2mX9kR4',
+    });
+    const ruleSet = withResolvedSecretLeakRules(
+      'session-secret-corpus-boundary',
+      { rules: [], sourcePath: null },
+    );
+    expect(
+      scanForLeaks(`ab ${before}Zq7pW2mX9kR4${after} ab`, ruleSet).totalMatches,
+    ).toBe(1);
+  });
+
   test('keeps runtime leak rule ids unique after per-session rollover', async () => {
     const { rememberResolvedSecretForLeakScan, withResolvedSecretLeakRules } =
       await import('../src/security/secret-leak-corpus.js');

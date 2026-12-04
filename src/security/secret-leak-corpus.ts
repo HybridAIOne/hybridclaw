@@ -1,3 +1,4 @@
+import { escapeRegExp } from '@hybridclaw/shared/regex';
 import type {
   ConfidentialRule,
   ConfidentialRuleSet,
@@ -56,6 +57,10 @@ export function rememberResolvedSecretForLeakScan(params: {
     sensitivity: 'critical',
     literal: value,
     literalAliases: [],
+    // No word-boundary lookarounds: a secret is a leak inside `?token=S`,
+    // `S_x` or `xS` too (fail closed, owner call 2026-12-04; a short secret
+    // may also match inside a longer word).
+    regex: new RegExp(escapeRegExp(value)),
     caseInsensitive: false,
   };
   current.rules.push(rule);
