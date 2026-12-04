@@ -21,6 +21,9 @@ test.each([false, true])('a run links evidence, actions, files and chat even if 
   let workId = '';
   runAgent.mockImplementation(async input => {
     expect(db.getSessionById(input.sessionId)).toBeDefined();
+    const instructions = input.messages.at(-1).content;
+    expect(instructions).toMatch(/publication date[^.]+evidence summary/);
+    expect(instructions).toContain('evergreen');
     const answer = tool.runWorkTool({ sessionId: input.sessionId, action: 'record', rationale: 'The invitation asks for a decision.',
       evidence: [{ reference: 'calendar:event-42', summary: 'Launch review needs a decision.' }] });
     expect(answer.ok).toBe(true);

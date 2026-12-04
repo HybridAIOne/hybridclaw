@@ -2747,14 +2747,10 @@ function splitTextIntoChunks(text: string, maxChars: number): string[] {
 
 async function processWebExtractWithAuxiliary(params: {
   runtimeContext: AuxiliaryRuntimeContext;
-  url: string;
-  title?: string;
+  source: string;
   extractedText: string;
   maxOutputChars: number;
 }): Promise<string> {
-  const contextPrefix = params.title
-    ? `Title: ${params.title}\nURL: ${params.url}`
-    : `URL: ${params.url}`;
   const chunks = splitTextIntoChunks(
     params.extractedText,
     WEB_EXTRACT_CHUNK_CHARS,
@@ -2779,7 +2775,7 @@ async function processWebExtractWithAuxiliary(params: {
         {
           role: 'user',
           content: [
-            contextPrefix,
+            params.source,
             total > 1 ? `Chunk ${index + 1} of ${total}` : '',
             '',
             'Content to summarize:',
@@ -2826,7 +2822,7 @@ async function processWebExtractWithAuxiliary(params: {
       {
         role: 'user',
         content: [
-          contextPrefix,
+          params.source,
           '',
           `Combine these section summaries into one markdown summary under ${Math.min(params.maxOutputChars, WEB_EXTRACT_MAX_SYNTHESIS_CHARS)} characters:`,
           summaries.join('\n\n---\n\n'),
@@ -3788,7 +3784,14 @@ async function executeToolInternal(
           args.useLlmProcessing !== false);
       const header = result.title ? `# ${result.title}\n\n` : '';
       const meta = `[${result.extractor}] ${result.finalUrl} (${result.status}, ${result.tookMs}ms)`;
-      const lines = [meta];
+      const articleDates =
+        result.contentType === 'text/html'
+          ? [
+              `Article published: ${result.publishedAt ?? 'unknown'}`,
+              `Article modified: ${result.modifiedAt ?? 'unknown'}`,
+            ]
+          : [];
+      const lines = [meta, ...articleDates];
       if (result.truncated)
         lines.push('Source content was truncated; this result is incomplete.');
       if (result.escalationHint === 'bot_blocked') {
@@ -3813,8 +3816,7 @@ async function executeToolInternal(
         try {
           outputText = await processWebExtractWithAuxiliary({
             runtimeContext: auxiliaryRuntimeContext,
-            url: result.finalUrl,
-            title: result.title,
+            source: [meta, ...articleDates, header.trimEnd()].join('\n'),
             extractedText: result.text,
             maxOutputChars:
               typeof args.maxChars === 'number' &&
@@ -4653,7 +4655,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     function: {
       name: 'web_fetch',
       description:
-        'Fetch a URL via plain HTTP GET and extract readable content (HTML to markdown/text). No JavaScript execution, no clicks, no form interaction. Use for static read-only retrieval: articles, docs, wikis, READMEs, API JSON/text endpoints, and direct text files. For binary files/PDFs, use http_request with responseArtifact (if offered), then inspect the saved artifact with read or an appropriate skill. Avoid for SPAs (React/Vue/Angular/Next client routes), auth/login-gated pages, dashboards/web apps, bot/challenge flows, or content loaded after render via XHR/fetch. Cost: typically ~10-100x cheaper/faster than browser tools. Default to web_fetch for read-only retrieval, then escalate to browser_navigate when output is empty/boilerplate, JavaScript-required, SPA shell-only, or bot-blocked. YouTube video links return title, channel, and description.',
+        'Fetch a URL via plain HTTP GET and extract readable content (HTML to markdown/text). HTML results identify article publication and modification dates separately. Verify an article-level publication date within the relevant period before calling a story new. A modification date supports a claim about an update only. No JavaScript execution, no clicks, no form interaction. Use for static read-only retrieval: articles, docs, wikis, READMEs, API JSON/text endpoints, and direct text files. For binary files/PDFs, use http_request with responseArtifact (if offered), then inspect the saved artifact with read or an appropriate skill. Avoid for SPAs (React/Vue/Angular/Next client routes), auth/login-gated pages, dashboards/web apps, bot/challenge flows, or content loaded after render via XHR/fetch. Cost: typically ~10-100x cheaper/faster than browser tools. Default to web_fetch for read-only retrieval, then escalate to browser_navigate when output is empty/boilerplate, JavaScript-required, SPA shell-only, or bot-blocked. YouTube video links return title, channel, and description.',
       parameters: {
         type: 'object',
         properties: {
