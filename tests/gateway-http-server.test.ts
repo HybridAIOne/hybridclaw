@@ -3268,19 +3268,17 @@ async function createAndRedeemMobileChatQr(params: {
 
 describe('gateway HTTP server', () => {
   test('starts the HTTP server and serves the health endpoint without auth', async () => {
-    const state = await importFreshHealth();
-    const req = makeRequest({ url: '/health' });
+    const state = await importFreshHealth({ webApiToken: 'test-key' });
+    const req = makeRequest({ url: '/health', noAuth: true });
     const res = makeResponse();
 
     state.handler(req as never, res as never);
     await vi.waitFor(() => expect(res.statusCode).toBe(200));
 
     expect(state.listenArgs).toEqual({ host: '127.0.0.1', port: 9090 });
-    expect(state.getGatewayStatus).toHaveBeenCalledWith({
-      includeCoworkerLiveness: false,
-      refreshProviderHealth: false,
-    });
-    expect(JSON.parse(res.body)).toEqual({ status: 'ok', sessions: 2 });
+    expect(state.getGatewayStatus).not.toHaveBeenCalled();
+    expect(res.headers['Cache-Control']).toBe('no-store');
+    expect(JSON.parse(res.body)).toEqual({ status: 'ok', webAuthConfigured: true });
   });
 
   test('issues a local web-session cookie for loopback console pages when WEB_API_TOKEN is unset', async () => {

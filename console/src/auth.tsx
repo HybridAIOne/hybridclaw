@@ -92,7 +92,7 @@ export function AuthProvider(props: { children: ReactNode }) {
           setState({
             status: 'error',
             token: '',
-            gatewayStatus: health,
+            gatewayStatus: null,
             error:
               'This admin console is localhost-only unless WEB_API_TOKEN is configured.',
           });

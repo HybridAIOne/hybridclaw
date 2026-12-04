@@ -526,22 +526,7 @@ async function ensureGatewayForTui(commandName: string): Promise<void> {
 }
 
 async function resolveTuiPreflightSandboxMode(): Promise<SandboxModeOverride | null> {
-  const { gatewayHealth, gatewayStatus } = await import(
-    './gateway/gateway-client.js'
-  );
-
-  try {
-    const health = await gatewayHealth();
-    if (health.sandbox) {
-      return health.sandbox.mode === 'host' ? 'host' : null;
-    }
-  } catch (err) {
-    const { logger } = await import('./logger.js');
-    logger.debug(
-      { err },
-      'TUI preflight gateway health lookup failed; falling back to authenticated status.',
-    );
-  }
+  const { gatewayStatus } = await import('./gateway/gateway-client.js');
 
   try {
     const status = await gatewayStatus();
