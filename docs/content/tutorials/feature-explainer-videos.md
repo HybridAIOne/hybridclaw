@@ -42,7 +42,7 @@ Before starting, make sure you have:
 
 If you want animated inserts instead of only live screen footage, the docs
 also ships a [Publishing Skills](../skills/publishing.md) page with the
-`manim-video`, `video-generation`, and `video.from-script` workflows.
+`manim-video` and `video.from-script` workflows.
 
 ## Step 1: Define One Video, Not Ten
 

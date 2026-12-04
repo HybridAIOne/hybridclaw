@@ -41,67 +41,6 @@ repair source consume token budget.
 
 ---
 
-## image-generation
-
-Generate or edit raster images through the `image_generate` tool from the
-`media-tools` plugin. The plugin owns provider auth, provider quirks, artifact
-persistence, and media delivery paths, and calls providers from the gateway so
-their keys never enter the sandbox.
-
-**Prerequisites** — `hybridclaw plugin install media-tools`, plus at least one
-supported image provider key in the encrypted secret store, or a session model
-on OpenAI Codex, Gemini, or xAI.
-
-> 💡 **Tips & Tricks**
->
-> Use this skill for deliverable bitmap images. Use Excalidraw when the user
-> needs an editable diagram.
->
-> Include subject, composition, style, color, aspect ratio, and any exact text
-> that must appear in the image.
->
-> For edits, reference safe current-turn or workspace media paths rather than
-> remote private URLs.
-
-> 🎯 **Try it yourself**
->
-> `Generate a 16:9 product launch header image for an AI operations dashboard`
->
-> `Create a square social image for a webinar about secure AI workflows`
->
-> `Restyle this uploaded image as a clean editorial illustration`
-
----
-
-## video-generation
-
-Generate short videos through the `video_generate` tool from the `media-tools`
-plugin. The plugin handles provider selection, output persistence, warnings,
-and artifact delivery.
-
-**Prerequisites** — `hybridclaw plugin install media-tools`, plus an OpenAI or
-Gemini key in the encrypted secret store, or a session model on OpenAI Codex or
-Gemini.
-
-> 💡 **Tips & Tricks**
->
-> Use concise cinematic prompts with subject, movement, camera angle, duration,
-> aspect ratio, lighting, and audio direction when the selected provider
-> supports audio.
->
-> Treat provider warnings as user-relevant when they change duration,
-> resolution, or aspect ratio.
-
-> 🎯 **Try it yourself**
->
-> `Generate an 8-second product teaser showing a clean admin dashboard coming online`
->
-> `Create a vertical video background for a launch announcement`
->
-> `Make a 6-second cinematic clip of a secure server room with warm monitor light`
-
----
-
 ## video.from-script
 
 Render approved avatar, voice, and script briefs into HeyGen MP4 videos with
@@ -114,7 +53,7 @@ avatar, voice, and asset discovery.
 > 💡 **Tips & Tricks**
 >
 > Use this when the script is final and the avatar/voice choices are known. Use
-> `video-generation` for prompt-to-video providers such as Sora or Veo.
+> the `video_generate` tool for prompt-to-video providers such as Sora or Veo.
 >
 > Prefer `start` plus later `status` polling for long HeyGen renders. Use
 > `render --wait` only when the user wants the agent to stay with the job.

@@ -19,7 +19,8 @@ export const MEDIA_TOOL_DEFINITIONS = [
           },
           prompt: {
             type: 'string',
-            description: 'Image generation or editing prompt.',
+            description:
+              'Image generation or editing prompt: subject, composition, style, color, and any exact text that must appear.',
           },
           image: {
             type: ['string', 'array'],
@@ -137,7 +138,8 @@ export const MEDIA_TOOL_DEFINITIONS = [
           },
           prompt: {
             type: 'string',
-            description: 'Video generation prompt.',
+            description:
+              'Video generation prompt: subject, movement, camera angle, lighting, and audio direction when the provider supports audio.',
           },
           aspectRatio: {
             type: 'string',
