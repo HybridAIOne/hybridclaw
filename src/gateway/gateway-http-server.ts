@@ -120,8 +120,9 @@ import { logger, syncLoggerLevelFromRuntimeConfig } from '../logger.js';
 import { summarizeMediaFilenames } from '../media/media-summary.js';
 import {
   resolveUploadedMediaCacheHostDir,
+  UPLOADED_MEDIA_CACHE_LIMIT_ERROR,
   UPLOADED_MEDIA_CACHE_ROOT_DISPLAY,
-  writeUploadedMediaCacheFile,
+  writeUploadedMediaCacheStream,
 } from '../media/uploaded-media-cache.js';
 import {
   createApp,
@@ -604,7 +605,9 @@ const DISCORD_MEDIA_CACHE_ROOT_DISPLAY = '/discord-media-cache';
 const DISCORD_MEDIA_CACHE_DIR = path.resolve(
   path.join(DATA_DIR, 'discord-media-cache'),
 );
-const MAX_MEDIA_UPLOAD_BYTES = 20 * 1024 * 1024;
+// Streamed to disk, so a phone's video fits; only the disk bounds it.
+const MAX_MEDIA_UPLOAD_BYTES = 1024 * 1024 * 1024;
+const MAX_DICTATION_UPLOAD_BYTES = 20 * 1024 * 1024;
 const HYBRIDAI_SANDBOX_OPEN_PATH = '/hybridclaw/open';
 const LIVE_APP_BRIDGE_MAX_ARGS_BYTES = 64 * 1024;
 const LIVE_APP_BRIDGE_TIMEOUT_MS = 120_000;
@@ -3766,12 +3769,6 @@ async function handleApiMediaUpload(
     return;
   }
 
-  const buffer = await readRequestBody(req, MAX_MEDIA_UPLOAD_BYTES);
-  if (buffer.length === 0) {
-    sendJson(res, 400, { error: 'Uploaded file is empty.' });
-    return;
-  }
-
   const mimeType =
     normalizeMimeType(normalizeHeaderValue(req.headers['content-type'])) ||
     'application/octet-stream';
@@ -3782,11 +3779,43 @@ async function handleApiMediaUpload(
     return;
   }
 
+  let stored: Awaited<ReturnType<typeof writeUploadedMediaCacheStream>>;
+  try {
+    stored = await writeUploadedMediaCacheStream({
+      attachmentName: decodedFilename,
+      chunks: req,
+      maxBytes: MAX_MEDIA_UPLOAD_BYTES,
+      mimeType,
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === UPLOADED_MEDIA_CACHE_LIMIT_ERROR
+    ) {
+      sendJson(res, 413, { error: 'Request body too large.' });
+      return;
+    }
+    if (
+      error instanceof Error &&
+      error.message === 'uploaded_media_cache_dir_unavailable'
+    ) {
+      sendJson(res, 503, { error: 'Uploaded media cache unavailable.' });
+      return;
+    }
+    throw error;
+  }
+  if (stored.sizeBytes === 0) {
+    await fs.promises.rm(stored.hostPath, { force: true });
+    sendJson(res, 400, { error: 'Uploaded file is empty.' });
+    return;
+  }
+
   const quotaDecision = consumeGatewayMediaUploadQuota({
     key: resolveApiMediaUploadQuotaKey(req),
-    bytes: buffer.length,
+    bytes: stored.sizeBytes,
   });
   if (!quotaDecision.allowed) {
+    await fs.promises.rm(stored.hostPath, { force: true });
     res.setHeader(
       'Retry-After',
       String(Math.max(1, Math.ceil(quotaDecision.retryAfterMs / 1_000))),
@@ -3797,23 +3826,6 @@ async function handleApiMediaUpload(
     return;
   }
 
-  let stored: Awaited<ReturnType<typeof writeUploadedMediaCacheFile>>;
-  try {
-    stored = await writeUploadedMediaCacheFile({
-      attachmentName: decodedFilename,
-      buffer,
-      mimeType,
-    });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === 'uploaded_media_cache_dir_unavailable'
-    ) {
-      sendJson(res, 503, { error: 'Uploaded media cache unavailable.' });
-      return;
-    }
-    throw error;
-  }
   const artifactUrl = `/api/artifact?path=${encodeURIComponent(stored.runtimePath)}`;
 
   sendJson(res, 200, {
@@ -3822,7 +3834,7 @@ async function handleApiMediaUpload(
       url: artifactUrl,
       originalUrl: artifactUrl,
       mimeType,
-      sizeBytes: buffer.length,
+      sizeBytes: stored.sizeBytes,
       filename: stored.filename,
     },
   });
@@ -3847,7 +3859,7 @@ async function handleApiMediaTranscription(
     return;
   }
 
-  const buffer = await readRequestBody(req, MAX_MEDIA_UPLOAD_BYTES);
+  const buffer = await readRequestBody(req, MAX_DICTATION_UPLOAD_BYTES);
   if (buffer.length === 0) {
     sendJson(res, 400, { error: 'Dictation recording is empty.' });
     return;
