@@ -438,7 +438,7 @@ describe('MessageBlock artifacts', () => {
     expect((previewBlob as Blob).type).toBe('image/svg+xml');
   });
 
-  it('renders PDF previews from authenticated blob URLs', async () => {
+  it('opens authenticated PDF previews in a separate tab', async () => {
     fetchArtifactBlobMock.mockResolvedValue(
       new Blob(['pdf-bytes'], { type: 'application/pdf' }),
     );
@@ -464,11 +464,12 @@ describe('MessageBlock artifacts', () => {
       />,
     );
 
-    const preview = await screen.findByTitle('report.pdf preview');
-    expect(preview.getAttribute('src')).toBe('blob:artifact');
-    // Chrome blocks its PDF viewer inside sandboxed frames, so the preview
-    // iframe must not carry a sandbox attribute.
-    expect(preview.hasAttribute('sandbox')).toBe(false);
+    const preview = await screen.findByRole('link', {
+      name: 'Preview report.pdf',
+    });
+    expect(preview.getAttribute('href')).toBe('blob:artifact');
+    expect(preview.getAttribute('target')).toBe('_blank');
+    expect(preview.getAttribute('rel')).toContain('noopener');
     expect(fetchArtifactBlobMock).toHaveBeenCalledWith(
       'test-token',
       '/tmp/report.pdf',
@@ -503,7 +504,7 @@ describe('MessageBlock artifacts', () => {
       />,
     );
 
-    await screen.findByTitle('report.pdf preview');
+    await screen.findByRole('link', { name: 'Preview report.pdf' });
     const [previewBlob] = vi.mocked(URL.createObjectURL).mock.calls[0] ?? [];
     expect(previewBlob).toBeInstanceOf(Blob);
     expect((previewBlob as Blob).type).toBe('application/pdf');

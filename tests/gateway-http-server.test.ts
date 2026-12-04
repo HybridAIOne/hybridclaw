@@ -3344,8 +3344,8 @@ describe('gateway HTTP server', () => {
       expect(res.headers['Content-Security-Policy']).toContain(
         "frame-src 'self' blob:",
       );
-      expect(res.headers['Content-Security-Policy']).not.toContain(
-        'frame-ancestors',
+      expect(res.headers['Content-Security-Policy']).toContain(
+        "frame-ancestors 'none'",
       );
     }
   });
@@ -7017,6 +7017,7 @@ describe('gateway HTTP server', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
+    expect(res.headers['Content-Security-Policy']).toContain("frame-ancestors 'none'");
     expect(res.body).toContain('<h1>Admin</h1>');
   });
 

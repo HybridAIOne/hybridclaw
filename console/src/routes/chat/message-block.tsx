@@ -282,9 +282,8 @@ function ArtifactCard(props: { artifact: ChatArtifact; token: string }) {
     /\.pdf$/i.test(artifact.filename ?? '') ||
     /\.pdf$/i.test(artifact.path ?? '');
   const canPreview = isImage || isVideo || isPdf;
-  // PDFs can be detected by filename alone; force the blob type so the
-  // unsandboxed preview iframe can only ever render as a PDF, never as HTML
-  // served with a mislabeled Content-Type.
+  // Filename-only PDF detection still needs a fixed MIME type before opening
+  // the blob in a browser tab.
   const previewMimeType = isPdf ? 'application/pdf' : mimeType;
 
   useEffect(() => {
@@ -339,13 +338,24 @@ function ArtifactCard(props: { artifact: ChatArtifact; token: string }) {
     <div
       className={cx(
         css.artifactCard,
-        previewUrl && css.artifactCardWithPreview,
+        previewUrl && !isPdf && css.artifactCardWithPreview,
       )}
     >
       <div className={css.artifactHeader}>
         <span className={css.artifactFilename}>{artifactName}</span>
         {artifact.type ? (
           <span className={css.artifactBadge}>{artifact.type}</span>
+        ) : null}
+        {isPdf && previewUrl ? (
+          <a
+            className={css.artifactDownload}
+            href={previewUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Preview ${artifactName}`}
+          >
+            Preview PDF
+          </a>
         ) : null}
         {artifact.path ? (
           <button
@@ -363,14 +373,6 @@ function ArtifactCard(props: { artifact: ChatArtifact; token: string }) {
       {isImage && previewUrl ? (
         <div className={css.artifactPreview}>
           <img src={previewUrl} alt={artifactName} />
-        </div>
-      ) : null}
-      {isPdf && previewUrl ? (
-        <div className={cx(css.artifactPreview, css.artifactPdfPreview)}>
-          {/* No sandbox: Chrome refuses to run its PDF viewer inside a
-              sandboxed frame ("This page has been blocked by Chrome").
-              Safe because previewMimeType pins the blob to application/pdf. */}
-          <iframe src={previewUrl} title={`${artifactName} preview`} />
         </div>
       ) : null}
       {isVideo && previewUrl ? (
