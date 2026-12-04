@@ -38,6 +38,19 @@ function signAuthPayload(
   return `${payloadSegment}.${signature}`;
 }
 
+function signMediaUploadGrant(
+  claims: Record<string, unknown>,
+  secret: string,
+): string {
+  const key = createHmac('sha256', secret)
+    .update('hybridclaw-media-upload-grant')
+    .digest('hex');
+  return signAuthPayload(
+    { exp: Math.floor(Date.now() / 1000) + 60, ...claims },
+    key,
+  );
+}
+
 function makeTempDocsDir(options?: {
   includeMalformedFrontmatter?: boolean;
 }): string {
@@ -442,6 +455,15 @@ function makeRequest(params: {
       remoteAddress: params.remoteAddress || '127.0.0.1',
     },
   });
+}
+
+function listUploadedMediaFiles(dataDir: string): string[] {
+  const cacheDir = path.join(dataDir, 'uploaded-media-cache');
+  if (!fs.existsSync(cacheDir)) return [];
+  return fs
+    .readdirSync(cacheDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name);
 }
 
 function makeSessionCookie(
@@ -2904,7 +2926,8 @@ async function importFreshHealth(options?: {
       vi.fn(async () => ({ ok: true })),
     ),
   }));
-  vi.doMock('../src/gateway/media-upload-quota.ts', () => ({
+  vi.doMock('../src/gateway/media-upload-quota.ts', async () => ({
+    ...(await vi.importActual('../src/gateway/media-upload-quota.ts')),
     consumeGatewayMediaUploadQuota,
   }));
   vi.doMock('../src/gateway/webchat-dictation.js', () => ({
@@ -13973,15 +13996,127 @@ describe('gateway HTTP server', () => {
     expect(state.consumeGatewayMediaUploadQuota).toHaveBeenCalledWith({
       key: 'gateway-token',
       bytes: 'png-bytes'.length,
+      limitBytes: 100 * 1024 * 1024,
     });
     expect(res.statusCode).toBe(429);
     expect(res.headers['Retry-After']).toBe('12');
     expect(JSON.parse(res.body)).toEqual({
       error: 'Media upload quota exceeded. Try again later.',
     });
-    expect(fs.existsSync(path.join(dataDir, 'uploaded-media-cache'))).toBe(
-      false,
+    expect(listUploadedMediaFiles(dataDir)).toEqual([]);
+  });
+
+  test('a page on another origin uploads with a grant, up to the size the grant states', async () => {
+    const dataDir = makeTempDataDir();
+    const authSecret = 'media-upload-grant-secret';
+    const state = await importFreshHealth({ dataDir, authSecret });
+    const upload = async (
+      grant: string,
+      body: string,
+      headers: Record<string, string> = {},
+    ) => {
+      const res = makeResponse();
+      state.handler(
+        makeRequest({
+          method: 'POST',
+          url: '/api/media/upload',
+          noAuth: true,
+          headers: {
+            origin: 'https://app.example.com',
+            'x-hybridclaw-upload-grant': grant,
+            'x-hybridclaw-filename': 'prices.csv',
+            'content-type': 'application/vnd.ms-excel',
+            ...headers,
+          },
+          body: Buffer.from(body),
+        }) as never,
+        res as never,
+      );
+      await waitForResponse(res, (next) => next.writableEnded);
+      return res;
+    };
+
+    const preflight = makeResponse();
+    state.handler(
+      makeRequest({
+        method: 'OPTIONS',
+        url: '/api/media/upload',
+        noAuth: true,
+      }) as never,
+      preflight as never,
     );
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.getHeader('Access-Control-Allow-Origin')).toBe('*');
+    expect(preflight.getHeader('Access-Control-Allow-Headers')).toContain(
+      'X-Hybridclaw-Upload-Grant',
+    );
+
+    const grant = signMediaUploadGrant(
+      { sub: 'user-7', maxBytes: 16 },
+      authSecret,
+    );
+    const stored = await upload(grant, 'a,b\n1,2\n');
+    expect(stored.statusCode).toBe(200);
+    expect(stored.getHeader('Access-Control-Allow-Origin')).toBe('*');
+    // The OS named a spreadsheet app; the filename says CSV.
+    expect(JSON.parse(stored.body).media).toMatchObject({
+      filename: 'prices.csv',
+      mimeType: 'text/csv',
+      sizeBytes: 8,
+    });
+    expect(state.consumeGatewayMediaUploadQuota).toHaveBeenCalledWith({
+      key: 'grant:user-7',
+      bytes: 8,
+      limitBytes: 100 * 1024 * 1024,
+    });
+    const untyped = await upload(grant, 'PK', {
+      'x-hybridclaw-filename': 'skill.zip',
+      'content-type': '',
+    });
+    expect(JSON.parse(untyped.body).media.mimeType).toBe('application/zip');
+    expect(listUploadedMediaFiles(dataDir)).toHaveLength(2);
+
+    // Past the grant's size nothing stays behind, declared or not.
+    const declaredTooLarge = await upload(grant, 'x'.repeat(17), {
+      'content-length': '17',
+    });
+    expect(declaredTooLarge.statusCode).toBe(413);
+    const tooLarge = await upload(grant, 'x'.repeat(17));
+    expect(tooLarge.statusCode).toBe(413);
+    expect(listUploadedMediaFiles(dataDir)).toHaveLength(2);
+
+    const rejected = [
+      signMediaUploadGrant({ sub: 'user-7', maxBytes: 16, exp: 1 }, authSecret),
+      signMediaUploadGrant({ sub: 'user-7', maxBytes: 16 }, 'another-secret'),
+      signMediaUploadGrant({ sub: 'user-7' }, authSecret),
+      // A launch token or session is signed with the secret itself.
+      signAuthPayload(
+        {
+          sub: 'user-7',
+          maxBytes: 16,
+          exp: Math.floor(Date.now() / 1000) + 60,
+        },
+        authSecret,
+      ),
+    ];
+    for (const token of rejected) {
+      const res = await upload(token, 'a,b\n');
+      expect(res.statusCode).toBe(401);
+      expect(res.getHeader('Access-Control-Allow-Origin')).toBe('*');
+    }
+    expect(listUploadedMediaFiles(dataDir)).toHaveLength(2);
+
+    // A grant opens no console session.
+    const launch = makeResponse();
+    state.handler(
+      makeRequest({
+        url: `/auth/callback?token=${encodeURIComponent(grant)}`,
+        noAuth: true,
+      }) as never,
+      launch as never,
+    );
+    expect(launch.statusCode).toBe(401);
+    expect(launch.getHeader('Set-Cookie')).toBeUndefined();
   });
 
   test('transcribes authenticated webchat dictation without storing media', async () => {
