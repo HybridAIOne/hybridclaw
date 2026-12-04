@@ -6,7 +6,9 @@ import type {
 import { isRecord } from '@hybridclaw/shared/primitive-values';
 import {
   BRAVE_SEARCH_ENDPOINT,
+  buildSearxngSearchUrl,
   DUCKDUCKGO_SEARCH_ENDPOINT,
+  normalizeSearxngListParam,
   PERPLEXITY_SEARCH_ENDPOINT,
   parseBraveSearchResponse,
   parseDuckDuckGoHtml,
@@ -14,13 +16,10 @@ import {
   parseSearxngSearchResponse,
   parseTavilySearchResponse,
   type SearchResult,
-  TAVILY_SEARCH_ENDPOINT,
-} from '@hybridclaw/shared/provider-wire/web-search-parsers';
-import {
-  buildSearxngSearchUrl,
-  normalizeSearxngListParam,
   type SearxngTimeRange,
-} from './searxng-client.js';
+  TAVILY_SEARCH_ENDPOINT,
+  BROWSER_USER_AGENT as USER_AGENT,
+} from '@hybridclaw/shared/provider-wire/web-search-parsers';
 
 const DEFAULT_COUNT = 5;
 const MIN_COUNT = 1;
@@ -30,8 +29,6 @@ const CACHE_MAX_ENTRIES = 100;
 const DEFAULT_PROVIDER_TIMEOUT_MS = 10_000;
 const PERPLEXITY_TIMEOUT_MS = 30_000;
 const MAX_RESPONSE_BYTES = 1_000_000;
-const USER_AGENT =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
 
 const AUTO_PROVIDER_ORDER: SearchProviderName[] = [
   'brave',
