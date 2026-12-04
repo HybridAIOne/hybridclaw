@@ -18,7 +18,7 @@ export const FLAVOUR_MODELS = {
     large: 'hybridai/mistral/mistral-large-latest',
   },
   eu: {
-    small: 'hybridai/franconia/qwen-3.8-27b',
+    small: 'hybridai/mistral/mistral-small-2603',
     large: 'hybridai/melious/glm-5.3-flash',
   },
 } as const;

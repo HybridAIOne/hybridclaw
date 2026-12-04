@@ -153,7 +153,7 @@ With an empty routing ladder, an agent using a HybridAI flavour routes each unpi
 | OpenAI | GPT-6 Luna | GPT-6.1 Sol |
 | Anthropic | Claude Haiku 5.5 | Claude Opus 5.5 |
 | Mistral | Mistral Small | Mistral Large |
-| EU Open Weights | Qwen 3.8 27B (Franconia) | GLM 5.3 Flash (Melious) |
+| EU Open Weights | Mistral 4 Mini (2603) | GLM 5.3 Flash (Melious) |
 
 The small model chooses a tier from the current task. Routine retrieval, summaries and suggestions can start small. Tasks requiring difficult reasoning, conflicting evidence or missing context should start on the full model. The full model also handles unavailable or invalid decisions and inputs withheld by the classifier's disclosure checks. Retry-safe failures can escalate within the pair. A reported tool action or a pending approval ends retries.
 
