@@ -333,3 +333,53 @@ test('second-opinion web search uses SearXNG with an audited bearer SecretRef', 
     }),
   );
 });
+
+test('second-opinion web search fails SearXNG closed when bearer SecretRef is missing and falls back without sending credentials', async () => {
+  mockWebSearchConfig({
+    provider: 'searxng',
+    searxngBaseUrl: 'https://search.example.com/searxng/',
+    searxngBearerTokenRef: { source: 'store', id: 'MISSING_SEARXNG_TOKEN' },
+  });
+  vi.doMock('../src/security/runtime-secrets.js', async () => {
+    const actual = await vi.importActual<
+      typeof import('../src/security/runtime-secrets.js')
+    >('../src/security/runtime-secrets.js');
+    return {
+      ...actual,
+      readStoredRuntimeSecret: vi.fn(() => undefined),
+    };
+  });
+  const auditMock = vi.fn();
+  vi.doMock('../src/gateway/gateway-secret-injection.js', () => ({
+    recordSecretUnsafeEscaped: auditMock,
+  }));
+
+  const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    const url = requestUrl(input);
+    if (url.startsWith('https://html.duckduckgo.com/html/')) {
+      return new Response(
+        '<a class="result__a" href="https://example.com/fallback">Fallback Source</a><a class="result__snippet">Fallback snippet</a>',
+        { status: 200, headers: { 'Content-Type': 'text/html' } },
+      );
+    }
+    if (url === 'https://example.com/fallback') {
+      return new Response('<p>Fallback body.</p>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      });
+    }
+    throw new Error(`Unexpected fetch (SearXNG should not be called): ${url}`);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  const { runSecondOpinionWebSearch } = await import(
+    '../src/commands/second-opinion-web-search.ts'
+  );
+  const evidence = await runSecondOpinionWebSearch({
+    queries: ['missing secret query'],
+  });
+
+  expect(evidence.provider).toBe('duckduckgo');
+  expect(evidence.results[0]?.title).toBe('Fallback Source');
+  expect(auditMock).not.toHaveBeenCalled();
+});
