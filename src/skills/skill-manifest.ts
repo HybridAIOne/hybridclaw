@@ -512,6 +512,20 @@ function findFirstValue(
   return undefined;
 }
 
+/** Preserve a declared manifest version. ClawHub also versions the registry release independently. */
+export function applyRegistrySkillVersion(file: string, version: string): void {
+  if (!SEMVERISH_RE.test(version)) return;
+  const raw = fs.readFileSync(file, 'utf-8');
+  const { sources } = buildManifestFieldSources(parseFrontmatterObject(raw));
+  if (findFirstValue(sources, ['version']) !== undefined) return;
+  const normalized = raw.replace(
+    /^---(\r?\n)/,
+    (_, newline: string) =>
+      `---${newline}version: ${JSON.stringify(version)}${newline}`,
+  );
+  if (normalized !== raw) fs.writeFileSync(file, normalized);
+}
+
 export function parseSkillManifestFromMarkdown(
   raw: string,
   fallback: { name: string },

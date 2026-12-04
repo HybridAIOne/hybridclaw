@@ -30,6 +30,7 @@ import {
   selectAuditTurnGroups,
   type AuditTurnGroup as TurnGroup,
 } from './session-turn-trace.js';
+import { buildTraceOutcome } from './trace-outcome.js';
 
 const TRACE_EXPORTS_DIR_NAME = '.trace-exports';
 const OPENTRACES_SCHEMA_VERSION = '0.1.0';
@@ -1263,6 +1264,13 @@ function buildTraceSteps(params: {
       agent_role: 'main',
       call_type: 'main',
       tool_calls: toolCalls,
+      ...(summary.turnEnd && {
+        skill_import:
+          readString(
+            parseJsonObject(summary.turnEnd.payload),
+            'skillImportOutcome',
+          ) ?? undefined,
+      }),
       observations,
       snippets: [],
       ...(stepTokenUsage ? { token_usage: stepTokenUsage } : {}),
@@ -1426,44 +1434,6 @@ function buildTraceToolDefinitions(
     .map((toolName) => ({ name: toolName }));
 }
 
-function detectCommittedOutcomeFromSteps(
-  steps: Array<Record<string, unknown>>,
-): Partial<Record<string, unknown>> {
-  for (const step of steps) {
-    if (step.role !== 'agent') continue;
-    const toolCalls = Array.isArray(step.tool_calls) ? step.tool_calls : [];
-    const observations = Array.isArray(step.observations)
-      ? step.observations
-      : [];
-    for (const toolCall of toolCalls) {
-      if (!isRecord(toolCall) || toolCall.tool_name !== 'bash') continue;
-      const input = isRecord(toolCall.input) ? toolCall.input : {};
-      const command = typeof input.command === 'string' ? input.command : '';
-      if (!command.includes('git commit')) continue;
-      const toolCallId =
-        typeof toolCall.tool_call_id === 'string' ? toolCall.tool_call_id : '';
-      const observation = observations.find((entry) => {
-        return isRecord(entry) && entry.source_call_id === toolCallId;
-      });
-      const content =
-        isRecord(observation) && typeof observation.content === 'string'
-          ? observation.content
-          : '';
-      const shaMatch =
-        /\[[\w/.-]+(?:\s+\(root-commit\))?\s+([a-f0-9]{7,40})\]/i.exec(content);
-      if (!shaMatch?.[1]) continue;
-      const messageMatch = /\[[^\]]+\]\s+(.+?)(?:\n|$)/.exec(content);
-      return {
-        success: true,
-        committed: true,
-        commit_sha: shaMatch[1],
-        description: messageMatch?.[1]?.trim() || undefined,
-      };
-    }
-  }
-  return {};
-}
-
 function buildTraceSecurityMetadata(
   redactionsApplied: number,
 ): Record<string, unknown> {
@@ -1604,7 +1574,6 @@ export async function exportSessionTraceAtifJsonl(params: {
     if (traceData.unresolvedAssistantMessageReferences > 0) {
       limitations.push(TRACE_EXPORT_ASSISTANT_MESSAGE_ID_LIMITATION);
     }
-    const committedOutcome = detectCommittedOutcomeFromSteps(steps);
     const focusedTurnTrace = params.selector
       ? buildAuditTurnTraceRecords({
           sessionId,
@@ -1654,21 +1623,7 @@ export async function exportSessionTraceAtifJsonl(params: {
       system_prompts: exportedSystemPrompts,
       tool_definitions: buildTraceToolDefinitions(turns),
       steps,
-      outcome: {
-        success:
-          steps.length > 0
-            ? traceData.errorTurns === 0 ||
-              (traceData.completedTurns > 0 &&
-                traceData.completedTurns >= traceData.errorTurns)
-            : false,
-        signal_source: 'deterministic',
-        signal_confidence: 'derived',
-        description:
-          traceData.errorTurns > 0
-            ? `Exported ${traceData.completedTurns} completed turns and ${traceData.errorTurns} failed turn(s).`
-            : `Exported ${traceData.completedTurns || Math.max(0, Math.floor(steps.length / 2))} completed turn(s).`,
-        ...committedOutcome,
-      },
+      outcome: buildTraceOutcome(steps, traceData),
       dependencies: projectContext.dependencies,
       metrics: {
         total_steps: steps.length,
