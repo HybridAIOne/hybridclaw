@@ -448,7 +448,7 @@ function makeSessionCookie(
   secret: string,
   payload: Record<string, unknown>,
 ): string {
-  return `hybridclaw_session=${signAuthPayload(
+  return `__Host-hybridclaw_session=${signAuthPayload(
     {
       typ: 'session',
       exp: Math.floor(Date.now() / 1000) + 3600,
@@ -3261,7 +3261,7 @@ async function createAndRedeemMobileChatQr(params: {
     continueRes,
     sessionCookie: getCookiePair(
       getSetCookieHeader(continueRes),
-      'hybridclaw_session',
+      '__Host-hybridclaw_session',
     ),
   };
 }
@@ -6983,7 +6983,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/agents.html',
       headers: {
-        cookie: `hybridclaw_session=${sessionToken}`,
+        cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
     const res = makeResponse();
@@ -7009,7 +7009,7 @@ describe('gateway HTTP server', () => {
     );
     const state = await importFreshHealth({ authSecret });
     const req = makeRequest({ url: '/admin/sessions' });
-    req.headers.cookie = `hybridclaw_session=${sessionToken}`;
+    req.headers.cookie = `__Host-hybridclaw_session=${sessionToken}`;
     const res = makeResponse();
 
     state.handler(req as never, res as never);
@@ -7062,7 +7062,7 @@ describe('gateway HTTP server', () => {
     expect(res.statusCode).toBe(302);
     expect(res.headers.Location).toBe('/admin');
     expect(res.headers['Set-Cookie']).toEqual(
-      expect.stringContaining('hybridclaw_session='),
+      expect.stringContaining('__Host-hybridclaw_session='),
     );
     expect(res.headers['Set-Cookie']).toEqual(
       expect.stringContaining('HttpOnly'),
@@ -7123,7 +7123,7 @@ describe('gateway HTTP server', () => {
     expect(res.body).not.toContain('my-web-token');
     expect(res.body).not.toContain('hybridclaw_token');
     expect(res.headers['Set-Cookie']).toEqual(
-      expect.stringContaining('hybridclaw_session='),
+      expect.stringContaining('__Host-hybridclaw_session='),
     );
     expect(res.headers['Set-Cookie']).toEqual(
       expect.stringContaining('HttpOnly'),
@@ -7864,7 +7864,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/chat/recent?userId=web-user-a&channelId=web&limit=25&q=deploy',
       headers: {
-        cookie: `hybridclaw_session=${sessionToken}`,
+        cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
     const res = makeResponse();
@@ -7939,7 +7939,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/chat/recent?channelId=web&limit=25&q=deploy',
       headers: {
-        cookie: `hybridclaw_session=${sessionToken}`,
+        cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
     const res = makeResponse();
@@ -7971,7 +7971,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: `/api/chat/recent?userId=web-user-a&channelId=web&limit=9999&q=${longQuery}`,
       headers: {
-        cookie: `hybridclaw_session=${sessionToken}`,
+        cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
     const res = makeResponse();
@@ -8060,7 +8060,7 @@ describe('gateway HTTP server', () => {
       `window.location.replace("/chat/${encodeURIComponent(sessionId)}");`,
     );
     expect(continueRes.headers['Set-Cookie']).toEqual(
-      expect.stringContaining('hybridclaw_session='),
+      expect.stringContaining('__Host-hybridclaw_session='),
     );
     expect(continueRes.headers['Set-Cookie']).toEqual(
       expect.stringContaining('HttpOnly'),
@@ -8147,7 +8147,7 @@ describe('gateway HTTP server', () => {
     });
 
     expect(continueRes.statusCode).toBe(200);
-    expect(sessionCookie).toMatch(/^hybridclaw_session=.+/);
+    expect(sessionCookie).toMatch(/^__Host-hybridclaw_session=.+/);
     expect(continueRes.body).toContain(
       `window.location.replace("/chat/${encodeURIComponent(sessionId)}");`,
     );
