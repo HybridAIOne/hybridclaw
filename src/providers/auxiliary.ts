@@ -36,29 +36,35 @@ import { callHybridAITextModel } from './hybridai.js';
 import { callOllamaTextModel } from './local-ollama.js';
 import { callOpenAIResponsesTextModel } from './openai.js';
 import { callOpenAICompatTextModel } from './openai-compat-text.js';
-import {
-  isLocalBackendType,
-  OPENAI_COMPAT_PROVIDER_IDS,
-  type OpenAICompatProviderId,
-  type RuntimeProviderId,
-} from './provider-ids.js';
+import { isLocalBackendType, type RuntimeProviderId } from './provider-ids.js';
 import { isRecord } from './utils.js';
 
 export type { AuxiliaryModelCallParams, AuxiliaryModelUsage };
 
-const AUXILIARY_TEXT_CALLER_BY_PROVIDER: Record<
-  RuntimeProviderId,
-  AuxiliaryTextCaller
-> = {
+const AUXILIARY_TEXT_CALLER_BY_PROVIDER = {
   hybridai: callHybridAITextModel,
   openai: callOpenAIResponsesTextModel,
   'openai-codex': callOpenAIResponsesTextModel,
   anthropic: callAnthropicTextModel,
+  openrouter: callOpenAICompatTextModel,
+  mistral: callOpenAICompatTextModel,
+  huggingface: callOpenAICompatTextModel,
+  gemini: callOpenAICompatTextModel,
+  deepseek: callOpenAICompatTextModel,
+  xai: callOpenAICompatTextModel,
+  zai: callOpenAICompatTextModel,
+  kimi: callOpenAICompatTextModel,
+  minimax: callOpenAICompatTextModel,
+  dashscope: callOpenAICompatTextModel,
+  xiaomi: callOpenAICompatTextModel,
+  kilo: callOpenAICompatTextModel,
+  nebius: callOpenAICompatTextModel,
   ollama: callOllamaTextModel,
-  ...(Object.fromEntries(
-    OPENAI_COMPAT_PROVIDER_IDS.map((id) => [id, callOpenAICompatTextModel]),
-  ) as Record<OpenAICompatProviderId, AuxiliaryTextCaller>),
-};
+  lmstudio: callOpenAICompatTextModel,
+  llamacpp: callOpenAICompatTextModel,
+  vllm: callOpenAICompatTextModel,
+  mlx: callOpenAICompatTextModel,
+} satisfies Record<RuntimeProviderId, AuxiliaryTextCaller>;
 
 function callAuxiliaryTextProvider(
   context: AuxiliaryTextCallContext,

@@ -70,7 +70,7 @@ function parseContentLength(headers: IncomingHttpHeaders): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-async function lookupPublicHostAddresses(
+export async function lookupPublicHostAddresses(
   hostname: string,
   family: 0 | 4 | 6 = 0,
 ): Promise<LookupAddress[]> {

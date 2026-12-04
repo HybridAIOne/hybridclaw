@@ -33,7 +33,6 @@ export interface OllamaChatRequestParams {
   maxTokens?: number;
   contextWindow?: number;
   temperature?: number;
-  extraOptions?: Record<string, unknown>;
   extraBody?: Record<string, unknown>;
 }
 
@@ -99,9 +98,11 @@ function convertOllamaMessage(
 export function buildOllamaChatRequestBody(
   params: OllamaChatRequestParams,
 ): Record<string, unknown> {
+  const { options: rawExtraOptions, ...extraBody } = params.extraBody ?? {};
+  const extraOptions = isRecord(rawExtraOptions) ? rawExtraOptions : undefined;
   const toolNamesByCallId = new Map<string, string>();
   const request: Record<string, unknown> = {
-    ...(params.extraBody || {}),
+    ...extraBody,
     model: stripProviderPrefix(params.model, 'ollama'),
     messages: params.messages.map((message) => {
       if (message.role === 'assistant') {
@@ -128,8 +129,8 @@ export function buildOllamaChatRequestBody(
   ) {
     options.num_ctx = Math.floor(params.contextWindow);
   }
-  if (params.extraOptions) {
-    Object.assign(options, params.extraOptions);
+  if (extraOptions) {
+    Object.assign(options, extraOptions);
   }
   if (
     typeof params.maxTokens === 'number' &&

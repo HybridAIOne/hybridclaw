@@ -1,3 +1,8 @@
+/**
+ * HybridAI (`hybridai`) credential resolution and gateway auxiliary text
+ * transport built on the shared `@hybridclaw/shared/provider-wire/hybridai-body`
+ * codec. NOT the worker transport (`container/src/providers/hybridai.ts`).
+ */
 import {
   fetchHybridAIDestination,
   hybridAIDestinationHeaders,

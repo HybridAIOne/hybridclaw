@@ -76,9 +76,9 @@ curl https://gateway.example/v1/chat/completions \
   `"stream_options": {"include_usage": true}` for a final usage chunk.
 - Usage includes `completion_tokens_details.reasoning_tokens` when the upstream
   provider reports it. The reasoning count is part of `completion_tokens`.
-- `user` is optional and labels the turn in session history. On OpenAI Codex
-  requests (both direct client-tools / `regular` decision calls and
-  server-managed agent turns), a hash of `user` becomes the upstream
+- `user` is optional and labels the turn in session history. On OpenAI and
+  OpenAI Codex requests (both direct client-tools / `regular` decision calls
+  and server-managed agent turns), a hash of `user` becomes the upstream
   `prompt_cache_key`, so calls with the same `user` can reuse the provider's
   prompt cache. Send one stable value per conversation or per end user.
 - Image and file URLs in message content are passed through as media.

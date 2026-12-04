@@ -1,3 +1,8 @@
+/**
+ * Ollama (`ollama`) credential resolution and gateway auxiliary `/api/chat`
+ * transport built on the shared `@hybridclaw/shared/provider-wire/ollama-chat`
+ * codec. NOT the worker transport (`container/src/providers/local-ollama.ts`).
+ */
 import {
   normalizeModelBehavior,
   resolveModelBehavior,
@@ -36,7 +41,6 @@ import type {
   ResolvedModelRuntimeCredentials,
   ResolveProviderRuntimeParams,
 } from './types.js';
-import { isRecord } from './utils.js';
 
 const OLLAMA_MODEL_PREFIX = providerModelPrefix('ollama');
 
@@ -98,7 +102,6 @@ export async function callOllamaTextModel(
   messages: ChatMessage[],
   options: AuxiliaryRequestOptions,
 ): Promise<AuxiliaryTextResponse> {
-  const { options: extraBodyOptions, ...extraBody } = options.extraBody ?? {};
   const body = buildOllamaChatRequestBody({
     model: context.model,
     messages,
@@ -109,10 +112,7 @@ export async function callOllamaTextModel(
       defaultOllamaContextWindow(),
     maxTokens: context.maxTokens,
     temperature: options.temperature,
-    extraOptions: isRecord(extraBodyOptions)
-      ? { ...extraBodyOptions }
-      : undefined,
-    extraBody,
+    extraBody: options.extraBody,
   });
 
   const response = await fetch(

@@ -1,5 +1,6 @@
 import readline from 'node:readline/promises';
 import type { ModelBehavior } from '@hybridclaw/contracts/agent-io';
+import { normalizeOllamaBaseUrl } from '@hybridclaw/shared/provider-wire/ollama-chat';
 import {
   buildSharedAuthStatusReport,
   isSharedAuthStatusTarget,
@@ -1931,7 +1932,7 @@ function normalizeLocalBaseUrl(
   const trimmed = rawBaseUrl.trim().replace(/\/+$/g, '');
   if (!trimmed) return DEFAULT_RUNTIME_CONFIG.local.backends[backend].baseUrl;
   if (backend === 'ollama') {
-    return trimmed.replace(/\/v1$/i, '');
+    return normalizeOllamaBaseUrl(trimmed);
   }
   return /\/v1$/i.test(trimmed) ? trimmed : `${trimmed}/v1`;
 }

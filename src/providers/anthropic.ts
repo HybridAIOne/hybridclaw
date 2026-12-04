@@ -1,3 +1,8 @@
+/**
+ * Anthropic (`anthropic`) credential resolution and gateway auxiliary Messages
+ * API transport (`claude-cli` is rejected for host auxiliary calls).
+ * NOT the worker transport (`container/src/providers/anthropic.ts`).
+ */
 import { chatContentText } from '@hybridclaw/shared/message-text';
 import { extractResponseTextContent } from '@hybridclaw/shared/response-text';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';

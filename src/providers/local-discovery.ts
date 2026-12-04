@@ -6,6 +6,7 @@
  */
 
 import { resolveModelBehavior } from '@hybridclaw/shared/model-behavior';
+import { normalizeOllamaBaseUrl } from '@hybridclaw/shared/provider-wire/ollama-chat';
 import {
   LOCAL_DEFAULT_CONTEXT_WINDOW,
   LOCAL_DEFAULT_MAX_TOKENS,
@@ -240,10 +241,11 @@ async function runWithConcurrency<TInput, TOutput>(
 }
 
 export function resolveOllamaApiBase(configuredBaseUrl?: string): string {
-  const normalized = normalizeBaseUrl(
-    configuredBaseUrl || LOCAL_OLLAMA_BASE_URL || 'http://127.0.0.1:11434',
+  return (
+    normalizeOllamaBaseUrl(
+      configuredBaseUrl || LOCAL_OLLAMA_BASE_URL || 'http://127.0.0.1:11434',
+    ) || 'http://127.0.0.1:11434'
   );
-  return normalized.replace(/\/v1$/i, '') || 'http://127.0.0.1:11434';
 }
 
 function resolveOpenAICompatBaseUrl(configuredBaseUrl: string): string {

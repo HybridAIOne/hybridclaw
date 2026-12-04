@@ -4,10 +4,25 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.resetModules();
   vi.unstubAllGlobals();
+  vi.doUnmock('node:dns/promises');
+  vi.doUnmock('../src/agents/agent-registry.js');
   vi.doUnmock('../src/config/config.js');
-  vi.doUnmock('../src/security/runtime-secrets.js');
   vi.doUnmock('../src/gateway/gateway-secret-injection.js');
+  vi.doUnmock('../src/security/runtime-secrets.js');
+  vi.doUnmock('../src/security/secret-leak-corpus.js');
 });
+
+function mockPublicDns(
+  resolver: (
+    hostname: string,
+  ) => Promise<Array<{ address: string; family: 4 | 6 }>> = async () => [
+    { address: '93.184.216.34', family: 4 },
+  ],
+) {
+  vi.doMock('node:dns/promises', () => ({
+    lookup: vi.fn((hostname: string) => resolver(hostname)),
+  }));
+}
 
 function mockWebSearchConfig(params: {
   provider?: string;
@@ -17,17 +32,46 @@ function mockWebSearchConfig(params: {
   tavilyApiKey?: string;
   searxngBaseUrl?: string;
   searxngBearerTokenRef?: { source: 'store'; id: string };
+  agentWebSearch?: Record<
+    string,
+    {
+      searxngBaseUrl?: string;
+      searxngBearerTokenRef?: { source: 'store'; id: string };
+    }
+  >;
+  dnsLookup?: (
+    hostname: string,
+  ) => Promise<Array<{ address: string; family: 4 | 6 }>>;
 }) {
-  vi.doMock('../src/config/config.js', () => ({
-    BRAVE_API_KEY: params.braveApiKey ?? '',
-    PERPLEXITY_API_KEY: params.perplexityApiKey ?? '',
-    TAVILY_API_KEY: params.tavilyApiKey ?? '',
-    WEB_SEARCH_PROVIDER: params.provider ?? 'auto',
-    WEB_SEARCH_FALLBACK_PROVIDERS: params.fallbackProviders ?? [],
-    WEB_SEARCH_SEARXNG_BASE_URL: params.searxngBaseUrl ?? '',
-    WEB_SEARCH_SEARXNG_BEARER_TOKEN_REF: params.searxngBearerTokenRef,
-    WEB_SEARCH_TAVILY_SEARCH_DEPTH: 'advanced',
-  }));
+  mockPublicDns(params.dnsLookup);
+  vi.doMock('../src/config/config.js', async () => {
+    const actual = await vi.importActual<
+      typeof import('../src/config/config.js')
+    >('../src/config/config.js');
+    return {
+      ...actual,
+      BRAVE_API_KEY: params.braveApiKey ?? '',
+      PERPLEXITY_API_KEY: params.perplexityApiKey ?? '',
+      TAVILY_API_KEY: params.tavilyApiKey ?? '',
+      WEB_SEARCH_PROVIDER: params.provider ?? 'auto',
+      WEB_SEARCH_FALLBACK_PROVIDERS: params.fallbackProviders ?? [],
+      WEB_SEARCH_SEARXNG_BASE_URL: params.searxngBaseUrl ?? '',
+      WEB_SEARCH_SEARXNG_BEARER_TOKEN_REF: params.searxngBearerTokenRef,
+      WEB_SEARCH_TAVILY_SEARCH_DEPTH: 'advanced',
+    };
+  });
+  vi.doMock('../src/agents/agent-registry.js', async () => {
+    const actual = await vi.importActual<
+      typeof import('../src/agents/agent-registry.js')
+    >('../src/agents/agent-registry.js');
+    return {
+      ...actual,
+      getAgentById: vi.fn((agentId: string) => {
+        const webSearch = params.agentWebSearch?.[agentId];
+        return webSearch ? { id: agentId, webSearch } : undefined;
+      }),
+    };
+  });
 }
 
 function requestUrl(input: string | URL | Request): string {
@@ -249,11 +293,15 @@ test('second-opinion web search uses Perplexity when configured in auto mode', a
   ]);
 });
 
-test('second-opinion web search uses SearXNG with an audited bearer SecretRef', async () => {
+test('second-opinion web search resolves SearXNG bearer SecretRef once through the gateway secret gate and supports per-agent overrides', async () => {
   mockWebSearchConfig({
-    provider: 'searxng',
-    searxngBaseUrl: 'https://search.example.com/searxng/',
-    searxngBearerTokenRef: { source: 'store', id: 'SEARXNG_TOKEN' },
+    provider: 'auto',
+    agentWebSearch: {
+      'agent-custom': {
+        searxngBaseUrl: 'https://agent-search.example.com/searxng/',
+        searxngBearerTokenRef: { source: 'store', id: 'SEARXNG_TOKEN' },
+      },
+    },
   });
   vi.doMock('../src/security/runtime-secrets.js', async () => {
     const actual = await vi.importActual<
@@ -266,29 +314,46 @@ test('second-opinion web search uses SearXNG with an audited bearer SecretRef', 
       ),
     };
   });
-  const auditMock = vi.fn();
-  vi.doMock('../src/gateway/gateway-secret-injection.js', () => ({
-    recordSecretUnsafeEscaped: auditMock,
-  }));
+  const recordResolvedMock = vi.fn();
+  const recordUnsafeEscapedMock = vi.fn();
+  const rememberLeakScanMock = vi.fn();
+  vi.doMock('../src/gateway/gateway-secret-injection.js', async () => {
+    const actual = await vi.importActual<
+      typeof import('../src/gateway/gateway-secret-injection.js')
+    >('../src/gateway/gateway-secret-injection.js');
+    return {
+      ...actual,
+      recordSecretResolved: recordResolvedMock,
+      recordSecretUnsafeEscaped: recordUnsafeEscapedMock,
+    };
+  });
+  vi.doMock('../src/security/secret-leak-corpus.js', async () => {
+    const actual = await vi.importActual<
+      typeof import('../src/security/secret-leak-corpus.js')
+    >('../src/security/secret-leak-corpus.js');
+    return {
+      ...actual,
+      rememberResolvedSecretForLeakScan: rememberLeakScanMock,
+    };
+  });
 
   const fetchMock = vi.fn(
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = requestUrl(input);
-      if (url.startsWith('https://search.example.com/searxng/search?')) {
+      if (url.startsWith('https://agent-search.example.com/searxng/search?')) {
         const parsed = new URL(url);
         expect(parsed.searchParams.get('format')).toBe('json');
-        expect(parsed.searchParams.get('q')).toBe('searxng query');
-        expect(parsed.searchParams.get('num_results')).toBe('10');
         expect(init?.headers).toMatchObject({
           Authorization: 'Bearer test-searxng-secret',
           Accept: 'application/json',
         });
+        const q = parsed.searchParams.get('q');
         return new Response(
           JSON.stringify({
             results: [
               {
-                title: '<b>SearXNG Source</b>',
-                url: 'https://example.com/searxng',
+                title: `<b>SearXNG ${q}</b>`,
+                url: `https://example.com/${encodeURIComponent(q || '')}`,
                 content: 'SearXNG &amp; snippet',
               },
             ],
@@ -296,7 +361,7 @@ test('second-opinion web search uses SearXNG with an audited bearer SecretRef', 
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
-      if (url === 'https://example.com/searxng') {
+      if (url.startsWith('https://example.com/')) {
         return new Response('<main>SearXNG body.</main>', {
           status: 200,
           headers: { 'Content-Type': 'text/html' },
@@ -311,30 +376,105 @@ test('second-opinion web search uses SearXNG with an audited bearer SecretRef', 
     '../src/commands/second-opinion-web-search.ts'
   );
   const evidence = await runSecondOpinionWebSearch({
-    queries: ['searxng query'],
+    queries: ['query-one', 'query-two'],
+    agentId: 'agent-custom',
+    sessionId: 'sess_second_opinion',
   });
 
   expect(evidence.provider).toBe('searxng');
-  expect(evidence.results).toEqual([
-    {
-      title: 'SearXNG Source',
-      url: 'https://example.com/searxng',
-      snippet: 'SearXNG & snippet',
-      fetchedExcerpt: 'SearXNG body.',
-    },
-  ]);
-  expect(auditMock).toHaveBeenCalledWith(
+  expect(evidence.results).toHaveLength(2);
+  expect(evidence.results[0]).toEqual({
+    title: 'SearXNG query-one',
+    url: 'https://example.com/query-one',
+    snippet: 'SearXNG & snippet',
+    fetchedExcerpt: 'SearXNG body.',
+  });
+  // Resolved and audited once across both queries, and registered for leak scan.
+  expect(recordResolvedMock).toHaveBeenCalledTimes(1);
+  expect(recordResolvedMock).toHaveBeenCalledWith(
     expect.objectContaining({
+      sessionId: 'sess_second_opinion',
       secretSource: 'store',
       secretId: 'SEARXNG_TOKEN',
       sinkKind: 'http',
-      host: 'search.example.com',
+      host: 'agent-search.example.com',
       selector: 'Authorization',
+    }),
+  );
+  expect(recordUnsafeEscapedMock).toHaveBeenCalledTimes(1);
+  expect(rememberLeakScanMock).toHaveBeenCalledWith(
+    expect.objectContaining({
+      sessionId: 'sess_second_opinion',
+      secretId: 'SEARXNG_TOKEN',
+      value: 'test-searxng-secret',
     }),
   );
 });
 
-test('second-opinion web search fails SearXNG closed when bearer SecretRef is missing and falls back without sending credentials', async () => {
+test('second-opinion web search refuses a gateway-credential SecretRef on SearXNG and falls back', async () => {
+  mockWebSearchConfig({
+    provider: 'searxng',
+    searxngBaseUrl: 'https://search.example.com/searxng/',
+    searxngBearerTokenRef: { source: 'store', id: 'GATEWAY_API_TOKEN' },
+  });
+  vi.doMock('../src/security/runtime-secrets.js', async () => {
+    const actual = await vi.importActual<
+      typeof import('../src/security/runtime-secrets.js')
+    >('../src/security/runtime-secrets.js');
+    return {
+      ...actual,
+      readStoredRuntimeSecret: vi.fn(() => 'should-never-be-sent'),
+    };
+  });
+  const recordResolvedMock = vi.fn();
+  vi.doMock('../src/gateway/gateway-secret-injection.js', async () => {
+    const actual = await vi.importActual<
+      typeof import('../src/gateway/gateway-secret-injection.js')
+    >('../src/gateway/gateway-secret-injection.js');
+    return {
+      ...actual,
+      recordSecretResolved: recordResolvedMock,
+    };
+  });
+
+  const fetchedUrls: string[] = [];
+  const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    const url = requestUrl(input);
+    fetchedUrls.push(url);
+    if (url.startsWith('https://html.duckduckgo.com/html/')) {
+      return new Response(
+        '<a class="result__a" href="https://example.com/fallback">Fallback Source</a><a class="result__snippet">Fallback snippet</a>',
+        { status: 200, headers: { 'Content-Type': 'text/html' } },
+      );
+    }
+    if (url === 'https://example.com/fallback') {
+      return new Response('<p>Fallback body.</p>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      });
+    }
+    throw new Error(`Unexpected fetch (SearXNG must be refused): ${url}`);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  const { runSecondOpinionWebSearch } = await import(
+    '../src/commands/second-opinion-web-search.ts'
+  );
+  const evidence = await runSecondOpinionWebSearch({
+    queries: ['gateway credential ref'],
+    agentId: 'main',
+    sessionId: 'sess_denied',
+  });
+
+  expect(evidence.provider).toBe('duckduckgo');
+  expect(evidence.results[0]?.title).toBe('Fallback Source');
+  expect(recordResolvedMock).not.toHaveBeenCalled();
+  expect(fetchedUrls.some((url) => url.includes('search.example.com'))).toBe(
+    false,
+  );
+});
+
+test('second-opinion web search fails SearXNG closed when bearer SecretRef is missing and falls back', async () => {
   mockWebSearchConfig({
     provider: 'searxng',
     searxngBaseUrl: 'https://search.example.com/searxng/',
@@ -349,10 +489,6 @@ test('second-opinion web search fails SearXNG closed when bearer SecretRef is mi
       readStoredRuntimeSecret: vi.fn(() => undefined),
     };
   });
-  const auditMock = vi.fn();
-  vi.doMock('../src/gateway/gateway-secret-injection.js', () => ({
-    recordSecretUnsafeEscaped: auditMock,
-  }));
 
   const fetchMock = vi.fn(async (input: string | URL | Request) => {
     const url = requestUrl(input);
@@ -381,5 +517,88 @@ test('second-opinion web search fails SearXNG closed when bearer SecretRef is mi
 
   expect(evidence.provider).toBe('duckduckgo');
   expect(evidence.results[0]?.title).toBe('Fallback Source');
-  expect(auditMock).not.toHaveBeenCalled();
+});
+
+test('second-opinion excerpt fetching blocks private/loopback hosts and private redirects', async () => {
+  mockWebSearchConfig({
+    braveApiKey: 'brave-key',
+    dnsLookup: async (hostname) => {
+      if (hostname === 'internal.example.com') {
+        return [{ address: '10.0.0.5', family: 4 }];
+      }
+      return [{ address: '93.184.216.34', family: 4 }];
+    },
+  });
+
+  const fetchedUrls: string[] = [];
+  const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    const url = requestUrl(input);
+    fetchedUrls.push(url);
+    if (url.startsWith('https://api.search.brave.com/')) {
+      return new Response(
+        JSON.stringify({
+          web: {
+            results: [
+              {
+                title: 'Loopback Target',
+                url: 'http://127.0.0.1:9090/admin',
+                description: 'Loopback snippet',
+              },
+              {
+                title: 'Private DNS Target',
+                url: 'https://internal.example.com/secret',
+                description: 'Internal snippet',
+              },
+              {
+                title: 'Redirect To Metadata',
+                url: 'https://redirect.example.com/hop',
+                description: 'Redirect snippet',
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url === 'https://redirect.example.com/hop') {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: 'http://169.254.169.254/latest/meta-data/' },
+      });
+    }
+    throw new Error(`SSRF target must not be fetched: ${url}`);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  const { runSecondOpinionWebSearch } = await import(
+    '../src/commands/second-opinion-web-search.ts'
+  );
+  const evidence = await runSecondOpinionWebSearch({
+    queries: ['ssrf check'],
+  });
+
+  expect(evidence.results).toEqual([
+    {
+      title: 'Loopback Target',
+      url: 'http://127.0.0.1:9090/admin',
+      snippet: 'Loopback snippet',
+    },
+    {
+      title: 'Private DNS Target',
+      url: 'https://internal.example.com/secret',
+      snippet: 'Internal snippet',
+    },
+    {
+      title: 'Redirect To Metadata',
+      url: 'https://redirect.example.com/hop',
+      snippet: 'Redirect snippet',
+    },
+  ]);
+  expect(fetchedUrls.some((url) => url.includes('127.0.0.1'))).toBe(false);
+  expect(fetchedUrls.some((url) => url.includes('internal.example.com'))).toBe(
+    false,
+  );
+  expect(fetchedUrls.some((url) => url.includes('169.254.169.254'))).toBe(
+    false,
+  );
 });

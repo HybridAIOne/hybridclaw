@@ -873,7 +873,11 @@ export async function runSecondOpinionCommand(
     const queries = parseSecondOpinionSearchQueries(
       plannedQueriesResponse.content,
     );
-    webSearchEvidence = await runSecondOpinionWebSearch({ queries });
+    webSearchEvidence = await runSecondOpinionWebSearch({
+      queries,
+      agentId: resolved.agentId,
+      sessionId: session.id,
+    });
   }
   const webSearchFetchedResults =
     webSearchEvidence?.results.filter((result) =>

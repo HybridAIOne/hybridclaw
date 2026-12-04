@@ -174,7 +174,7 @@ type UndiciConnector = ReturnType<typeof buildUndiciConnector>;
 type UndiciConnectorOptions = Parameters<UndiciConnector>[0];
 type UndiciConnectorCallback = Parameters<UndiciConnector>[1];
 
-type SecretResolveContext = {
+export type SecretResolveContext = {
   sessionId?: string;
   agentId?: string;
   skillName?: string;
@@ -2253,7 +2253,7 @@ async function resolveHttpRuleSecret(
   return consumeSecretHandleForHttp(handle, context, headerName, prefix);
 }
 
-function consumeSecretHandleForHttp(
+export function consumeSecretHandleForHttp(
   handle: SecretHandle,
   context: SecretResolveContext,
   headerName: string,

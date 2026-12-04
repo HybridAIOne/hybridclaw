@@ -1,3 +1,11 @@
+/**
+ * OpenAI API (`openai`) and Codex (`openai-codex`) credential resolution and
+ * gateway auxiliary Responses API transport.
+ *
+ * Translates chat-completions `response_format` hints into Responses API
+ * `text.format` so judge/structured auxiliary calls work cleanly on `/responses`.
+ * NOT the worker transport (`container/src/providers/openai-codex.ts`).
+ */
 import {
   adaptResponsesPayload,
   buildResponsesRequestBody,
@@ -33,7 +41,7 @@ import type {
   ResolvedModelRuntimeCredentials,
   ResolveProviderRuntimeParams,
 } from './types.js';
-import { normalizeBaseUrl } from './utils.js';
+import { isRecord, normalizeBaseUrl } from './utils.js';
 
 export const OPENAI_MODEL_PREFIX = providerModelPrefix('openai');
 export const OPENAI_CODEX_MODEL_PREFIX = providerModelPrefix('openai-codex');
@@ -105,13 +113,58 @@ export const openAIProvider: AIProvider = {
   resolveRuntimeCredentials: resolveOpenAIRuntimeCredentials,
 };
 
+function translateResponseFormatToResponsesText(
+  responseFormat: unknown,
+): Record<string, unknown> | undefined {
+  if (!isRecord(responseFormat) || typeof responseFormat.type !== 'string') {
+    return undefined;
+  }
+  if (responseFormat.type === 'json_object' || responseFormat.type === 'text') {
+    return { format: { type: responseFormat.type } };
+  }
+  if (
+    responseFormat.type === 'json_schema' &&
+    isRecord(responseFormat.json_schema) &&
+    typeof responseFormat.json_schema.name === 'string' &&
+    isRecord(responseFormat.json_schema.schema)
+  ) {
+    const schemaSpec = responseFormat.json_schema;
+    return {
+      format: {
+        type: 'json_schema',
+        name: schemaSpec.name,
+        schema: schemaSpec.schema,
+        ...(typeof schemaSpec.description === 'string'
+          ? { description: schemaSpec.description }
+          : {}),
+        ...(typeof schemaSpec.strict === 'boolean'
+          ? { strict: schemaSpec.strict }
+          : {}),
+      },
+    };
+  }
+  return undefined;
+}
+
+function normalizeResponsesExtraBody(
+  extraBody: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!extraBody) return {};
+  const { response_format: responseFormat, ...rest } = extraBody;
+  if (responseFormat === undefined || rest.text !== undefined) {
+    return rest;
+  }
+  const translatedText = translateResponseFormatToResponsesText(responseFormat);
+  return translatedText ? { ...rest, text: translatedText } : rest;
+}
+
 export async function callOpenAIResponsesTextModel(
   context: AuxiliaryTextCallContext,
   messages: ChatMessage[],
   options: AuxiliaryRequestOptions,
 ): Promise<AuxiliaryTextResponse> {
   const body: Record<string, unknown> = {
-    ...(options.extraBody || {}),
+    ...normalizeResponsesExtraBody(options.extraBody),
     ...buildResponsesRequestBody({
       provider: context.provider,
       model: context.model,

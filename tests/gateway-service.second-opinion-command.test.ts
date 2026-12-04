@@ -501,6 +501,8 @@ test('second-opinion fact-check adds web search and fetch evidence to validation
       'age of universe latest cosmology measurements',
       'Planck cosmic microwave background age universe',
     ],
+    agentId: 'main',
+    sessionId: expect.any(String),
   });
 
   expect(callAuxiliaryModelMock).toHaveBeenCalledTimes(2);

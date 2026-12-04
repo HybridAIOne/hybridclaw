@@ -406,4 +406,31 @@ describe('gateway Responses callers', () => {
       prompt_cache_key: 'hybridclaw-aux-compression',
     });
   });
+
+  it('translates chat-completions response_format into Responses text.format', async () => {
+    vi.mocked(resolveTaskModelPolicy).mockResolvedValueOnce({
+      provider: 'openai',
+      baseUrl: 'https://api.example.com/v1',
+      apiKey: 'test-key',
+      requestHeaders: {},
+      isLocal: false,
+      model: 'openai/gpt-5.4-mini',
+      chatbotId: '',
+      maxTokens: 400,
+    });
+    const bodies = stubResponsesFetch();
+
+    const result = await callAuxiliaryModel({
+      task: 'goal_judge',
+      messages: [{ role: 'user', content: 'Return JSON.' }],
+      extraBody: {
+        response_format: { type: 'json_object' },
+      },
+      allowFallback: false,
+    });
+
+    expect(result.content).toBe('ok');
+    expect(bodies[0]).not.toHaveProperty('response_format');
+    expect(bodies[0]?.text).toEqual({ format: { type: 'json_object' } });
+  });
 });

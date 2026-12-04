@@ -13,6 +13,7 @@ import type {
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
 import { throwIfExecutionDeadlineExceeded } from '@hybridclaw/shared/execution-deadline';
 import { getProviderContextError } from '@hybridclaw/shared/provider-context';
+import { normalizeOllamaBaseUrl } from '@hybridclaw/shared/provider-wire/ollama-chat';
 import { extractResponseTextContent } from '@hybridclaw/shared/response-text';
 import { estimateTextTokens } from '@hybridclaw/shared/token-estimate';
 import { requireCompleteModelResponse } from '../model-response-completion.js';
@@ -298,10 +299,10 @@ function normalizeVisionBaseUrl(
   provider: RuntimeProviderId | undefined,
   baseUrl: string,
 ): string {
-  const normalized = baseUrl.trim().replace(/\/+$/g, '');
   if (provider === 'ollama') {
-    return normalized.replace(/\/v1$/i, '');
+    return normalizeOllamaBaseUrl(baseUrl);
   }
+  const normalized = baseUrl.trim().replace(/\/+$/g, '');
   if (isOpenAICompatProviderId(provider)) {
     return /\/v1$/i.test(normalized) ? normalized : `${normalized}/v1`;
   }

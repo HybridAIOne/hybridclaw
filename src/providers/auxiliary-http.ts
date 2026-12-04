@@ -1,11 +1,11 @@
 /**
- * Shared types and HTTP/usage primitives for gateway auxiliary text calls.
+ * Shared types and HTTP/usage/error helpers for gateway auxiliary text calls.
  *
  * Each provider module (`hybridai.ts`, `anthropic.ts`, `openai.ts`,
  * `local-ollama.ts`, `openai-compat-text.ts`) implements `AuxiliaryTextCaller`
- * using these helpers, while `auxiliary.ts` dispatches via a typed
- * `Record<RuntimeProviderId, AuxiliaryTextCaller>` table. Never performs I/O
- * or provider selection itself.
+ * using these helpers, while `auxiliary.ts` dispatches via an exhaustive
+ * `Record<RuntimeProviderId, AuxiliaryTextCaller>` table. Does not select
+ * providers or open outbound connections itself.
  */
 import { readProviderCacheUsage } from '@hybridclaw/shared/provider-cache-usage';
 import type { ChatMessage } from '../types/api.js';

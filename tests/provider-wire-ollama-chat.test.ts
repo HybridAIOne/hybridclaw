@@ -74,8 +74,11 @@ describe('buildOllamaChatRequestBody', () => {
       contextWindow: 16_384.9,
       maxTokens: 256.4,
       temperature: 0,
-      extraOptions: { top_p: 0.9 },
-      extraBody: { keep_alive: '10m', model: 'overridden' },
+      extraBody: {
+        keep_alive: '10m',
+        options: { top_p: 0.9 },
+        model: 'overridden',
+      },
     });
 
     expect(body).toEqual({
