@@ -28,8 +28,8 @@ import type {
 } from './gateway-types.js';
 
 export const FLAVOUR_MODELS = {
-  openai: 'hybridai/gpt-6-luna',
-  anthropic: 'hybridai/anthropic/claude-haiku-5-5',
+  openai: 'hybridai/gpt-6.1-sol',
+  anthropic: 'hybridai/anthropic/claude-opus-5-5',
   mistral: 'hybridai/mistral/mistral-large-latest',
   eu: 'hybridai/melious/glm-5.3-flash',
 } as const;
@@ -40,7 +40,7 @@ const FLAVOURS = Object.keys(FLAVOUR_MODELS) as Flavour[];
 const USAGE =
   'Usage: `/flavour` shows which models the agent uses, `/flavour set openai|anthropic|mistral|eu` changes it. Add `--json` for a machine-readable answer.';
 
-// `gpt-6-luna` and `hybridai/gpt-6-luna` name the same model.
+// `gpt-6.1-sol` and `hybridai/gpt-6.1-sol` name the same model.
 const modelKey = (model: string) =>
   stripHybridAIModelPrefix(model).toLowerCase();
 
