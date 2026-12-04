@@ -2882,6 +2882,7 @@ const VOICE_TOKEN_CORS_HEADERS: Record<string, string> = {
 };
 
 const MEDIA_UPLOAD_PATH = '/api/media/upload';
+const MEDIA_UPLOAD_REQUEST_TIMEOUT_MS = 60 * 60 * 1_000;
 const MEDIA_UPLOAD_GRANT_HEADER = 'x-hybridclaw-upload-grant';
 // A page on another origin uploads with a grant and nothing else: the browser
 // lets it send neither a bearer token nor, with `*`, a cookie.
@@ -12084,6 +12085,9 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     }
   });
 
+  // Node gives a whole request five minutes, which a large upload on a slow
+  // line does not meet. The headers keep their own, shorter limit.
+  server.requestTimeout = MEDIA_UPLOAD_REQUEST_TIMEOUT_MS;
   server.listen(HEALTH_PORT, HEALTH_HOST, () => {
     localModels.startMetrics();
     logger.info(

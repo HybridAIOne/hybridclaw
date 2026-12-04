@@ -668,8 +668,10 @@ instead of per-channel temp directories.
 - In host sandbox mode, media items point at the host path directly.
 - In container sandbox mode, the same files are exposed to the runtime as
   `/uploaded-media-cache/...`.
-- The shared cache is pruned automatically, so these paths are meant for
-  short-lived inbound media handling rather than permanent storage.
+- The shared cache is pruned automatically: a file goes after a day, and the
+  oldest files go earlier once the cache holds more than 5 GiB. These paths
+  are meant for short-lived inbound media handling rather than permanent
+  storage.
 - Later turns of the same session list the eight most recent earlier
   attachments with their paths; once cleanup has pruned a file, the agent is
   told it is no longer available instead of receiving its old path.
