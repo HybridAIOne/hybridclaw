@@ -2,7 +2,7 @@
  * Fetch public text within one timeout and the existing SSRF boundary.
  * Body failures retain HTTP status and error causes; only size limits allow partial output.
  * HTML comments and non-content elements stay out of readable output.
- * Short heading groups retain structure; leading main-page context is bounded.
+ * Article dates are publisher metadata separate from the bounded page excerpt.
  * Extraction hints distinguish visible challenges from browser-only pages.
  * Unlike browser navigation, this tool never executes page JavaScript.
  */
@@ -15,6 +15,10 @@ import {
   normalizeWhitespace,
   stripTags,
 } from '@hybridclaw/shared/provider-wire/web-search-parsers';
+import {
+  type ArticleDates,
+  extractArticleDates,
+} from './web-fetch-article-dates.js';
 import {
   type FetchText,
   readYouTubeVideo,
@@ -282,6 +286,7 @@ interface ReadableContent {
   text: string;
   title?: string;
   articleText?: string;
+  articleDates?: ArticleDates;
 }
 
 async function extractReadableContent(
@@ -289,22 +294,32 @@ async function extractReadableContent(
   url: string,
   extractMode: 'markdown' | 'text',
 ): Promise<ReadableContent> {
+  let articleDates: ArticleDates | undefined;
   // Fallback: simple regex-based conversion
   const fallback = (): ReadableContent => {
     const rendered = htmlToMarkdown(html, url);
-    if (extractMode === 'text') {
-      return { text: markdownToText(rendered.text), title: rendered.title };
-    }
-    return rendered;
+    return {
+      ...rendered,
+      text:
+        extractMode === 'text' ? markdownToText(rendered.text) : rendered.text,
+      articleDates,
+    };
   };
-
-  if (html.length > READABILITY_MAX_HTML_CHARS) {
-    return fallback();
-  }
 
   try {
     const { Readability, parseHTML } = await loadReadabilityDeps();
+    if (html.length > READABILITY_MAX_HTML_CHARS) {
+      const end = html.search(/<\/head\s*>/i);
+      if (end >= 0 && end < READABILITY_MAX_HTML_CHARS) {
+        articleDates = extractArticleDates(
+          parseHTML(`${html.slice(0, end)}</head></html>`).document,
+          url,
+        );
+      }
+      return fallback();
+    }
     const { document } = parseHTML(html);
+    articleDates = extractArticleDates(document, url);
     try {
       (document as { baseURI?: string }).baseURI = url;
     } catch {
@@ -390,7 +405,7 @@ Article:
     if (extractMode === 'text') {
       const text = normalizeWhitespace(parsed.textContent ?? '');
       return text
-        ? { text: contextPrefix + text, title, articleText: text }
+        ? { text: contextPrefix + text, title, articleText: text, articleDates }
         : fallback();
     }
     const rendered = htmlToMarkdown(parsed.content, url, true);
@@ -398,6 +413,7 @@ Article:
       text: contextPrefix + rendered.text,
       title: title ?? rendered.title,
       articleText: markdownToText(rendered.text),
+      articleDates,
     };
   } catch {
     return fallback();
@@ -695,7 +711,7 @@ export type WebFetchEscalationHint =
   | 'bot_blocked'
   | 'boilerplate_only';
 
-export interface WebFetchResult {
+export interface WebFetchResult extends ArticleDates {
   url: string;
   finalUrl: string;
   status: number;
@@ -836,11 +852,12 @@ export async function webFetch(params: {
     let text = body;
     let nextPageUrl: string | undefined;
     let articleText: string | undefined;
+    let articleDates: ArticleDates | undefined;
 
     if (contentType.includes('text/markdown')) {
       extractor = 'cf-markdown';
       if (extractMode === 'text') text = markdownToText(body);
-    } else if (contentType.includes('text/html')) {
+    } else if (normalizedContentType === 'text/html') {
       const readable = await extractReadableContent(
         body,
         finalUrl,
@@ -849,6 +866,7 @@ export async function webFetch(params: {
       text = readable.text;
       title = readable.title;
       articleText = readable.articleText;
+      articleDates = readable.articleDates;
       extractor = 'readability';
       nextPageUrl = findNextPageUrl(body, finalUrl);
     } else if (contentType.includes('application/json')) {
@@ -892,6 +910,7 @@ export async function webFetch(params: {
       status: res.status,
       contentType: normalizedContentType,
       title,
+      ...articleDates,
       extractMode,
       extractor,
       truncated: truncated || bodyResult.truncated,

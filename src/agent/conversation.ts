@@ -4,8 +4,9 @@
  * owner). Skill locations name their admitted assets even when execution moves;
  * audit events and preference text never grant execution authority.
  * A turn's context carries a daily note only when the history in the prompt
- * does not already show the same text. A supplied skill listing keeps earlier
- * dialogue while bounding the older tool exchanges replayed for it.
+ * does not already show the same text. Feed editions get their coverage from
+ * saved replies and keep the workspace history file read-only. A supplied
+ * skill listing keeps earlier dialogue while bounding older tool exchanges.
  */
 
 import os from 'node:os';
@@ -21,6 +22,7 @@ import {
   resolveEffectiveTimezone,
 } from '@hybridclaw/shared/workspace-time';
 import { normalizeSkillConfigChannelKind } from '../channels/channel-registry.js';
+import { renderFeedHistory } from '../memory/agent-main-session.js';
 import { scheduleCloudMemorySync } from '../memory/cloud-memory.js';
 import {
   getReactionOnlyAnswers,
@@ -47,6 +49,7 @@ import {
 import { renderOpenTodosContext } from '../todos/todo-store.js';
 import { renderTrackedContext } from '../tracking/track-store.js';
 import type { ChatMessage } from '../types/api.js';
+import type { Session } from '../types/session.js';
 import {
   formatCurrentTime,
   loadRecentDailyMemoryFiles,
@@ -175,6 +178,7 @@ interface DynamicContextMessageOptions {
   /** The user's reactions to replies since they last wrote. */
   userReactions?: string | null;
   preferences?: string | null;
+  feedHistory?: string;
   /** The user's messages the agent answered with a reaction alone. */
   reactionOnlyAnswers?: string | null;
   /**
@@ -215,6 +219,7 @@ export function buildDynamicContextMessage(
       options.tracked || '',
       options.userReactions || '',
       options.preferences || '',
+      options.feedHistory || '',
       options.reactionOnlyAnswers || '',
       buildSessionSummaryPrompt(options.sessionSummary),
       buildRetrievedContextPrompt(options.retrievedContext),
@@ -336,12 +341,32 @@ function renderReactionOnlyAnswers(sessionId: string | undefined): string {
   ].join('\n');
 }
 
+/** The paired feed chats publish editions through their reply. File tools only read. */
+export function feedEditionInput(
+  session: Session | null | undefined,
+  agentId: string,
+  owner: string | null | undefined,
+  blockedTools?: string[],
+) {
+  const feedHistory =
+    session?.agent_id === agentId
+      ? renderFeedHistory(session, owner)
+      : undefined;
+  return {
+    feedHistory,
+    blockedTools: feedHistory
+      ? [...(blockedTools ?? []), 'edit', 'write', 'delete']
+      : blockedTools,
+  };
+}
+
 export function buildConversationContext(params: {
   agentId: string;
   /** A scoped chat's workspace; the agent workspace when omitted. */
   workspaceDir?: string;
   /** Verified owner supplied by background dispatch; null forbids personalization. */
   preferenceUserId?: string | null;
+  feedHistory?: string;
   sessionSummary?: string | null;
   retrievedContext?: string | null;
   earlierAttachments?: string | null;
@@ -418,7 +443,14 @@ export function buildConversationContext(params: {
     skillPromptMode,
     includePromptParts,
     omitPromptParts,
-    extraSafetyText,
+    extraSafetyText: params.feedHistory
+      ? [
+          extraSafetyText,
+          'The feed records saved stories automatically. Leave its history file read-only. Once an edition is due, review prior coverage and use session_search for recent interests before choosing a topic and researching it. Prefer less recently covered interests when equally relevant to the brief.',
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+      : extraSafetyText,
     runtimeInfo,
     allowedTools: mergedAllowedTools,
     blockedTools: mergedBlockedTools,
@@ -472,6 +504,7 @@ export function buildConversationContext(params: {
           ? runtimeInfo?.sessionContext?.source.userId
           : params.preferenceUserId,
       ),
+      feedHistory: params.feedHistory,
       reactionOnlyAnswers,
       historyWindow,
       sessionContext: shouldRenderSessionContext(hookContext)
