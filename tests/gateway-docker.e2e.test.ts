@@ -184,12 +184,22 @@ describe.skipIf(!DOCKER_E2E)('gateway Docker image', () => {
 
   // ── HTTP endpoint checks ─────────────────────────────────────────────
 
-  test('/health returns ok with semver version', async () => {
-    const res = await fetch(`${GATEWAY_URL}/health`, {
+  test('public health is minimal and authenticated status reports the version', async () => {
+    const health = await fetch(`${GATEWAY_URL}/health`, {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { status: string; version: string };
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({
+      status: 'ok',
+      webAuthConfigured: true,
+    });
+
+    const status = await fetch(`${GATEWAY_URL}/api/status`, {
+      headers: { Authorization: `Bearer ${WEB_API_TOKEN}` },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    expect(status.status).toBe(200);
+    const body = (await status.json()) as { status: string; version: string };
     expect(body.status).toBe('ok');
     expect(body.version).toMatch(/^\d+\.\d+\.\d+/);
   });
@@ -308,15 +318,26 @@ describe.skipIf(!DOCKER_E2E)('gateway Docker image', () => {
   // ── Provider health (real key only) ──────────────────────────────────
 
   test.skipIf(!HAS_REAL_KEY)(
-    '/health reports HybridAI provider reachable',
+    '/api/status reports HybridAI provider reachable for an authenticated caller',
     async () => {
-      await waitForHealth(`${GATEWAY_URL}/health`, 30_000, (body) => {
-        const ph = body as {
-          providerHealth?: { hybridai?: { reachable: boolean } };
-        };
-        return ph.providerHealth?.hybridai?.reachable === true;
-      });
+      await expect
+        .poll(
+          async () => {
+            const res = await fetch(`${GATEWAY_URL}/api/status`, {
+              headers: { Authorization: `Bearer ${WEB_API_TOKEN}` },
+              signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            });
+            if (!res.ok) return false;
+            const body = (await res.json()) as {
+              providerHealth?: { hybridai?: { reachable: boolean } };
+            };
+            return body.providerHealth?.hybridai?.reachable === true;
+          },
+          { timeout: 30_000, interval: 500 },
+        )
+        .toBe(true);
     },
+    35_000,
   );
 
   // ── Chat API: send a message, get a response (real key only) ────────
