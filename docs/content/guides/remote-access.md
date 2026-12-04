@@ -28,8 +28,6 @@ HybridClaw can manage Tailscale Funnel when
 `deployment.tunnel.provider=tailscale`. Tailscale Serve and SSH tunnels remain
 host or client OS concerns.
 
-To verify post-quantum key agreement on HTTPS hops, see [Verify Hybrid TLS](./verify-hybrid-tls.md).
-
 ## Recommended Baseline
 
 On the machine that runs the gateway, keep the HTTP server loopback-only and
@@ -142,6 +140,8 @@ Example client config for a tailnet URL:
 hybridclaw config set ops.gatewayBaseUrl https://gateway-host.tailnet.ts.net
 hybridclaw config set ops.gatewayApiToken "replace-with-the-remote-token"
 ```
+
+To verify post-quantum key agreement on HTTPS hops, see [Verify Hybrid TLS](./verify-hybrid-tls.md).
 
 ## Deployment Config And Managed Tunnels
 
