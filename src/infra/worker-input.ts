@@ -9,6 +9,8 @@
  * resolves nothing asynchronous and starts no process; the runner supplies
  * model runtime and MCP servers.
  */
+
+import { HYBRIDAI_ROUTED_MODEL_HEADERS } from '@hybridclaw/shared/provider-wire/hybridai-body';
 import { resolveProviderRequestMaxTokens } from '@hybridclaw/shared/request-max-tokens';
 import type { ExecutorRequest } from '../agent/executor-types.js';
 import {
@@ -121,7 +123,10 @@ export function buildWorkerInput(
     provider: modelRuntime.provider,
     addressEnvelope: params.addressEnvelope,
     providerMethod: modelRuntime.providerMethod,
-    requestHeaders: modelRuntime.requestHeaders,
+    requestHeaders:
+      params.routedModel && modelRuntime.provider === 'hybridai'
+        ? { ...modelRuntime.requestHeaders, ...HYBRIDAI_ROUTED_MODEL_HEADERS }
+        : modelRuntime.requestHeaders,
     isLocal: modelRuntime.isLocal,
     contextWindow: modelRuntime.contextWindow,
     modelBehavior: modelRuntime.modelBehavior,

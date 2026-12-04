@@ -29,6 +29,13 @@ const TIER_CAPABILITIES = {
 };
 
 export function routingTierCriteria(tiers: { name: string }[]) {
+  if (tiers.length === 2)
+    return {
+      [tiers[0].name]:
+        'Self-contained, routine work: read or list mail, summarize a page or text, gather current headlines, draft suggestions or feed stories. Routine lookup and formatting can use tools.',
+      [tiers[1].name]:
+        'Complex reasoning, conflicting sources, consequential decisions, multi-step implementation, or ambiguous follow-ups that depend on unseen context. Choose this tier if unsure.',
+    };
   return Object.fromEntries(
     tiers.map((tier, index) => {
       const description =

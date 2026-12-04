@@ -53,6 +53,7 @@ import {
 import {
   FULLAUTO_NEVER_APPROVE_TOOLS,
   HYBRIDAI_MODEL,
+  HYBRIDAI_ONBOARDING_MODEL,
   PROACTIVE_DELEGATION_MAX_DEPTH,
   PROACTIVE_DELEGATION_MAX_PER_TURN,
 } from '../config/config.js';
@@ -203,6 +204,7 @@ import {
   storeEmailDraft,
   turnEmailDraft,
 } from './email-draft.js';
+import { resolveFlavourRoute } from './flavour-routing.js';
 import {
   clearScheduledFullAutoContinuation,
   isFullAutoEnabled,
@@ -1342,7 +1344,8 @@ async function handleGatewayMessageInner(
     model,
   });
   const onboardingModelPinned =
-    startupBootstrapFile === 'BOOTSTRAP.md' && model !== resolvedModel;
+    startupBootstrapFile === 'BOOTSTRAP.md' &&
+    Boolean(HYBRIDAI_ONBOARDING_MODEL.trim());
   let provider = resolveModelProvider(model);
   const sessionContext = buildSessionContext({
     source: {
@@ -1546,6 +1549,17 @@ async function handleGatewayMessageInner(
   const routingConfig = getRuntimeConfig().routing;
   let unifiedRoutingReason: string | undefined;
   let shadowCompletion: Promise<void> | undefined;
+  const classifierInput = {
+    text: req.content,
+    sessionId: req.sessionId,
+    agentId,
+    hasPrivateContext: Boolean(
+      media.length ||
+        contextRefResult.message !== userTurnContent ||
+        audioPrelude.content !== req.content,
+    ),
+    signal: activeGatewayRequest.signal,
+  };
   if (routingConfig.enabled) {
     const policyConfig = {
       ...routingConfig,
@@ -1553,16 +1567,6 @@ async function handleGatewayMessageInner(
         ((!routingConfig.concierge.model || !isInteractiveSource) &&
           tierRoutingLadder?.startTier) ||
         routingConfig.defaultStart,
-    };
-    const classifierInput = {
-      text: req.content,
-      sessionId: req.sessionId,
-      hasPrivateContext: Boolean(
-        media.length ||
-          contextRefResult.message !== userTurnContent ||
-          audioPrelude.content !== req.content,
-      ),
-      signal: activeGatewayRequest.signal,
     };
     const minimumTier = manuallyEscalatedRouting
       ? (tierRoutingLadder?.startTier ?? undefined)
@@ -1669,12 +1673,35 @@ async function handleGatewayMessageInner(
         applied: classification.evaluation.status === 'evaluated',
       });
     }
+  } else {
+    tierRoutingLadder = await resolveFlavourRoute({
+      ...classifierInput,
+      model,
+      sessionKey: session.session_key,
+      pinned: explicitModelPinned || Boolean(req.reasoningEffort),
+    });
+    if (tierRoutingLadder?.exhausted)
+      return attachSessionIdentity({
+        status: 'error',
+        result: 'No eligible model in the routing tiers.',
+        toolsUsed: [],
+      });
+    if (tierRoutingLadder) {
+      model = tierRoutingLadder.tiers[tierRoutingLadder.startIndex].models[0];
+      provider = resolveModelProvider(model);
+      unifiedRoutingReason = 'flavour';
+      setRoutingTraceMode('concierge', unifiedRoutingReason);
+    }
   }
   const postRoutingModel = resolveOnboardingTurnModel({
     bootstrapFile: startupBootstrapFile,
     model,
   });
-  if (!routingConfig.enabled && postRoutingModel !== model) {
+  if (
+    !tierRoutingLadder &&
+    !routingConfig.enabled &&
+    postRoutingModel !== model
+  ) {
     model = postRoutingModel;
     provider = resolveModelProvider(model);
   }
@@ -2320,6 +2347,7 @@ async function handleGatewayMessageInner(
         chatbotId: params.chatbotId,
         enableRag,
         executorModeOverride: req.executorModeOverride,
+        routedModel: Boolean(tierRoutingLadder?.enabled || explicitModelPinned),
         model: params.model,
         reasoningEffort: req.reasoningEffort,
         agentId,
@@ -2365,7 +2393,17 @@ async function handleGatewayMessageInner(
     let routingAttempts: ModelRoutingAttempt[] | null = null;
     const executionStartedAt = Date.now();
     let output: ContainerOutput;
-    if (tierRoutingLadder?.enabled && !tierRoutingLadder.exhausted) {
+    // A flavour already on its full model has no escalation left. Stream it
+    // directly so a difficult answer can be read as it is generated.
+    const streamFullModel =
+      unifiedRoutingReason === 'flavour' &&
+      tierRoutingLadder?.startIndex ===
+        (tierRoutingLadder?.tiers.length ?? 0) - 1;
+    if (
+      tierRoutingLadder?.enabled &&
+      !tierRoutingLadder.exhausted &&
+      !streamFullModel
+    ) {
       const bufferedEvents = new WeakMap<
         ContainerOutput,
         {
@@ -2376,7 +2414,9 @@ async function handleGatewayMessageInner(
         }
       >();
       setRoutingTraceMode(
-        routingConfig.concierge.model ? 'concierge' : 'tiered',
+        unifiedRoutingReason === 'flavour' || routingConfig.concierge.model
+          ? 'concierge'
+          : 'tiered',
         unifiedRoutingReason,
       );
       const routed = await executeModelRouting({
@@ -2430,7 +2470,8 @@ async function handleGatewayMessageInner(
       if (
         (routed.escalated ||
           (manuallyEscalatedRouting && output.status === 'success')) &&
-        getRuntimeConfig().routing.escalationStickyTurns
+        routingConfig.enabled &&
+        routingConfig.escalationStickyTurns
       ) {
         setStickyModelRoutingTier(
           req.sessionId,

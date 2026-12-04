@@ -144,6 +144,21 @@ The admin Models page combines the same metadata with daily and monthly usage
 rollups, so operators can sort by context window or monthly usage and compare
 spend across active models.
 
+## Flavour routing
+
+With an empty routing ladder, an agent using a HybridAI flavour routes each unpinned chat or scheduled task within its model pair. Use `/flavour set openai|anthropic|mistral|eu` to choose a family. Hy also recognizes its previously saved Luna and Haiku presets.
+
+| Flavour | Classifier and routine work | Difficult work |
+| --- | --- | --- |
+| OpenAI | GPT-6 Luna | GPT-6.1 Sol |
+| Anthropic | Claude Haiku 5.5 | Claude Opus 5.5 |
+| Mistral | Mistral Small | Mistral Large |
+| EU Open Weights | Qwen 3.8 27B (Franconia) | GLM 5.3 Flash (Melious) |
+
+The small model chooses a tier from the current task. Routine retrieval, summaries and suggestions can start small. Tasks requiring difficult reasoning, conflicting evidence or missing context should start on the full model. The full model also handles unavailable or invalid decisions and inputs withheld by the classifier's disclosure checks. Retry-safe failures can escalate within the pair. A reported tool action or a pending approval ends retries.
+
+Model pins and configured routing ladders take precedence. An explicit reasoning effort keeps the chosen execution model. Hosted model access and free allowances still apply. When the catalog says Hy has only the free model for a preset, Hy skips the classifier. The routing trace counts the classifier as a model call.
+
 ## Routing Controls
 
 Configure automatic routing in **Models → Routing**. Tiers share capability
