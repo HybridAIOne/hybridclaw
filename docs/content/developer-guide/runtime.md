@@ -323,6 +323,19 @@ turn's own deadline: a turn whose deadline passes while it waits ends with the
 same deadline error as a turn the gateway stops at its deadline, and no worker
 is started for it.
 
+### Mobile feed history
+
+The gateway builds recent coverage from saved stories in the feed's scheduled
+and on-demand chats. A scheduled story needs a saved work receipt for that
+message. An on-demand story needs the requesting user's turn. Both lookups
+require the same feed, agent, owner, and scope. Empty editions and malformed
+stories add no coverage.
+
+Each edition receives up to 24 distinct recent titles with topics and short
+summaries. The feed prompts use this history and recent interests to choose a
+topic before web research. The gateway omits the `edit`, `write`, and `delete`
+file tools in these chats. Existing `daily/written.md` files can still be read.
+
 ### Interrupted Turns
 
 Before worker dispatch, the gateway commits the user message and an unfinished

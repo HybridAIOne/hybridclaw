@@ -1,5 +1,8 @@
 import { runAgent } from '../agent/agent.js';
-import { buildConversationContext } from '../agent/conversation.js';
+import {
+  buildConversationContext,
+  feedEditionInput,
+} from '../agent/conversation.js';
 import { isSilentReply } from '../agent/silent-reply.js';
 import {
   emitToolExecutionAuditEvents,
@@ -187,6 +190,12 @@ export async function runIsolatedScheduledTask(params: {
     onError(new Error(scopeRun.error));
     return;
   }
+  const feed = feedEditionInput(
+    taskSession,
+    agentId,
+    owner,
+    scopeRun?.blockedTools,
+  );
   const blockedTools = blockDeviceDataToolUnlessShared(
     [
       'cron',
@@ -197,7 +206,7 @@ export async function runIsolatedScheduledTask(params: {
       DRAFT_TRANSFER_TOOL,
       ASK_QUESTIONS_TOOL,
       SHOW_DASHBOARD_TOOL,
-      ...(scopeRun?.blockedTools ?? []),
+      ...(feed.blockedTools ?? []),
     ],
     owner,
   );
@@ -205,6 +214,7 @@ export async function runIsolatedScheduledTask(params: {
     agentId,
     ...(scopeRun ? { workspaceDir: scopeRun.workspaceDir } : {}),
     preferenceUserId: owner ?? null,
+    feedHistory: feed.feedHistory,
     history: [],
     currentUserContent: prompt,
     runtimeInfo: {
