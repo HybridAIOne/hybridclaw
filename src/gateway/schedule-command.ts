@@ -96,7 +96,7 @@ import {
 import { mainChatForWebTask } from './web-scheduled-delivery.js';
 
 const USAGE =
-  'Usage: `schedule add [--tz <zone>] [--alert <kind>] [--reply-only] "<cron>" <prompt>` or `schedule add at "<ISO time>" <prompt>` or `schedule add every <ms> <prompt>` or `schedule add --on mail|slack|webhook [--channel <slack channel>] [--contains <text>] [--title <title>] ["<cron>"] <prompt>`, `schedule list`, `schedule results <id> [--limit <n>]`, `schedule runs <id> [--limit <n>]`, `schedule remove <id>`, `schedule toggle <id>`, `schedule update --json <id> <base64url-JSON>`. Add `--json` for a machine-readable answer.';
+  'Usage: `schedule add [--tz <zone>] [--alert <kind>] [--reply-only] [--model <model>] "<cron>" <prompt>` or `schedule add at "<ISO time>" <prompt>` or `schedule add every <ms> <prompt>` or `schedule add --on mail|slack|webhook [--channel <slack channel>] [--contains <text>] [--title <title>] ["<cron>"] <prompt>`, `schedule list`, `schedule results <id> [--limit <n>]`, `schedule runs <id> [--limit <n>]`, `schedule remove <id>`, `schedule toggle <id>`, `schedule update --json <id> <base64url-JSON>`. Add `--json` for a machine-readable answer.';
 const ALERT_KIND = /^[a-z][a-z0-9_-]{0,31}$/;
 const DEFAULT_RESULTS = 20;
 // 200 runs (engineering choice, 2026-09-30): four days of a half-hourly task.
@@ -157,6 +157,7 @@ function readOptions(
   tz: string;
   limit: string;
   alert: string;
+  model: string;
   replyOnly: boolean;
   on: string;
   channel: string;
@@ -171,6 +172,7 @@ function readOptions(
   let tz = '';
   let limit = '';
   let alert = '';
+  let model = '';
   const named: Record<string, string> = {
     '--on': '',
     '--channel': '',
@@ -189,6 +191,7 @@ function readOptions(
       arg === '--tz' ||
       arg === '--limit' ||
       arg === '--alert' ||
+      arg === '--model' ||
       arg in named
     ) {
       const value = args[index + 1];
@@ -198,6 +201,7 @@ function readOptions(
           tz,
           limit,
           alert,
+          model,
           replyOnly,
           ...namedOptions(named),
           rest,
@@ -206,6 +210,7 @@ function readOptions(
       }
       if (arg === '--tz') tz = value;
       else if (arg === '--alert') alert = value;
+      else if (arg === '--model') model = value;
       else if (arg === '--limit') limit = value;
       else named[arg] = value;
       index += 1;
@@ -218,6 +223,7 @@ function readOptions(
     tz,
     limit,
     alert,
+    model,
     replyOnly,
     ...namedOptions(named),
     rest,
@@ -289,7 +295,13 @@ function findManageable(
 
 function add(
   spec: string,
-  options: { tz: string; json: boolean; alert: string; replyOnly: boolean },
+  options: {
+    tz: string;
+    json: boolean;
+    alert: string;
+    model: string;
+    replyOnly: boolean;
+  },
   req: GatewayCommandRequest,
   session: Session,
 ): GatewayCommandResult {
@@ -299,6 +311,16 @@ function add(
       'A2A targets do not support proactive scheduled delivery. Create the schedule from a supported channel instead.',
     );
   }
+  if (
+    options.model &&
+    !taskEditor(session).models.some((entry) => entry.id === options.model)
+  ) {
+    return badCommand(
+      'Invalid Model',
+      `\`${options.model}\` is not an available model.`,
+    );
+  }
+  const model = options.model || undefined;
   const at = spec.match(/^at\s+"([^"]+)"\s+(.+)$/is);
   const every = spec.match(/^every\s+(\d+)\s+(.+)$/is);
   const cron = spec.match(/^"([^"]+)"\s+(.+)$/s);
@@ -338,6 +360,7 @@ function add(
       runAt: runAt.toISOString(),
       alert,
       replyOnly,
+      model,
     });
   } else if (every) {
     const everyMs = Number.parseInt(every[1], 10);
@@ -357,6 +380,7 @@ function add(
       everyMs,
       alert,
       replyOnly,
+      model,
     });
   } else if (cron) {
     try {
@@ -377,6 +401,7 @@ function add(
       prompt: cron[2],
       alert,
       replyOnly,
+      model,
     });
   } else {
     return badCommand('Usage', USAGE);
@@ -701,6 +726,8 @@ export function handleScheduleCommand(
     );
 
   if (sub === 'add') {
+    if (options.on && options.model)
+      return badCommand('Usage', '`--model` applies to a timed task only.');
     const spec = options.rest.join(' ').trim();
     return options.on
       ? addTrigger(spec, options, req, session)
