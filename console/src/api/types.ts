@@ -1,3 +1,4 @@
+import type { GatewayConsoleAuth } from '@hybridclaw/contracts/gateway-console-auth';
 import type { McpServerConfig } from '@hybridclaw/contracts/mcp-server-config';
 import type { LocalBackendType } from '@hybridclaw/contracts/provider-ids';
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
@@ -43,7 +44,7 @@ export interface GatewayChannelPluginStatus {
   loadFailed: boolean;
 }
 
-export interface GatewayStatus {
+export interface GatewayStatus extends GatewayConsoleAuth {
   status: 'ok';
   localModelsSupported?: boolean;
   webAuthConfigured: boolean;

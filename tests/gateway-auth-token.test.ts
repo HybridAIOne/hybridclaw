@@ -1,6 +1,11 @@
 import { createHmac } from 'node:crypto';
 
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { useCleanMocks, useTempDir } from './test-utils.js';
+
+const makeTempDir = useTempDir('hosted-web-session-');
+useCleanMocks({ unstubAllEnvs: true });
+beforeEach(() => vi.stubEnv('HYBRIDCLAW_DATA_DIR', makeTempDir()));
 
 const ORIGINAL_HYBRIDCLAW_AUTH_SECRET = process.env.HYBRIDCLAW_AUTH_SECRET;
 
@@ -31,7 +36,9 @@ function makeResponse() {
   };
 }
 
-afterEach(() => {
+afterEach(async () => {
+  const { closeDatabase } = await import('../src/memory/database.ts');
+  closeDatabase();
   vi.useRealTimers();
   vi.resetModules();
   if (ORIGINAL_HYBRIDCLAW_AUTH_SECRET === undefined) {
@@ -136,7 +143,7 @@ describe('gateway auth token helpers', () => {
     );
   });
 
-  test('sets an HttpOnly signed session cookie that hasSessionAuth accepts until it expires', async () => {
+  test('sets an HttpOnly signed session cookie that expires after inactivity', async () => {
     process.env.HYBRIDCLAW_AUTH_SECRET = 'unit-secret';
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-17T12:00:00.000Z'));
@@ -165,7 +172,7 @@ describe('gateway auth token helpers', () => {
       } as never),
     ).toBe(true);
 
-    vi.setSystemTime(new Date('2026-03-18T12:00:01.000Z'));
+    vi.setSystemTime(new Date('2026-03-17T12:30:01.000Z'));
     expect(
       hasSessionAuth({
         headers: {
@@ -174,4 +181,24 @@ describe('gateway auth token helpers', () => {
       } as never),
     ).toBe(false);
   });
+
+  test('logout expires the cookie and revokes the hosted session across database reopen', async () => {
+    process.env.HYBRIDCLAW_AUTH_SECRET = 'unit-secret';
+    const { hasSessionAuth, setSessionCookie, revokeHostedSessionCookie, trackHostedSessionTransport } = await import('../src/gateway/auth-token.ts');
+    const { closeDatabase } = await import('../src/memory/database.ts');
+    const response = makeResponse();
+    setSessionCookie(response as never, { sub: 'user-1' });
+    const cookie = String(response.headers['Set-Cookie']).split(';', 1)[0];
+    const request = { headers: { cookie } } as never;
+    expect(hasSessionAuth(request)).toBe(true);
+    const destroy = vi.fn();
+    trackHostedSessionTransport(request, { once: vi.fn(), destroy });
+    const logout = makeResponse();
+    expect(revokeHostedSessionCookie(request, logout as never)).toBe(true);
+    expect(logout.headers['Set-Cookie']).toEqual(expect.stringContaining('Max-Age=0'));
+    expect(destroy).toHaveBeenCalledOnce();
+    closeDatabase();
+    expect(hasSessionAuth(request)).toBe(false);
+  });
+
 });
