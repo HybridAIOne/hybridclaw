@@ -2,8 +2,11 @@
  * Globs in operator-written policy (`pinned_red` and network paths, hosts,
  * secret ids and selectors). `*`, `**`, and `?` (one character) are the only
  * wildcards and every other character is literal, so no pattern fails to
- * compile; matches are anchored and case-insensitive. NOT shell globs: `[...]`
- * and `{a,b}` stay literal (`bash-pinned-reach.ts` reads shell globs).
+ * compile; matches are anchored and case-insensitive under Unicode case
+ * folding, so `approval-truſt.json` (U+017F) meets `approval-trust.json` as it
+ * does on a case-insensitive filesystem, and `**` crosses newlines in names.
+ * NOT shell globs: `[...]` and `{a,b}` stay literal (`bash-pinned-reach.ts`
+ * reads shell globs).
  */
 import { escapeRegExp } from './regex.ts';
 
@@ -62,5 +65,5 @@ export function globToRegExp(
     /\*\*|[*?]|[^*?]+/g,
     (token) => wildcardSources.get(token) ?? escapeRegExp(token),
   );
-  return new RegExp(`^${source}$`, 'i');
+  return new RegExp(`^${source}$`, 'isu');
 }

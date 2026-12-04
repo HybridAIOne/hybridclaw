@@ -21,6 +21,10 @@ describe('globToRegExp', () => {
     { kind: 'path', pattern: 'docs/**', value: 'docs/a/b.md', matches: true },
     { kind: 'path', pattern: 'docs/**', value: 'docs', matches: false },
     { kind: 'path', pattern: '.ENV*', value: '.env.local', matches: true },
+    // U+017F and U+212A fold to `s` and `k`, as on a case-insensitive filesystem.
+    { kind: 'path', pattern: '.ssh/**', value: '.ſſh/id_rsa', matches: true },
+    { kind: 'path', pattern: 'keys/*', value: '\u212Aeys/a', matches: true },
+    { kind: 'path', pattern: '/etc/**', value: '/etc/a\nb', matches: true },
     { kind: 'host', pattern: 'ap?.example.com', value: 'api.example.com', matches: true },
     { kind: 'host', pattern: 'ap?.example.com', value: 'ap.example.com', matches: false },
     { kind: 'host', pattern: 'ex?mple.com', value: 'ex.mple.com', matches: false },

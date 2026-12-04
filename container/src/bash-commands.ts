@@ -5,6 +5,7 @@
  * pinned-path inspection, this grants no permission.
  */
 import path from 'node:path';
+import { readAnsiCQuoted } from './bash-ansi-c-quote.js';
 import {
   type CommandProgram,
   commandProgram,
@@ -214,6 +215,18 @@ export function splitShellCommands(input: string): ShellCommand[] {
       quote = char;
       inWord = true;
       wordLiteral = true;
+    } else if (char === '$' && next === "'") {
+      // `$'\x2eenv'` is the word `.env`; an unread `\'` would desync quoting.
+      const quoted = readAnsiCQuoted(input, index + 2);
+      word += quoted.value;
+      inWord = true;
+      wordLiteral = true;
+      index = quoted.end;
+    } else if (char === '$' && next === '"') {
+      quote = '"';
+      inWord = true;
+      wordLiteral = true;
+      index += 1;
     } else if (char === '\\') {
       if (next !== undefined && next !== '\n') {
         word += next;
@@ -369,6 +382,12 @@ export const HOME_VARIABLE_RE = /^\$(?:HOME|\{HOME\})(?=\/|$)/;
 // a command substitution the classifier cannot expand. Relative results stay
 // relative to the workspace root.
 export function resolvePath(value: string, cwd: Cwd): string | null {
+  // `~+/x`, `$PWD/x`, and `${PWD}/x` name `x` in the current directory.
+  const inCwd = /^(?:~\+|\$PWD|\$\{PWD\})(?=\/|$)/.exec(value);
+  if (inCwd) {
+    if (cwd === null) return null;
+    return resolvePath(`./${value.slice(inCwd[0].length)}`, cwd);
+  }
   const withHome = value.replace(HOME_VARIABLE_RE, '~');
   if (withHome.includes('$')) return null;
   const expanded = expandUserPath(withHome).replace(/\\/g, '/');
@@ -660,7 +679,7 @@ function optionWriteTargets(words: string[]): string[] {
 
 // Files an output redirection writes: `>f`, `>> f`, `2>f`, `&>f`, `>& f`.
 // `>&2` and `2>&1` duplicate a descriptor instead.
-function redirectTargets(words: string[]): string[] {
+export function redirectTargets(words: string[]): string[] {
   const targets: string[] = [];
   for (let index = 0; index < words.length; index += 1) {
     if (isShellRedirect(words, index) === false) continue;

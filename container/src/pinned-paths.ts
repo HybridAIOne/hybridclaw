@@ -30,12 +30,17 @@ function pathGlobMatcher(pattern: string): (value: string) => boolean {
   return (value) => regexps.some((regexp) => regexp.test(value));
 }
 
+// Lexically normalized, so `x/../secrets/key.pem` meets `secrets/**` like the
+// file it opens.
 export function normalizePathValue(rawPath: string): string {
   const value = rawPath.trim().replace(/\\/g, '/');
   const withoutWorkspace = value.startsWith('/workspace/')
     ? value.slice('/workspace/'.length)
     : value;
-  return withoutWorkspace.replace(/^\.\/+/, '').replace(/^\/+/, '');
+  const relative = withoutWorkspace.replace(/^\/+/, '');
+  if (!relative) return '';
+  const normalized = path.posix.normalize(relative);
+  return normalized === '.' || normalized === './' ? '' : normalized;
 }
 
 // Resolve `~` and `..` the way file tools do, so `/home/me/.ssh/id_rsa` and

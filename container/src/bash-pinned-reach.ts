@@ -1,8 +1,9 @@
 /**
  * Pinned-path reach of one bash command: operands that name a pinned path
- * (relative, `~`, or a dotfile glob), computed writes, and recursive reads
- * (`grep -r`, `find -exec`, `find | xargs`) reaching `.env*`, `/etc`, or `~/.ssh` without
- * naming them. Static: variables and interpreter scripts escape it, and an
+ * (relative, `~`, a dotfile glob, or a glob that expands to one on disk),
+ * computed writes, and recursive reads (`grep -r`, `find -exec`,
+ * `find | xargs`) reaching `.env*`, `/etc`, or `~/.ssh` without naming them.
+ * Static apart from glob expansion: variables and interpreter scripts escape it, and an
  * earlier call's `cd` counts only through the start directory of the parse.
  * Certified literal filter arguments retain data roles instead of path roles.
  * NOT a sandbox, NOT the grep tool's walk filter.
@@ -18,18 +19,21 @@ import {
   HOME_VARIABLE_RE,
   MAX_NESTED_SCRIPT_DEPTH,
   nestedScript,
+  redirectTargets,
   redirectWidth,
   resolvePath,
   type ScriptCommand,
   scriptCommands,
   xargsCommandWords,
 } from './bash-commands.js';
+import { expandShellGlob } from './bash-glob-expand.js';
 import {
   grepOperandIsFileOnly,
   hasLiteralGrepFileOperands,
   initialGrepFileSearch,
   isGrepPackageDirectorySearch,
 } from './bash-grep-files.js';
+import { isReadOnlyCommand } from './bash-read-only.js';
 import { sedLiteralDataArgs } from './bash-sed-data.js';
 import { HARD_PINNED_PATH_PATTERNS } from './pinned-paths.js';
 import { expandUserPath, WORKSPACE_ROOT } from './runtime-paths.js';
@@ -597,10 +601,19 @@ function globReachedPatterns(candidate: string): string[] {
   return reached;
 }
 
+// Whether a path is pinned. `readOnly` drops paths pinned only as approval
+// state: a glob such as `cat *` that bash expands to `approval-trust.json`
+// reads it, and only writes there change what the runtime trusts.
+export type NamesPinnedPath = (
+  candidate: string,
+  readOnly?: boolean,
+) => boolean;
+
 function pinnedMatches(
   candidate: string,
   cwd: Cwd,
-  namesPinnedPath: (candidate: string) => boolean,
+  namesPinnedPath: NamesPinnedPath,
+  readOnly: boolean,
 ): string[] {
   const forms = [candidate];
   const resolved = resolvePath(candidate, cwd);
@@ -610,9 +623,18 @@ function pinnedMatches(
   if (resolved && /^\.\.(?:\/|$)/.test(resolved)) {
     forms.push(path.posix.join(WORKSPACE_ROOT.replace(/\\/g, '/'), resolved));
   }
-  return forms.flatMap((form) =>
-    namesPinnedPath(form) ? [form] : globReachedPatterns(form),
-  );
+  return forms.flatMap((form) => {
+    if (namesPinnedPath(form)) return [form];
+    if (!GLOB_CHAR_RE.test(form)) return [];
+    // Bash expands the glob before the command runs; a glob too broad to
+    // expand counts as reaching every hard-pinned path.
+    const expanded = expandShellGlob(form, WORKSPACE_ROOT);
+    if (expanded === null) return [...HARD_PINNED_PATH_PATTERNS];
+    return [
+      ...globReachedPatterns(form),
+      ...expanded.filter((match) => namesPinnedPath(match, readOnly)),
+    ];
+  });
 }
 
 function walkReaches(walk: Walk, cwd: Cwd): string[] {
@@ -639,7 +661,7 @@ function walkReaches(walk: Walk, cwd: Cwd): string[] {
 }
 
 interface ScanState {
-  namesPinnedPath: (candidate: string) => boolean;
+  namesPinnedPath: NamesPinnedPath;
   namedPaths: Set<string>;
   walk: BashPinnedReach['walk'];
   initialGrep: ScriptCommand | undefined;
@@ -682,6 +704,7 @@ function scanScript(
     const scan = scanProgram(program, args, pipesOut);
     const nonPath = new Set(scan.nonPathArgs.map((index) => index + start + 1));
 
+    const readOnly = isReadOnlyCommand(words);
     for (let index = 0; index < words.length; index += 1) {
       if (nonPath.has(index) || isExclusionValue(words, index)) continue;
       for (const candidate of candidatePaths(words[index])) {
@@ -689,17 +712,24 @@ function scanScript(
           candidate,
           cwd,
           state.namesPinnedPath,
+          readOnly,
         )) {
           state.namedPaths.add(match);
         }
       }
     }
 
-    if (!NAME_ONLY_PROGRAMS.has(program)) {
-      for (const target of commandWriteTargets(words)) {
-        for (const match of pinnedMatches(target, cwd, state.namesPinnedPath)) {
-          state.namedPaths.add(match);
-        }
+    // A name-only program still writes through its redirects.
+    for (const target of NAME_ONLY_PROGRAMS.has(program)
+      ? redirectTargets(words)
+      : commandWriteTargets(words)) {
+      for (const match of pinnedMatches(
+        target,
+        cwd,
+        state.namesPinnedPath,
+        false,
+      )) {
+        state.namedPaths.add(match);
       }
     }
 
@@ -741,7 +771,7 @@ function scanScript(
 export function findBashPinnedReach(
   commands: ScriptCommand[],
   script: string,
-  namesPinnedPath: (candidate: string) => boolean,
+  namesPinnedPath: NamesPinnedPath,
 ): BashPinnedReach {
   const state: ScanState = {
     namesPinnedPath,

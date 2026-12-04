@@ -25,6 +25,11 @@ describe('matchesPathPattern', () => {
     { pattern: '/etc/**', candidate: '/etcetera', matches: false },
     { pattern: 'secrets/**', candidate: 'docs/secrets', matches: false },
     { pattern: 'secrets/*.pem', candidate: 'secrets/a/b.pem', matches: false },
+    { pattern: 'secrets/**', candidate: 'x/../secrets/key.pem', matches: true },
+    { pattern: 'secrets/**', candidate: './x/./../secrets', matches: true },
+    { pattern: 'secrets/**', candidate: 'secrets/../notes.md', matches: false },
+    { pattern: 'approval-trust.json', candidate: 'approval-truſt.json', matches: true },
+    { pattern: '~/.ssh/**', candidate: '~/.ſſh/id_rsa', matches: true },
   ])('$pattern vs $candidate: $matches', ({ pattern, candidate, matches }) => {
     expect(matchesPathPattern(candidate, pattern)).toBe(matches);
   });

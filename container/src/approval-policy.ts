@@ -3749,7 +3749,7 @@ export class TrustedAgentApprovalRuntime {
     const pinnedReach = findBashPinnedReach(
       shellCommands,
       shellScript,
-      (candidate) => this.namesPinnedPath(candidate),
+      (candidate, readOnly) => this.namesPinnedPath(candidate, readOnly),
     );
     const fetchedCode = findFetchedCode(shellCommands, this.fetchedFiles);
     // Pinned rules match pathHints only; relative operands join them when
@@ -4110,10 +4110,10 @@ export class TrustedAgentApprovalRuntime {
     };
   }
 
-  private namesPinnedPath(candidate: string): boolean {
+  private namesPinnedPath(candidate: string, readOnly = false): boolean {
     return (
       matchesHardPinnedPath(candidate) ||
-      matchesApprovalStatePath(candidate) ||
+      (!readOnly && matchesApprovalStatePath(candidate)) ||
       this.loadedPolicy.pinnedRed.some((rule) =>
         (rule.paths || []).some((pattern) =>
           matchesPathPattern(candidate, pattern),
