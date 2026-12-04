@@ -23,6 +23,7 @@ export type { RuntimeProviderId } from './provider-ids.js';
 
 export interface NormalizedCallArgs extends ExecutionDeadline {
   sessionId?: string;
+  promptCacheKey?: string;
   provider: RuntimeProviderId | undefined;
   providerMethod?: string;
   baseUrl: string;

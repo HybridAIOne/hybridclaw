@@ -233,6 +233,9 @@ function buildGatewayChatRequest(params: {
     ...(params.executionSessionId
       ? { executionSessionId: params.executionSessionId }
       : {}),
+    ...(params.input.promptCacheKey
+      ? { promptCacheKey: params.input.promptCacheKey }
+      : {}),
     ...(params.prepared.isEvalRequest && !params.prepared.profile.dryRun
       ? {
           autoApproveTools: true,

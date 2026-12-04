@@ -5,6 +5,7 @@ import { useCleanMocks } from './test-utils.js';
 
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
+  handleGatewayMessage: vi.fn(),
 }));
 
 const codexRuntime = {
@@ -88,6 +89,12 @@ vi.mock('../src/usage/model-cost.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/usage/model-cost.js')>()),
   resolveUsageCostUsdAfterMetadataRefresh: async () => 0,
 }));
+vi.mock('../src/gateway/gateway-chat-service.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../src/gateway/gateway-chat-service.js')
+  >()),
+  handleGatewayMessage: mocks.handleGatewayMessage,
+}));
 
 const { handleOpenAICompatibleChatCompletions } = await import(
   '../src/gateway/openai-compatible.js'
@@ -96,10 +103,19 @@ const { callAuxiliaryModel } = await import('../src/providers/auxiliary.js');
 
 useCleanMocks({
   unstubAllGlobals: true,
-  cleanup: () => mocks.fetch.mockReset(),
+  cleanup: () => {
+    mocks.fetch.mockReset();
+    mocks.handleGatewayMessage.mockReset();
+  },
 });
 
 beforeEach(() => {
+  mocks.handleGatewayMessage.mockResolvedValue({
+    status: 'success',
+    result: 'ok',
+    toolsUsed: [],
+    artifacts: [],
+  });
   mocks.fetch.mockImplementation(
     async () =>
       new Response(
@@ -242,4 +258,37 @@ test('different auxiliary tasks get different keys', async () => {
   const review = await sendAuxiliaryRequest('session_search', 'main', 'x');
 
   expect(compression.prompt_cache_key).not.toBe(review.prompt_cache_key);
+});
+
+async function sendWorkerEndpointRequest(
+  user?: string,
+): Promise<Record<string, unknown>> {
+  const body = JSON.stringify({
+    model: 'openai-codex/gpt-test',
+    ...(user === undefined ? {} : { user }),
+    messages: [{ role: 'user', content: 'Run the agent.' }],
+  });
+  const req = Object.assign(Readable.from([Buffer.from(body)]), {
+    headers: { 'content-type': 'application/json' },
+  }) as unknown as IncomingMessage;
+  const res = makeResponse();
+  await handleOpenAICompatibleChatCompletions(req, res);
+  expect(res.statusCode).toBe(200);
+  return (mocks.handleGatewayMessage.mock.calls.at(-1)?.[0] ?? {}) as Record<
+    string,
+    unknown
+  >;
+}
+
+test('server-managed worker path forwards a stable, hashed promptCacheKey when user is set', async () => {
+  const first = await sendWorkerEndpointRequest('user_a');
+  const second = await sendWorkerEndpointRequest('user_a');
+  const other = await sendWorkerEndpointRequest('user_b');
+  const anonymous = await sendWorkerEndpointRequest();
+
+  expect(first.promptCacheKey).toMatch(/^hybridclaw-[0-9a-f]{32}$/);
+  expect(second.promptCacheKey).toBe(first.promptCacheKey);
+  expect(first.promptCacheKey).not.toBe(other.promptCacheKey);
+  expect(String(first.promptCacheKey)).not.toContain('user_a');
+  expect(anonymous).not.toHaveProperty('promptCacheKey');
 });
