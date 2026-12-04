@@ -532,6 +532,14 @@ export const DEFAULT_POLICY: ApprovalPolicyConfig = {
   },
 };
 
+// Every workspace is seeded with a policy.yaml that repeats the default path
+// rule, so the OS-file exemption matches that rule by value, not identity.
+const DEFAULT_PINNED_PATH_RULES = new Set(
+  DEFAULT_POLICY.pinnedRed.flatMap((rule) =>
+    rule.paths ? [rule.paths.join('\0')] : [],
+  ),
+);
+
 const CRITICAL_BASH_RE =
   /\b(sudo|mkfs(?:\.[a-z0-9_+-]+)?|shutdown|reboot|poweroff)\b|:\(\)\s*\{.*\};\s*:|\bchmod\s+777\b/i;
 const FORCE_PUSH_RE = /\bgit\s+push\s+--force(?:-with-lease)?\b/i;
@@ -4167,8 +4175,9 @@ export class TrustedAgentApprovalRuntime {
         }
       }
       if (Array.isArray(rule.paths) && rule.paths.length > 0) {
-        for (const pathHint of this.loadedPolicy.pinnedRed ===
-        DEFAULT_POLICY.pinnedRed
+        for (const pathHint of DEFAULT_PINNED_PATH_RULES.has(
+          rule.paths.join('\0'),
+        )
           ? defaultPathHints
           : input.pathHints) {
           if (
