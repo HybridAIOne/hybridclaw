@@ -13,10 +13,11 @@ import {
   type ResponsesCompletion,
 } from '@hybridclaw/shared/provider-wire/codex-responses';
 import { buildHybridAIRequestBody } from '@hybridclaw/shared/provider-wire/hybridai-body';
+import { normalizeOpenAICompatModelName } from '@hybridclaw/shared/provider-wire/model-names';
 import {
-  normalizeOpenAICompatModelName,
-  stripProviderPrefix,
-} from '@hybridclaw/shared/provider-wire/model-names';
+  buildOllamaChatRequestBody,
+  normalizeOllamaBaseUrl,
+} from '@hybridclaw/shared/provider-wire/ollama-chat';
 import { readServerSentEvents } from '@hybridclaw/shared/provider-wire/server-sent-events';
 import {
   isAnthropicProviderModel,
@@ -963,10 +964,6 @@ function createTimeoutSignal(
   return timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined;
 }
 
-function normalizeOllamaBaseUrl(baseUrl: string): string {
-  return baseUrl.trim().replace(/\/+$/g, '').replace(/\/v1$/i, '');
-}
-
 async function parseError(response: Response): Promise<never> {
   throw new Error(
     `Auxiliary provider call failed with ${response.status}: ${await response.text()}`,
@@ -1273,39 +1270,21 @@ async function callOllamaTextModel(
   options: AuxiliaryRequestOptions,
 ): Promise<AuxiliaryTextResponse> {
   const { options: extraBodyOptions, ...extraBody } = options.extraBody ?? {};
-  const rawOptions = isRecord(extraBodyOptions)
-    ? { ...extraBodyOptions }
-    : undefined;
-
-  const body: Record<string, unknown> = {
-    ...extraBody,
-    model: stripProviderPrefix(context.model, 'ollama'),
-    messages: messages.map((message) => ({
-      role: message.role,
-      content: chatContentText(message.content),
-    })),
+  const body = buildOllamaChatRequestBody({
+    model: context.model,
+    messages,
+    tools: options.tools,
     stream: false,
-  };
-  if (options.tools.length > 0) {
-    body.tools = options.tools;
-  }
-  const ollamaOptions: Record<string, unknown> = {
-    // The window the agent loop sends; another num_ctx makes Ollama reload the
-    // model.
-    num_ctx:
+    contextWindow:
       getLocalModelInfo(context.model)?.contextWindow ??
       defaultOllamaContextWindow(),
-    ...(rawOptions || {}),
-  };
-  if (context.maxTokens) {
-    ollamaOptions.num_predict = context.maxTokens;
-  }
-  if (options.temperature !== undefined) {
-    ollamaOptions.temperature = options.temperature;
-  }
-  if (Object.keys(ollamaOptions).length > 0) {
-    body.options = ollamaOptions;
-  }
+    maxTokens: context.maxTokens,
+    temperature: options.temperature,
+    extraOptions: isRecord(extraBodyOptions)
+      ? { ...extraBodyOptions }
+      : undefined,
+    extraBody,
+  });
 
   const response = await fetch(
     `${normalizeOllamaBaseUrl(context.baseUrl)}/api/chat`,
