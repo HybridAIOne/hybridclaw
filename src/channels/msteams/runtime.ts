@@ -158,6 +158,8 @@ interface ActiveMSTeamsSession {
   replyToId?: string | null;
   reference?: StoredConversationReference | null;
   turnContext: TurnContext;
+  // Out-of-turn sends using turnContext; the SDK revokes it when the turn returns.
+  borrowedSends: Set<Promise<unknown>>;
 }
 
 export interface StoredMSTeamsSession {
@@ -268,27 +270,6 @@ export function readStoredConversationReference(
     replyStyle,
     replyToId: normalizeOptionalValue(stored.replyToId),
   };
-}
-
-async function buildTeamsMessageAttachments(
-  turnContext: TurnContext,
-  params: {
-    filePath?: string | null;
-    filename?: string | null;
-    mimeType?: string | null;
-  },
-): Promise<Attachment[] | undefined> {
-  if (!normalizeValue(params.filePath)) {
-    return undefined;
-  }
-  return [
-    await buildTeamsUploadedFileAttachment({
-      turnContext,
-      filePath: params.filePath as string,
-      filename: params.filename,
-      mimeType: params.mimeType,
-    }),
-  ];
 }
 
 // Sends into a stored conversation; `prepare` runs inside the proactive turn
@@ -405,12 +386,13 @@ function createAdapterResponse(res: ServerResponse): WebResponse {
 function registerActiveMSTeamsSession(
   sessionId: string,
   context: ActiveMSTeamsSession,
-): () => void {
+): () => Promise<void> {
   ACTIVE_MSTEAMS_SESSIONS.set(sessionId, context);
-  return () => {
+  return async () => {
     if (ACTIVE_MSTEAMS_SESSIONS.get(sessionId) === context) {
       ACTIVE_MSTEAMS_SESSIONS.delete(sessionId);
     }
+    await Promise.allSettled(context.borrowedSends);
   };
 }
 
@@ -429,7 +411,16 @@ export async function sendToActiveMSTeamsSession(params: {
   const activeSession = ACTIVE_MSTEAMS_SESSIONS.get(sessionId);
   const prepare = async (turnContext: TurnContext) => ({
     text: params.text,
-    attachments: await buildTeamsMessageAttachments(turnContext, params),
+    attachments: normalizeValue(params.filePath)
+      ? [
+          await buildTeamsUploadedFileAttachment({
+            turnContext,
+            filePath: params.filePath as string,
+            filename: params.filename,
+            mimeType: params.mimeType,
+          }),
+        ]
+      : undefined,
   });
   if (!activeSession) {
     const storedSession = readStoredConversationReference(sessionId);
@@ -474,22 +465,22 @@ export async function sendToActiveMSTeamsSession(params: {
     };
   }
 
-  const attachments = await buildTeamsMessageAttachments(
-    activeSession.turnContext,
-    params,
-  );
-  if (!attachments?.length || !activeSession.isDm) {
-    await sendChunkedReply({
-      turnContext: activeSession.turnContext,
-      text: params.text,
-      attachments,
-      replyStyle: activeSession.replyStyle,
-      replyToId: activeSession.replyToId,
-    });
-  }
-
+  const { turnContext, isDm, replyStyle, replyToId } = activeSession;
+  const send = prepare(turnContext).then(async ({ text, attachments }) => {
+    if (!attachments?.length || !isDm) {
+      await sendChunkedReply({
+        turnContext,
+        text,
+        attachments,
+        replyStyle,
+        replyToId,
+      });
+    }
+    return attachments?.length || 0;
+  });
+  activeSession.borrowedSends.add(send);
   return {
-    attachmentCount: attachments?.length || 0,
+    attachmentCount: await send,
     channelId: activeSession.channelId,
   };
 }
@@ -783,6 +774,7 @@ async function handleIncomingMessage(turnContext: TurnContext): Promise<void> {
     replyStyle: policy.replyStyle,
     replyToId: activity.id,
     turnContext,
+    borrowedSends: new Set(),
   });
   try {
     if (parsedCommand.isCommand) {
@@ -849,7 +841,7 @@ async function handleIncomingMessage(turnContext: TurnContext): Promise<void> {
       }
     }
   } finally {
-    releaseActiveSession();
+    await releaseActiveSession();
   }
 }
 
