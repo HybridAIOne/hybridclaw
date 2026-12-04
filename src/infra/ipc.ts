@@ -39,6 +39,7 @@ import {
 } from '@hybridclaw/shared/ipc-wakeup';
 import { isSteerInboxEntryName } from '@hybridclaw/shared/steer-inbox';
 import { resolveAgentWorkspaceId } from '../agents/agent-registry.js';
+import { safeWorkspaceName } from '../agents/agent-workspace-name.js';
 import { CONTAINER_MAX_OUTPUT_SIZE, DATA_DIR } from '../config/config.js';
 import { mlxRelayHeaders } from '../inference/mlx-relay.js';
 import { logger } from '../logger.js';
@@ -65,9 +66,11 @@ function ipcFilePath(sessionId: string, filename: string): string {
 }
 
 function agentDir(agentId: string): string {
-  const workspaceId = resolveAgentWorkspaceId(agentId);
-  const safe = workspaceId.replace(/[^a-zA-Z0-9_-]/g, '_');
-  return path.join(DATA_DIR, 'agents', safe);
+  return path.join(
+    DATA_DIR,
+    'agents',
+    safeWorkspaceName(resolveAgentWorkspaceId(agentId)),
+  );
 }
 
 // Each redactor drops the secret-bearing fields by destructuring them out and
