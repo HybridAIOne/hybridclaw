@@ -1,3 +1,10 @@
+/**
+ * Confidential placeholder codec: `rehydrate(dehydrate(x), mappings)` is `x`
+ * for every text, one placeholder per exact matched spelling, and a
+ * placeholder-shaped string in the input never restores a confidential value.
+ * NOT the secret redactor (`redact.ts`, one-way) and NOT the runtime wiring
+ * (`confidential-runtime.ts` decides which message fields pass through here).
+ */
 import { escapeRegExp } from '@hybridclaw/shared/regex';
 import type {
   ConfidentialRule,
@@ -8,6 +15,8 @@ import type {
 const PLACEHOLDER_PREFIX = '«CONF:';
 const PLACEHOLDER_SUFFIX = '»';
 const PLACEHOLDER_RE = /«CONF:([A-Z0-9_-]+)»/g;
+/** Id of tokens that restore their text verbatim and count as no hit. */
+const ESCAPE_ID = 'VERBATIM';
 
 const SENSITIVITY_WEIGHTS: Record<ConfidentialSensitivity, number> = {
   low: 3,
@@ -29,12 +38,16 @@ const SCORE_BUCKETS: ReadonlyArray<{
 const MAX_SCORE = 1000;
 
 export interface ConfidentialPlaceholderMap {
-  /** placeholder token → original text (case as it appeared in source) */
+  /** placeholder token → the exact text it masked */
   byPlaceholder: Map<string, string>;
-  /** rule id → placeholder token */
-  byRuleId: Map<string, string>;
+  /** rule id → exact matched text → placeholder token */
+  byRuleId: Map<string, Map<string, string>>;
   /** placeholder token → confidential class for metadata-only audit counts */
   byPlaceholderClass: Map<string, ConfidentialRule['kind']>;
+  /** verbatim token → text it restores (forged placeholders, masked JSON) */
+  escapes: Map<string, string>;
+  /** placeholder-shaped text seen in input; never minted afterwards */
+  reserved: Set<string>;
 }
 
 export interface ConfidentialClassCount {
@@ -85,6 +98,8 @@ export function createPlaceholderMap(): ConfidentialPlaceholderMap {
     byPlaceholder: new Map(),
     byRuleId: new Map(),
     byPlaceholderClass: new Map(),
+    escapes: new Map(),
+    reserved: new Set(),
   };
 }
 
@@ -124,18 +139,120 @@ function ruleRegex(rule: ConfidentialRule): RegExp | null {
   return literalRegex(rule);
 }
 
-function placeholderForRule(
+function isTokenTaken(
+  token: string,
+  mappings: ConfidentialPlaceholderMap,
+): boolean {
+  return (
+    mappings.byPlaceholder.has(token) ||
+    mappings.escapes.has(token) ||
+    mappings.reserved.has(token)
+  );
+}
+
+function mintToken(base: string, mappings: ConfidentialPlaceholderMap): string {
+  for (let n = 1; ; n += 1) {
+    const id = n === 1 ? base : `${base}-${n}`;
+    const token = `${PLACEHOLDER_PREFIX}${id}${PLACEHOLDER_SUFFIX}`;
+    if (!isTokenTaken(token, mappings)) return token;
+  }
+}
+
+/**
+ * One placeholder per exact surface form, so rehydration restores the text
+ * byte for byte (owner call delegated to this fix, 2026-12-04, fail-closed
+ * option: `TCK-1` and `TCK-22` must never collapse into one value). The first
+ * form of a rule keeps the bare id (`«CONF:CLIENT_001»`); later forms of the
+ * same rule get `-2`, `-3`, … so the model still sees they are one entity.
+ */
+function placeholderForMatch(
   rule: ConfidentialRule,
+  match: string,
   mappings: ConfidentialPlaceholderMap,
 ): string {
-  const existing = mappings.byRuleId.get(rule.id);
+  let forms = mappings.byRuleId.get(rule.id);
+  if (!forms) {
+    forms = new Map();
+    mappings.byRuleId.set(rule.id, forms);
+  }
+  const existing = forms.get(match);
   if (existing) return existing;
-  const token = `${PLACEHOLDER_PREFIX}${rule.id.toUpperCase()}${PLACEHOLDER_SUFFIX}`;
-  mappings.byRuleId.set(rule.id, token);
+  const token = mintToken(rule.id.toUpperCase(), mappings);
+  forms.set(match, token);
+  mappings.byPlaceholder.set(token, match);
   mappings.byPlaceholderClass.set(token, rule.kind);
   return token;
 }
 
+/** A token that rehydrates to `original` verbatim and is never a hit. */
+function escapeToken(
+  original: string,
+  mappings: ConfidentialPlaceholderMap,
+): string {
+  for (const [token, text] of mappings.escapes) {
+    if (text === original) return token;
+  }
+  const token = mintToken(ESCAPE_ID, mappings);
+  mappings.escapes.set(token, original);
+  return token;
+}
+
+/** Text with the placeholder spans already written into it. */
+interface MaskedText {
+  text: string;
+  /** Sorted, disjoint `[start, end)` spans of minted placeholders. */
+  tokens: Array<[number, number]>;
+}
+
+/**
+ * Replace every match of `regex` in the text between placeholders already
+ * written, so a later rule can never rewrite the inside of a placeholder.
+ * Placeholders start and end with non-word characters, so a segment edge is a
+ * word boundary exactly as the placeholder next to it was. `replace`
+ * returning `undefined` leaves that match as plain text.
+ */
+function replaceOutsideTokens(
+  input: MaskedText,
+  regex: RegExp,
+  replace: (match: string) => string | undefined,
+): MaskedText {
+  let out = '';
+  const outTokens: Array<[number, number]> = [];
+  const replaceIn = (segment: string) => {
+    let cursor = 0;
+    regex.lastIndex = 0;
+    for (let found = regex.exec(segment); found; found = regex.exec(segment)) {
+      if (found[0].length === 0) {
+        regex.lastIndex += 1;
+        continue;
+      }
+      const token = replace(found[0]);
+      if (token === undefined) continue;
+      out += segment.slice(cursor, found.index);
+      outTokens.push([out.length, out.length + token.length]);
+      out += token;
+      cursor = found.index + found[0].length;
+    }
+    out += segment.slice(cursor);
+  };
+  let cursor = 0;
+  for (const [start, end] of input.tokens) {
+    replaceIn(input.text.slice(cursor, start));
+    outTokens.push([out.length, out.length + end - start]);
+    out += input.text.slice(start, end);
+    cursor = end;
+  }
+  replaceIn(input.text.slice(cursor));
+  return { text: out, tokens: outTokens };
+}
+
+/**
+ * Masks every rule match, so `rehydrateConfidential(result.text, mappings)`
+ * returns `text` exactly. Placeholder-shaped text already in the input is
+ * either reserved (never minted later) or, when it names a placeholder these
+ * mappings already restore, swapped for an escape token — so untrusted text
+ * cannot make rehydration print a confidential value.
+ */
 export function dehydrateConfidential(
   text: string,
   ruleSet: ConfidentialRuleSet,
@@ -146,28 +263,40 @@ export function dehydrateConfidential(
     return { text: text || '', mappings, hits: 0, classes: [] };
   }
 
-  let next = text;
   let hits = 0;
   const classCounts = new Map<ConfidentialRule['kind'], number>();
-
-  for (const rule of ruleSet.rules) {
-    const regex = ruleRegex(rule);
-    if (!regex) continue;
-    const placeholder = placeholderForRule(rule, mappings);
-    mappings.byPlaceholderClass.set(placeholder, rule.kind);
-
-    next = next.replace(regex, (match) => {
-      hits += 1;
-      incrementClassCount(classCounts, rule.kind);
-      if (!mappings.byPlaceholder.has(placeholder)) {
-        mappings.byPlaceholder.set(placeholder, match);
+  let state = replaceOutsideTokens(
+    { text, tokens: [] },
+    new RegExp(PLACEHOLDER_RE.source, 'g'),
+    (found) => {
+      if (!mappings.byPlaceholder.has(found) && !mappings.escapes.has(found)) {
+        // Left as text (rules may still mask what is inside it), but never
+        // minted, so it cannot start restoring a value later in the run.
+        mappings.reserved.add(found);
+        return undefined;
       }
-      return placeholder;
-    });
+      return escapeToken(found, mappings);
+    },
+  );
+  const regexes = ruleSet.rules.map((rule) => ruleRegex(rule));
+  // Repeat until no rule matches: a placeholder written by one rule can give a
+  // neighbouring word the boundary an earlier rule needed.
+  for (let passHits = -1; passHits !== 0; ) {
+    passHits = 0;
+    for (const [index, rule] of ruleSet.rules.entries()) {
+      const regex = regexes[index];
+      if (!regex) continue;
+      state = replaceOutsideTokens(state, regex, (found) => {
+        passHits += 1;
+        incrementClassCount(classCounts, rule.kind);
+        return placeholderForMatch(rule, found, mappings);
+      });
+    }
+    hits += passHits;
   }
 
   return {
-    text: next,
+    text: state.text,
     mappings,
     hits,
     classes: classCountsToArray(classCounts),
@@ -178,20 +307,139 @@ export function rehydrateConfidentialWithStats(
   text: string,
   mappings: ConfidentialPlaceholderMap,
 ): RehydrateResult {
-  if (!text || mappings.byPlaceholder.size === 0) {
+  if (
+    !text ||
+    (mappings.byPlaceholder.size === 0 && mappings.escapes.size === 0)
+  ) {
     return { text, hits: 0, classes: [] };
   }
   let hits = 0;
   const classCounts = new Map<ConfidentialRule['kind'], number>();
   const next = text.replace(PLACEHOLDER_RE, (match) => {
+    const escaped = mappings.escapes.get(match);
+    if (escaped !== undefined) return escaped;
     const original = mappings.byPlaceholder.get(match);
-    if (!original) return match;
+    if (original === undefined) return match;
     hits += 1;
     const kind = mappings.byPlaceholderClass.get(match);
     if (kind) incrementClassCount(classCounts, kind);
     return original;
   });
   return { text: next, hits, classes: classCountsToArray(classCounts) };
+}
+
+const JSON_ESCAPE_RE = /\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))/g;
+const JSON_SHORT_ESCAPES: Record<string, string> = {
+  '"': '"',
+  '\\': '\\',
+  '/': '/',
+  b: '\b',
+  f: '\f',
+  n: '\n',
+  r: '\r',
+  t: '\t',
+};
+
+export interface DehydrateValueResult {
+  value: unknown;
+  /** True when any string or key in `value` was rewritten. */
+  changed: boolean;
+  hits: number;
+  classes: ConfidentialClassCount[];
+}
+
+/**
+ * Dehydrates every string and object key inside a JSON-shaped value, so rules
+ * match decoded text rather than its JSON spelling (`CORP\\jdoe`, `ü`).
+ */
+export function dehydrateConfidentialValue(
+  value: unknown,
+  ruleSet: ConfidentialRuleSet,
+  mappings: ConfidentialPlaceholderMap,
+): DehydrateValueResult {
+  let hits = 0;
+  let changed = false;
+  const classCounts = new Map<ConfidentialRule['kind'], number>();
+  const dehydrateString = (text: string): string => {
+    const result = dehydrateConfidential(text, ruleSet, mappings);
+    hits += result.hits;
+    for (const entry of result.classes) {
+      classCounts.set(
+        entry.class,
+        (classCounts.get(entry.class) || 0) + entry.count,
+      );
+    }
+    if (result.text !== text) changed = true;
+    return result.text;
+  };
+  const walk = (entry: unknown): unknown => {
+    if (typeof entry === 'string') return dehydrateString(entry);
+    if (Array.isArray(entry)) return entry.map(walk);
+    if (!entry || typeof entry !== 'object') return entry;
+    return Object.fromEntries(
+      Object.entries(entry).map(([key, child]) => [
+        dehydrateString(key),
+        walk(child),
+      ]),
+    );
+  };
+  const next = walk(value);
+  return {
+    value: changed ? next : value,
+    changed,
+    hits,
+    classes: classCountsToArray(classCounts),
+  };
+}
+
+/**
+ * Dehydrates a JSON document (tool-call arguments) through its decoded values
+ * and re-serializes it only when something changed, so the result always
+ * parses. Malformed JSON is masked as plain text, unless an escape sequence in
+ * it could spell a match the plain text does not show: then the whole string
+ * becomes one verbatim token (owner call delegated to this fix, 2026-12-04,
+ * fail-closed: a failed call's arguments are hidden rather than half-masked).
+ */
+export function dehydrateConfidentialJson(
+  text: string,
+  ruleSet: ConfidentialRuleSet,
+  mappings: ConfidentialPlaceholderMap,
+): DehydrateResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    if (text.includes('\\')) {
+      const decoded = text.replace(
+        JSON_ESCAPE_RE,
+        (_match, hex: string | undefined, short: string | undefined) =>
+          hex
+            ? String.fromCharCode(Number.parseInt(hex, 16))
+            : JSON_SHORT_ESCAPES[short ?? ''],
+      );
+      const probe = dehydrateConfidential(
+        decoded,
+        ruleSet,
+        createPlaceholderMap(),
+      );
+      if (probe.hits > 0) {
+        return {
+          text: escapeToken(text, mappings),
+          mappings,
+          hits: probe.hits,
+          classes: probe.classes,
+        };
+      }
+    }
+    return dehydrateConfidential(text, ruleSet, mappings);
+  }
+  const result = dehydrateConfidentialValue(parsed, ruleSet, mappings);
+  return {
+    text: result.changed ? JSON.stringify(result.value) : text,
+    mappings,
+    hits: result.hits,
+    classes: result.classes,
+  };
 }
 
 export function rehydrateConfidential(
