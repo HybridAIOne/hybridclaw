@@ -2,6 +2,68 @@
 
 ## Unreleased
 
+## [0.46.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.46.0) - 2026-12-04
+
+### Added
+
+- Attach original `.eml` files in web chat, including their embedded
+  attachments (#2402).
+- Set a model for a new scheduled task with `/schedule add --model <model>`
+  (#2432).
+- Review items, the total, and masked delivery details before approving a
+  supported WooCommerce checkout. If the order changes, the browser asks for
+  a fresh approval before submitting it (#2384).
+- Send mail and create drafts from connected IMAP mailboxes whose HybridAI
+  connector supports sending (#2406).
+- Use Perplexity or SearXNG as the web-search backend for `/second-opinion`
+  fact checks (#2411).
+
+### Changed
+
+- The web console loads pages on demand, reducing the JavaScript downloaded
+  at startup (#2404).
+- Web fetch reports publishers' article dates. For You editions use those
+  dates when describing stories as new and use saved editions to avoid
+  repeating topics (#2407, #2408).
+- The OpenAI and Anthropic HybridAI model flavours select GPT-6.1 Sol and
+  Claude Opus 5.5, respectively (#2431).
+
+### Fixed
+
+- Install ClawHub skills from publisher-qualified links even when multiple
+  publishers share a skill name, and see whether the installed copy is
+  enabled (#2409).
+- Preserve newer config files and their revision history when an older
+  client opens them. Use a client that supports the schema to edit them
+  (#2403).
+- Return the existing work ID when an agent repeats a background-work
+  request. Guard against stale updates that could undo a skill rollback,
+  mark a successful run as failed, or finish a replacement goal. Switching
+  chats closes the voice panel (#2401, #2405).
+- Use stable prompt-cache keys on applicable Codex requests, preserve images
+  and tool history on auxiliary Ollama requests, and route auxiliary OpenAI
+  calls to the Responses API (#2411).
+- Prevent caching of conversation history and improve credential and
+  confidential-data redaction in audit summaries and structured tool data
+  (#2412, #2427, #2429).
+- Strengthen sandbox mount validation, prevent new workspace-name collisions
+  between agents, and protect signed gateway-to-worker messages from being
+  used for the wrong purpose (#2428).
+
+### Upgrade notes
+
+- Host-mode workers filter inherited `*_KEY` variables and variables whose
+  names match stored secrets. Configure non-secret tool environment values in
+  the runtime env store with `/env set`. Configure credentials through the
+  runtime secret store and pass them through the tool's approved credential
+  route (#2427).
+- Upgrade the gateway and agent image together. Deployments with a pinned or
+  custom agent image need an image built from v0.46.0 for the updated signing
+  protocol (#2428).
+- Recovery for interrupted turns no longer accepts pre-v0.44 worker
+  checkpoints. If you have unfinished turns on an older installation,
+  recover them with v0.44 or v0.45 before upgrading.
+
 ## [0.45.3](https://github.com/HybridAIOne/hybridclaw/tree/v0.45.3) - 2026-12-01
 
 ### Changed
