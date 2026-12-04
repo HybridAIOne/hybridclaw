@@ -22,6 +22,15 @@ function signAuthPayload(
   return `${payloadSegment}.${signature}`;
 }
 
+const LAUNCH_AUDIENCE = 'https://console.example.com';
+
+function launchClaims(exp: number): Record<string, unknown> {
+  return {
+    typ: 'launch', aud: LAUNCH_AUDIENCE, jti: 'grant-1',
+    sub: 'user-1', exp, session_exp: exp + 3600,
+  };
+}
+
 function makeResponse() {
   const headers: Record<string, string | string[]> = {};
 
@@ -62,16 +71,14 @@ describe('gateway auth token helpers', () => {
     process.env.HYBRIDCLAW_AUTH_SECRET = 'unit-secret';
     const { verifyLaunchToken } = await import('../src/gateway/auth-token.ts');
     const token = signAuthPayload(
-      {
-        exp: Math.floor(Date.now() / 1000) + 60,
-        sub: 'user-1',
-      },
+      launchClaims(Math.floor(Date.now() / 1000) + 60),
       'unit-secret',
     );
 
-    expect(verifyLaunchToken(token)).toMatchObject({
+    expect(verifyLaunchToken(token, LAUNCH_AUDIENCE)).toMatchObject({
       sub: 'user-1',
     });
+    expect(() => verifyLaunchToken(token, 'https://other.example.com')).toThrow();
   });
 
   test('keeps device handoff passes and launch tokens apart', async () => {
@@ -88,13 +95,13 @@ describe('gateway auth token helpers', () => {
       sub: 'user-1',
       jti: 'pass-1',
     });
-    expect(() => verifyLaunchToken(pass)).toThrow();
+    expect(() => verifyLaunchToken(pass, LAUNCH_AUDIENCE)).toThrow();
 
     const launch = signAuthPayload(
-      { exp, sub: 'user-1', jti: 'pass-1', typ: 'launch' },
+      launchClaims(exp),
       'unit-secret',
     );
-    expect(verifyLaunchToken(launch)).toMatchObject({ sub: 'user-1' });
+    expect(verifyLaunchToken(launch, LAUNCH_AUDIENCE)).toMatchObject({ sub: 'user-1' });
     expect(() => verifyDeviceHandoffToken(launch)).toThrow();
     for (const payload of [
       { exp, jti: 'pass-1', typ: 'device-handoff' },
@@ -121,24 +128,18 @@ describe('gateway auth token helpers', () => {
     vi.setSystemTime(new Date('2026-03-17T12:00:00.000Z'));
     const { verifyLaunchToken } = await import('../src/gateway/auth-token.ts');
     const validToken = signAuthPayload(
-      {
-        exp: Math.floor(Date.now() / 1000) + 60,
-        sub: 'user-1',
-      },
+      launchClaims(Math.floor(Date.now() / 1000) + 60),
       'unit-secret',
     );
     const expiredToken = signAuthPayload(
-      {
-        exp: Math.floor(Date.now() / 1000) - 1,
-        sub: 'user-1',
-      },
+      launchClaims(Math.floor(Date.now() / 1000) - 1),
       'unit-secret',
     );
 
-    expect(() => verifyLaunchToken(`${validToken}x`)).toThrow(
+    expect(() => verifyLaunchToken(`${validToken}x`, LAUNCH_AUDIENCE)).toThrow(
       'Invalid or expired auth token.',
     );
-    expect(() => verifyLaunchToken(expiredToken)).toThrow(
+    expect(() => verifyLaunchToken(expiredToken, LAUNCH_AUDIENCE)).toThrow(
       'Invalid or expired auth token.',
     );
   });
