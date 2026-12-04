@@ -1,3 +1,4 @@
+import type { GatewayHealthResponse } from '@hybridclaw/contracts/gateway-health';
 /**
  * Gateway HTTP boundary — authenticates and validates every console/API route.
  *
@@ -609,7 +610,9 @@ const DISCORD_MEDIA_CACHE_ROOT_DISPLAY = '/discord-media-cache';
 const DISCORD_MEDIA_CACHE_DIR = path.resolve(
   path.join(DATA_DIR, 'discord-media-cache'),
 );
-const MAX_MEDIA_UPLOAD_BYTES = 20 * 1024 * 1024;
+// Streamed to disk, so a phone's video fits; only the disk bounds it.
+const MAX_MEDIA_UPLOAD_BYTES = 1024 * 1024 * 1024;
+const MAX_DICTATION_UPLOAD_BYTES = 20 * 1024 * 1024;
 const HYBRIDAI_SANDBOX_OPEN_PATH = '/hybridclaw/open';
 const LIVE_APP_BRIDGE_MAX_ARGS_BYTES = 64 * 1024;
 const LIVE_APP_BRIDGE_TIMEOUT_MS = 120_000;
@@ -692,6 +695,8 @@ const ALLOWED_MEDIA_UPLOAD_MIME_TYPES = new Set([
   'text/markdown',
   'text/plain',
   'text/xml',
+  // A phone sends a clip it recorded, for the agent to edit with ffmpeg.
+  'video/mp4',
 ]);
 
 type ApiChatRequestBody = GatewayChatRequestBody & { stream?: boolean };
@@ -3410,15 +3415,10 @@ function serveConsoleFile(
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Cross-Origin-Opener-Policy': 'same-origin',
-    // Some browsers apply frame-ancestors to PDF blob previews created here.
-    // X-Frame-Options keeps the console unframeable without blocking its blobs.
     'X-Frame-Options': 'DENY',
-    ...(isIndex
-      ? {
-          'Content-Security-Policy':
-            "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:",
-        }
-      : {}),
+    'Content-Security-Policy': isIndex
+      ? "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:"
+      : "frame-ancestors 'none'",
   });
   if (isIndex && options?.title) {
     const html = fs
@@ -3898,7 +3898,7 @@ async function handleApiMediaTranscription(
     return;
   }
 
-  const buffer = await readRequestBody(req, MAX_MEDIA_UPLOAD_BYTES);
+  const buffer = await readRequestBody(req, MAX_DICTATION_UPLOAD_BYTES);
   if (buffer.length === 0) {
     sendJson(res, 400, { error: 'Dictation recording is empty.' });
     return;
@@ -10265,19 +10265,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     }
 
     if (pathname === '/health' && method === 'GET') {
-      void getGatewayStatus({
-        includeCoworkerLiveness: false,
-        refreshProviderHealth: false,
-      }).then(
-        (status) => sendJson(res, 200, status),
-        (err) => {
-          logger.error({ err }, 'Health check failed');
-          sendJson(res, 503, {
-            status: 'error',
-            error: err instanceof Error ? err.message : String(err),
-          });
-        },
-      );
+      res.setHeader('Cache-Control', 'no-store');
+      sendJson(res, 200, {
+        status: 'ok',
+        webAuthConfigured: Boolean(WEB_API_TOKEN),
+      } satisfies GatewayHealthResponse);
       return;
     }
 

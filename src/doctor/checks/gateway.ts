@@ -1,10 +1,9 @@
-import { gatewayHealth } from '../../gateway/gateway-client.js';
+import { gatewayHealth, gatewayStatus } from '../../gateway/gateway-client.js';
 import {
   isPidRunning,
   readGatewayPid,
   removeGatewayPidFile,
 } from '../../gateway/gateway-lifecycle.js';
-import type { GatewayStatus } from '../../gateway/gateway-types.js';
 import { formatDuration } from '../../utils/text-format.js';
 import { restartGatewayFromDoctor } from '../gateway-repair.js';
 import type { DiagResult } from '../types.js';
@@ -13,7 +12,7 @@ import { makeResult, toErrorMessage } from '../utils.js';
 export async function checkGateway(): Promise<DiagResult[]> {
   const pidState = readGatewayPid();
   const pidRunning = Boolean(pidState && isPidRunning(pidState.pid));
-  let health: GatewayStatus | null = null;
+  let reachable = false;
   let apiError = '';
   const removeStalePidFix: NonNullable<DiagResult['fix']> = {
     summary: 'Remove the stale gateway PID file',
@@ -23,23 +22,28 @@ export async function checkGateway(): Promise<DiagResult[]> {
   };
 
   try {
-    health = await gatewayHealth();
+    await gatewayHealth();
+    reachable = true;
   } catch (error) {
     apiError = toErrorMessage(error);
   }
 
-  if (health && pidRunning) {
+  if (reachable && pidRunning) {
+    const status = await gatewayStatus().catch(() => null);
+    const details = status
+      ? `uptime ${formatDuration(status.uptime)}, ${status.sessions} session${status.sessions === 1 ? '' : 's'}`
+      : 'gateway reachable';
     return [
       makeResult(
         'gateway',
         'Gateway',
         'ok',
-        `PID ${pidState?.pid}, uptime ${formatDuration(health.uptime)}, ${health.sessions} session${health.sessions === 1 ? '' : 's'}`,
+        `PID ${pidState?.pid}, ${details}`,
       ),
     ];
   }
 
-  if (health && !pidRunning) {
+  if (reachable && !pidRunning) {
     return [
       makeResult(
         'gateway',

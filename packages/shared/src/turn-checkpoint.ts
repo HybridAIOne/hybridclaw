@@ -6,6 +6,7 @@
  * receipts without a start (denials/rejections) never authorize a later start.
  * File-backed results retain content digests so recovery selects the exact
  * bytes even when a provider reuses a call ID; replay grants no authority.
+ * A fresh turn may replace a journal that identifies a different run.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -14,7 +15,6 @@ import { isDeepStrictEqual } from 'node:util';
 import type { TokenUsageStats } from '@hybridclaw/contracts/token-usage';
 import type { FileBackedToolResult } from '@hybridclaw/contracts/tool-history';
 import { writeFileAtomic } from './atomic-write.ts';
-import { isRecord } from './primitive-values.ts';
 import { validateTokenUsage } from './token-usage.ts';
 import type { FileBackedToolResults, HistoryMessage } from './tool-history.ts';
 import { validateToolHistory } from './tool-history.ts';
@@ -97,6 +97,7 @@ export function readTurnCheckpoint(
   workspaceRoot: string,
   sessionId: string,
   maxBytes = Infinity,
+  expectedTurnId?: string,
 ): TurnCheckpointData | null {
   const file = turnCheckpointPath(workspaceRoot, sessionId);
   let raw: string;
@@ -128,28 +129,20 @@ export function readTurnCheckpoint(
     throw error;
   }
   const data: TurnCheckpointData = JSON.parse(raw);
+  if (
+    expectedTurnId !== undefined &&
+    data?.version === 1 &&
+    typeof data.turnId === 'string' &&
+    data.turnId &&
+    data.turnId !== expectedTurnId
+  )
+    return null;
   checkpointOutput(data);
   return data;
 }
 
 function callKey(messageIndex: number, id: string | undefined): string {
   return JSON.stringify([messageIndex, id]);
-}
-
-// compat: remove after v0.46 once pre-v0.44 checkpoints have been migrated.
-function readVersionOneUsage(value: unknown): TokenUsageStats {
-  if (!isRecord(value)) return validateTokenUsage(value);
-  const usage = { modelRetries: 0, ...value };
-  if (Array.isArray(value.modelUsage)) {
-    Object.assign(usage, {
-      modelUsage: value.modelUsage.map((call: unknown) =>
-        isRecord(call) && isRecord(call.usage)
-          ? { ...call, usage: { modelRetries: 0, ...call.usage } }
-          : call,
-      ),
-    });
-  }
-  return validateTokenUsage(usage);
 }
 
 export function checkpointOutput(
@@ -249,7 +242,7 @@ export function checkpointOutput(
     ...(spilledIds.size ? { spilledToolCallIds: [...spilledIds] } : {}),
     ...(data.tokenUsage === undefined
       ? {}
-      : { tokenUsage: readVersionOneUsage(data.tokenUsage) }),
+      : { tokenUsage: validateTokenUsage(data.tokenUsage) }),
   };
 }
 
@@ -278,12 +271,16 @@ export class TurnCheckpoint {
 
   constructor(workspaceRoot: string, sessionId: string, turnId: string) {
     this.file = turnCheckpointPath(workspaceRoot, sessionId);
-    const previous = readTurnCheckpoint(workspaceRoot, sessionId);
+    const previous = readTurnCheckpoint(
+      workspaceRoot,
+      sessionId,
+      Infinity,
+      turnId,
+    );
     // Routing may try another provider before any tool was proposed.
-    this.recovered =
-      previous?.turnId === turnId && previous.messages.length
-        ? checkpointOutput(previous)
-        : null;
+    this.recovered = previous?.messages.length
+      ? checkpointOutput(previous)
+      : null;
     this.data = { version: 1, turnId, messages: [], started: [] };
     if (!this.recovered) this.persist();
   }

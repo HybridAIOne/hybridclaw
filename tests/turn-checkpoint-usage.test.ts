@@ -75,7 +75,7 @@ test('recovers known usage without tool calls and keeps snapshots separate from 
   ).not.toHaveProperty('tokenUsage');
 });
 
-test('recovers a v0.43 checkpoint without retry counters and replaces it on the next run', () => {
+test('refuses recovery of a pre-v0.44 checkpoint and replaces it for a fresh run', () => {
   const root = temp();
   new TurnCheckpoint(root, 'usage', 'run-a');
   const file = turnCheckpointPath(root, 'usage');
@@ -103,11 +103,8 @@ test('recovers a v0.43 checkpoint without retry counters and replaces it on the 
     }),
   );
 
-  expect(checkpointOutput(readTurnCheckpoint(root, 'usage')!).tokenUsage)
-    .toMatchObject({
-      modelRetries: 0,
-      modelUsage: [{ usage: { modelRetries: 0 } }],
-    });
+  expect(() => readTurnCheckpoint(root, 'usage')).toThrow();
+  expect(() => new TurnCheckpoint(root, 'usage', 'run-a')).toThrow();
   const next = new TurnCheckpoint(root, 'usage', 'run-b');
   expect(next.recovered).toBeNull();
   next.usage(usage());

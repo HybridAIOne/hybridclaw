@@ -12166,6 +12166,9 @@ export async function handleGatewayCommand(
       }
 
       case 'schedule':
+        // `add --model` checks the model against the catalog, which a fresh gateway has not read yet.
+        if (req.args.includes('--model'))
+          await refreshAvailableModelCatalogs({ includeHybridAI: true });
         return handleScheduleCommand(req, session);
 
       case 'todo':

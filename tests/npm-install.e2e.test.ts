@@ -350,12 +350,22 @@ describe.skipIf(!NPM_E2E)('npm install user journey', () => {
 
   // ── Gateway serves content from npm-installed package ───────────────
 
-  test('/health returns ok with semver version', async () => {
-    const res = await fetch(`${GATEWAY_URL}/health`, {
+  test('public health is minimal and authenticated status reports the version', async () => {
+    const health = await fetch(`${GATEWAY_URL}/health`, {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { status: string; version: string };
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({
+      status: 'ok',
+      webAuthConfigured: true,
+    });
+
+    const status = await fetch(`${GATEWAY_URL}/api/status`, {
+      headers: { Authorization: `Bearer ${WEB_API_TOKEN}` },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    expect(status.status).toBe(200);
+    const body = (await status.json()) as { status: string; version: string };
     expect(body.status).toBe('ok');
     expect(body.version).toMatch(/^\d+\.\d+\.\d+/);
   });

@@ -15,12 +15,14 @@
  * Notes are signed with the per-worker IPC secret (ipc-input-auth.js) over a
  * body that names the request and the note, so a note written by the agent's
  * own tools, or copied from another request, is dropped, never shown to the
- * model as the user's words. NOT the follow-up input file: a note never starts
- * a turn.
+ * model as the user's words. NOT the follow-up input file: a note is signed in
+ * its own MAC domain, so it never verifies as `input.json` and never starts a
+ * turn.
  */
 import {
   decodeAuthenticatedInput,
   encodeAuthenticatedInput,
+  IPC_MAC_PURPOSES,
 } from './ipc-input-auth.ts';
 
 export interface SteerNote {
@@ -61,6 +63,7 @@ export function encodeSteerNote(
       id: note.id,
       content: note.content,
     }),
+    IPC_MAC_PURPOSES.steerNote,
   );
 }
 
@@ -70,7 +73,11 @@ export function decodeSteerNote(
   requestId: string,
   raw: string,
 ): SteerNote | null {
-  const decoded = decodeAuthenticatedInput(secret, raw);
+  const decoded = decodeAuthenticatedInput(
+    secret,
+    raw,
+    IPC_MAC_PURPOSES.steerNote,
+  );
   if (decoded.status !== 'ok') return null;
   let body: { requestId?: unknown; id?: unknown; content?: unknown } | null;
   try {

@@ -11,6 +11,7 @@ import type {
 import {
   decodeAuthenticatedInput,
   encodeAuthenticatedInput,
+  IPC_MAC_PURPOSES,
 } from './ipc-input-auth.ts';
 
 export type { FileWriteGuardContext, FileWriteGuardReceipt };
@@ -21,7 +22,7 @@ export interface FileWriteGuardRequest {
   fileWriteGuardSessionId?: string;
 }
 
-const PURPOSE = 'hybridclaw-file-write-review-v1';
+const PURPOSE = IPC_MAC_PURPOSES.fileWriteReview;
 
 export function encodeFileWriteGuardContext(
   secret: string,

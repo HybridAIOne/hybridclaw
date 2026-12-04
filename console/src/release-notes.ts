@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.45.3',
+  version: '0.46.0',
   highlights: [
-    'Clearer browser takeover status',
-    'More reliable channel restarts',
-    'Cancel pending sign-ins',
-    'Recover unread chat turns',
+    'Attach original emails in chat',
+    'Choose a model per scheduled task',
+    'Review browser orders before purchase',
+    'Send from connected IMAP mailboxes',
   ],
 } as const;
 

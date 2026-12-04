@@ -63,16 +63,22 @@ test('an app switches the agent between model flavours', async () => {
     await load();
   offered.models = [
     'hybridai/gpt-6-luna',
-    'hybridai/anthropic/claude-haiku-5-5',
+    'hybridai/gpt-6.1-sol',
+    'hybridai/anthropic/claude-opus-5-5',
     'hybridai/mistral/mistral-large-latest',
     'hybridai/melious/glm-5.3-flash',
   ];
 
+  // The runtime's default model is no flavour: a flavour names the model it runs.
   expect((await send('/flavour --json')).json).toEqual({
     version: 1,
-    flavour: 'openai',
+    flavour: null,
     model: 'gpt-6-luna',
     available: ['openai', 'anthropic', 'mistral', 'eu'],
+  });
+  expect((await send('/flavour set openai --json')).json).toMatchObject({
+    flavour: 'openai',
+    model: 'hybridai/gpt-6.1-sol',
   });
 
   // A model pinned in this chat would win over the agent's; setting a flavour
@@ -86,7 +92,7 @@ test('an app switches the agent between model flavours', async () => {
   expect(effectiveModel()).toBe('hybridai/melious/glm-5.3-flash');
 
   await send('/flavour set Anthropic --json');
-  expect(effectiveModel()).toBe('hybridai/anthropic/claude-haiku-5-5');
+  expect(effectiveModel()).toBe('hybridai/anthropic/claude-opus-5-5');
 
   await send('/flavour set mistral --json');
   expect(effectiveModel()).toBe('hybridai/mistral/mistral-large-latest');
@@ -94,7 +100,10 @@ test('an app switches the agent between model flavours', async () => {
 
 test('a flavour HybridAI does not offer yet is refused and the agent stays', async () => {
   const { send, effectiveModel } = await load();
-  offered.models = ['hybridai/gpt-6-luna', 'hybridai/anthropic/claude-haiku-5-5'];
+  offered.models = [
+    'hybridai/gpt-6.1-sol',
+    'hybridai/anthropic/claude-opus-5-5',
+  ];
 
   expect((await send('/flavour --json')).json).toMatchObject({
     available: ['openai', 'anthropic'],

@@ -56,7 +56,7 @@ const CUSTOMER_CHANNEL_RE =
 const IRREVERSIBLE_RE =
   /\b(rm\s+-rf|delete|destroy|drop\s+table|truncate|erase|wipe|terminate|cancel|void|refund|charge|transfer|revoke|disable|force\s+push|git\s+push\s+--force)\b/i;
 const PRODUCTION_RE =
-  /\b(prod|production|live|deploy|release|billing|payment|payroll|invoice|database|migration|customer\s+data)\b/i;
+  /\b(prod|production|live|deploy|(?<!\b(?:os|lsb)-)release|billing|payment|payroll|invoice|database|migration|customer\s+data)\b/i;
 const SECRET_RE =
   /\b(secret|token|password|credential|api[_ -]?key|private[_ -]?key|\.env|ssh\/|\/etc\/)\b/i;
 

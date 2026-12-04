@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { encodeAuthenticatedInput } from '@hybridclaw/shared/ipc-input-auth';
+import { encodeAuthenticatedInput, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
 import { IPC_RECONCILE_INTERVAL_MS } from '@hybridclaw/shared/ipc-wakeup';
 import { mockIpcWatcher } from './helpers/ipc-watcher.js';
@@ -31,7 +31,7 @@ async function reader(direction: 'input' | 'output' | 'health') {
     input: {
       wait: () => worker.waitForInput(10_000),
       name: 'input.json',
-      payload: encodeAuthenticatedInput('test-key', JSON.stringify(input)),
+      payload: encodeAuthenticatedInput('test-key', JSON.stringify(input), IPC_MAC_PURPOSES.input),
       expected: input,
     },
     output: {

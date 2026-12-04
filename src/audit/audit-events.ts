@@ -435,7 +435,8 @@ export function emitToolExecutionAuditEvents(input: {
           ? { errorCode: execution.errorCode }
           : {}),
         blocked: Boolean(execution.blocked),
-        resultSummary: summarizeToolResult(execution.result || ''),
+        // Same redacted text as the preview: the summary is hash-chained too.
+        resultSummary: summarizeToolResult(result),
         resultPreview: truncateAuditText(
           result,
           toolResultsConfig?.maxChars ?? 4_000,

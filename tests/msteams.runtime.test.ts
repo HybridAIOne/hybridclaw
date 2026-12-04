@@ -1152,6 +1152,68 @@ describe('Microsoft Teams runtime webhook adapter', () => {
     );
   });
 
+  test('keeps the turn open until a send that borrowed its context finishes', async () => {
+    let finishSend = () => {};
+    const sendGate = new Promise<void>((resolve) => {
+      finishSend = resolve;
+    });
+    sendChunkedReplyMock.mockImplementation((async (params: {
+      turnContext: { responded?: boolean };
+    }) => {
+      await sendGate;
+      params.turnContext.responded = true;
+    }) as () => Promise<void>);
+    processMock.mockImplementation(
+      async (_req, _res, logic: (context: unknown) => Promise<void>) => {
+        const { proxy, revoke } = Proxy.revocable(
+          {
+            activity: {
+              type: 'message',
+              text: 'hello',
+              id: 'incoming-1',
+              channelId: 'msteams',
+              from: { id: 'user-id', name: 'User' },
+              serviceUrl: 'https://smba.trafficmanager.net/de/tenant-id/',
+              conversation: { id: 'conversation-123', conversationType: 'personal' },
+              recipient: { id: 'bot-id' },
+            },
+            sendActivity: vi.fn(async () => ({ id: 'reply-1' })),
+            turnState: new Map(),
+          },
+          {},
+        );
+        try {
+          await logic(proxy);
+        } finally {
+          revoke();
+        }
+      },
+    );
+
+    const runtime = await importRuntime();
+    let send: Promise<unknown> | undefined;
+    runtime.initMSTeams(
+      vi.fn(async (sessionId: string) => {
+        send = runtime.sendToActiveMSTeamsSession({ sessionId, text: 'later' });
+      }),
+      vi.fn(async () => {}),
+    );
+
+    const turn = runtime.handleMSTeamsWebhook(
+      makeRequest({ type: 'message', text: 'hello' }),
+      makeResponse(),
+    );
+    await vi.waitFor(() => expect(sendChunkedReplyMock).toHaveBeenCalled());
+    finishSend();
+    await turn;
+
+    await expect(send).resolves.toEqual({
+      attachmentCount: 0,
+      channelId: expect.any(String),
+    });
+    expect(runtime.hasActiveMSTeamsSession('teams:dm:user')).toBe(false);
+  });
+
   test('logs when sending the Teams turn failure notice fails', async () => {
     processMock.mockResolvedValue(undefined);
 

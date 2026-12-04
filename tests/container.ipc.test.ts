@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { encodeAuthenticatedInput } from '@hybridclaw/shared/ipc-input-auth';
+import { encodeAuthenticatedInput, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
 import type { ContainerOutput } from '../container/src/types.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
@@ -67,6 +67,7 @@ test.each([
         encodeAuthenticatedInput(
           WORKER_SECRET,
           JSON.stringify({ sessionId: 'session-a', messages: [], visualMediaAllowed: false, primaryModelSupportsVisualMedia: true }),
+          IPC_MAC_PURPOSES.input,
         ),
       ),
     expected: { sessionId: 'session-a', visualMediaAllowed: false, primaryModelSupportsVisualMedia: true },
@@ -122,6 +123,7 @@ test.each([5_000, 5_010, 5_030])(
           encodeAuthenticatedInput(
             WORKER_SECRET,
             JSON.stringify({ sessionId: 'session-a', messages: [] }),
+            IPC_MAC_PURPOSES.input,
           ),
         );
         watcher.notify();

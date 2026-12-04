@@ -3291,19 +3291,17 @@ async function createAndRedeemMobileChatQr(params: {
 
 describe('gateway HTTP server', () => {
   test('starts the HTTP server and serves the health endpoint without auth', async () => {
-    const state = await importFreshHealth();
-    const req = makeRequest({ url: '/health' });
+    const state = await importFreshHealth({ webApiToken: 'test-key' });
+    const req = makeRequest({ url: '/health', noAuth: true });
     const res = makeResponse();
 
     state.handler(req as never, res as never);
     await vi.waitFor(() => expect(res.statusCode).toBe(200));
 
     expect(state.listenArgs).toEqual({ host: '127.0.0.1', port: 9090 });
-    expect(state.getGatewayStatus).toHaveBeenCalledWith({
-      includeCoworkerLiveness: false,
-      refreshProviderHealth: false,
-    });
-    expect(JSON.parse(res.body)).toEqual({ status: 'ok', sessions: 2 });
+    expect(state.getGatewayStatus).not.toHaveBeenCalled();
+    expect(res.headers['Cache-Control']).toBe('no-store');
+    expect(JSON.parse(res.body)).toEqual({ status: 'ok', webAuthConfigured: true });
   });
 
   test('issues a local web-session cookie for loopback console pages when WEB_API_TOKEN is unset', async () => {
@@ -3367,8 +3365,8 @@ describe('gateway HTTP server', () => {
       expect(res.headers['Content-Security-Policy']).toContain(
         "frame-src 'self' blob:",
       );
-      expect(res.headers['Content-Security-Policy']).not.toContain(
-        'frame-ancestors',
+      expect(res.headers['Content-Security-Policy']).toContain(
+        "frame-ancestors 'none'",
       );
     }
   });
@@ -7040,6 +7038,7 @@ describe('gateway HTTP server', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
+    expect(res.headers['Content-Security-Policy']).toContain("frame-ancestors 'none'");
     expect(res.body).toContain('<h1>Admin</h1>');
   });
 
@@ -13942,6 +13941,38 @@ describe('gateway HTTP server', () => {
     });
   });
 
+  test('accepts MP4 uploads so the agent can edit a video the user sent', async () => {
+    const dataDir = makeTempDataDir();
+    const state = await importFreshHealth({ dataDir });
+    const req = makeRequest({
+      method: 'POST',
+      url: '/api/media/upload',
+      headers: {
+        'content-type': 'video/mp4',
+        'x-hybridclaw-filename': encodeURIComponent('clip.mp4'),
+      },
+      // Larger than the old 20 MiB cap: a phone sends its recording as is.
+      body: Buffer.alloc(25 * 1024 * 1024, 1),
+    });
+    const res = makeResponse();
+
+    state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
+
+    expect(res.statusCode).toBe(200);
+    const media = JSON.parse(res.body).media as { path: string };
+    expect(media).toMatchObject({
+      filename: 'clip.mp4',
+      mimeType: 'video/mp4',
+      sizeBytes: 25 * 1024 * 1024,
+    });
+    const storedPath = path.join(
+      dataDir,
+      media.path.replace(/^\/uploaded-media-cache/, 'uploaded-media-cache'),
+    );
+    expect(fs.statSync(storedPath).size).toBe(25 * 1024 * 1024);
+  });
+
   test('rejects unsupported upload media types like text/html', async () => {
     const dataDir = makeTempDataDir();
     const state = await importFreshHealth({ dataDir });
@@ -13996,7 +14027,7 @@ describe('gateway HTTP server', () => {
     expect(state.consumeGatewayMediaUploadQuota).toHaveBeenCalledWith({
       key: 'gateway-token',
       bytes: 'png-bytes'.length,
-      limitBytes: 100 * 1024 * 1024,
+      limitBytes: 1024 * 1024 * 1024,
     });
     expect(res.statusCode).toBe(429);
     expect(res.headers['Retry-After']).toBe('12');
@@ -14066,7 +14097,7 @@ describe('gateway HTTP server', () => {
     expect(state.consumeGatewayMediaUploadQuota).toHaveBeenCalledWith({
       key: 'grant:user-7',
       bytes: 8,
-      limitBytes: 100 * 1024 * 1024,
+      limitBytes: 1024 * 1024 * 1024,
     });
     const generic = await upload(grant, 'PK', {
       'x-hybridclaw-filename': 'skill.zip',

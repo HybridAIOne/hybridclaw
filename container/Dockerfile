@@ -45,7 +45,7 @@ RUN --mount=type=cache,target=/root/.npm \
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    ripgrep git curl python3 python3-pip python3-venv python-is-python3 unzip file poppler-utils qpdf pandoc \
+    ripgrep git curl python3 python3-pip python3-venv python-is-python3 unzip file ffmpeg poppler-utils qpdf pandoc \
     build-essential procps
 
 # uv installs the Python versions and project environments coding tasks need;

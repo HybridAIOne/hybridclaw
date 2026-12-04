@@ -229,6 +229,7 @@ test('tool result audit keeps a redacted preview and no full copy by default', a
         result: [
           'prefix sk-test-ABCDEFGHIJKLMNOP1234567890',
           'https://example.com/callback?token=opaque-query-token',
+          'https://bucket.example.com/o?X-Amz-Signature=3f9a7c1e5b2d8f4a6c0e&signature=Zk3PqR8sT1uV5wX9yA2b',
           'unknown Aa1Bb2Cc3Dd4Ee5Ff6Gg7Hh8Ii9Jj0Kk1',
           'x'.repeat(5000),
         ].join(' '),
@@ -255,6 +256,19 @@ test('tool result audit keeps a redacted preview and no full copy by default', a
   );
   expect(payload.resultPreview).toContain('token=***REDACTED***');
   expect(payload.resultPreview).toContain('***HIGH_ENTROPY_SECRET_REDACTED***');
+  // The summary is hash-chained too, so it is cut from the redacted text.
+  for (const leaked of [
+    'sk-test-ABCDEFGHIJKLMNOP1234567890',
+    'opaque-query-token',
+    '3f9a7c1e5b2d8f4a6c0e',
+    'Zk3PqR8sT1uV5wX9yA2b',
+    'Aa1Bb2Cc3Dd4Ee5Ff6Gg7Hh8Ii9Jj0Kk1',
+  ]) {
+    expect(payload.resultSummary).not.toContain(leaked);
+    expect(payload.resultPreview).not.toContain(leaked);
+  }
+  expect(payload.resultPreview.startsWith(payload.resultSummary.slice(0, -3)))
+    .toBe(true);
 });
 
 test('tool result audit keeps the full redacted result only in full mode', async () => {
