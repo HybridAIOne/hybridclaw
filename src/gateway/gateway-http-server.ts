@@ -297,7 +297,6 @@ import {
   DEVICE_TOKEN_PATH,
   handleAdminDeviceRoute,
   handleDeviceGrantRoute,
-  isOwnerDeviceToken,
   parseAdminDeviceUserCode,
 } from './device-grants.js';
 import {
@@ -322,6 +321,7 @@ import {
 import {
   createGatewayAdminToken,
   getGatewayAdminTokens,
+  isOwnerDeviceToken,
   revokeGatewayAdminToken,
 } from './gateway-admin-tokens.js';
 import {
@@ -2497,11 +2497,6 @@ function isAdminPath(pathname: string): boolean {
   return pathname === '/api/admin' || pathname.startsWith('/api/admin/');
 }
 
-function hasFullApiTokenWildcard(context: ResolvedAuthContext): boolean {
-  if (context.kind !== 'apiToken') return false;
-  return collectAdminActionClaims(context.payload)?.has('*') === true;
-}
-
 /**
  * Agent ids an API token is restricted to, or `null` for any non-token caller
  * and for tokens without an `agentIds` claim.
@@ -2533,15 +2528,18 @@ function isAgentScopedTokenRouteAllowed(
   );
 }
 
-function isApiTokenAllowedForRoute(
+// A scoped session (one with RBAC claims) gets the API-token rule on every
+// /api route (invariants audit S5, 2026-12-04): an unmapped route needs `*`.
+function isScopedCallerAllowedForRoute(
   context: ResolvedAuthContext,
   pathname: string,
   method: string,
 ): boolean {
-  if (context.kind !== 'apiToken') return true;
+  const claims = collectAdminActionClaims(context.payload);
+  if (context.kind !== 'apiToken' && !claims) return true;
   const action = resolveAdminRbacAction(pathname, method);
   if (!isAgentScopedTokenRouteAllowed(context, pathname, action)) return false;
-  if (!action) return hasFullApiTokenWildcard(context);
+  if (!action) return claims?.has('*') === true;
   return isAdminActionAllowed(context.payload, action);
 }
 
@@ -2570,27 +2568,17 @@ function enforceAdminRouteRbac(
     sendJson(res, 404, { error: 'Not Found' });
     return false;
   }
-  if (authContext.kind === 'apiToken') {
-    if (!isAgentScopedTokenRouteAllowed(authContext, pathname, action)) {
-      sendJson(res, 403, { error: 'Forbidden for agent-scoped token.' });
-      return false;
-    }
-    if (!action && hasFullApiTokenWildcard(authContext)) return true;
-    if (!action) {
-      sendJson(res, 403, { error: 'Forbidden.' });
-      return false;
-    }
-    if (shouldDeferAdminRbacToHandler(pathname, action)) return true;
-    if (isAdminRouteActionAllowed(authContext, action)) return true;
-    sendJson(res, 403, { error: 'Forbidden.' });
+  if (!isAgentScopedTokenRouteAllowed(authContext, pathname, action)) {
+    sendJson(res, 403, { error: 'Forbidden for agent-scoped token.' });
     return false;
   }
-  if (!isAdminPath(pathname)) return true;
+  // Unscoped sessions are full admins by design. Scoped sessions and API
+  // tokens share one rule on every /api route (invariants audit S5,
+  // 2026-12-04, fail closed): a route the resolver does not map needs `*`.
+  const claims = collectAdminActionClaims(authContext.payload);
+  if (authContext.kind !== 'apiToken' && !claims) return true;
   if (!action) {
-    // Deny by default: an admin route the resolver does not map stays closed
-    // to scoped sessions; unscoped sessions are full admins by design.
-    const claims = collectAdminActionClaims(authContext.payload);
-    if (!claims || claims.has('*')) return true;
+    if (claims?.has('*')) return true;
     sendJson(res, 403, { error: 'Forbidden.' });
     return false;
   }
@@ -4371,7 +4359,11 @@ function handleApiAgentAvatar(
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'GET',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -5006,6 +4998,7 @@ async function handleApiAdminTokenCreate(
     createGatewayAdminToken({
       body,
       audit: resolveAdminTokenAuditContext(req, authContext),
+      minter: authContext.payload,
     }),
   );
 }
@@ -7617,7 +7610,11 @@ async function handleApiArtifact(
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'GET',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -8500,7 +8497,11 @@ async function handleApiAppBridgeTool(
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'POST')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'POST',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -8574,7 +8575,11 @@ async function handleApiAppView(
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'GET',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;

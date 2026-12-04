@@ -58,6 +58,7 @@ describe('gateway auth token helpers', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       'unit-secret',
     );
@@ -117,6 +118,7 @@ describe('gateway auth token helpers', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       'unit-secret',
     );
@@ -124,6 +126,7 @@ describe('gateway auth token helpers', () => {
       {
         exp: Math.floor(Date.now() / 1000) - 1,
         sub: 'user-1',
+        typ: 'launch',
       },
       'unit-secret',
     );

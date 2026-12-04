@@ -20,6 +20,7 @@ async function importDeviceGrants() {
   const grants = await import('../src/gateway/device-grants.ts');
   const registry = await import('../src/security/api-tokens.ts');
   const rbac = await import('../src/security/admin-rbac.ts');
+  const tokens = await import('../src/gateway/gateway-admin-tokens.ts');
   const start = (now = T0) =>
     grants.startDeviceGrant({
       clientName: 'HybridClaw for iPhone',
@@ -27,7 +28,7 @@ async function importDeviceGrants() {
       origin: ORIGIN,
       now,
     });
-  return { grants, recordAuditEvent, registry, rbac, start };
+  return { grants, recordAuditEvent, registry, rbac, start, tokens };
 }
 
 function signPass(
@@ -103,6 +104,7 @@ describe('device authorization grants', () => {
       userCode: typed,
       approve: true,
       audit: AUDIT,
+      minter: null,
       now: T0 + 3000,
     });
     expect(() =>
@@ -110,6 +112,7 @@ describe('device authorization grants', () => {
         userCode: started.user_code,
         approve: false,
         audit: AUDIT,
+        minter: null,
         now: T0 + 3500,
       }),
     ).toThrow(expect.objectContaining({ statusCode: 409 }));
@@ -148,6 +151,7 @@ describe('device authorization grants', () => {
       userCode: denied.user_code,
       approve: false,
       audit: AUDIT,
+      minter: null,
       now: T0,
     });
     expect(grants.pollDeviceGrant(denied.device_code, T0 + 6000).body).toEqual({
@@ -163,6 +167,7 @@ describe('device authorization grants', () => {
         userCode: late.user_code,
         approve: true,
         audit: AUDIT,
+        minter: null,
         now: T0 + 600_000,
       }),
     ).toThrow(expect.objectContaining({ statusCode: 404 }));
@@ -232,7 +237,7 @@ describe('device authorization grants', () => {
 
   test("a signed pass becomes one owner's token, once", async () => {
     vi.stubEnv('HYBRIDCLAW_AUTH_SECRET', 'handoff-secret');
-    const { grants, recordAuditEvent, registry, rbac } =
+    const { grants, recordAuditEvent, registry, rbac, tokens } =
       await importDeviceGrants();
     const redeem = (handoff: unknown) =>
       grants.redeemDeviceHandoff({
@@ -252,7 +257,7 @@ describe('device authorization grants', () => {
         owner: true,
       },
     });
-    expect(grants.isOwnerDeviceToken(verified?.claims)).toBe(true);
+    expect(tokens.isOwnerDeviceToken(verified?.claims)).toBe(true);
     expect(
       rbac.isAdminActionAllowed(verified?.claims ?? null, 'chat.history'),
     ).toBe(true);
@@ -289,16 +294,17 @@ describe('device authorization grants', () => {
   });
 
   test('a code-paired device is not the owner', async () => {
-    const { grants, registry, start } = await importDeviceGrants();
+    const { grants, registry, start, tokens } = await importDeviceGrants();
     const started = start(Date.now());
     grants.decideDeviceGrant({
       userCode: started.user_code,
       approve: true,
       audit: AUDIT,
+      minter: null,
     });
     const token = grants.pollDeviceGrant(started.device_code).body.access_token;
     expect(
-      grants.isOwnerDeviceToken(registry.verifyApiToken(token)?.claims),
+      tokens.isOwnerDeviceToken(registry.verifyApiToken(token)?.claims),
     ).toBe(false);
   });
 
