@@ -13918,6 +13918,38 @@ describe('gateway HTTP server', () => {
     });
   });
 
+  test('accepts MP4 uploads so the agent can edit a video the user sent', async () => {
+    const dataDir = makeTempDataDir();
+    const state = await importFreshHealth({ dataDir });
+    const req = makeRequest({
+      method: 'POST',
+      url: '/api/media/upload',
+      headers: {
+        'content-type': 'video/mp4',
+        'x-hybridclaw-filename': encodeURIComponent('clip.mp4'),
+      },
+      // Larger than the old 20 MiB cap: a phone sends its recording as is.
+      body: Buffer.alloc(25 * 1024 * 1024, 1),
+    });
+    const res = makeResponse();
+
+    state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
+
+    expect(res.statusCode).toBe(200);
+    const media = JSON.parse(res.body).media as { path: string };
+    expect(media).toMatchObject({
+      filename: 'clip.mp4',
+      mimeType: 'video/mp4',
+      sizeBytes: 25 * 1024 * 1024,
+    });
+    const storedPath = path.join(
+      dataDir,
+      media.path.replace(/^\/uploaded-media-cache/, 'uploaded-media-cache'),
+    );
+    expect(fs.statSync(storedPath).size).toBe(25 * 1024 * 1024);
+  });
+
   test('rejects unsupported upload media types like text/html', async () => {
     const dataDir = makeTempDataDir();
     const state = await importFreshHealth({ dataDir });
@@ -13978,9 +14010,13 @@ describe('gateway HTTP server', () => {
     expect(JSON.parse(res.body)).toEqual({
       error: 'Media upload quota exceeded. Try again later.',
     });
-    expect(fs.existsSync(path.join(dataDir, 'uploaded-media-cache'))).toBe(
-      false,
-    );
+    const cacheDir = path.join(dataDir, 'uploaded-media-cache');
+    const kept = fs.existsSync(cacheDir)
+      ? fs
+          .readdirSync(cacheDir, { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+      : [];
+    expect(kept).toEqual([]);
   });
 
   test('transcribes authenticated webchat dictation without storing media', async () => {
