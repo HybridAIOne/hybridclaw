@@ -11,6 +11,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { callOpenAICompatibleModel } from '../src/gateway/openai-compatible-model.js';
 import { callAuxiliaryModel } from '../src/providers/auxiliary.js';
+import { resolveTaskModelPolicy } from '../src/providers/task-routing.js';
 import { useCleanMocks } from './test-utils.js';
 
 vi.mock('../src/providers/task-routing.js', async (importOriginal) => ({
@@ -355,5 +356,54 @@ describe('gateway Responses callers', () => {
     expect(bodies[0]?.input).toEqual(
       messages.flatMap(convertMessageToResponsesInput),
     );
+  });
+
+  it('dispatches auxiliary openai provider calls to the Responses API', async () => {
+    vi.mocked(resolveTaskModelPolicy).mockResolvedValueOnce({
+      provider: 'openai',
+      baseUrl: 'https://api.example.com/v1',
+      apiKey: 'test-key',
+      requestHeaders: {},
+      isLocal: false,
+      model: 'openai/gpt-5.4-mini',
+      chatbotId: '',
+      maxTokens: 512,
+    });
+    const urls: string[] = [];
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        urls.push(String(input));
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return new Response(
+          JSON.stringify({
+            id: 'resp_openai_1',
+            output: [
+              {
+                type: 'message',
+                content: [{ type: 'output_text', text: 'ok-openai' }],
+              },
+            ],
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
+
+    const result = await callAuxiliaryModel({
+      task: 'compression',
+      messages: [{ role: 'user', content: 'Summarize.' }],
+      allowFallback: false,
+    });
+
+    expect(result.content).toBe('ok-openai');
+    expect(urls).toEqual(['https://api.example.com/v1/responses']);
+    expect(bodies[0]).toMatchObject({
+      model: 'gpt-5.4-mini',
+      max_output_tokens: 512,
+      include: ['reasoning.encrypted_content'],
+      prompt_cache_key: 'hybridclaw-aux-compression',
+    });
   });
 });

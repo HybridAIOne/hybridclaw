@@ -3,8 +3,9 @@
  * and ordered fallback candidates (local → remote → session) for a text
  * auxiliary call, respecting `allowFallback: false` and provider health probes.
  *
- * NOT the HTTP client (`auxiliary-transport.ts`) or retry/telemetry wrapper
- * (`auxiliary.ts`); this module never issues model completions itself.
+ * NOT the per-provider HTTP callers (`hybridai.ts`, `anthropic.ts`,
+ * `openai.ts`, `local-ollama.ts`, `openai-compat-text.ts`) or retry/telemetry
+ * wrapper (`auxiliary.ts`); this module never issues model completions itself.
  */
 import { getProviderContextError } from '@hybridclaw/shared/provider-context';
 import { resolveProviderRequestMaxTokens } from '@hybridclaw/shared/request-max-tokens';
@@ -19,7 +20,7 @@ import {
   errorMessage,
   type RuntimeProvider,
   serializeAuxiliaryError,
-} from './auxiliary-types.js';
+} from './auxiliary-http.js';
 import {
   resolveModelProvider,
   resolveModelRuntimeCredentials,

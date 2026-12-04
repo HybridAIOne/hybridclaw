@@ -1,11 +1,12 @@
 /**
  * Gateway auxiliary model entry point — runs non-agent helper tasks (judges,
- * summaries, titles, second-opinion, routing) with routing-trace telemetry and
- * ordered fallback retries.
+ * summaries, titles, second-opinion, routing) with routing-trace telemetry,
+ * typed per-provider dispatch, and ordered fallback retries.
  *
- * Provider selection lives in `auxiliary-routing.ts` and HTTP transports live
- * in `auxiliary-transport.ts`. NOT the worker-side auxiliary router
- * (`container/src/providers/auxiliary.ts`).
+ * Provider selection lives in `auxiliary-routing.ts`, and each provider module
+ * (`hybridai.ts`, `anthropic.ts`, `openai.ts`, `local-ollama.ts`,
+ * `openai-compat-text.ts`) owns its own HTTP text caller. NOT the worker-side
+ * auxiliary router (`container/src/providers/auxiliary.ts`).
  */
 import { withHybridAICorrelationHeaders } from '@hybridclaw/shared/hybridai-correlation-headers';
 import { logger } from '../logger.js';
@@ -14,26 +15,64 @@ import {
   finishRoutingTraceAttempt,
   startRoutingTraceAttempt,
 } from '../usage/routing-trace.js';
-import {
-  resolveAuxiliaryFallbackContexts,
-  resolveTextCallContext,
-} from './auxiliary-routing.js';
-import { callAuxiliaryTextProvider } from './auxiliary-transport.js';
+import { callAnthropicTextModel } from './anthropic.js';
 import {
   type AuxiliaryModelCallParams,
   type AuxiliaryModelUsage,
   type AuxiliaryRequestOptions,
   type AuxiliaryTextCallContext,
+  type AuxiliaryTextCaller,
   type AuxiliaryTextResponse,
   auxiliaryContextKey,
   errorMessage,
   type RuntimeProvider,
   serializeAuxiliaryError,
-} from './auxiliary-types.js';
-import { isLocalBackendType } from './provider-ids.js';
+} from './auxiliary-http.js';
+import {
+  resolveAuxiliaryFallbackContexts,
+  resolveTextCallContext,
+} from './auxiliary-routing.js';
+import { callHybridAITextModel } from './hybridai.js';
+import { callOllamaTextModel } from './local-ollama.js';
+import { callOpenAIResponsesTextModel } from './openai.js';
+import { callOpenAICompatTextModel } from './openai-compat-text.js';
+import {
+  isLocalBackendType,
+  OPENAI_COMPAT_PROVIDER_IDS,
+  type OpenAICompatProviderId,
+  type RuntimeProviderId,
+} from './provider-ids.js';
 import { isRecord } from './utils.js';
 
 export type { AuxiliaryModelCallParams, AuxiliaryModelUsage };
+
+const AUXILIARY_TEXT_CALLER_BY_PROVIDER: Record<
+  RuntimeProviderId,
+  AuxiliaryTextCaller
+> = {
+  hybridai: callHybridAITextModel,
+  openai: callOpenAIResponsesTextModel,
+  'openai-codex': callOpenAIResponsesTextModel,
+  anthropic: callAnthropicTextModel,
+  ollama: callOllamaTextModel,
+  ...(Object.fromEntries(
+    OPENAI_COMPAT_PROVIDER_IDS.map((id) => [id, callOpenAICompatTextModel]),
+  ) as Record<OpenAICompatProviderId, AuxiliaryTextCaller>),
+};
+
+function callAuxiliaryTextProvider(
+  context: AuxiliaryTextCallContext,
+  messages: ChatMessage[],
+  options: AuxiliaryRequestOptions,
+): Promise<AuxiliaryTextResponse> {
+  const caller = AUXILIARY_TEXT_CALLER_BY_PROVIDER[context.provider];
+  if (!caller) {
+    throw new Error(
+      `Unsupported auxiliary provider "${String(context.provider)}".`,
+    );
+  }
+  return caller(context, messages, options);
+}
 
 function normalizeTemperature(value: number | undefined): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
