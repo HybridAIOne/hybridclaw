@@ -22,17 +22,22 @@ import { estimateModelUsageCostUsd } from '../usage/model-cost.js';
 import { evaluateLocalClassifier } from './local-classifier-routing.js';
 import { evaluateConfiguredRouting } from './routing-evaluator.js';
 
-export async function classifyRouting(input: {
-  text: string;
-  sessionId?: string;
-  hasPrivateContext?: boolean;
-  signal?: AbortSignal;
-  model?: string;
-  publicSample?: boolean;
-  comparison?: boolean;
-  configuredComparison?: boolean;
-}) {
+export async function classifyRouting(
+  input: {
+    text: string;
+    sessionId?: string;
+    agentId?: string;
+    hasPrivateContext?: boolean;
+    signal?: AbortSignal;
+    model?: string;
+    publicSample?: boolean;
+    comparison?: boolean;
+    configuredComparison?: boolean;
+  },
+  taskTiers?: { name: string }[],
+) {
   const routing = getRuntimeConfig().routing;
+  const tiers = taskTiers ?? routing.tiers;
   const model = input.model ?? routing.concierge.model;
   const localClassifier = getLocalClassifier(model);
   const comparisonApproved = Boolean(
@@ -125,7 +130,7 @@ export async function classifyRouting(input: {
       input,
       localClassifier,
       routing.evaluator,
-      routing.tiers,
+      tiers,
     );
     if (local.status === 'evaluated') signals.tier = local.recommendedTier;
     return { signals, evaluation: local, localOnly };
@@ -141,7 +146,7 @@ export async function classifyRouting(input: {
     if (jev.status === 'evaluated') signals.tier = jev.recommendedTier;
     return { signals, evaluation: jev, localOnly };
   }
-  if (!routing.tiers.length)
+  if (!tiers.length)
     return {
       signals,
       evaluation: { ...evaluation, reason: 'no-tiers' },
@@ -153,6 +158,7 @@ export async function classifyRouting(input: {
       task: 'routing_classifier',
       traceReason: 'routing-classifier',
       sessionId: input.sessionId,
+      agentId: input.agentId,
       model,
       provider: 'auto',
       allowFallback: false,
@@ -163,7 +169,7 @@ export async function classifyRouting(input: {
       messages: [
         {
           role: 'system',
-          content: `${TIER_SELECTION_RULE} Return JSON only: {"tier":"<configured tier name>"}. Available tiers: ${JSON.stringify(routingTierCriteria(routing.tiers))}`,
+          content: `${TIER_SELECTION_RULE} Return JSON only: {"tier":"<configured tier name>"}. Available tiers: ${JSON.stringify(routingTierCriteria(tiers))}`,
         },
         {
           role: 'user',
@@ -189,7 +195,7 @@ export async function classifyRouting(input: {
     const parsed = JSON.parse(fenced ? fenced[1] : content) as RoutingSignals;
     if (
       !parsed ||
-      !routing.tiers.some((tier) => tier.name === parsed.tier) ||
+      !tiers.some((tier) => tier.name === parsed.tier) ||
       Object.keys(parsed).length !== 1
     )
       throw new Error('invalid-response');

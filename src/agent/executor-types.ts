@@ -38,6 +38,7 @@ export interface ExecutorRequest
   enableRag: boolean;
   executorModeOverride?: 'host' | 'container';
   model?: string;
+  routedModel?: boolean;
   reasoningEffort?: ReasoningEffort;
   agentId?: string;
   addressEnvelope?: AddressEnvelope;

@@ -17,6 +17,11 @@ import {
 } from './chat-completions.ts';
 import { stripHybridAIModelPrefix } from './model-names.ts';
 
+// The gateway owns escalation for routed calls. The service still applies account limits.
+export const HYBRIDAI_ROUTED_MODEL_HEADERS = {
+  'X-HybridClaw-Model-Selection': 'routed',
+};
+
 export interface HybridAIRequestParams extends ChatCompletionsRequestParams {
   chatbotId?: string;
   enableRag?: boolean;
