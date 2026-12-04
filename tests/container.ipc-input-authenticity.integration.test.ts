@@ -4,7 +4,10 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { encodeAuthenticatedInput } from '@hybridclaw/shared/ipc-input-auth';
+import {
+  encodeAuthenticatedInput,
+  IPC_MAC_PURPOSES,
+} from '@hybridclaw/shared/ipc-input-auth';
 import type {
   ContainerInput,
   ContainerOutput,
@@ -203,6 +206,7 @@ async function startPinnedAgent() {
         encodeAuthenticatedInput(
           WORKER_SECRET,
           JSON.stringify({ ...input, messages }),
+          IPC_MAC_PURPOSES.input,
         ),
       ),
     writeHealth: (payload: Record<string, unknown>) =>

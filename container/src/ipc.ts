@@ -26,7 +26,10 @@ import {
   type FileWriteGuardRequest,
 } from '@hybridclaw/shared/file-write-guard';
 
-import { decodeAuthenticatedInput } from '@hybridclaw/shared/ipc-input-auth';
+import {
+  decodeAuthenticatedInput,
+  IPC_MAC_PURPOSES,
+} from '@hybridclaw/shared/ipc-input-auth';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
 import {
   createIpcWakeup,
@@ -80,7 +83,11 @@ function readInputFile(inputPath: string): ContainerInput | null {
     // Not present yet, retry.
     return null;
   }
-  const decoded = decodeAuthenticatedInput(ipcAuthSecret, raw);
+  const decoded = decodeAuthenticatedInput(
+    ipcAuthSecret,
+    raw,
+    IPC_MAC_PURPOSES.input,
+  );
   if (decoded.status === 'incomplete') {
     // Partially written, retry without deleting.
     return null;

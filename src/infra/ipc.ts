@@ -27,7 +27,10 @@ import {
   normalizePositiveTimeoutMs,
   resolveExecutionDeadline,
 } from '@hybridclaw/shared/execution-deadline';
-import { encodeAuthenticatedInput } from '@hybridclaw/shared/ipc-input-auth';
+import {
+  encodeAuthenticatedInput,
+  IPC_MAC_PURPOSES,
+} from '@hybridclaw/shared/ipc-input-auth';
 import {
   ipcOutputFileName,
   isIpcOutputFileName,
@@ -176,9 +179,11 @@ export function writeInput(
 ): string {
   const inputPath = ipcFilePath(sessionId, 'input.json');
   const body = JSON.stringify(buildRedactedInput(input));
-  fs.writeFileSync(inputPath, encodeAuthenticatedInput(opts.authSecret, body), {
-    mode: 0o600,
-  });
+  fs.writeFileSync(
+    inputPath,
+    encodeAuthenticatedInput(opts.authSecret, body, IPC_MAC_PURPOSES.input),
+    { mode: 0o600 },
+  );
   logger.debug({ sessionId, path: inputPath }, 'Wrote IPC input');
   return inputPath;
 }
