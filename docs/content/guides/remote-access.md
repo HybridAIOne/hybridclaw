@@ -145,6 +145,8 @@ hybridclaw config set ops.gatewayBaseUrl https://gateway-host.tailnet.ts.net
 hybridclaw config set ops.gatewayApiToken "replace-with-the-remote-token"
 ```
 
+To verify post-quantum key agreement on HTTPS hops, see [Verify Hybrid TLS](./verify-hybrid-tls.md).
+
 ## Deployment Config And Managed Tunnels
 
 Runtime config can record the intended exposure mode and tunnel provider:
