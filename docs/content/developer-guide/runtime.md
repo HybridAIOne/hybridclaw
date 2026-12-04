@@ -1115,7 +1115,9 @@ access stays open without a browser login prompt.
 The hosted `/auth/callback` flow issues an `HttpOnly`, `Secure`, host-only
 session cookie named `__Host-hybridclaw_session`. Serve hosted login over HTTPS.
 After upgrading from a version that issued `hybridclaw_session`, sign in again
-to obtain the new cookie. The loopback console uses a separate session cookie.
+to obtain the new cookie. The loopback console uses a separate session cookie. Hosted browser sessions
+expire after 30 minutes of inactivity or 24 hours from issuance. Signing out
+revokes the hosted browser session on the gateway and expires its cookie.
 
 Session behavior matches the routing rules above:
 
