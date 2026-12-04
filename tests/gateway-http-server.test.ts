@@ -3344,8 +3344,8 @@ describe('gateway HTTP server', () => {
       expect(res.headers['Content-Security-Policy']).toContain(
         "frame-src 'self' blob:",
       );
-      expect(res.headers['Content-Security-Policy']).not.toContain(
-        'frame-ancestors',
+      expect(res.headers['Content-Security-Policy']).toContain(
+        "frame-ancestors 'none'",
       );
     }
   });
