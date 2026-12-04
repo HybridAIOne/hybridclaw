@@ -1,3 +1,4 @@
+import type { GatewayHealthResponse } from '@hybridclaw/contracts/gateway-health';
 /**
  * Gateway HTTP boundary — authenticates and validates every console/API route.
  *
@@ -10207,19 +10208,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     }
 
     if (pathname === '/health' && method === 'GET') {
-      void getGatewayStatus({
-        includeCoworkerLiveness: false,
-        refreshProviderHealth: false,
-      }).then(
-        (status) => sendJson(res, 200, status),
-        (err) => {
-          logger.error({ err }, 'Health check failed');
-          sendJson(res, 503, {
-            status: 'error',
-            error: err instanceof Error ? err.message : String(err),
-          });
-        },
-      );
+      res.setHeader('Cache-Control', 'no-store');
+      sendJson(res, 200, {
+        status: 'ok',
+        webAuthConfigured: Boolean(WEB_API_TOKEN),
+      } satisfies GatewayHealthResponse);
       return;
     }
 
