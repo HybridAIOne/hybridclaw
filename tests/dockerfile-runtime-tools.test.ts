@@ -29,6 +29,8 @@ function expectSystemRuntimeTools(runtime: string): void {
   expect(runtime).toMatch(/\bpython-is-python3\b/);
   expect(runtime).toMatch(/\bunzip\b/);
   expect(runtime).toMatch(/\bfile\b/);
+  // Baked in: an agent's own apt install is lost whenever the sandbox is recreated.
+  expect(runtime).toMatch(/\bffmpeg\b/);
   expect(runtime).toMatch(/\bbuild-essential\b/);
   expect(runtime).toMatch(/\bprocps\b/);
   expect(runtime).toMatch(/--from=ghcr\.io\/astral-sh\/uv:[\d.]+@sha256:\w+ \/uv \/uvx /);

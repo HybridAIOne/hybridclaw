@@ -25,6 +25,9 @@ Do not use `video_generate` for image generation or video understanding. Use
 `image_generate` for still images and the appropriate vision/video analysis
 tooling for inspection.
 
+To edit a video the user sent (trim, join, add music or a voice-over, burn in
+subtitles), use `ffmpeg` in bash; the sandbox image includes it.
+
 ## Workflow
 
 1. Call `video_generate` with `action: "list"` if you need to check whether a
