@@ -2,6 +2,8 @@
 
 `web_search` finds current public web results and returns titles, URLs, and snippets. It is meant to pair with `web_fetch`: search first when the target URL is unknown, then fetch the best result for deeper reading.
 
+For HTML, `web_fetch` reports **Article published** and **Article modified** above the excerpt. Each field is `unknown` when the publisher's article metadata does not establish that date. A new-story claim needs a verified publication date within the requested period. A modification date can establish when the publisher updated the article. Older and undated articles can still support evergreen ideas.
+
 ## Providers
 
 - `auto`: tries configured providers in priority order, then falls back to DuckDuckGo.
