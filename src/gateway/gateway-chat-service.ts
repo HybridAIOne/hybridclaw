@@ -16,7 +16,10 @@ import {
 } from '../a2a/local-mode.js';
 import { sendMessage as sendA2AMessage } from '../a2a/runtime.js';
 import { runAgent } from '../agent/agent.js';
-import { buildConversationContext } from '../agent/conversation.js';
+import {
+  buildConversationContext,
+  feedEditionInput,
+} from '../agent/conversation.js';
 import { resolveExecutorMode } from '../agent/executor.js';
 import type { MiddlewareEvent } from '../agent/middleware.js';
 import type { PromptMode } from '../agent/prompt-hooks.js';
@@ -1939,9 +1942,15 @@ async function handleGatewayMessageInner(
   // 2026-10-02): a per-turn block changes the tool list and system prompt at
   // the front of the cached prefix. Photo questions dropped their
   // browser_vision block; [MediaContext] steers them to vision_analyze.
+  const feed = feedEditionInput(
+    session,
+    agentId,
+    req.userId,
+    scopeRun?.blockedTools,
+  );
   const blockedTools = blockAppOnlyToolsUnlessApp(
     blockDeviceDataToolUnlessShared(
-      scopeRun?.blockedTools,
+      feed.blockedTools,
       req.userId,
       req.client === 'mobile',
     ),
@@ -1961,6 +1970,7 @@ async function handleGatewayMessageInner(
     dynamicContext,
   } = buildConversationContext({
     agentId,
+    feedHistory: feed.feedHistory,
     ...(scopeRun ? { workspaceDir: scopeRun.workspaceDir } : {}),
     sessionSummary: mergedSessionSummary,
     retrievedContext: pluginMemoryBehavior.replacesBuiltInMemory
