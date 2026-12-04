@@ -3341,18 +3341,17 @@ function isAllowedMediaUploadMimeType(mimeType: string): boolean {
   );
 }
 
-// A browser takes the type from its OS, which names none for an extension it
-// does not know and a spreadsheet app for a CSV; the filename decides then.
+// A sender that names no type, or only "some bytes", leaves it to the filename.
+// A type it does name is taken at its word, and refused if it is not allowed.
 function resolveMediaUploadMimeType(
   declared: string | null,
   filename: string,
 ): string | null {
-  const byExtension = extensionToMimeType(path.extname(filename), '');
-  return (
-    [declared, byExtension].find(
-      (mimeType) => mimeType && isAllowedMediaUploadMimeType(mimeType),
-    ) ?? null
-  );
+  const mimeType =
+    !declared || declared === 'application/octet-stream'
+      ? extensionToMimeType(path.extname(filename), '')
+      : declared;
+  return mimeType && isAllowedMediaUploadMimeType(mimeType) ? mimeType : null;
 }
 
 function resolveSiteFile(pathname: string): string | null {

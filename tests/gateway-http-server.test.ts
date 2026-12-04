@@ -14025,7 +14025,6 @@ describe('gateway HTTP server', () => {
             origin: 'https://app.example.com',
             'x-hybridclaw-upload-grant': grant,
             'x-hybridclaw-filename': 'prices.csv',
-            'content-type': 'application/vnd.ms-excel',
             ...headers,
           },
           body: Buffer.from(body),
@@ -14058,7 +14057,7 @@ describe('gateway HTTP server', () => {
     const stored = await upload(grant, 'a,b\n1,2\n');
     expect(stored.statusCode).toBe(200);
     expect(stored.getHeader('Access-Control-Allow-Origin')).toBe('*');
-    // The OS named a spreadsheet app; the filename says CSV.
+    // The sender named no type; the filename says CSV.
     expect(JSON.parse(stored.body).media).toMatchObject({
       filename: 'prices.csv',
       mimeType: 'text/csv',
@@ -14069,11 +14068,16 @@ describe('gateway HTTP server', () => {
       bytes: 8,
       limitBytes: 100 * 1024 * 1024,
     });
-    const untyped = await upload(grant, 'PK', {
+    const generic = await upload(grant, 'PK', {
       'x-hybridclaw-filename': 'skill.zip',
-      'content-type': '',
+      'content-type': 'application/octet-stream',
     });
-    expect(JSON.parse(untyped.body).media.mimeType).toBe('application/zip');
+    expect(JSON.parse(generic.body).media.mimeType).toBe('application/zip');
+    // A type the sender does name is not overruled by the filename.
+    const named = await upload(grant, '<p>x</p>', {
+      'content-type': 'text/html',
+    });
+    expect(named.statusCode).toBe(415);
     expect(listUploadedMediaFiles(dataDir)).toHaveLength(2);
 
     // Past the grant's size nothing stays behind, declared or not.
