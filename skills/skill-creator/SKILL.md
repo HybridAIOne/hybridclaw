@@ -115,7 +115,7 @@ Common locations:
 
 If precedence differs in your runtime, state the exact order in project docs and keep this skill focused on authoring quality.
 
-To install a skill someone hands you (a folder or a `.zip`), run `hybridclaw skill import <path>`. It runs the security scanner before installing. Never unzip or copy it into a skills folder yourself.
+To install a supplied community skill, pass its exact listing URL, folder, or ZIP as one quoted argument to `hybridclaw skill import <source>`. Check the reported catalog status before calling the skill enabled. It runs the security scanner before installing. Never unzip or copy it into a skills folder yourself.
 
 ## Skill Creation Workflow
 

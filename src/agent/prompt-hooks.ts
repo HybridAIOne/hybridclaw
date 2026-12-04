@@ -6,6 +6,7 @@
  */
 
 import { ACTION_PREREQUISITE_LINES } from '@hybridclaw/shared/action-prerequisites';
+import { stripProviderPrefix } from '@hybridclaw/shared/provider-wire/model-names';
 import { compileToolPatterns } from '@hybridclaw/shared/tool-patterns';
 import type { ChannelInfo, ChannelKind } from '../channels/channel.js';
 import {
@@ -819,14 +820,6 @@ function buildChannelInstructions(
 
 function formatRuntimeModelForPrompt(model: string, provider: string): string {
   const formatted = formatModelForDisplay(model);
-  if (provider === 'openai-codex') {
-    return formatUpstreamModelLabel(
-      stripProviderPrefix(formatted, 'openai-codex'),
-    );
-  }
-  if (provider === 'hybridai') {
-    return formatUpstreamModelLabel(stripProviderPrefix(formatted, 'hybridai'));
-  }
   return formatUpstreamModelLabel(stripProviderPrefix(formatted, provider));
 }
 
@@ -840,13 +833,6 @@ function formatUpstreamModelLabel(model: string): string {
   const name = parts.at(-1) || '';
   const vendor = parts.slice(0, -1).join('/');
   return `${name} by ${vendor}`;
-}
-
-function stripProviderPrefix(formatted: string, prefix: string): string {
-  const normalizedPrefix = `${prefix}/`.toLowerCase();
-  return formatted.toLowerCase().startsWith(normalizedPrefix)
-    ? formatted.slice(prefix.length + 1)
-    : formatted;
 }
 
 function sanitizePromptInlineValue(value: string | null | undefined): string {

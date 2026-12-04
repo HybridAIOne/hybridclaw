@@ -11,6 +11,7 @@ import { lookup } from 'node:dns/promises';
 import net from 'node:net';
 import { isPrivateNetworkAddress } from '@hybridclaw/shared/private-network';
 import {
+  BROWSER_USER_AGENT,
   decodeEntities,
   normalizeWhitespace,
   stripTags,
@@ -60,8 +61,6 @@ const JAVASCRIPT_REQUIRED_PATTERNS = [
   'requires javascript',
   'turn on javascript',
 ];
-const BROWSER_USER_AGENT =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
 export const BOT_USER_AGENT =
   'hybridclaw/1.0 (+https://github.com/hybridaione/hybridclaw; AI assistant bot)';
 

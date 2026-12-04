@@ -105,7 +105,7 @@ import {
 } from './bash-read-only.js';
 import { findFetchedCode } from './bash-remote-code.js';
 import { runsScript } from './bash-script-run.js';
-import { hasBashWriteIntent } from './bash-write-intent.js';
+import { hasBashWriteIntent, writesSkillState } from './bash-write-intent.js';
 import {
   type BehaviorAnomalyInput,
   BehaviorAnomalyReranker,
@@ -3773,6 +3773,7 @@ export class TrustedAgentApprovalRuntime {
       DELETE_RE.test(inspectionSurface) || commandsRun.some(deletesFiles);
     const writeIntent =
       opaqueWriteIntent ||
+      commandsRun.some(writesSkillState) ||
       deletes ||
       parsedWrites.length > 0 ||
       fetchedCode.writeIntent ||

@@ -1,9 +1,29 @@
+import {
+  adaptResponsesPayload,
+  buildResponsesRequestBody,
+  buildResponsesStreamResponse,
+  consumeResponsesStreamEvent,
+  createResponsesStreamState,
+  type ResponsesCompletion,
+} from '@hybridclaw/shared/provider-wire/codex-responses';
+import { readServerSentEvents } from '@hybridclaw/shared/provider-wire/server-sent-events';
+import { extractResponseTextContent } from '@hybridclaw/shared/response-text';
 import { resolveCodexCredentials } from '../auth/codex-auth.js';
 import {
   CODEX_BASE_URL,
   OPENAI_API_KEY,
   OPENAI_BASE_URL,
 } from '../config/config.js';
+import type { ChatMessage } from '../types/api.js';
+import {
+  type AuxiliaryRequestOptions,
+  type AuxiliaryTextCallContext,
+  type AuxiliaryTextResponse,
+  buildAuxiliaryJsonHeaders,
+  createAuxiliaryTimeoutSignal,
+  readAuxiliaryModelUsage,
+  throwAuxiliaryResponseError,
+} from './auxiliary-http.js';
 import { resolveStaticModelCatalogMetadata } from './model-metadata.js';
 import { readProviderApiKey } from './provider-api-key-utils.js';
 import { providerModelPrefix } from './provider-ids.js';
@@ -84,3 +104,71 @@ export const openAIProvider: AIProvider = {
   matchesModel: isOpenAICodexModel,
   resolveRuntimeCredentials: resolveOpenAIRuntimeCredentials,
 };
+
+export async function callOpenAIResponsesTextModel(
+  context: AuxiliaryTextCallContext,
+  messages: ChatMessage[],
+  options: AuxiliaryRequestOptions,
+): Promise<AuxiliaryTextResponse> {
+  const body: Record<string, unknown> = {
+    ...(options.extraBody || {}),
+    ...buildResponsesRequestBody({
+      provider: context.provider,
+      model: context.model,
+      messages,
+      tools: options.tools,
+      maxTokens: context.maxTokens,
+      // Each task's instructions are the shared prefix, across sessions.
+      promptCacheKey: `hybridclaw-aux-${options.task}`,
+    }),
+    stream: true,
+  };
+
+  const response = await fetch(`${context.baseUrl}/responses`, {
+    method: 'POST',
+    headers: {
+      ...buildAuxiliaryJsonHeaders({
+        apiKey: context.apiKey,
+        requestHeaders: context.requestHeaders,
+      }),
+      Accept: 'text/event-stream, application/json',
+    },
+    body: JSON.stringify(body),
+    signal: createAuxiliaryTimeoutSignal(options.timeoutMs),
+  });
+  if (!response.ok) await throwAuxiliaryResponseError(response);
+
+  const contentType = (
+    response.headers.get('content-type') || ''
+  ).toLowerCase();
+  let completion: ResponsesCompletion;
+  if (
+    contentType.includes('application/json') &&
+    !contentType.includes('event-stream')
+  ) {
+    completion = adaptResponsesPayload(await response.json(), context.model);
+  } else {
+    if (!response.body) {
+      throw new Error('Auxiliary provider returned no response body.');
+    }
+    const reader = response.body.getReader();
+    const state = createResponsesStreamState(context.model);
+    const handlers = { onTextDelta: () => undefined };
+    try {
+      for await (const event of readServerSentEvents(() => reader.read())) {
+        if (
+          consumeResponsesStreamEvent(event.data, event.event, state, handlers)
+        )
+          break;
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+    completion = buildResponsesStreamResponse(state, context.model);
+  }
+
+  return {
+    content: extractResponseTextContent(completion.choices[0]?.message.content),
+    usage: readAuxiliaryModelUsage(completion.usage),
+  };
+}

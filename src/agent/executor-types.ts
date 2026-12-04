@@ -31,6 +31,7 @@ export interface ExecutorRequest
     ExecutionDeadline,
     ToolCallLimits {
   sessionId: string;
+  promptCacheKey?: string;
   runId?: string;
   messages: ChatMessage[];
   chatbotId: string;

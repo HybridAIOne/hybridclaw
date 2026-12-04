@@ -25,6 +25,8 @@ async function get(query: string, malformed = false) {
   const response = {
     statusCode: 0,
     body: '',
+    headers: new Map<string, string>(),
+    setHeader(name: string, value: string) { this.headers.set(name, value); },
     writeHead(code: number) { this.statusCode = code; },
     end(body: string) { this.body = body; },
   };
@@ -33,12 +35,16 @@ async function get(query: string, malformed = false) {
       isMalformedCanonicalSessionId: () => malformed,
       resolveGatewayRequestUserId: () => 'authenticated-user',
     });
-  return { status: response.statusCode, body: JSON.parse(response.body) };
+  return {
+    status: response.statusCode,
+    body: JSON.parse(response.body),
+    cacheControl: response.headers.get('Cache-Control'),
+  };
 }
 
 test('passes a validated exclusive cursor with the authenticated operator and returns the next cursor', async () => {
   const result = await get('sessionId=session-a&limit=80&before=42&userId=untrusted-user');
-  expect(result).toMatchObject({ status: 200, body: { nextCursor: '12', history: [] } });
+  expect(result).toMatchObject({ status: 200, cacheControl: 'no-store', body: { nextCursor: '12', history: [] } });
   expect(mocks.getGatewayHistory).toHaveBeenCalledWith('session-a', 80, {
     operatorUserId: 'authenticated-user', beforeMessageId: 42,
   });
@@ -63,6 +69,6 @@ test.each([
   { query: 'sessionId=malformed&before=42', malformed: true },
   { query: 'sessionId=session-a&before=42&agentId=../bad', malformed: false },
 ])('keeps session and agent validation before paging: $query', async ({ query, malformed }) => {
-  expect((await get(query, malformed)).status).toBe(400);
+  expect(await get(query, malformed)).toMatchObject({ status: 400, cacheControl: 'no-store' });
   expect(mocks.getGatewayHistory).not.toHaveBeenCalled();
 });

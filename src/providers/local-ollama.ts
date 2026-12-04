@@ -3,9 +3,24 @@ import {
   resolveModelBehavior,
 } from '@hybridclaw/shared/model-behavior';
 import {
+  buildOllamaChatRequestBody,
+  normalizeOllamaBaseUrl,
+} from '@hybridclaw/shared/provider-wire/ollama-chat';
+import { extractResponseTextContent } from '@hybridclaw/shared/response-text';
+import {
   LOCAL_OLLAMA_BASE_URL,
   LOCAL_OLLAMA_MODEL_BEHAVIOR,
 } from '../config/config.js';
+import type { ChatMessage } from '../types/api.js';
+import {
+  type AuxiliaryRequestOptions,
+  type AuxiliaryTextCallContext,
+  type AuxiliaryTextResponse,
+  buildAuxiliaryJsonHeaders,
+  createAuxiliaryTimeoutSignal,
+  readAuxiliaryModelUsage,
+  throwAuxiliaryResponseError,
+} from './auxiliary-http.js';
 import {
   defaultOllamaContextWindow,
   getLocalModelInfo,
@@ -21,6 +36,7 @@ import type {
   ResolvedModelRuntimeCredentials,
   ResolveProviderRuntimeParams,
 } from './types.js';
+import { isRecord } from './utils.js';
 
 const OLLAMA_MODEL_PREFIX = providerModelPrefix('ollama');
 
@@ -76,3 +92,55 @@ export const ollamaProvider: AIProvider = {
   },
   resolveRuntimeCredentials: resolveOllamaRuntimeCredentials,
 };
+
+export async function callOllamaTextModel(
+  context: AuxiliaryTextCallContext,
+  messages: ChatMessage[],
+  options: AuxiliaryRequestOptions,
+): Promise<AuxiliaryTextResponse> {
+  const { options: extraBodyOptions, ...extraBody } = options.extraBody ?? {};
+  const body = buildOllamaChatRequestBody({
+    model: context.model,
+    messages,
+    tools: options.tools,
+    stream: false,
+    contextWindow:
+      getLocalModelInfo(context.model)?.contextWindow ??
+      defaultOllamaContextWindow(),
+    maxTokens: context.maxTokens,
+    temperature: options.temperature,
+    extraOptions: isRecord(extraBodyOptions)
+      ? { ...extraBodyOptions }
+      : undefined,
+    extraBody,
+  });
+
+  const response = await fetch(
+    `${normalizeOllamaBaseUrl(context.baseUrl)}/api/chat`,
+    {
+      method: 'POST',
+      headers: buildAuxiliaryJsonHeaders({
+        requestHeaders: context.requestHeaders,
+        includeAuthorization: false,
+      }),
+      body: JSON.stringify(body),
+      signal: createAuxiliaryTimeoutSignal(options.timeoutMs),
+    },
+  );
+  if (!response.ok) await throwAuxiliaryResponseError(response);
+
+  const payload = (await response.json()) as {
+    message?: {
+      content?: unknown;
+    };
+    prompt_eval_count?: unknown;
+    eval_count?: unknown;
+  };
+  return {
+    content: extractResponseTextContent(payload.message?.content),
+    usage: readAuxiliaryModelUsage({
+      inputTokens: payload.prompt_eval_count,
+      outputTokens: payload.eval_count,
+    }),
+  };
+}

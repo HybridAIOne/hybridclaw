@@ -1,10 +1,26 @@
-import type { SearchProviderName } from '@hybridclaw/contracts/web-search-config';
+/**
+ * Gateway-side web fact-check transport for `/second-opinion`.
+ *
+ * Uses the shared `@hybridclaw/shared/provider-wire/web-search-parsers` codecs
+ * across all configured `SearchProviderName` backends (Brave, Perplexity,
+ * Tavily, SearXNG, DuckDuckGo) and enriches results with bounded page excerpts.
+ * NOT the sandboxed container `web_search` tool (`container/src/web-search.ts`).
+ */
+import {
+  type SearchProviderName,
+  WEB_SEARCH_PROVIDER_NAMES,
+} from '@hybridclaw/contracts/web-search-config';
 import {
   BRAVE_SEARCH_ENDPOINT,
+  BROWSER_USER_AGENT,
+  buildSearxngSearchUrl,
   DUCKDUCKGO_SEARCH_ENDPOINT,
   dedupeResults,
+  PERPLEXITY_SEARCH_ENDPOINT,
   parseBraveSearchResponse,
   parseDuckDuckGoHtml,
+  parsePerplexitySearchResponse,
+  parseSearxngSearchResponse,
   parseTavilySearchResponse,
   type SearchResult,
   stripTags,
@@ -12,16 +28,19 @@ import {
 } from '@hybridclaw/shared/provider-wire/web-search-parsers';
 import {
   BRAVE_API_KEY,
+  PERPLEXITY_API_KEY,
   TAVILY_API_KEY,
   WEB_SEARCH_FALLBACK_PROVIDERS,
   WEB_SEARCH_PROVIDER,
+  WEB_SEARCH_SEARXNG_BASE_URL,
+  WEB_SEARCH_SEARXNG_BEARER_TOKEN_REF,
   WEB_SEARCH_TAVILY_SEARCH_DEPTH,
 } from '../config/config.js';
+import { recordSecretUnsafeEscaped } from '../gateway/gateway-secret-injection.js';
+import { withSecretHeader } from '../security/secret-handles.js';
+import { resolveSecretHandleInput } from '../security/secret-refs.js';
 
-export type SecondOpinionWebSearchProvider = Extract<
-  SearchProviderName,
-  'brave' | 'tavily' | 'duckduckgo'
->;
+export type SecondOpinionWebSearchProvider = SearchProviderName;
 
 export type SecondOpinionWebSearchResult = Omit<SearchResult, 'rawContent'> & {
   fetchedExcerpt?: string;
@@ -37,8 +56,7 @@ const SECOND_OPINION_SEARCH_TIMEOUT_MS = 30_000;
 const SECOND_OPINION_FETCH_TIMEOUT_MS = 10_000;
 const SECOND_OPINION_SEARCH_RESULT_LIMIT = 10;
 const SECOND_OPINION_FETCH_EXCERPT_LIMIT = 1200;
-const SECOND_OPINION_USER_AGENT =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
+const PROVIDER_NAME_SET = new Set<string>(WEB_SEARCH_PROVIDER_NAMES);
 
 function findHtmlTagEnd(value: string, start: number): number {
   let quote = '';
@@ -144,7 +162,7 @@ async function searchBrave(
     {
       headers: {
         Accept: 'application/json',
-        'User-Agent': SECOND_OPINION_USER_AGENT,
+        'User-Agent': BROWSER_USER_AGENT,
         'X-Subscription-Token': BRAVE_API_KEY,
       },
     },
@@ -154,6 +172,34 @@ async function searchBrave(
     throw new Error(`Brave search failed with HTTP ${response.status}.`);
   }
   return parseBraveSearchResponse(await response.json());
+}
+
+async function searchPerplexity(
+  query: string,
+): Promise<SecondOpinionWebSearchResult[]> {
+  const apiKey = (PERPLEXITY_API_KEY || '').trim();
+  if (!apiKey) throw new Error('Perplexity is not configured');
+  const response = await fetchWithTimeout(
+    PERPLEXITY_SEARCH_ENDPOINT,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'User-Agent': BROWSER_USER_AGENT,
+      },
+      body: JSON.stringify({
+        query,
+        max_results: SECOND_OPINION_SEARCH_RESULT_LIMIT,
+      }),
+    },
+    SECOND_OPINION_SEARCH_TIMEOUT_MS,
+  );
+  if (!response.ok) {
+    throw new Error(`Perplexity search failed with HTTP ${response.status}.`);
+  }
+  return parsePerplexitySearchResponse(await response.json());
 }
 
 async function searchTavily(
@@ -189,6 +235,57 @@ async function searchTavily(
   );
 }
 
+async function searchSearxng(
+  query: string,
+): Promise<SecondOpinionWebSearchResult[]> {
+  const baseUrl = (WEB_SEARCH_SEARXNG_BASE_URL || '').trim();
+  if (!baseUrl) throw new Error('SearXNG is not configured');
+  const url = buildSearxngSearchUrl({
+    baseUrl,
+    query,
+    count: SECOND_OPINION_SEARCH_RESULT_LIMIT,
+  });
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'User-Agent': BROWSER_USER_AGENT,
+  };
+  if (WEB_SEARCH_SEARXNG_BEARER_TOKEN_REF) {
+    const handle = resolveSecretHandleInput(
+      WEB_SEARCH_SEARXNG_BEARER_TOKEN_REF,
+      {
+        path: 'web.search.searxngBearerTokenRef',
+        required: true,
+        sinkKind: 'http',
+      },
+    );
+    if (handle) {
+      const host = new URL(url).hostname;
+      const authHeader = withSecretHeader(handle, 'Authorization', {
+        prefix: 'Bearer',
+        audit: (escapedHandle, reason) =>
+          recordSecretUnsafeEscaped({
+            secretSource: escapedHandle.ref.source,
+            secretId: escapedHandle.ref.id,
+            sinkKind: 'http',
+            host,
+            selector: 'Authorization',
+            reason,
+          }),
+      });
+      headers[authHeader.name] = authHeader.value;
+    }
+  }
+  const response = await fetchWithTimeout(
+    url,
+    { headers },
+    SECOND_OPINION_SEARCH_TIMEOUT_MS,
+  );
+  if (!response.ok) {
+    throw new Error(`SearXNG search failed with HTTP ${response.status}.`);
+  }
+  return parseSearxngSearchResponse(await response.json());
+}
+
 async function searchDuckDuckGo(
   query: string,
 ): Promise<SecondOpinionWebSearchResult[]> {
@@ -199,7 +296,7 @@ async function searchDuckDuckGo(
     {
       headers: {
         Accept: 'text/html,application/xhtml+xml',
-        'User-Agent': SECOND_OPINION_USER_AGENT,
+        'User-Agent': BROWSER_USER_AGENT,
       },
     },
     SECOND_OPINION_SEARCH_TIMEOUT_MS,
@@ -217,8 +314,12 @@ async function searchProvider(
   switch (provider) {
     case 'brave':
       return searchBrave(query);
+    case 'perplexity':
+      return searchPerplexity(query);
     case 'tavily':
       return searchTavily(query);
+    case 'searxng':
+      return searchSearxng(query);
     case 'duckduckgo':
       return searchDuckDuckGo(query);
   }
@@ -230,13 +331,9 @@ function normalizeProvider(
   const normalized = String(value || '')
     .trim()
     .toLowerCase();
-  if (
-    normalized === 'auto' ||
-    normalized === 'brave' ||
-    normalized === 'tavily' ||
-    normalized === 'duckduckgo'
-  ) {
-    return normalized;
+  if (normalized === 'auto') return 'auto';
+  if (PROVIDER_NAME_SET.has(normalized)) {
+    return normalized as SecondOpinionWebSearchProvider;
   }
   return null;
 }
@@ -253,7 +350,9 @@ function buildProviderChain(): SecondOpinionWebSearchProvider[] {
 
   if (mode === 'auto') {
     if (BRAVE_API_KEY.trim()) add('brave');
+    if ((PERPLEXITY_API_KEY || '').trim()) add('perplexity');
     if (TAVILY_API_KEY.trim()) add('tavily');
+    if ((WEB_SEARCH_SEARXNG_BASE_URL || '').trim()) add('searxng');
   } else {
     add(mode);
     for (const fallback of WEB_SEARCH_FALLBACK_PROVIDERS) {
@@ -280,7 +379,7 @@ async function fetchExcerpt(url: string): Promise<string> {
     {
       headers: {
         Accept: 'text/html,text/plain,application/json',
-        'User-Agent': SECOND_OPINION_USER_AGENT,
+        'User-Agent': BROWSER_USER_AGENT,
       },
     },
     SECOND_OPINION_FETCH_TIMEOUT_MS,
@@ -360,6 +459,6 @@ export async function runSecondOpinionWebSearch(params: {
     }
   }
   throw new Error(
-    `Second opinion web fact-check search failed for all providers (${failures.join(' | ')}). Configure BRAVE_API_KEY or TAVILY_API_KEY, or allow DuckDuckGo access.`,
+    `Second opinion web fact-check search failed for all providers (${failures.join(' | ')}). Configure BRAVE_API_KEY, PERPLEXITY_API_KEY, TAVILY_API_KEY, or SearXNG, or allow DuckDuckGo access.`,
   );
 }

@@ -2023,6 +2023,9 @@ async function handleGatewayMessageInner(
       historyMessagesIncluded: historyStats.includedCount,
       historyMessagesDropped: historyStats.droppedCount,
       historyTurnsDropped: historyStats.droppedTurns,
+      ...(historyStats.compactedTurns
+        ? { historyTurnsWithReducedReplay: historyStats.compactedTurns }
+        : {}),
       historyTokensOriginal: historyStats.originalTokens,
       historyTokensIncluded: historyStats.includedTokens,
       historyTokensDropped: historyStats.droppedTokens,
@@ -2311,6 +2314,7 @@ async function handleGatewayMessageInner(
     }) =>
       runAgent({
         sessionId: req.executionSessionId || req.sessionId,
+        ...(req.promptCacheKey ? { promptCacheKey: req.promptCacheKey } : {}),
         runId,
         messages,
         chatbotId: params.chatbotId,

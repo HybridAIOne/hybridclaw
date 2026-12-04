@@ -34,6 +34,7 @@ export async function handleApiHistory(
   url: URL,
   context: HistoryRouteContext,
 ): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
   const sessionId = url.searchParams.get('sessionId')?.trim();
   if (!sessionId) {
     sendJson(res, 400, { error: 'Missing `sessionId` query parameter.' });
