@@ -28,6 +28,8 @@ HybridClaw can manage Tailscale Funnel when
 `deployment.tunnel.provider=tailscale`. Tailscale Serve and SSH tunnels remain
 host or client OS concerns.
 
+To verify post-quantum key agreement on HTTPS hops, see [Verify Hybrid TLS](./verify-hybrid-tls.md).
+
 ## Recommended Baseline
 
 On the machine that runs the gateway, keep the HTTP server loopback-only and
