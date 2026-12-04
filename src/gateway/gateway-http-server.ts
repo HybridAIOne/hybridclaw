@@ -687,6 +687,8 @@ const ALLOWED_MEDIA_UPLOAD_MIME_TYPES = new Set([
   'text/markdown',
   'text/plain',
   'text/xml',
+  // A phone sends a clip it recorded, for the agent to edit with ffmpeg.
+  'video/mp4',
 ]);
 
 type ApiChatRequestBody = GatewayChatRequestBody & { stream?: boolean };

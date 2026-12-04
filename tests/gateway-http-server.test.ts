@@ -13918,6 +13918,30 @@ describe('gateway HTTP server', () => {
     });
   });
 
+  test('accepts MP4 uploads so the agent can edit a video the user sent', async () => {
+    const dataDir = makeTempDataDir();
+    const state = await importFreshHealth({ dataDir });
+    const req = makeRequest({
+      method: 'POST',
+      url: '/api/media/upload',
+      headers: {
+        'content-type': 'video/mp4',
+        'x-hybridclaw-filename': encodeURIComponent('clip.mp4'),
+      },
+      body: Buffer.from('mp4-bytes'),
+    });
+    const res = makeResponse();
+
+    state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
+
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).media).toMatchObject({
+      filename: 'clip.mp4',
+      mimeType: 'video/mp4',
+    });
+  });
+
   test('rejects unsupported upload media types like text/html', async () => {
     const dataDir = makeTempDataDir();
     const state = await importFreshHealth({ dataDir });
