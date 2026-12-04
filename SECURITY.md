@@ -465,6 +465,9 @@ registry signatures. Review lockfile diffs before merging; unexpected new
 maintainers, new install scripts, git/tarball URLs, or large transitive churn
 should be treated as security review triggers.
 
+Review the [A2A post-quantum migration plan](docs/content/internal/a2a-pqc-migration.md)
+before making changes to peer trust or envelope algorithms.
+
 ## Incident Response
 
 If compromise is suspected:
