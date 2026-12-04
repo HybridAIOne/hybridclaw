@@ -2,8 +2,8 @@
  * The accounts a chat's agent can send email from, and what the prompt says
  * about them. The list comes from config and the platform's connector state,
  * never from what the user wrote: the agent's email channel mailbox (its own
- * or the shared default) and the user's connected Google and Microsoft 365
- * accounts. With two or more, the model must know which one a mail goes out
+ * or the shared default) and the user's connected Google, Microsoft 365 and
+ * IMAP mailbox (GMX, WEB.DE and the like) accounts. With two or more, the model must know which one a mail goes out
  * from before it sends; the Hy app asks with the existing `ask_questions`
  * card, one option per account, and other clients ask in words.
  *
@@ -14,7 +14,12 @@ import { resolveAgentSenderEmailAddress } from '../channels/email/agent-account.
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import type { ConnectorDirectoryEntry } from '../scopes/scope-connectors.js';
 
-export type MailSenderKind = 'agent' | 'shared' | 'google' | 'microsoft365';
+export type MailSenderKind =
+  | 'agent'
+  | 'shared'
+  | 'google'
+  | 'microsoft365'
+  | 'mailbox';
 
 export interface MailSender {
   kind: MailSenderKind;
@@ -32,13 +37,18 @@ export type MailConnectorState = Pick<
 const USER_MAIL_CONNECTORS = [
   { kind: 'google', toolName: 'hybridai__google__send_mail' },
   { kind: 'microsoft365', toolName: 'hybridai__microsoft365__send_mail' },
+  { kind: 'mailbox', toolName: 'hybridai__mailbox__send_mail' },
 ] as const;
 
 // What a button shows for an account whose address the platform keeps to
 // itself; brand names, so they read the same in every language.
-const SERVICE_OPTION: Record<'google' | 'microsoft365', string> = {
+const SERVICE_OPTION: Record<
+  (typeof USER_MAIL_CONNECTORS)[number]['kind'],
+  string
+> = {
   google: 'Gmail',
   microsoft365: 'Outlook',
+  mailbox: 'Email',
 };
 
 const DESCRIPTION: Record<MailSenderKind, string> = {
@@ -49,6 +59,8 @@ const DESCRIPTION: Record<MailSenderKind, string> = {
     "the user's connected Google account (Gmail), sent with the Google connector's send-mail tool",
   microsoft365:
     "the user's connected Microsoft 365 account (Outlook), sent with the Microsoft connector's send-mail tool",
+  mailbox:
+    "the user's connected mailbox (GMX, WEB.DE, iCloud and the like), sent with the mailbox connector's send-mail tool",
 };
 
 // The `ask_questions` card's limits (`container/src/tools/questions.ts`).
@@ -82,7 +94,7 @@ export function listMailSenders(input: {
 
 function senderOption(sender: MailSender): string {
   if (sender.address) return sender.address;
-  return SERVICE_OPTION[sender.kind as 'google' | 'microsoft365'];
+  return SERVICE_OPTION[sender.kind as keyof typeof SERVICE_OPTION];
 }
 
 /**

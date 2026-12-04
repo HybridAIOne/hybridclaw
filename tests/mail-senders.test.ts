@@ -72,7 +72,7 @@ describe('listMailSenders', () => {
       expected: [{ kind: 'agent', address: 'hy@agents.example.com' }],
     },
     {
-      name: 'connectors that cannot send mail are no sender',
+      name: 'a connected IMAP mailbox sends; connectors without mail do not',
       input: {
         agentEmail: null,
         connectors: [
@@ -80,7 +80,7 @@ describe('listMailSenders', () => {
           connector('github', true, 'pat'),
         ],
       },
-      expected: [],
+      expected: [{ kind: 'mailbox', address: 'pat@example.com' }],
     },
   ])('$name', ({ input, expected }) => {
     expect(listMailSenders({ ...input, isToolOffered: offered })).toEqual(
