@@ -29,7 +29,7 @@ test.each([listing, 'clawhub/@example/weather', '@example/weather'])(
       '../src/skills/skills-lifecycle.js'
     );
     const { importedSkillCatalogLine } = await import(
-      '../src/skills/skills-management.js'
+      '../src/skills/skill-import-output.js'
     );
     const archive = path.join(root, 'weather.zip');
     await writeZipArchive(archive, [

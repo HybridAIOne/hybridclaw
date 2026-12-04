@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { buildGuardWarningLines } from '../src/skills/skill-import-warnings.js';
+import { buildGuardWarningLines } from '../src/skills/skill-import-output.js';
 
 test('buildGuardWarningLines returns skip warning when guard was bypassed', () => {
   expect(

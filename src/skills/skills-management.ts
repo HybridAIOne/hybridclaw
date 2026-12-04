@@ -84,25 +84,6 @@ export function listSkillCatalogEntries(): SkillCatalogSummaryEntry[] {
   }));
 }
 
-/** Verify the installed copy is the entry selected by this runtime's catalog. */
-export function importedSkillCatalogLine(result: {
-  skillName: string;
-  skillDir: string;
-}): string {
-  const skill = loadSkillCatalog({ logBlockedSkills: false }).find(
-    (entry) =>
-      entry.name === result.skillName && entry.baseDir === result.skillDir,
-  );
-  const state = !skill
-    ? 'not selected'
-    : !skill.available
-      ? 'unavailable'
-      : skill.enabled
-        ? 'enabled'
-        : 'disabled';
-  return `Catalog: ${result.skillName} [${state}]`;
-}
-
 export function listBlockedSkillCatalogEntries(): BlockedSkillCatalogSummaryEntry[] {
   return loadBlockedSkillCatalog().map((skill) => ({
     ...skill,
