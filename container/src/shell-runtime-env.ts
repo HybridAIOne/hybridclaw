@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import {
   SHELL_RUNTIME_ENV_NAMES,
   SHELL_RUNTIME_ENV_PATH,
@@ -28,7 +29,7 @@ export async function resolveShellRuntimeEnv(
 ): Promise<Record<string, string>> {
   if (!baseUrl || !apiToken) return {};
   const response = await fetch(
-    `${baseUrl.replace(/\/+$/, '')}${SHELL_RUNTIME_ENV_PATH}`,
+    `${normalizeBaseUrl(baseUrl)}${SHELL_RUNTIME_ENV_PATH}`,
     {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiToken}` },

@@ -8,6 +8,7 @@
  * leave out controls the caller cannot use; it is never an access check.
  */
 import { randomBytes } from 'node:crypto';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { readString } from '@hybridclaw/shared/primitive-values';
 import {
@@ -225,9 +226,7 @@ function parseConnectorId(value: unknown): GatewayAdminConnectorId {
 }
 
 function resolveOAuthRedirectUriOrNull(requestBaseUrl?: string): string | null {
-  const baseUrl = String(requestBaseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
+  const baseUrl = normalizeBaseUrl(String(requestBaseUrl || ''));
   if (!baseUrl) return null;
   return `${baseUrl}/api/connectors/oauth/callback`;
 }
@@ -276,9 +275,7 @@ function resolveOAuthRedirectUri(requestBaseUrl?: string): string {
 }
 
 function resolveConnectorReturnUrl(requestBaseUrl?: string): string {
-  const baseUrl = String(requestBaseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
+  const baseUrl = normalizeBaseUrl(String(requestBaseUrl || ''));
   if (!baseUrl) {
     throw new GatewayRequestError(
       400,

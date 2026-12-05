@@ -12,6 +12,7 @@
  * exhausted credit balance.
  */
 
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { HYBRIDAI_BASE_URL } from '../config/config.js';
 
@@ -37,7 +38,7 @@ export function outOfCredit(error: unknown): OutOfCredit | null {
 }
 
 function plansLink(): string {
-  return `[See plans](${HYBRIDAI_BASE_URL.replace(/\/+$/, '')}${PLANS_PATH})`;
+  return `[See plans](${normalizeBaseUrl(HYBRIDAI_BASE_URL)}${PLANS_PATH})`;
 }
 
 function resetTime(resetsAt: number, timeZone?: string | null): string {

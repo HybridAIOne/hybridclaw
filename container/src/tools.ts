@@ -14,6 +14,7 @@ import {
   type MessageActionRequest,
 } from '@hybridclaw/contracts/message-action';
 import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { describeBashStatePersistence } from '@hybridclaw/shared/bash-state';
 import type { BoostAnswer } from '@hybridclaw/shared/boost-offer';
 import { errorMessage } from '@hybridclaw/shared/errors';
@@ -871,31 +872,31 @@ function resolveDiscordGuildId(value: unknown): string {
 }
 
 function resolveGatewayMessageActionUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) return null;
   return `${base}/api/message/action`;
 }
 
 function resolveGatewaySchedulerTaskUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) return null;
   return `${base}/api/scheduler/task`;
 }
 
 function resolveGatewayDeviceDataUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) return null;
   return `${base}/api/device-data`;
 }
 
 function resolveGatewayPluginToolUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) return null;
   return `${base}/api/plugin/tool`;
 }
 
 function resolveGatewayHttpRequestUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) return null;
   return `${base}/api/http/request`;
 }
@@ -944,7 +945,7 @@ function withAutomaticGatewayAuth(
 }
 
 function resolveGatewayUrl(path: string): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   return base ? `${base}${path}` : null;
 }
 

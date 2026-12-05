@@ -7,6 +7,7 @@ import {
   TOOL_ERROR_CODES,
   type ToolErrorCode,
 } from '@hybridclaw/contracts/tool-error-code';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { errorMessage } from '@hybridclaw/shared/errors';
 
 export interface GatewayToolTarget {
@@ -21,7 +22,7 @@ export async function postGatewayTool(
   args: Record<string, unknown>,
   gateway: GatewayToolTarget,
 ): Promise<{ ok: boolean; text: string; errorCode?: ToolErrorCode }> {
-  const base = gateway.baseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gateway.baseUrl);
   if (!base) {
     return {
       ok: false,
