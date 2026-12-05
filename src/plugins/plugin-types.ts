@@ -783,6 +783,11 @@ export interface HybridClawPluginApi {
    * chat.
    */
   postToMainChat(agentId: string, text: string, source: string): boolean;
+  /**
+   * Stores one reply per source in the exact active web chat. Refreshes its
+   * history for the owner. False for missing, replaced, or app-data chats.
+   */
+  postToWebChat(sessionId: string, text: string, source: string): boolean;
 }
 
 export interface HybridClawPluginDefinition {

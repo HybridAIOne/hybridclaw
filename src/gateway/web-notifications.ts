@@ -209,8 +209,13 @@ export function notifyWebSession(
   operatorId?: string,
   {
     phone = true,
+    webPush = true,
     waitingFor,
-  }: { phone?: boolean; waitingFor?: WebNotification['waitingFor'] } = {},
+  }: {
+    phone?: boolean;
+    webPush?: boolean;
+    waitingFor?: WebNotification['waitingFor'];
+  } = {},
 ): WebNotificationDelivery | null {
   try {
     const notification: WebNotification = {
@@ -225,13 +230,15 @@ export function notifyWebSession(
     const delivery = recordWebNotification(notification, operatorId);
     if (!delivery) return null;
     broadcastWebNotifications(delivery.state.operatorId, delivery.state);
-    void sendWebPush(
-      delivery.state,
-      delivery.subscriptions,
-      notification,
-    ).catch(() =>
-      logger.warn('Web push unavailable; notification remains in chat'),
-    );
+    if (webPush) {
+      void sendWebPush(
+        delivery.state,
+        delivery.subscriptions,
+        notification,
+      ).catch(() =>
+        logger.warn('Web push unavailable; notification remains in chat'),
+      );
+    }
     if (phone && delivery.state.preferences[kind] && delivery.devices.length) {
       const send = () =>
         phoneAlert(notification).then((message) =>
