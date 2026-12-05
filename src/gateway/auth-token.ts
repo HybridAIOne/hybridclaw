@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const AUTH_SECRET_FILE = '/run/secrets/hybridclaw_auth_secret';
-export const SESSION_COOKIE_NAME = 'hybridclaw_session';
+export const SESSION_COOKIE_NAME = '__Host-hybridclaw_session';
 export const SESSION_TTL_SECONDS = 24 * 60 * 60;
 export const LOCAL_WEB_SESSION_COOKIE_NAME = 'hybridclaw_local_session';
 export const LOCAL_WEB_SESSION_TTL_SECONDS = 12 * 60 * 60;
@@ -214,6 +214,7 @@ function buildSessionCookieValue(params: {
   ttlSeconds: number;
   expiresAtSeconds: number;
   sameSite: 'Lax' | 'Strict';
+  secure?: boolean;
 }): string {
   return [
     `${params.name}=${params.token}`,
@@ -221,6 +222,7 @@ function buildSessionCookieValue(params: {
     `Max-Age=${params.ttlSeconds}`,
     `Expires=${new Date(params.expiresAtSeconds * 1000).toUTCString()}`,
     'HttpOnly',
+    ...(params.secure ? ['Secure'] : []),
     `SameSite=${params.sameSite}`,
   ].join('; ');
 }
@@ -370,6 +372,7 @@ export function setSessionCookie(
       ttlSeconds: SESSION_TTL_SECONDS,
       expiresAtSeconds: expiresAt,
       sameSite: 'Lax',
+      secure: true,
     }),
   );
 }
