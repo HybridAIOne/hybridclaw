@@ -4,6 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline/promises';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import {
   readString as normalizeString,
   readString,
@@ -762,11 +763,9 @@ export async function resolveCodexCredentials(options?: {
   forceRefresh?: boolean;
 }): Promise<CodexResolvedCredentials> {
   const { credentials } = await ensureFreshCredentials(options);
-  const baseUrl = (
-    process.env.HYBRIDCLAW_CODEX_BASE_URL || CODEX_DEFAULT_BASE_URL
-  )
-    .trim()
-    .replace(/\/+$/g, '');
+  const baseUrl = normalizeBaseUrl(
+    process.env.HYBRIDCLAW_CODEX_BASE_URL || CODEX_DEFAULT_BASE_URL,
+  );
 
   return {
     provider: CODEX_AUTH_PROVIDER,
