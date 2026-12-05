@@ -172,7 +172,7 @@ function readSecretOrEnv(name: string): string {
 }
 
 function resolveHybridAIBaseUrl(): string {
-  return (HYBRIDAI_BASE_URL || 'https://hybridai.one').replace(/\/+$/g, '');
+  return normalizeBaseUrl(HYBRIDAI_BASE_URL || 'https://hybridai.one');
 }
 
 function resolveHybridAILoginUrl(): string {
