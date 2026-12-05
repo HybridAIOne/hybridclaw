@@ -1,3 +1,4 @@
+import { parseBooleanWithDefault } from './boolean-utils.js';
 import { isRecord } from './primitive-values.ts';
 
 export interface ContextGuardConfigShape {
@@ -14,16 +15,6 @@ export const CONTEXT_GUARD_DEFAULTS: Readonly<ContextGuardConfigShape> =
     overflowRatio: 0.9,
     maxRetries: 3,
   });
-
-function readBoolean(value: unknown, fallback: boolean): boolean {
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
-    if (normalized === 'true') return true;
-    if (normalized === 'false') return false;
-  }
-  return fallback;
-}
 
 function readNumber(value: unknown, fallback: number): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -67,7 +58,7 @@ export function normalizeContextGuardConfig(
   );
 
   return {
-    enabled: readBoolean(raw.enabled, base.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, base.enabled),
     compactionRatio,
     overflowRatio,
     maxRetries: clamp(readInteger(raw.maxRetries, base.maxRetries), 0, 10),

@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
+import { parseBooleanWithDefault } from './boolean-utils.js';
 import { isPrivateNetworkAddress } from './private-network.ts';
 
 export async function isPrivateBrowserHost(
@@ -32,9 +33,7 @@ export async function isPrivateBrowserHost(
 export function browserPrivateNetworkAllowed(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  return (
-    String(env.BROWSER_ALLOW_PRIVATE_NETWORK || '').toLowerCase() === 'true'
-  );
+  return parseBooleanWithDefault(env.BROWSER_ALLOW_PRIVATE_NETWORK, false);
 }
 
 export function isAllowedHostlessBrowserNavigationUrl(parsed: URL): boolean {

@@ -7,6 +7,7 @@
  * so its inputs (node, agent, session, seq, type, time, run) must stay stable.
  */
 import { createHash } from 'node:crypto';
+import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
 import { repairUnicodeForJson } from '@hybridclaw/shared/unicode-utils';
 import type { StructuredAuditEntry } from '../types/audit.js';
 
@@ -49,14 +50,7 @@ function readNullableBoolean(
   payload: Record<string, unknown>,
   key: string,
 ): boolean | null {
-  const value = payload[key];
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
-    if (normalized === 'true') return true;
-    if (normalized === 'false') return false;
-  }
-  return null;
+  return parseOptionalBoolean(payload[key]) ?? null;
 }
 
 function inferDenied(payload: Record<string, unknown>): boolean {
