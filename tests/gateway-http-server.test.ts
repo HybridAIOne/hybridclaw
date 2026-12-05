@@ -16333,84 +16333,20 @@ describe('gateway HTTP server', () => {
     expect(order).toEqual(['pin', 'body', 'close']);
   });
 
-  test('allows explicitly self-signed TLS on the outbound http_request connection', async () => {
-    const homeDir = makeTempDocsRoot('hybridclaw-http-self-signed-tls-');
-    process.env.HOME = homeDir;
-    writeRuntimeConfig(homeDir);
-    writeAllowAllSecretPolicy(homeDir);
-
-    const connectorMock = vi.fn((_options, callback) => {
-      callback(null, {});
-    });
-    const closeMock = vi.fn(async () => undefined);
-    const buildConnectorMock = vi.fn(() => connectorMock);
-    vi.doMock('undici', () => ({
-      Agent: vi.fn().mockImplementation(function (options) {
-        return {
-          close: closeMock,
-          connect: options.connect,
-        };
-      }),
-      buildConnector: buildConnectorMock,
-    }));
-    vi.doMock('node:dns/promises', () => ({
-      lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]),
-    }));
-    const state = await importFreshHealth({
-      dataDir: path.join(homeDir, '.hybridclaw', 'data'),
-      gatewayApiToken: 'gateway-token',
-    });
-    const fetchMock = vi.fn(async (_url, options) => {
-      await new Promise<void>((resolve, reject) => {
-        options.dispatcher.connect(
-          {
-            hostname: 'bridge.example.com',
-            port: '443',
-            protocol: 'https:',
-          },
-          (error: Error | null) => {
-            if (error) {
-              reject(error);
-              return;
-            }
-            resolve();
-          },
-        );
-      });
-      return new Response(JSON.stringify({ ok: true }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
-    });
+  test('requires certificate trust for outbound HTTP requests', async () => {
+    const state = await importFreshHealth({ gatewayApiToken: 'gateway-token' });
+    const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-
     const req = makeRequest({
       method: 'POST',
       url: '/api/http/request',
-      headers: { authorization: 'Bearer gateway-token' },
-      body: {
-        url: 'https://bridge.example.com/clip/v2/resource/light',
-        allowSelfSignedTls: true,
-      },
+      body: { url: 'https://bridge.example.com/status', allowSelfSignedTls: true },
     });
     const res = makeResponse();
-
     state.handler(req as never, res as never);
     await settle();
-
-    expect(res.statusCode).toBe(200);
-    expect(buildConnectorMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        rejectUnauthorized: false,
-      }),
-    );
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.any(URL),
-      expect.objectContaining({
-        dispatcher: expect.anything(),
-      }),
-    );
-    expect(closeMock).toHaveBeenCalledOnce();
+    expect(res.statusCode).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   test('blocks pinned TLS fingerprint mismatches on the outbound http_request connection', async () => {
@@ -17638,11 +17574,6 @@ describe('gateway HTTP server', () => {
   test.each([
     { name: 'default', protocol: 'http', options: {} },
     {
-      name: 'self-signed TLS',
-      protocol: 'https',
-      options: { allowSelfSignedTls: true },
-    },
-    {
       name: 'pinned TLS',
       protocol: 'https',
       options: { tlsCertificateSha256: 'a'.repeat(64) },
@@ -18013,7 +17944,7 @@ describe('gateway HTTP server', () => {
     );
   });
 
-  test('dispatches resolved env store URLs with self-signed TLS allowance', async () => {
+  test('dispatches resolved env store URLs with a stored TLS certificate pin', async () => {
     const homeDir = makeTempDocsRoot('hybridclaw-http-private-env-tls-');
     process.env.HOME = homeDir;
     writeRuntimeConfig(homeDir);
@@ -18024,9 +17955,11 @@ describe('gateway HTTP server', () => {
     saveNamedRuntimeEnv({
       HUE_BRIDGE_HOST: 'https://192.168.178.73',
     });
-    const { readStoredRuntimeSecret } = await import(
+    const { readStoredRuntimeSecret, saveNamedRuntimeSecrets } = await import(
       '../src/security/runtime-secrets.ts'
     );
+
+    saveNamedRuntimeSecrets({ HUE_BRIDGE_CERTIFICATE_SHA256: 'a'.repeat(64) });
 
     const dataDir = path.join(homeDir, '.hybridclaw', 'data');
     const workspacePath = path.join(dataDir, 'agents', 'main', 'workspace');
@@ -18099,7 +18032,7 @@ describe('gateway HTTP server', () => {
           },
         ],
         replaceSecretPlaceholders: true,
-        allowSelfSignedTls: true,
+        tlsCertificateSha256SecretName: 'HUE_BRIDGE_CERTIFICATE_SHA256',
       },
     });
     const res = makeResponse();

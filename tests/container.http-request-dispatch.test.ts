@@ -97,7 +97,7 @@ describe.sequential('container http_request dispatch', () => {
           },
         ],
         replaceSecretPlaceholders: true,
-        allowSelfSignedTls: true,
+        tlsCertificateSha256SecretName: 'HUE_BRIDGE_CERTIFICATE_SHA256',
         skillName: 'hue',
       }),
     );
@@ -119,7 +119,7 @@ describe.sequential('container http_request dispatch', () => {
             },
           ],
           replaceSecretPlaceholders: true,
-          allowSelfSignedTls: true,
+          tlsCertificateSha256SecretName: 'HUE_BRIDGE_CERTIFICATE_SHA256',
           skillName: 'hue',
           sessionId: 'agent:main:channel:web:chat:dm:peer:test',
         }),
@@ -135,9 +135,6 @@ describe.sequential('container http_request dispatch', () => {
     const properties = httpRequest?.function.parameters.properties;
 
     expect(properties).toMatchObject({
-      allowSelfSignedTls: {
-        type: 'boolean',
-      },
       tlsCertificateSha256: {
         type: 'string',
       },
