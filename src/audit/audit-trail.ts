@@ -16,12 +16,11 @@ import { hash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { type FileHandle, mkdir, open, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import { redactSecretsDeep } from '../security/redact.js';
 import { getAuditSessionDir, getAuditWirePath } from './audit-paths.js';
 
 export { getAuditSessionDir, getAuditWirePath } from './audit-paths.js';
-
-import { parseJsonObject } from '@hybridclaw/shared/json';
 
 export const AUDIT_PROTOCOL_VERSION = '2.0';
 const WIRE_FILE_NAME = 'wire.jsonl';
@@ -511,7 +510,7 @@ export function verifyAuditSessionChain(sessionId: string): AuditVerifyResult {
 }
 
 /** An audit row's JSON payload; `{}` when it is missing or not an object. */
-export function parseAuditPayload(raw: string): Record<string, unknown> {
+export function readAuditPayload(raw: string): Record<string, unknown> {
   return parseJsonObject(raw) ?? {};
 }
 

@@ -20,7 +20,7 @@ import {
   type AuditEventPayload,
   appendAuditEvent,
   createAuditRunId,
-  parseAuditPayload,
+  readAuditPayload,
 } from './audit-trail.js';
 
 export interface RecordAuditEventInput {
@@ -150,7 +150,7 @@ export function turnToolSummary(
       tool.name === 'bash' && tool.arguments
         ? [
             {
-              command: parseAuditPayload(tool.arguments).command,
+              command: readAuditPayload(tool.arguments).command,
               failed: tool.isError === true || tool.blocked === true,
               result: tool.result || '',
             },
@@ -194,7 +194,7 @@ export function emitToolExecutionAuditEvents(input: {
       (effectiveDecision === 'auto'
         ? 'allowed'
         : `approval:${effectiveDecision}`);
-    const argumentsObject = parseAuditPayload(execution.arguments || '{}');
+    const argumentsObject = readAuditPayload(execution.arguments || '{}');
     const auditArguments = sanitizeAuditArguments(
       execution.name,
       argumentsObject,

@@ -6,7 +6,7 @@
  * and primitives. It never returns `{}` and never throws; a caller that wants
  * either writes it at the call site (`?? {}`, or its own validator).
  */
-import { isRecord } from './primitive-values.js';
+import { isRecord } from './primitive-values.ts';
 
 export function parseJsonObject(
   value: unknown,

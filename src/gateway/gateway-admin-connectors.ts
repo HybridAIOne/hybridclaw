@@ -603,7 +603,7 @@ async function testHybridAIConnector(): Promise<GatewayAdminConnectorTestResult>
       provider: 'hybridai',
       name: 'HybridAI',
       ok: false,
-      message: `Could not reach HybridAI: ${errorMessage(error)}`,
+      message: `Could not reach HybridAI: ${errorMessage(error || 'failed')}`,
     });
   }
 }
@@ -669,7 +669,7 @@ async function testHybridAIPlatformConnector(
       provider,
       name,
       ok: false,
-      message: `Could not reach HybridAI connectors: ${errorMessage(error)}`,
+      message: `Could not reach HybridAI connectors: ${errorMessage(error || 'failed')}`,
     });
   }
 }
@@ -698,7 +698,7 @@ async function testGoogleConnector(): Promise<GatewayAdminConnectorTestResult> {
       provider: 'google',
       name: 'Google Workspace',
       ok: false,
-      message: errorMessage(error),
+      message: errorMessage(error || 'failed'),
     });
   }
 }

@@ -1,6 +1,6 @@
 import { truncateInline } from '@hybridclaw/shared/text';
 import {
-  parseAuditPayload,
+  readAuditPayload,
   readAuditBoolean as readBoolean,
   readAuditNumber as readNumber,
   readAuditString as readString,
@@ -157,7 +157,7 @@ function warnMissingTurnStart(runId: string, rowCount: number): void {
 }
 
 function readTurnIndex(row: StructuredAuditEntry): number | null {
-  return readNumber(parseAuditPayload(row.payload), 'turnIndex');
+  return readNumber(readAuditPayload(row.payload), 'turnIndex');
 }
 
 export function groupAuditTurnRows(
@@ -349,7 +349,7 @@ function auditAuthorizationRowsForTurn(rows: StructuredAuditEntry[]): {
 
   for (const row of rows) {
     if (!authEventTypes.has(row.event_type)) continue;
-    const payload = parseAuditPayload(row.payload);
+    const payload = readAuditPayload(row.payload);
     const toolCallId = readString(payload, 'toolCallId');
     if (toolCallId) {
       const entries = byToolCallId.get(toolCallId) || [];
@@ -416,10 +416,10 @@ export function buildAuditTurnTraceRecords(params: {
 
   const records: AuditTurnTraceRecord[] = [];
   for (const turn of selection.selectedTurns) {
-    const turnStartPayload = parseAuditPayload(turn.turnStart.payload);
+    const turnStartPayload = readAuditPayload(turn.turnStart.payload);
     const turnEnd =
       turn.rows.find((row) => row.event_type === 'turn.end') || null;
-    const turnEndPayload = turnEnd ? parseAuditPayload(turnEnd.payload) : null;
+    const turnEndPayload = turnEnd ? readAuditPayload(turnEnd.payload) : null;
     const lastRow = turn.rows.at(-1) || turn.turnStart;
     const totalDurationMs =
       readNumber(turnEndPayload || {}, 'durationMs') ??
@@ -431,7 +431,7 @@ export function buildAuditTurnTraceRecords(params: {
       (row) => row.event_type === 'tool.result',
     );
     const summedToolDurationMs = toolResultRows.reduce((sum, row) => {
-      const duration = readNumber(parseAuditPayload(row.payload), 'durationMs');
+      const duration = readNumber(readAuditPayload(row.payload), 'durationMs');
       return sum + (duration || 0);
     }, 0);
     const prompt =
@@ -443,7 +443,7 @@ export function buildAuditTurnTraceRecords(params: {
 
     const resultByCallId = new Map<string, Record<string, unknown>>();
     for (const row of toolResultRows) {
-      const payload = parseAuditPayload(row.payload);
+      const payload = readAuditPayload(row.payload);
       const toolCallId = readString(payload, 'toolCallId');
       if (toolCallId) resultByCallId.set(toolCallId, payload);
     }
@@ -456,12 +456,12 @@ export function buildAuditTurnTraceRecords(params: {
       .map((row) => ({
         row,
         toolName:
-          readString(parseAuditPayload(row.payload), 'toolName') || 'unknown',
+          readString(readAuditPayload(row.payload), 'toolName') || 'unknown',
       }));
 
     const tools = toolRows.map((toolRow, index) => {
       const row = toolRow.row;
-      const payload = parseAuditPayload(row.payload);
+      const payload = readAuditPayload(row.payload);
       const toolCallId =
         readString(payload, 'toolCallId') || `${turn.runId}:tool:${index + 1}`;
       const toolName = toolRow.toolName;
@@ -486,7 +486,7 @@ export function buildAuditTurnTraceRecords(params: {
         (entry) => ({
           eventType: entry.event_type,
           timestamp: entry.timestamp,
-          summary: redactTraceValue(parseAuditPayload(entry.payload), null),
+          summary: redactTraceValue(readAuditPayload(entry.payload), null),
         }),
       );
 
@@ -516,10 +516,10 @@ export function buildAuditTurnTraceRecords(params: {
       summedToolDurationMs,
       modelUsage: turn.rows
         .filter((row) => row.event_type === 'model.usage')
-        .map((row) => summarizeUsage(parseAuditPayload(row.payload))),
+        .map((row) => summarizeUsage(readAuditPayload(row.payload))),
       skills: turn.rows
         .filter((row) => row.event_type.startsWith('skill.'))
-        .map((row) => summarizeSkill(parseAuditPayload(row.payload))),
+        .map((row) => summarizeSkill(readAuditPayload(row.payload))),
       tools,
     });
   }
