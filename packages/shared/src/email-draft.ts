@@ -1,3 +1,4 @@
+import { readString } from './primitive-values.js';
 /**
  * An email the agent drafted for the user to review: the `draft_email` tool's
  * arguments, checked once here so the tool and the gateway agree on what a
@@ -47,7 +48,7 @@ function addresses(value: unknown, field: string) {
     return { error: `"${field}" must be a list of email addresses.` };
   const list: string[] = [];
   for (const item of value) {
-    const text = typeof item === 'string' ? item.trim() : '';
+    const text = readString(item);
     if (!text || text.length > ADDRESS_MAX || !PLAIN_ADDRESS.test(text)) {
       return {
         error: `"${field}" must hold plain email addresses such as name@example.com.`,

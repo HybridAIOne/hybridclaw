@@ -1,3 +1,4 @@
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { isRecord } from '../utils/type-guards.js';
 import { parseAgentIdentity } from './agent-id.js';
 import { parseUserId } from './user-id.js';
@@ -27,13 +28,13 @@ export class ActorValidationError extends Error {
 }
 
 function normalizeActorType(value: unknown): ActorType {
-  const normalized = typeof value === 'string' ? value.trim() : '';
+  const normalized = readString(value);
   if (normalized === 'user' || normalized === 'agent') return normalized;
   throw new ActorValidationError(['type must be user or agent']);
 }
 
 function normalizeActorId(type: ActorType, id: unknown): string {
-  const value = typeof id === 'string' ? id.trim() : '';
+  const value = readString(id);
   if (!value) throw new ActorValidationError(['id is required']);
   try {
     return type === 'user'

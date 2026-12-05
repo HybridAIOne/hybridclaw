@@ -1,3 +1,4 @@
+import { readString } from '@hybridclaw/shared/primitive-values';
 /**
  * An approval answered as data (a card's button or `/approve`), not typed text.
  *
@@ -70,8 +71,7 @@ export function parseApprovalAnswer(
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'object' || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
-  const approvalId =
-    typeof raw.approvalId === 'string' ? raw.approvalId.trim() : '';
+  const approvalId = readString(raw.approvalId);
   const decision = APPROVAL_ANSWER_DECISIONS.find(
     (entry) => entry === raw.decision,
   );

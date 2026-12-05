@@ -11,6 +11,7 @@
  */
 
 import type { MessageEmailDraft } from '@hybridclaw/shared/email-draft';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import type Database from 'better-sqlite3';
 import { sanitizeToolHistory } from '../session/tool-history.js';
 import {
@@ -132,9 +133,8 @@ function normalizeMessageMedia(media: readonly unknown[]): MessageMediaItem[] {
   for (const raw of media) {
     if (!raw || typeof raw !== 'object') continue;
     const item = raw as Partial<Record<keyof MessageMediaItem, unknown>>;
-    const path = typeof item.path === 'string' ? item.path.trim() : '';
-    const filename =
-      typeof item.filename === 'string' ? item.filename.trim() : '';
+    const path = readString(item.path);
+    const filename = readString(item.filename);
     // Attachments that never reached local storage have nothing to carry over.
     if (!path || !filename) continue;
     normalized.push({

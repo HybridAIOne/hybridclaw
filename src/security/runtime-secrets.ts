@@ -13,6 +13,7 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { PROVIDER_META } from '../providers/provider-meta.js';
 import { isRecord } from '../utils/type-guards.js';
@@ -982,7 +983,7 @@ export function saveNamedRuntimeSecrets(
         `Secret name "${key}" is reserved for non-secret runtime config and cannot be stored in credentials.json.`,
       );
     }
-    const normalized = typeof value === 'string' ? value.trim() : '';
+    const normalized = readString(value);
     if (normalized) {
       next[key] = normalized;
     } else {

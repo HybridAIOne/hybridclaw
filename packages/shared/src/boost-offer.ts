@@ -13,6 +13,7 @@ import type {
   BoostCategory,
   BoostPrompt,
 } from '@hybridclaw/contracts/boost-offer';
+import { readString } from './primitive-values.js';
 
 /** A platform offer (`_meta["hybridai/boostOffer"]` on a tool result). */
 export interface BoostOffer extends BoostPrompt {
@@ -40,7 +41,7 @@ export function parseBoostPrompt(value: unknown): BoostPrompt | null {
     available: number;
   };
   if (!BOOST_CATEGORIES.includes(category)) return null;
-  const name = typeof modelName === 'string' ? modelName.trim() : '';
+  const name = readString(modelName);
   if (!name || name.length > MAX_MODEL_NAME_CHARS) return null;
   if (!Number.isSafeInteger(available) || available < 0) return null;
   return { category, modelName: name, available };

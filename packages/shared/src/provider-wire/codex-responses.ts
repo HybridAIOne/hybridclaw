@@ -13,6 +13,7 @@ import type {
   ChatMessageContent,
   ToolCall,
 } from '@hybridclaw/contracts/agent-io';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { chatContentText } from '../message-text.ts';
 import { isRecord } from '../primitive-values.ts';
 import type { ChatCompletionsToolChoice } from './chat-completions.ts';
@@ -190,8 +191,7 @@ function normalizeResponseOutput(
     : [];
   if (output.length > 0) return output;
   if (fallbackOutput && fallbackOutput.length > 0) return fallbackOutput;
-  const outputText =
-    typeof record.output_text === 'string' ? record.output_text.trim() : '';
+  const outputText = readString(record.output_text);
   return outputText
     ? [
         {

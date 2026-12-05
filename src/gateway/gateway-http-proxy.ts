@@ -24,6 +24,7 @@ import {
   HTTP_RESPONSE_ARTIFACT_DIR,
   HTTP_RESPONSE_ARTIFACT_PREFIX,
 } from '@hybridclaw/shared/http-response-artifacts';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { isPrivateNetworkAddress } from '@hybridclaw/shared/private-network';
 import {
   buildConnector as buildUndiciConnector,
@@ -309,9 +310,8 @@ function formatErrorCause(cause: unknown): string {
   }
   if (typeof cause === 'object') {
     const record = cause as Record<string, unknown>;
-    const message =
-      typeof record.message === 'string' ? record.message.trim() : '';
-    const code = typeof record.code === 'string' ? record.code.trim() : '';
+    const message = readString(record.message);
+    const code = readString(record.code);
     if (message) {
       return code && !message.includes(code) ? `${code} ${message}` : message;
     }
@@ -1223,10 +1223,8 @@ function normalizeCaptureResponseFields(
   const rules: CaptureFieldRule[] = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const jsonPath =
-      typeof entry.jsonPath === 'string' ? entry.jsonPath.trim() : '';
-    const secretName =
-      typeof entry.secretName === 'string' ? entry.secretName.trim() : '';
+    const jsonPath = readString(entry.jsonPath);
+    const secretName = readString(entry.secretName);
     if (!jsonPath || !secretName) continue;
     if (!isRuntimeSecretName(secretName)) {
       throw new GatewayRequestError(
@@ -1269,8 +1267,7 @@ function normalizeCaptureResponseHeaders(
     if (!entry || typeof entry !== 'object') continue;
     const header =
       typeof entry.header === 'string' ? entry.header.trim().toLowerCase() : '';
-    const secretName =
-      typeof entry.secretName === 'string' ? entry.secretName.trim() : '';
+    const secretName = readString(entry.secretName);
     if (!header || !secretName) continue;
     if (!/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u.test(header)) {
       throw new GatewayRequestError(
@@ -1633,7 +1630,7 @@ function createPinnedTlsDispatcher(
 }
 
 function normalizeSha256Fingerprint(value: unknown, path: string): string {
-  const raw = typeof value === 'string' ? value.trim() : '';
+  const raw = readString(value);
   const normalized = raw
     .replace(/^sha256:/iu, '')
     .replace(/:/g, '')
@@ -1652,10 +1649,7 @@ async function resolveTlsCertificateSha256Pin(
   context: SecretResolveContext,
 ): Promise<string | null> {
   const direct = body.tlsCertificateSha256;
-  const secretName =
-    typeof body.tlsCertificateSha256SecretName === 'string'
-      ? body.tlsCertificateSha256SecretName.trim()
-      : '';
+  const secretName = readString(body.tlsCertificateSha256SecretName);
   if (direct !== undefined && secretName) {
     throw new GatewayRequestError(
       400,
@@ -1694,18 +1688,9 @@ function normalizeGoogleServiceAccountAuth(
     );
   }
   const record = value as Record<string, unknown>;
-  const clientEmailSecretName =
-    typeof record.clientEmailSecretName === 'string'
-      ? record.clientEmailSecretName.trim()
-      : '';
-  const privateKeySecretName =
-    typeof record.privateKeySecretName === 'string'
-      ? record.privateKeySecretName.trim()
-      : '';
-  const subjectSecretName =
-    typeof record.subjectSecretName === 'string'
-      ? record.subjectSecretName.trim()
-      : '';
+  const clientEmailSecretName = readString(record.clientEmailSecretName);
+  const privateKeySecretName = readString(record.privateKeySecretName);
+  const subjectSecretName = readString(record.subjectSecretName);
   const scopes = normalizeStringArray(record.scopes);
 
   if (!clientEmailSecretName || !isRuntimeSecretName(clientEmailSecretName)) {
@@ -1747,18 +1732,11 @@ function normalizeOtcAkSkAuth(value: unknown): OtcAkSkAuthRule | null {
     throw new GatewayRequestError(400, 'otcAkSk must be an object.');
   }
   const record = value as Record<string, unknown>;
-  const accessKeyIdSecretName =
-    typeof record.accessKeyIdSecretName === 'string'
-      ? record.accessKeyIdSecretName.trim()
-      : '';
-  const secretAccessKeySecretName =
-    typeof record.secretAccessKeySecretName === 'string'
-      ? record.secretAccessKeySecretName.trim()
-      : '';
-  const securityTokenSecretName =
-    typeof record.securityTokenSecretName === 'string'
-      ? record.securityTokenSecretName.trim()
-      : '';
+  const accessKeyIdSecretName = readString(record.accessKeyIdSecretName);
+  const secretAccessKeySecretName = readString(
+    record.secretAccessKeySecretName,
+  );
+  const securityTokenSecretName = readString(record.securityTokenSecretName);
 
   if (!accessKeyIdSecretName || !isRuntimeSecretName(accessKeyIdSecretName)) {
     throw new GatewayRequestError(
@@ -2357,10 +2335,7 @@ export async function handleApiHttpRequest(
     setHeaderValue(headers, assignment.header, assignment.value);
   }
 
-  const bearerSecretName =
-    typeof body.bearerSecretName === 'string'
-      ? body.bearerSecretName.trim()
-      : '';
+  const bearerSecretName = readString(body.bearerSecretName);
   const googleServiceAccount = normalizeGoogleServiceAccountAuth(
     body.googleServiceAccount,
   );
