@@ -17,6 +17,7 @@ import {
   type MessageActionRequest,
   MessageActionRequestSchema,
 } from '@hybridclaw/contracts/message-action';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { platformApprovalId } from '@hybridclaw/shared/connector-approval';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import {
@@ -2769,7 +2770,7 @@ function buildMobileLaunchUrl(params: {
 
 // HybridAI signs the visitor in if needed and launches them back to returnPath.
 function resolveHybridAISignInUrl(returnPath: string): string | null {
-  const baseUrl = HYBRIDAI_BASE_URL.trim().replace(/\/+$/, '');
+  const baseUrl = normalizeBaseUrl(HYBRIDAI_BASE_URL);
   if (!baseUrl) return null;
   return `${baseUrl}${HYBRIDAI_SANDBOX_OPEN_PATH}?next=${encodeURIComponent(returnPath)}`;
 }

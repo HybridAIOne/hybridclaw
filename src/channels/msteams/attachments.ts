@@ -12,6 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { readString } from '@hybridclaw/shared/primitive-values';
 import { sleep } from '@hybridclaw/shared/sleep';
 import type { Activity, Attachment } from '@microsoft/agents-activity';
@@ -620,7 +621,7 @@ function resolveRelayAttachmentBase(
   const relay = resolveMSTeamsRelay();
   const serviceUrl = normalizeValue(activity.serviceUrl);
   return relay && isMSTeamsRelayServiceUrl(relay, serviceUrl)
-    ? `${serviceUrl.replace(/\/+$/, '')}/v3/`
+    ? `${normalizeBaseUrl(serviceUrl)}/v3/`
     : null;
 }
 
@@ -1110,7 +1111,7 @@ function buildUploadedAttachmentUrl(
   serviceUrl: string,
   attachmentId: string,
 ): string {
-  const normalizedServiceUrl = serviceUrl.replace(/\/+$/g, '');
+  const normalizedServiceUrl = normalizeBaseUrl(serviceUrl);
   return `${normalizedServiceUrl}/v3/attachments/${attachmentId}/views/original`;
 }
 

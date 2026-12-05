@@ -5,6 +5,8 @@
  * Unlike the provider router, this module stores context and never calls a model;
  * workers rebuild it from each ContainerInput rather than persisting it.
  */
+
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import type { AuxiliaryTaskContext } from './providers/auxiliary.js';
 import { resolveRuntimeProviderContext } from './providers/provider-ids.js';
 import { isVisualMediaAllowed } from './providers/visual-content.js';
@@ -46,7 +48,7 @@ export function setModelContext(context: AuxiliaryTaskContext): void {
   currentModelContext = {
     ...context,
     provider: resolveRuntimeProviderContext(context.provider, context.model),
-    baseUrl: context.baseUrl.trim().replace(/\/+$/, ''),
+    baseUrl: normalizeBaseUrl(context.baseUrl),
     apiKey: context.apiKey.trim(),
     model: context.model.trim(),
     chatbotId: context.chatbotId.trim(),

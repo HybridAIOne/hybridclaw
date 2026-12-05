@@ -1,3 +1,4 @@
+import { normalizeBaseUrl } from './base-url.js';
 /**
  * Destination contract shared by gateway and worker transports.
  * A contracted offer binds every request to its advertised destination; this
@@ -42,7 +43,7 @@ export function parseHybridAIDestination(
         typeof field !== 'string' || !field.trim() || field.length > 256,
     ) ||
     typeof apiBaseUrl !== 'string' ||
-    apiBaseUrl.replace(/\/+$/, '') !== baseUrl.replace(/\/+$/, '') ||
+    normalizeBaseUrl(apiBaseUrl) !== normalizeBaseUrl(baseUrl) ||
     (zone === 'region' && region !== 'EU')
   ) {
     throw new Error('Incomplete or mismatched HybridAI destination contract');

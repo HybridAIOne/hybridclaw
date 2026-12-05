@@ -15,6 +15,8 @@
  * Shared by plugin phone calls and the web console path so the two
  * surfaces cannot drift on provider selection or error wording.
  */
+
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { readHybridAIApiKey } from '../auth/hybridai-auth.js';
 import { HYBRIDAI_BASE_URL, OPENAI_API_KEY } from '../config/config.js';
 import type { RuntimeSpeechRealtimeProvider } from '../config/runtime-config.js';
@@ -30,9 +32,7 @@ export interface RealtimeConnection {
 }
 
 export function hybridaiRealtimeUrl(baseUrl: string): string {
-  const trimmed = String(baseUrl || '')
-    .trim()
-    .replace(/\/+$/, '');
+  const trimmed = normalizeBaseUrl(String(baseUrl || ''));
   const wsBase = trimmed
     .replace(/^https:\/\//, 'wss://')
     .replace(/^http:\/\//, 'ws://');

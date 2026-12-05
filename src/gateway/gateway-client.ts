@@ -1,4 +1,5 @@
 import type { GatewayHealthResponse } from '@hybridclaw/contracts/gateway-health';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import type { SkillConfigChannelKind } from '../channels/channel.js';
 import {
@@ -50,7 +51,7 @@ export { renderGatewayCommand };
 export type GatewayChatRequest = GatewayChatRequestBody;
 
 function gatewayUrl(pathname: string): string {
-  const base = GATEWAY_CLIENT_BASE_URL.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(GATEWAY_CLIENT_BASE_URL);
   const path = pathname.startsWith('/') ? pathname : `/${pathname}`;
   return `${base}${path}`;
 }

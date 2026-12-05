@@ -8,6 +8,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import {
@@ -159,7 +160,7 @@ function clampInteger(value: number, min: number, max: number): number {
 function normalizeIngestUrl(baseUrl: string, ingestPath: string): string {
   const trimmedPath = ingestPath.trim();
   if (/^https?:\/\//i.test(trimmedPath)) return trimmedPath;
-  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  const normalizedBase = normalizeBaseUrl(baseUrl);
   const normalizedPath = trimmedPath.startsWith('/')
     ? trimmedPath
     : `/${trimmedPath}`;

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { buildMcpServerNamespaces } from '@hybridclaw/shared/mcp-tool-namespaces';
 import { readString } from '@hybridclaw/shared/primitive-values';
@@ -353,7 +354,7 @@ function isEnabledBlueBubblesServerUrlMissing(
   const serverUrl = readString(imessage.serverUrl);
   return (
     !serverUrl ||
-    serverUrl.replace(/\/+$/, '') === 'https://bluebubbles.example.com'
+    normalizeBaseUrl(serverUrl) === 'https://bluebubbles.example.com'
   );
 }
 

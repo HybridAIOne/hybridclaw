@@ -11,6 +11,7 @@
 import './node-version-guard.js';
 
 import path from 'node:path';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import type { BoostAnswer, BoostOffer } from '@hybridclaw/shared/boost-offer';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
 import { CONTEXT_GUARD_DEFAULTS } from '@hybridclaw/shared/context-guard-config';
@@ -272,9 +273,7 @@ let inFlightInput: ContainerInput | null = null;
 let activeTurnToolHistory: TurnToolHistory | null = null;
 
 function normalizeTaskModelBaseUrl(baseUrl: string | undefined): string {
-  return String(baseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
+  return normalizeBaseUrl(String(baseUrl || ''));
 }
 
 function resolveTaskModelsForRequest(

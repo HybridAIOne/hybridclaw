@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { OrderReviewSchema } from '@hybridclaw/contracts/agent-io';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
 import { assertBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
 import { BROWSER_PROFILE_CHROMIUM_ARGS } from '@hybridclaw/shared/browser-profile';
@@ -1098,7 +1099,7 @@ function createTempScreenshotPath(prefix: string): string {
 }
 
 function resolveGatewayInteractiveEscalationUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   return base ? `${base}/api/interactive-escalations` : null;
 }
 
@@ -1160,7 +1161,7 @@ async function postToGateway(
   pathname: string,
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) throw new Error('gatewayBaseUrl is not configured.');
   const url = `${base}${pathname}`;
   const headers: Record<string, string> = {
@@ -2308,7 +2309,7 @@ async function callGatewayManagedBrowser(
     );
   }
   const response = await fetch(
-    `${gatewayBaseUrl.replace(/\/+$/u, '')}/api/browser/tool`,
+    `${normalizeBaseUrl(gatewayBaseUrl)}/api/browser/tool`,
     {
       method: 'POST',
       headers: {
