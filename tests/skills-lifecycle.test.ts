@@ -527,7 +527,7 @@ describe('skill package lifecycle', () => {
     }));
     const lifecycle = await import('../src/skills/skills-lifecycle.ts');
     const config = await import('../src/config/runtime-config.ts');
-    const skillNames = ['search.web', 'search.news', 'image-generation'];
+    const skillNames = ['search.web', 'search.news', 'search.images'];
 
     const results = lifecycle.setSkillPackagesEnabled({
       skillNames,

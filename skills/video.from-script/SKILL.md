@@ -64,8 +64,8 @@ provider is HeyGen Direct API via the bundled `heygen` adapter.
 - keep HeyGen API keys behind gateway secret injection
 
 Template videos, free-form prompt-to-video, public publishing, social posting,
-and custom avatar training are outside this skill. Use `video-generation` for
-native Sora/Veo prompt videos and `heygen` for lower-level HeyGen API work.
+and custom avatar training are outside this skill. Use a video generation tool
+for prompt-to-video and `heygen` for lower-level HeyGen API work.
 Polling is the completion transport implemented for R55.2; webhook callbacks
 belong in a provider/gateway adapter if that transport is added later.
 
