@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.46.0',
+  version: '0.46.1',
   highlights: [
-    'Attach original emails in chat',
-    'Choose a model per scheduled task',
-    'Review browser orders before purchase',
-    'Send from connected IMAP mailboxes',
+    'Upload MP4s for editing with ffmpeg',
+    'Send hosted uploads directly to the gateway',
+    'Open chat PDFs in a separate tab',
+    'More reliable Teams delivery reports',
   ],
 } as const;
 

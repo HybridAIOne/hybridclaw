@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+## [0.46.1](https://github.com/HybridAIOne/hybridclaw/tree/v0.46.1) - 2026-12-05
+
+### Added
+
+- Upload MP4 files and ask the agent to edit them with `ffmpeg` in the
+  runtime images. Authenticated media uploads support files up to 1 GiB
+  (#2410).
+- Hosting services can issue short-lived, size-limited grants so browsers
+  upload attachments directly to the gateway. Uploads stream to disk and can
+  take up to an hour. The cache evicts the oldest files above 5 GiB (#2426).
+- Check whether an HTTPS endpoint accepts hybrid post-quantum TLS with
+  `node scripts/verify-hybrid-tls.mjs https://host` from the checkout (#2419).
+
+### Changed
+
+- Chat PDF previews open in a separate tab. The console's Content Security
+  Policy blocks framing (#2415).
+
+### Fixed
+
+- Teams reports a successful send when a scheduled task, another agent, or
+  the message API posts to a chat while a reply is finishing (#2424).
+- Read-only OS identification commands such as `cat /etc/os-release` can run
+  under the default workspace policy without an approval prompt (#2434).
+
+### Upgrading
+
+- Serve hosted browser login over HTTPS and sign in again to receive the new
+  host-only session cookie (#2413).
+- Use `/health` for liveness and `/ready` for readiness. Point monitors that
+  need uptime, build, sandbox, or provider details at `/api/status` and supply
+  an authorized credential (#2416).
+- Before using local Hue control, independently verify the bridge certificate
+  and set `HUE_BRIDGE_CERTIFICATE_SHA256` to its fingerprint. Other clients
+  that used `allowSelfSignedTls` need a trusted CA or an independently
+  verified certificate pin (#2421).
+
 ## [0.46.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.46.0) - 2026-12-04
 
 ### Added
