@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { parseJsonObject } from '@hybridclaw/shared/json';
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import { isRecord, readString } from '@hybridclaw/shared/primitive-values';
 import {
   detectTwoFactorChallenge as detectSharedTwoFactorChallenge,
   TWO_FACTOR_MODALITIES,
@@ -243,12 +243,10 @@ function normalizeExpectedReturnKinds(
 function normalizeSuspendedSession(value: unknown): SuspendedSession | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
-  const sessionId =
-    typeof raw.sessionId === 'string' ? raw.sessionId.trim() : '';
-  const approvalId =
-    typeof raw.approvalId === 'string' ? raw.approvalId.trim() : '';
+  const sessionId = readString(raw.sessionId);
+  const approvalId = readString(raw.approvalId);
   const prompt = typeof raw.prompt === 'string' ? raw.prompt : '';
-  const userId = typeof raw.userId === 'string' ? raw.userId.trim() : '';
+  const userId = readString(raw.userId);
   const createdAt = typeof raw.createdAt === 'number' ? raw.createdAt : NaN;
   const expiresAt = typeof raw.expiresAt === 'number' ? raw.expiresAt : NaN;
   const modality = isInteractionModality(raw.modality) ? raw.modality : null;

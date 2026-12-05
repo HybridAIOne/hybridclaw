@@ -9,6 +9,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   buildGoogleAuthorizeUrl,
   clearGoogleAuth,
@@ -161,7 +162,7 @@ interface HybridAIPlatformConnectorStatus {
 const pendingConnectorOAuthFlows = new Map<string, PendingConnectorOAuthFlow>();
 
 function trimString(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
+  return readString(value);
 }
 
 function readSecretOrEnv(name: string): string {

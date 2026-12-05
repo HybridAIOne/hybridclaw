@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { sleep } from '@hybridclaw/shared/sleep';
 import { safeExtractZip } from '../agents/claw-security.js';
 import { logger } from '../logger.js';
@@ -248,9 +249,7 @@ function yamlString(value: string): string {
 
 function normalizeWellKnownFiles(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
-  return raw
-    .map((entry) => (typeof entry === 'string' ? entry.trim() : ''))
-    .filter(Boolean);
+  return raw.map((entry) => readString(entry)).filter(Boolean);
 }
 
 async function populateFromWellKnownSource(

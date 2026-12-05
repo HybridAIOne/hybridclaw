@@ -131,7 +131,7 @@ export function parseSlideSamplesArgs(
     return {
       title: truncateInline(readString(look.title), TITLE_MAX),
       ...(note ? { note } : {}),
-      slide: typeof look.slide === 'string' ? look.slide.trim() : '',
+      slide: readString(look.slide),
     };
   });
   if (looks.length < MIN_LOOKS || looks.length > MAX_LOOKS) {

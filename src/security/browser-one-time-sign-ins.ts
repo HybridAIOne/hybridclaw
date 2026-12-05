@@ -4,6 +4,7 @@
  * encrypted store are managed separately in browser-sign-ins.ts.
  */
 import { randomBytes } from 'node:crypto';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   type BrowserSignIn,
   normalizeBrowserSignInHost,
@@ -59,8 +60,7 @@ export function holdOneTimeBrowserSignIn(params: {
   if (typeof password !== 'string' || !password.trim()) {
     throw new Error('Expected a password.');
   }
-  const username =
-    typeof params.username === 'string' ? params.username.trim() : '';
+  const username = readString(params.username);
   const previous = pending.get(key);
   if (previous) forget(key, previous);
   const base = PREFIX + randomBytes(16).toString('hex').toUpperCase();

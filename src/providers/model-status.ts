@@ -8,6 +8,8 @@
  * NOT a deny-list. Nothing here hides a model its provider still serves, and
  * the catalog (`model-catalog.ts`) decides which source answers for a model.
  */
+
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { providerModelPrefix } from './provider-ids.js';
 
 export type ModelStatus = 'current' | 'legacy';
@@ -40,10 +42,7 @@ export function readListedModelStatus(
       ? Date.parse(entry.deprecation)
       : Number.NaN;
   if (retiresAtMs <= nowMs) return 'retired';
-  const replacement =
-    typeof entry.deprecation_replacement_model === 'string'
-      ? entry.deprecation_replacement_model.trim()
-      : '';
+  const replacement = readString(entry.deprecation_replacement_model);
   if (!entry.deprecation && !replacement) return CURRENT_MODEL;
   return { status: 'legacy', replacement: replacement || null };
 }

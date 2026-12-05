@@ -7,6 +7,7 @@
 import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { ExecutionDeadlineError } from '@hybridclaw/shared/execution-deadline';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import type { RuntimeProviderId } from './providers/shared.js';
 import { ProviderRequestError } from './providers/shared.js';
 
@@ -79,8 +80,7 @@ function getOwnErrorDetails(error: unknown): ErrorDetails {
   return {
     code:
       typeof candidate.code === 'string' ? candidate.code.toUpperCase() : '',
-    host:
-      typeof candidate.hostname === 'string' ? candidate.hostname.trim() : '',
+    host: readString(candidate.hostname),
     message: typeof candidate.message === 'string' ? candidate.message : '',
   };
 }

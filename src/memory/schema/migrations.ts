@@ -5,7 +5,7 @@
  */
 
 import { errorMessage } from '@hybridclaw/shared/errors';
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import { isRecord, readString } from '@hybridclaw/shared/primitive-values';
 import type Database from 'better-sqlite3';
 import { DEFAULT_AGENT_ID } from '../../agents/agent-types.js';
 import {
@@ -146,7 +146,7 @@ function normalizeCanonicalRole(role: string): string {
 }
 
 function parseCanonicalMessages(raw: unknown): CanonicalSessionMessage[] {
-  const text = typeof raw === 'string' ? raw.trim() : '';
+  const text = readString(raw);
   if (!text) return [];
   try {
     const parsed = JSON.parse(text) as unknown;
@@ -155,10 +155,9 @@ function parseCanonicalMessages(raw: unknown): CanonicalSessionMessage[] {
     for (const item of parsed) {
       if (!item || typeof item !== 'object') continue;
       const row = item as Partial<CanonicalSessionMessage>;
-      const content = typeof row.content === 'string' ? row.content.trim() : '';
+      const content = readString(row.content);
       if (!content) continue;
-      const sessionId =
-        typeof row.session_id === 'string' ? row.session_id.trim() : '';
+      const sessionId = readString(row.session_id);
       if (!sessionId) continue;
       const createdAt =
         typeof row.created_at === 'string' && row.created_at.trim()

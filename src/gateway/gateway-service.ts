@@ -19,6 +19,7 @@ import {
   isAudioMediaItem,
   isImageMediaItem,
 } from '@hybridclaw/shared/media-kind';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { truncateInline } from '@hybridclaw/shared/text';
 import {
   currentDateStampInTimezone,
@@ -1148,9 +1149,7 @@ export function readSystemPromptMessage(
 ): string | null {
   const blocks = messages
     .filter((message) => message.role === 'system')
-    .map((message) =>
-      typeof message.content === 'string' ? message.content.trim() : '',
-    )
+    .map((message) => readString(message.content))
     .filter(Boolean);
   return blocks.length > 0 ? blocks.join('\n\n') : null;
 }
@@ -2349,11 +2348,9 @@ export function normalizeMediaContextItems(raw: unknown): MediaContextItem[] {
       typeof item.path === 'string' && item.path.trim()
         ? item.path.trim()
         : null;
-    const url = typeof item.url === 'string' ? item.url.trim() : '';
-    const originalUrl =
-      typeof item.originalUrl === 'string' ? item.originalUrl.trim() : '';
-    const filename =
-      typeof item.filename === 'string' ? item.filename.trim() : '';
+    const url = readString(item.url);
+    const originalUrl = readString(item.originalUrl);
+    const filename = readString(item.filename);
     if (!url || !originalUrl || !filename) continue;
     const sizeBytes =
       typeof item.sizeBytes === 'number' && Number.isFinite(item.sizeBytes)
@@ -8422,7 +8419,7 @@ function getGatewayLocalAgentListItems(): GatewayAgentListResponse['agents'] {
 function readRemoteAgentCardString(value: unknown, property: string): string {
   if (!isRecord(value)) return '';
   const candidate = value[property];
-  return typeof candidate === 'string' ? candidate.trim() : '';
+  return readString(candidate);
 }
 
 function remoteAgentCardInstanceId(

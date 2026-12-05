@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   CHARS_PER_TOKEN,
   estimateTextTokens,
@@ -456,10 +457,9 @@ function normalizeTemplate(
   if (!isRecord(template)) {
     throw new Error(`Trace prompt template ${source} must be a JSON object.`);
   }
-  const id = typeof template.id === 'string' ? template.id.trim() : '';
-  const system =
-    typeof template.system === 'string' ? template.system.trim() : '';
-  const user = typeof template.user === 'string' ? template.user.trim() : '';
+  const id = readString(template.id);
+  const system = readString(template.system);
+  const user = readString(template.user);
   if (!id || !system || !user) {
     throw new Error(
       `Trace prompt template ${source} must include non-empty id, system, and user fields.`,

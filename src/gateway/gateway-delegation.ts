@@ -17,6 +17,7 @@ import type { ExecutionDeadline } from '@hybridclaw/contracts/agent-io';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { earliestExecutionDeadline } from '@hybridclaw/shared/execution-deadline';
 import type { FileWriteGuardContext } from '@hybridclaw/shared/file-write-guard';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { enqueueDelegation } from '../agent/delegation-manager.js';
 import type { WorkspaceOverrides } from '../agent/executor-types.js';
 import { isSilentReply } from '../agent/silent-reply.js';
@@ -771,8 +772,7 @@ export async function handleApiDelegate(
     effect?: unknown;
     fileWriteGuardProof?: unknown;
   };
-  const sessionId =
-    typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+  const sessionId = readString(body.sessionId);
   if (
     !sessionId ||
     !body.effect ||

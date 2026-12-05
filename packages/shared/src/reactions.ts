@@ -1,3 +1,5 @@
+import { readString } from './primitive-values.js';
+
 /**
  * Emoji reactions on chat messages: the one-emoji check shared by the
  * gateway's reaction route and idea icons, so
@@ -10,6 +12,6 @@ const SINGLE_EMOJI_PATTERN =
 
 /** The trimmed text when it is exactly one emoji, otherwise ''. */
 export function readSingleEmoji(value: unknown): string {
-  const text = typeof value === 'string' ? value.trim() : '';
+  const text = readString(value);
   return SINGLE_EMOJI_PATTERN.test(text) ? text : '';
 }

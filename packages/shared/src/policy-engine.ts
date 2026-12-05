@@ -1,4 +1,4 @@
-import { isRecord } from './primitive-values.js';
+import { isRecord, readString } from './primitive-values.js';
 /**
  * Policy engine: evaluates rules' `when` predicate trees for every policy
  * consumer (network, skill, browser stealth, secret). A predicate name resolves
@@ -186,7 +186,7 @@ function describePredicateProblem(
   predicates: PolicyPredicateParameters,
   path: string,
 ): string {
-  const name = typeof node.predicate === 'string' ? node.predicate.trim() : '';
+  const name = readString(node.predicate);
   if (!Object.hasOwn(predicates, name)) {
     return `${path} predicate ${describeValue(node.predicate)} is unknown (known: ${Object.keys(predicates).join(', ')})`;
   }

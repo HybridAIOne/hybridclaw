@@ -1,3 +1,4 @@
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { truncateInline } from '@hybridclaw/shared/text';
 import type Database from 'better-sqlite3';
 import type {
@@ -31,7 +32,7 @@ function normalizeCanonicalRole(role: string): string {
 }
 
 function parseCanonicalMessages(raw: unknown): CanonicalSessionMessage[] {
-  const text = typeof raw === 'string' ? raw.trim() : '';
+  const text = readString(raw);
   if (!text) return [];
   try {
     const parsed = JSON.parse(text) as unknown;
@@ -40,10 +41,9 @@ function parseCanonicalMessages(raw: unknown): CanonicalSessionMessage[] {
     for (const item of parsed) {
       if (!item || typeof item !== 'object') continue;
       const row = item as Partial<CanonicalSessionMessage>;
-      const content = typeof row.content === 'string' ? row.content.trim() : '';
+      const content = readString(row.content);
       if (!content) continue;
-      const sessionId =
-        typeof row.session_id === 'string' ? row.session_id.trim() : '';
+      const sessionId = readString(row.session_id);
       if (!sessionId) continue;
       const createdAt =
         typeof row.created_at === 'string' && row.created_at.trim()
@@ -287,10 +287,7 @@ export function getCanonicalContext(params: {
     );
     const start = Math.max(0, canonical.messages.length - windowSize);
     const recent = canonical.messages.slice(start);
-    const excludeSessionId =
-      typeof params.excludeSessionId === 'string'
-        ? params.excludeSessionId.trim()
-        : '';
+    const excludeSessionId = readString(params.excludeSessionId);
     const filtered = excludeSessionId
       ? recent.filter((message) => message.session_id !== excludeSessionId)
       : recent;

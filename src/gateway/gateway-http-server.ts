@@ -23,6 +23,7 @@ import {
   EML_MIME_TYPE,
   normalizeMimeType,
 } from '@hybridclaw/shared/media-kind';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
 import { sleep } from '@hybridclaw/shared/sleep';
@@ -4319,14 +4320,13 @@ async function handleApiDeviceData(
     source?: unknown;
     query?: unknown;
   };
-  const sessionId =
-    typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+  const sessionId = readString(body.sessionId);
   if (!sessionId) {
     sendJson(res, 400, { error: 'Missing `sessionId` in request body.' });
     return;
   }
-  const source = typeof body.source === 'string' ? body.source.trim() : '';
-  const query = typeof body.query === 'string' ? body.query.trim() : '';
+  const source = readString(body.source);
+  const query = readString(body.query);
   sendJson(res, 200, {
     ok: true,
     result: renderDeviceDataForSession(
@@ -4356,8 +4356,7 @@ async function handleApiPluginTool(
   res: ServerResponse,
 ): Promise<void> {
   const body = (await readJsonBody(req)) as ApiPluginToolRequestBody;
-  const toolName =
-    typeof body.toolName === 'string' ? body.toolName.trim() : '';
+  const toolName = readString(body.toolName);
   if (!toolName) {
     sendJson(res, 400, { error: 'Missing `toolName` in request body.' });
     return;
@@ -7535,8 +7534,7 @@ async function handleApiAdaptiveSkills(
   }
 
   const body = (await readJsonBody(req)) as { reviewedBy?: unknown };
-  const reviewedBy =
-    typeof body.reviewedBy === 'string' ? body.reviewedBy.trim() : '';
+  const reviewedBy = readString(body.reviewedBy);
   if (!reviewedBy) {
     sendJson(res, 400, { error: 'Missing reviewedBy.' });
     return;
@@ -8137,10 +8135,10 @@ function readViewerContext(
 ): { sub: string; email?: string; name?: string } | null {
   const viewer = payload?.viewer;
   if (!isRecord(viewer)) return null;
-  const sub = typeof viewer.sub === 'string' ? viewer.sub.trim() : '';
+  const sub = readString(viewer.sub);
   if (!sub) return null;
-  const email = typeof viewer.email === 'string' ? viewer.email.trim() : '';
-  const name = typeof viewer.name === 'string' ? viewer.name.trim() : '';
+  const email = readString(viewer.email);
+  const name = readString(viewer.name);
   return {
     sub,
     ...(email ? { email } : {}),
@@ -8182,8 +8180,7 @@ function normalizeLiveAppBridgeToolRequest(body: unknown): {
     throw new GatewayRequestError(400, 'Expected JSON object request body.');
   }
 
-  const toolName =
-    typeof body.toolName === 'string' ? body.toolName.trim() : '';
+  const toolName = readString(body.toolName);
   if (!toolName) {
     throw new GatewayRequestError(400, 'Missing `toolName`.');
   }
@@ -8672,8 +8669,7 @@ async function handleApiAppUpdate(
   if (!isRecord(body)) {
     throw new GatewayRequestError(400, 'Expected JSON object request body.');
   }
-  const visibility =
-    typeof body.visibility === 'string' ? body.visibility.trim() : '';
+  const visibility = readString(body.visibility);
   if (visibility !== 'private' && visibility !== 'public') {
     throw new GatewayRequestError(
       400,
@@ -9880,8 +9876,7 @@ async function handleApiAppGenerate(
     sessionId?: unknown;
     chatbotId?: unknown;
   };
-  const description =
-    typeof body.description === 'string' ? body.description.trim() : '';
+  const description = readString(body.description);
   if (!description) {
     throw new GatewayRequestError(
       400,
