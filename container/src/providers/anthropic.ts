@@ -371,17 +371,6 @@ function convertContentPart(
   return null;
 }
 
-function parseToolArguments(raw: string): Record<string, unknown> {
-  const trimmed = String(raw || '').trim();
-  if (!trimmed) return {};
-  try {
-    const parsed = JSON.parse(trimmed) as unknown;
-    return isRecord(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
 function convertMessageContent(
   message: ChatMessage,
 ): string | Array<Record<string, unknown>> | null {
@@ -459,7 +448,7 @@ function convertMessages(
           type: 'tool_use',
           id: toolCall.id,
           name: toolCall.function.name,
-          input: parseToolArguments(toolCall.function.arguments),
+          input: parseJsonObject(toolCall.function.arguments) ?? {},
         });
       }
     }

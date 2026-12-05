@@ -3,7 +3,7 @@
  * Natural language is interpreted by approval-reply, never by this parser.
  */
 
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import type { ApprovalPrelude } from './approval-policy.js';
 
 type ApprovalMode = NonNullable<ApprovalPrelude['approvalMode']>;
@@ -29,15 +29,6 @@ function parseModeFromApproveMatch(
   return 'once';
 }
 
-function draftEmail(json: string): Record<string, unknown> | null {
-  try {
-    const value = JSON.parse(json);
-    return isRecord(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
 export function parseApprovalDirective(
   input: string,
 ): ApprovalDirective | null {
@@ -53,7 +44,7 @@ export function parseApprovalDirective(
     if (!candidate) continue;
     const draftMatch = candidate.match(DRAFT_RE);
     if (draftMatch) {
-      const email = draftMatch[2] ? draftEmail(draftMatch[2]) : undefined;
+      const email = draftMatch[2] ? parseJsonObject(draftMatch[2]) : undefined;
       if (email === null) return null;
       return {
         kind: 'draft',
