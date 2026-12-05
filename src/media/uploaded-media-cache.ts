@@ -23,6 +23,10 @@ const UPLOADED_MEDIA_CACHE_DIR_MODE = 0o700;
 const UPLOADED_MEDIA_CACHE_FILE_MODE = 0o644;
 const UPLOADED_MEDIA_CACHE_TTL_MS = 24 * 60 * 60 * 1_000;
 const UPLOADED_MEDIA_CACHE_CLEANUP_MIN_INTERVAL_MS = 5 * 60 * 1_000;
+// Past this the oldest files go before their day is up, so that no sender,
+// however many files it may send, fills the disk.
+const UPLOADED_MEDIA_CACHE_MAX_BYTES = 5 * 1024 * 1024 * 1024;
+const PARTIAL_FILE_MARKER = '.part-';
 const MAX_SANITIZED_FILENAME_CHARS = 80;
 const INVALID_FILENAME_CHARS_RE = /[^\p{L}\p{N}._-]+/gu;
 
@@ -304,6 +308,54 @@ interface UploadedMediaCacheTarget {
   filename: string;
 }
 
+interface CachedFile {
+  path: string;
+  sizeBytes: number;
+  mtimeMs: number;
+}
+
+async function listCachedFiles(dirPath: string): Promise<CachedFile[]> {
+  const entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
+  const files: CachedFile[] = [];
+  for (const entry of entries) {
+    const entryPath = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await listCachedFiles(entryPath)));
+      continue;
+    }
+    // An upload still arriving is neither counted nor taken from its writer.
+    if (!entry.isFile() || entry.name.includes(PARTIAL_FILE_MARKER)) continue;
+    try {
+      const stat = await fs.promises.stat(entryPath);
+      files.push({
+        path: entryPath,
+        sizeBytes: stat.size,
+        mtimeMs: stat.mtimeMs,
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  return files;
+}
+
+async function evictOldestPastSizeLimit(newestPath: string): Promise<void> {
+  const files = await listCachedFiles(resolveUploadedMediaCacheHostDir());
+  let totalBytes = files.reduce((total, file) => total + file.sizeBytes, 0);
+  if (totalBytes <= UPLOADED_MEDIA_CACHE_MAX_BYTES) return;
+  files.sort((a, b) => a.mtimeMs - b.mtimeMs);
+  for (const file of files) {
+    if (totalBytes <= UPLOADED_MEDIA_CACHE_MAX_BYTES) break;
+    if (file.path === newestPath) continue;
+    await fs.promises.rm(file.path, { force: true });
+    totalBytes -= file.sizeBytes;
+  }
+  logger.info(
+    { cacheDir: resolveUploadedMediaCacheHostDir(), totalBytes },
+    'Uploaded media cache evicted its oldest files past the size limit',
+  );
+}
+
 async function prepareUploadedMediaCacheTarget(params: {
   attachmentName: string;
   mimeType?: string | null;
@@ -343,6 +395,7 @@ export async function writeUploadedMediaCacheFile(params: {
   await fs.promises.writeFile(target.hostPath, params.buffer, {
     mode: UPLOADED_MEDIA_CACHE_FILE_MODE,
   });
+  await evictOldestPastSizeLimit(target.hostPath);
   startUploadedMediaCacheCleanup();
   return target;
 }
@@ -359,7 +412,7 @@ export async function writeUploadedMediaCacheStream(params: {
   }
 
   const target = await prepareUploadedMediaCacheTarget(params);
-  const partialPath = `${target.hostPath}.part-${randomUUID().slice(0, 8)}`;
+  const partialPath = `${target.hostPath}${PARTIAL_FILE_MARKER}${randomUUID().slice(0, 8)}`;
   let handle: Awaited<ReturnType<typeof fs.promises.open>> | null = null;
   let sizeBytes = 0;
   try {
@@ -386,6 +439,7 @@ export async function writeUploadedMediaCacheStream(params: {
     throw error;
   }
 
+  await evictOldestPastSizeLimit(target.hostPath);
   startUploadedMediaCacheCleanup();
   return { ...target, sizeBytes };
 }

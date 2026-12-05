@@ -1,5 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  EML_FILE_EXTENSION,
+  EML_MIME_TYPE,
+} from '@hybridclaw/shared/media-kind';
 import type { StructuredAuditEntry } from '../types/audit.js';
 import { parseJsonObject } from '../utils/json-object.js';
 import { finiteNumberOrNull } from '../utils/number-normalization.js';
@@ -8,7 +12,10 @@ const COMMON_EXTENSION_MIME_TYPES: Record<string, string> = {
   '.csv': 'text/csv',
   '.docx':
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  [EML_FILE_EXTENSION]: EML_MIME_TYPE,
   '.gif': 'image/gif',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
   '.jpeg': 'image/jpeg',
   '.html': 'text/html',
   '.jpg': 'image/jpeg',
@@ -31,6 +38,8 @@ const COMMON_EXTENSION_MIME_TYPES: Record<string, string> = {
   '.webm': 'video/webm',
   '.webp': 'image/webp',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.xml': 'text/xml',
+  '.zip': 'application/zip',
 };
 
 export function extensionToMimeType(

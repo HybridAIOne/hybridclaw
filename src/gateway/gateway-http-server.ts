@@ -244,6 +244,7 @@ import {
   setLocalWebSessionCookie,
   setSessionCookie,
   verifyLaunchToken,
+  verifyMediaUploadGrant,
 } from './auth-token.js';
 import {
   consumeTakeOverStreamToken,
@@ -490,7 +491,10 @@ import {
   SuspendedSessionConflictError,
 } from './interactive-escalation.js';
 import { handleLocalClassifierAdmin } from './local-classifier-admin.js';
-import { consumeGatewayMediaUploadQuota } from './media-upload-quota.js';
+import {
+  consumeGatewayMediaUploadQuota,
+  GATEWAY_MEDIA_UPLOAD_QUOTA_MAX_BYTES,
+} from './media-upload-quota.js';
 import { chatResultForClient } from './mobile-chat-result.js';
 import { chatPushApp } from './mobile-push.js';
 import {
@@ -2882,6 +2886,24 @@ const VOICE_TOKEN_CORS_HEADERS: Record<string, string> = {
   'Access-Control-Max-Age': '600',
 };
 
+const MEDIA_UPLOAD_PATH = '/api/media/upload';
+const MEDIA_UPLOAD_REQUEST_TIMEOUT_MS = 60 * 60 * 1_000;
+const MEDIA_UPLOAD_GRANT_HEADER = 'x-hybridclaw-upload-grant';
+// A page on another origin uploads with a grant and nothing else: the browser
+// lets it send neither a bearer token nor, with `*`, a cookie.
+const MEDIA_UPLOAD_CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers':
+    'Content-Type, X-Hybridclaw-Filename, X-Hybridclaw-Upload-Grant',
+  'Access-Control-Max-Age': '600',
+};
+
+interface MediaUploadLimits {
+  maxBytes: number;
+  quotaKey: string;
+}
+
 function setVoiceTokenCorsHeaders(res: ServerResponse): void {
   for (const [name, value] of Object.entries(VOICE_TOKEN_CORS_HEADERS)) {
     res.setHeader(name, value);
@@ -3325,6 +3347,19 @@ function isAllowedMediaUploadMimeType(mimeType: string): boolean {
   );
 }
 
+// A sender that names no type, or only "some bytes", leaves it to the filename.
+// A type it does name is taken at its word, and refused if it is not allowed.
+function resolveMediaUploadMimeType(
+  declared: string | null,
+  filename: string,
+): string | null {
+  const mimeType =
+    !declared || declared === 'application/octet-stream'
+      ? extensionToMimeType(path.extname(filename), '')
+      : declared;
+  return mimeType && isAllowedMediaUploadMimeType(mimeType) ? mimeType : null;
+}
+
 function resolveSiteFile(pathname: string): string | null {
   return resolveStaticFile(
     SITE_DIR,
@@ -3744,6 +3779,7 @@ async function handleApiChatRating(
 async function handleApiMediaUpload(
   req: IncomingMessage,
   res: ServerResponse,
+  limits: MediaUploadLimits,
 ): Promise<void> {
   const encodedFilename = normalizeHeaderValue(
     req.headers['x-hybridclaw-filename'],
@@ -3765,13 +3801,22 @@ async function handleApiMediaUpload(
     return;
   }
 
-  const mimeType =
-    normalizeMimeType(normalizeHeaderValue(req.headers['content-type'])) ||
-    'application/octet-stream';
-  if (!isAllowedMediaUploadMimeType(mimeType)) {
+  const declaredMimeType = normalizeMimeType(
+    normalizeHeaderValue(req.headers['content-type']),
+  );
+  const mimeType = resolveMediaUploadMimeType(
+    declaredMimeType,
+    decodedFilename,
+  );
+  if (!mimeType) {
     sendJson(res, 415, {
-      error: `Unsupported media type: ${mimeType}.`,
+      error: `Unsupported media type: ${declaredMimeType || 'application/octet-stream'}.`,
     });
+    return;
+  }
+
+  if (Number(req.headers['content-length']) > limits.maxBytes) {
+    sendJson(res, 413, { error: 'Request body too large.' });
     return;
   }
 
@@ -3780,35 +3825,33 @@ async function handleApiMediaUpload(
     stored = await writeUploadedMediaCacheStream({
       attachmentName: decodedFilename,
       chunks: req,
-      maxBytes: MAX_MEDIA_UPLOAD_BYTES,
+      maxBytes: limits.maxBytes,
       mimeType,
     });
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === UPLOADED_MEDIA_CACHE_LIMIT_ERROR
-    ) {
-      sendJson(res, 413, { error: 'Request body too large.' });
+    const reason = error instanceof Error ? error.message : '';
+    if (reason === 'uploaded_media_cache_dir_unavailable') {
+      sendJson(res, 503, { error: 'Uploaded media cache unavailable.' });
       return;
     }
-    if (
-      error instanceof Error &&
-      error.message === 'uploaded_media_cache_dir_unavailable'
-    ) {
-      sendJson(res, 503, { error: 'Uploaded media cache unavailable.' });
+    if (reason === UPLOADED_MEDIA_CACHE_LIMIT_ERROR) {
+      sendJson(res, 413, { error: 'Request body too large.' });
       return;
     }
     throw error;
   }
+
   if (stored.sizeBytes === 0) {
     await fs.promises.rm(stored.hostPath, { force: true });
     sendJson(res, 400, { error: 'Uploaded file is empty.' });
     return;
   }
 
+  // The window always has room for one file of the size this caller may send.
   const quotaDecision = consumeGatewayMediaUploadQuota({
-    key: resolveApiMediaUploadQuotaKey(req),
+    key: limits.quotaKey,
     bytes: stored.sizeBytes,
+    limitBytes: Math.max(GATEWAY_MEDIA_UPLOAD_QUOTA_MAX_BYTES, limits.maxBytes),
   });
   if (!quotaDecision.allowed) {
     await fs.promises.rm(stored.hostPath, { force: true });
@@ -10518,6 +10561,37 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         }
       }
 
+      if (pathname === MEDIA_UPLOAD_PATH) {
+        for (const [name, value] of Object.entries(MEDIA_UPLOAD_CORS_HEADERS)) {
+          res.setHeader(name, value);
+        }
+        if (method === 'OPTIONS') {
+          res.writeHead(204);
+          res.end();
+          return;
+        }
+        const grantToken = normalizeHeaderValue(
+          req.headers[MEDIA_UPLOAD_GRANT_HEADER],
+        );
+        if (grantToken && method === 'POST') {
+          const grant = verifyMediaUploadGrant(grantToken);
+          if (!grant) {
+            sendJson(res, 401, { error: 'Invalid or expired upload grant.' });
+            return;
+          }
+          void handleApiMediaUpload(req, res, {
+            maxBytes: grant.maxBytes,
+            quotaKey: `grant:${grant.sub}`,
+          }).catch((err: unknown) => {
+            if (res.writableEnded) return;
+            sendJson(res, 500, {
+              error: err instanceof Error ? err.message : String(err),
+            });
+          });
+          return;
+        }
+      }
+
       if (
         pathname === DEVICE_CODE_PATH ||
         pathname === DEVICE_TOKEN_PATH ||
@@ -11481,8 +11555,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
             await handleApiChatRating(req, res);
             return;
           }
-          if (pathname === '/api/media/upload' && method === 'POST') {
-            await handleApiMediaUpload(req, res);
+          if (pathname === MEDIA_UPLOAD_PATH && method === 'POST') {
+            await handleApiMediaUpload(req, res, {
+              maxBytes: MAX_MEDIA_UPLOAD_BYTES,
+              quotaKey: resolveApiMediaUploadQuotaKey(req),
+            });
             return;
           }
           if (pathname === '/api/media/capabilities' && method === 'GET') {
@@ -12000,6 +12077,9 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     }
   });
 
+  // Node gives a whole request five minutes, which a large upload on a slow
+  // line does not meet. The headers keep their own, shorter limit.
+  server.requestTimeout = MEDIA_UPLOAD_REQUEST_TIMEOUT_MS;
   server.listen(HEALTH_PORT, HEALTH_HOST, () => {
     localModels.startMetrics();
     logger.info(
