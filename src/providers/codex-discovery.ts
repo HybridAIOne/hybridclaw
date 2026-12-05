@@ -7,7 +7,12 @@ import { logger } from '../logger.js';
 import { parsePositiveInteger } from '../utils/number-normalization.js';
 import { CODEX_CLIENT_VERSION } from './codex-constants.js';
 import { providerModelPrefix } from './provider-ids.js';
-import { createDiscoveryStore, isRecord, normalizeBaseUrl } from './utils.js';
+import {
+  createDiscoveryStore,
+  isRecord,
+  normalizeBaseUrl,
+  readModelListEntries,
+} from './utils.js';
 
 const CODEX_MODEL_PREFIX = providerModelPrefix('openai-codex');
 const CODEX_DISCOVERY_TIMEOUT_MS = 5_000;
@@ -73,13 +78,6 @@ function normalizeCodexModelName(modelId: string): string {
     return normalized;
   }
   return `${CODEX_MODEL_PREFIX}${normalized}`;
-}
-
-function readCodexModelEntries(payload: unknown): unknown[] {
-  if (Array.isArray(payload)) return payload;
-  if (isRecord(payload) && Array.isArray(payload.data)) return payload.data;
-  if (isRecord(payload) && Array.isArray(payload.models)) return payload.models;
-  return [];
 }
 
 function readCodexModelId(entry: Record<string, unknown>): string {
@@ -181,7 +179,7 @@ export function createCodexDiscoveryStore(): CodexDiscoveryStore {
     if (!response.ok) throw createHttpStatusError(response.status);
 
     const payload = (await response.json()) as unknown;
-    const data = readCodexModelEntries(payload);
+    const data = readModelListEntries(payload);
     const discovered = new Set<string>();
     const contextWindows = new Map<string, number>();
     const maxTokens = new Map<string, number>();

@@ -13,13 +13,12 @@ import {
   type DiscoveredModelPricingUsdPerToken,
   readDiscoveredModelPricingUsdPerToken,
 } from './pricing-discovery.js';
-import { createDiscoveryStore, isRecord, normalizeBaseUrl } from './utils.js';
-
-function readMistralModelEntries(payload: unknown): unknown[] {
-  if (Array.isArray(payload)) return payload;
-  if (isRecord(payload) && Array.isArray(payload.data)) return payload.data;
-  return [];
-}
+import {
+  createDiscoveryStore,
+  isRecord,
+  normalizeBaseUrl,
+  readModelListEntries,
+} from './utils.js';
 
 function readMistralContextWindow(
   entry: Record<string, unknown>,
@@ -111,7 +110,7 @@ export function createMistralDiscoveryStore(): MistralDiscoveryStore {
     }
 
     const payload = (await response.json()) as unknown;
-    const data = readMistralModelEntries(payload);
+    const data = readModelListEntries(payload);
     const canonicalByName = new Map<string, string>();
     const discovered = new Set<string>();
     const contextWindows = new Map<string, number>();
