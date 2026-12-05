@@ -8,21 +8,9 @@
  */
 import { createHash } from 'node:crypto';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
-import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { repairUnicodeForJson } from '@hybridclaw/shared/unicode-utils';
 import type { StructuredAuditEntry } from '../types/audit.js';
-
-function parsePayload(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (isRecord(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    // Best effort fallback.
-  }
-  return {};
-}
+import { readAuditPayload } from './audit-trail.js';
 
 function readNullableString(
   payload: Record<string, unknown>,
@@ -108,7 +96,7 @@ export function mapAuditRowToEvent(
 ): Record<string, unknown> {
   const payload = enrichObservabilityPayload(
     row.event_type,
-    parsePayload(row.payload),
+    readAuditPayload(row.payload),
   );
   return repairObservabilityEventUnicode({
     session_id: row.session_id,

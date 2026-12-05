@@ -5,8 +5,20 @@
  */
 import { logger } from '../logger.js';
 
+import { isRecord } from '../utils/type-guards.js';
+
 export { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
-export { isRecord } from '../utils/type-guards.js';
+export { isRecord };
+
+/** Entries of a model-list response: a bare array, `{ data }` or `{ models }`. */
+export function readModelListEntries(payload: unknown): unknown[] {
+  if (Array.isArray(payload)) return payload;
+  if (isRecord(payload)) {
+    if (Array.isArray(payload.data)) return payload.data;
+    if (Array.isArray(payload.models)) return payload.models;
+  }
+  return [];
+}
 
 interface DiscoveryStoreStateUpdate<T> {
   _tag: 'update';

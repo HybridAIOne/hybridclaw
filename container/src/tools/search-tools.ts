@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { readOptionalString } from '@hybridclaw/shared/primitive-values';
 import {
   HARD_PINNED_PATH_PATTERNS,
   matchesHardPinnedPath,
@@ -225,12 +226,6 @@ export const SEARCH_TOOL_DEFINITIONS: ToolDefinition[] = [
     },
   },
 ];
-
-function readStringValue(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
 
 function readNonNegativeIntegerValue(value: unknown): number | null {
   if (typeof value !== 'number') return null;
@@ -634,7 +629,7 @@ function appendSearchOutputEntry(
 function buildIncludePatternMatcher(
   includePattern?: string,
 ): IncludePatternMatcher | null {
-  const normalizedPattern = readStringValue(includePattern)?.replace(
+  const normalizedPattern = readOptionalString(includePattern)?.replace(
     /^\.\/+/,
     '',
   );
@@ -862,16 +857,16 @@ export function runGlobSearch(pattern: string): SearchToolRunResult {
 export function runGrepSearch(
   args: Record<string, unknown>,
 ): SearchToolRunResult {
-  const pattern = readStringValue(args.pattern);
+  const pattern = readOptionalString(args.pattern);
   if (!pattern) return errorResult('Error: pattern is required');
   const useRegex = parseOptionalBoolean(args.regex) ?? false;
 
-  const includePattern = readStringValue(args.include);
+  const includePattern = readOptionalString(args.include);
   const contextLines = Math.min(
     readNonNegativeIntegerValue(args.context) ?? 0,
     GREP_SEARCH_MAX_CONTEXT_LINES,
   );
-  const searchPathArg = readStringValue(args.path);
+  const searchPathArg = readOptionalString(args.path);
   // The approval policy gates calls whose path or include names a pinned path,
   // but it cannot see which files a walk reaches, so other calls skip them.
   const skipPinnedFiles = ![searchPathArg, includePattern].some(

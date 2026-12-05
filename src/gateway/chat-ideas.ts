@@ -176,10 +176,6 @@ function buildRecentConversations(
     .join('\n');
 }
 
-function readIdeaField(value: unknown): string {
-  return readString(value);
-}
-
 export function parseChatIdeas(content: string): ChatIdea[] {
   const withoutThinking = content.replace(/<think>[\s\S]*?<\/think>/gi, '');
   const start = withoutThinking.indexOf('{');
@@ -193,13 +189,13 @@ export function parseChatIdeas(content: string): ChatIdea[] {
   for (const raw of rawIdeas) {
     if (!raw || typeof raw !== 'object') continue;
     const record = raw as Record<string, unknown>;
-    const title = readIdeaField(record.title);
-    const prompt = readIdeaField(record.prompt);
+    const title = readString(record.title);
+    const prompt = readString(record.prompt);
     if (!title || !prompt) continue;
     ideas.push({
       emoji: readSingleEmoji(record.emoji),
       title,
-      description: readIdeaField(record.description),
+      description: readString(record.description),
       prompt,
     });
     if (ideas.length === IDEA_COUNT) break;

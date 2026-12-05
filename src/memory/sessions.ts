@@ -88,10 +88,6 @@ function getSessionDatabase(): Database.Database {
   return withMemoryDatabase((database) => database);
 }
 
-function normalizeUsageNumber(value: unknown): number {
-  return normalizeNonNegativeInteger(value);
-}
-
 function parseTimestamp(raw: string): number {
   const value = raw.trim();
   if (!value) return 0;
@@ -564,7 +560,7 @@ export function sessionHasUserMessages(sessionId: string): boolean {
        AND role = 'user'`,
     resolvedSessionId,
   );
-  return normalizeUsageNumber(row?.count) > 0;
+  return normalizeNonNegativeInteger(row?.count) > 0;
 }
 
 export function getSessionsByChannelId(channelId: string): Session[] {
@@ -1351,7 +1347,7 @@ function buildRecentSessionSummaries(params: {
       lastActive: normalizeRecentSessionTimestamp(
         row.last_message_at || row.last_active,
       ),
-      messageCount: normalizeUsageNumber(row.message_count),
+      messageCount: normalizeNonNegativeInteger(row.message_count),
       title,
       ...(shouldIncludeSessionSearchSnippet(title, rawSearchSnippet)
         ? { searchSnippet: rawSearchSnippet }

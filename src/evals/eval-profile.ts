@@ -1,10 +1,10 @@
+import { readString as normalizeString } from '@hybridclaw/shared/primitive-values';
 import {
   isPromptPartName,
   PROMPT_PART_NAMES,
   type PromptPartName,
 } from '../agent/prompt-parts.js';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
-import { normalizeTrimmedString as normalizeString } from '../utils/normalized-strings.js';
 
 export type EvalWorkspaceMode = 'current-agent' | 'fresh-agent';
 

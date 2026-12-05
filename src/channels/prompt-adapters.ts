@@ -1,4 +1,4 @@
-import { normalizeTrimmedString as normalizeValue } from '../utils/normalized-strings.js';
+import { readString as normalizeValue } from '@hybridclaw/shared/primitive-values';
 import type { ChannelInfo } from './channel.js';
 import { isPluginChannelKind } from './channel-plugin-catalog.js';
 import {

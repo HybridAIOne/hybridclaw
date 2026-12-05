@@ -16,20 +16,16 @@ import {
   readDiscoveredModelPricingUsdPerToken,
 } from './pricing-discovery.js';
 import type { RuntimeProviderId } from './provider-ids.js';
-import { createDiscoveryStore, isRecord, normalizeBaseUrl } from './utils.js';
+import {
+  createDiscoveryStore,
+  isRecord,
+  normalizeBaseUrl,
+  readModelListEntries,
+} from './utils.js';
 
 const OPENAI_COMPAT_DISCOVERY_TIMEOUT_MS = 5_000;
 const OPENAI_COMPAT_DISCOVERY_PATH = '/models';
 const XAI_LANGUAGE_MODELS_DISCOVERY_PATH = '/language-models';
-
-function readModelEntries(payload: unknown): unknown[] {
-  if (Array.isArray(payload)) return payload;
-  if (isRecord(payload)) {
-    if (Array.isArray(payload.data)) return payload.data;
-    if (Array.isArray(payload.models)) return payload.models;
-  }
-  return [];
-}
 
 function readEntryId(entry: unknown): string {
   if (!isRecord(entry)) return '';
@@ -110,7 +106,7 @@ export function createOpenAICompatDiscoveryStore(
     }
 
     const payload = (await response.json()) as unknown;
-    const entries = readModelEntries(payload);
+    const entries = readModelListEntries(payload);
     const seen = new Set<string>();
     const discovered: string[] = [];
     const pricingByModel = new Map<string, DiscoveredModelPricingUsdPerToken>();

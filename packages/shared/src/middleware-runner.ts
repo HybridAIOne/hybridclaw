@@ -23,10 +23,6 @@ export interface MiddlewareRunnerOptions {
   warn?: (meta: Record<string, unknown>, message: string) => void;
 }
 
-function safeText(value: unknown): string {
-  return readString(value);
-}
-
 function safeMetadata(value: unknown): Record<string, unknown> | undefined {
   if (!isRecord(value)) return undefined;
   return value;
@@ -77,7 +73,7 @@ export function normalizeMiddlewareDecision(
           : {}),
       };
     case 'block': {
-      const reason = safeText(value.reason);
+      const reason = readString(value.reason);
       return reason
         ? {
             action: 'block',
@@ -89,7 +85,7 @@ export function normalizeMiddlewareDecision(
         : null;
     }
     case 'warn': {
-      const reason = safeText(value.reason);
+      const reason = readString(value.reason);
       return reason
         ? {
             action: 'warn',
@@ -101,8 +97,8 @@ export function normalizeMiddlewareDecision(
         : null;
     }
     case 'transform': {
-      const payload = safeText(value.payload);
-      const reason = safeText(value.reason);
+      const payload = readString(value.payload);
+      const reason = readString(value.reason);
       return reason
         ? {
             action: 'transform',
@@ -115,7 +111,7 @@ export function normalizeMiddlewareDecision(
         : null;
     }
     case 'escalate': {
-      const reason = safeText(value.reason);
+      const reason = readString(value.reason);
       if (
         reason &&
         (value.route === 'operator' ||

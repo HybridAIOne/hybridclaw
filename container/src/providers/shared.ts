@@ -255,12 +255,6 @@ export function emitRawNdjsonLineDebug(
   emitModelResponseDebugFileText(`${normalized}\n`);
 }
 
-export function readStringValue(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed ? trimmed : null;
-}
-
 export function buildRequestHeaders(
   apiKey: string,
   requestHeaders?: Record<string, string>,

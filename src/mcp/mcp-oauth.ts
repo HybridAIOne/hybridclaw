@@ -21,6 +21,7 @@
  */
 import { createHash } from 'node:crypto';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   type AuthorizationServerMetadata,
   discoverAuthorizationServerMetadata,
@@ -39,7 +40,6 @@ import {
   saveNamedRuntimeSecrets,
 } from '../security/runtime-secrets.js';
 import type { McpServerConfig } from '../types/models.js';
-import { normalizeTrimmedString } from '../utils/normalized-strings.js';
 import { asStringArray, isRecord } from '../utils/type-guards.js';
 import { supportsMcpOAuth } from './server-config.js';
 
@@ -197,7 +197,7 @@ export async function discoverProtectedResource(serverUrl: string): Promise<{
         )
       : [];
     return {
-      resource: normalizeTrimmedString(metadata.resource) || serverUrl,
+      resource: readString(metadata.resource) || serverUrl,
       authorizationServer: servers[0] || new URL(serverUrl).origin,
       scopes: asStringArray(metadata.scopes_supported),
     };

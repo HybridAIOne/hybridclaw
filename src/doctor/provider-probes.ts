@@ -294,13 +294,11 @@ export async function probeMistral(): Promise<ProviderProbeResult> {
 
 export async function probeCodex(): Promise<ProviderProbeResult> {
   const credentials = await resolveCodexCredentials();
-  const baseUrl = (
+  const baseUrl = normalizeBaseUrl(
     process.env.HYBRIDCLAW_CODEX_BASE_URL ||
-    CODEX_BASE_URL ||
-    credentials.baseUrl
-  )
-    .trim()
-    .replace(/\/+$/g, '');
+      CODEX_BASE_URL ||
+      credentials.baseUrl,
+  );
   const startedAt = Date.now();
   const url = new URL(`${baseUrl}/models`);
   url.searchParams.set('client_version', CODEX_CLIENT_VERSION);
