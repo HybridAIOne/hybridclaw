@@ -1112,9 +1112,10 @@ HybridClaw's built-in browser surfaces share one auth model:
 When `WEB_API_TOKEN` / `ops.webApiToken` is configured, these surfaces prompt
 for the token and reuse it for subsequent API calls. When unset, localhost
 access stays open without a browser login prompt.
-The `/auth/callback` flow can also persist `WEB_API_TOKEN` into browser
-`localStorage` before redirecting so the token never has to remain in the URL
-after login.
+The hosted `/auth/callback` flow issues an `HttpOnly`, `Secure`, host-only
+session cookie named `__Host-hybridclaw_session`. Serve hosted login over HTTPS.
+After upgrading from a version that issued `hybridclaw_session`, sign in again
+to obtain the new cookie. The loopback console uses a separate session cookie.
 
 Session behavior matches the routing rules above:
 

@@ -24,7 +24,7 @@ Role bundles are implemented in `src/security/admin-rbac.ts`.
 | Surface | Authentication | Storage | Notes |
 | --- | --- | --- | --- |
 | Local loopback console | HttpOnly `hybridclaw_local_session` cookie | Browser cookie, `SameSite=Strict` | Issued only to loopback requests without forwarding headers. |
-| HybridAI-launched console | HttpOnly `hybridclaw_session` cookie | Browser cookie, `SameSite=Lax` | Signed session payload can carry action or role claims. |
+| HybridAI-launched console | HttpOnly `__Host-hybridclaw_session` cookie | Browser cookie, `Secure`, `SameSite=Lax` | Signed session payload can carry action or role claims. |
 | Manual `WEB_API_TOKEN` entry | Bearer header from in-memory React state | Not persisted in browser storage | Reloading the page requires re-entry. |
 | `/api/events` SSE | Bearer header or cookie auth at request boundary | No query-token auth | Browser EventSource uses same-origin cookies. |
 | Artifact compatibility links | Bearer or query token | URL token for compatibility | Separate from admin SSE; review before external sharing. |
