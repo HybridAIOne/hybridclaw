@@ -4,6 +4,7 @@
  * it is private comparison state and must never be logged.
  */
 import type { WebSearchConfig } from '@hybridclaw/contracts/web-search-config';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { TASK_MODEL_KEYS, type TaskModelKey } from '../types/models.js';
 
 interface WorkerSignatureTaskModel {
@@ -70,9 +71,7 @@ function normalizeTaskModel(
   return {
     provider: String(input.provider || '').trim(),
     providerMethod: String(input.providerMethod || '').trim(),
-    baseUrl: String(input.baseUrl || '')
-      .trim()
-      .replace(/\/+$/g, ''),
+    baseUrl: normalizeBaseUrl(String(input.baseUrl || '')),
     apiKey: String(input.apiKey || ''),
     requestHeaders: normalizeHeaders(input.requestHeaders),
     isLocal: input.isLocal === true,
@@ -106,9 +105,7 @@ export function computeWorkerSignature(input: WorkerSignatureInput): string {
     agentId: String(input.agentId || '').trim(),
     provider: String(input.provider || '').trim(),
     providerMethod: String(input.providerMethod || '').trim(),
-    baseUrl: String(input.baseUrl || '')
-      .trim()
-      .replace(/\/+$/g, ''),
+    baseUrl: normalizeBaseUrl(String(input.baseUrl || '')),
     apiKey: String(input.apiKey || ''),
     requestHeaders: normalizedHeaders,
     modelBehavior: {

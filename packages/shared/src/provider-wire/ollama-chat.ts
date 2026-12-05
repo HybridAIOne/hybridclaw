@@ -8,6 +8,7 @@
  * handling stay with each caller's transport.
  */
 import type { ChatMessage } from '@hybridclaw/contracts/agent-io';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { chatContentText } from '../message-text.ts';
 import { isRecord } from '../primitive-values.ts';
 import { stripProviderPrefix } from './model-names.ts';
@@ -38,10 +39,7 @@ export interface OllamaChatRequestParams {
 }
 
 export function normalizeOllamaBaseUrl(baseUrl: string): string {
-  return String(baseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '')
-    .replace(/\/v1$/i, '');
+  return normalizeBaseUrl(String(baseUrl || '')).replace(/\/v1$/i, '');
 }
 
 function extractDataUriImagePayload(url: string): string | null {

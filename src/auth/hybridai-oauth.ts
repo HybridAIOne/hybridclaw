@@ -17,6 +17,7 @@
  */
 import http from 'node:http';
 import type readline from 'node:readline/promises';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   HYBRIDAI_API_KEY,
@@ -164,7 +165,7 @@ async function discoverHybridAIOAuth(baseUrl: string): Promise<{
   issuer: string;
   metadata: AuthorizationServerMetadata & { registrationEndpoint: string };
 }> {
-  const issuer = baseUrl.trim().replace(/\/+$/, '');
+  const issuer = normalizeBaseUrl(baseUrl);
   const metadata = await discoverAuthorizationServerMetadata(issuer);
   if (!metadata) {
     throw new HybridAIOAuthUnavailableError(

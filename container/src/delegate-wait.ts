@@ -6,6 +6,7 @@
  * that the gateway starts after the turn (`tools.ts` queues it).
  */
 
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { fileWriteGuardProof } from './file-write-review-context.js';
 import { postGatewayJson } from './gateway-json-post.js';
@@ -21,7 +22,7 @@ export async function waitForDelegation(params: {
   sessionId: string;
   effect: DelegationSideEffect;
 }): Promise<{ result: string } | { error: string }> {
-  const base = params.gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(params.gatewayBaseUrl);
   if (!base) {
     return {
       error:
