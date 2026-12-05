@@ -16,6 +16,7 @@ import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   ExecutionDeadlineError,
   resolveExecutionDeadline,
@@ -547,7 +548,7 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
         status: 'error',
         result: null,
         toolsUsed: [],
-        error: `${strategy.spawnErrorLabel}: ${err instanceof Error ? err.message : String(err)}`,
+        error: `${strategy.spawnErrorLabel}: ${errorMessage(err)}`,
       };
     }
     const ipcPath = getSessionPaths(entry.ipcSessionId, agentId).ipcPath;
@@ -708,9 +709,7 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
           status: 'error',
           result: null,
           toolsUsed: [],
-          error: redactCredentialSecrets(
-            error instanceof Error ? error.message : String(error),
-          ),
+          error: redactCredentialSecrets(errorMessage(error)),
         };
       return recoverWorkerFailure(
         error,

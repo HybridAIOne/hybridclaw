@@ -8,7 +8,10 @@
  * leave out controls the caller cannot use; it is never an access check.
  */
 import { randomBytes } from 'node:crypto';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { parseJsonObject } from '@hybridclaw/shared/json';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   buildGoogleAuthorizeUrl,
   clearGoogleAuth,
@@ -161,7 +164,7 @@ interface HybridAIPlatformConnectorStatus {
 const pendingConnectorOAuthFlows = new Map<string, PendingConnectorOAuthFlow>();
 
 function trimString(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
+  return readString(value);
 }
 
 function readSecretOrEnv(name: string): string {
@@ -224,9 +227,7 @@ function parseConnectorId(value: unknown): GatewayAdminConnectorId {
 }
 
 function resolveOAuthRedirectUriOrNull(requestBaseUrl?: string): string | null {
-  const baseUrl = String(requestBaseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
+  const baseUrl = normalizeBaseUrl(String(requestBaseUrl || ''));
   if (!baseUrl) return null;
   return `${baseUrl}/api/connectors/oauth/callback`;
 }
@@ -275,9 +276,7 @@ function resolveOAuthRedirectUri(requestBaseUrl?: string): string {
 }
 
 function resolveConnectorReturnUrl(requestBaseUrl?: string): string {
-  const baseUrl = String(requestBaseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
+  const baseUrl = normalizeBaseUrl(String(requestBaseUrl || ''));
   if (!baseUrl) {
     throw new GatewayRequestError(
       400,
@@ -442,16 +441,7 @@ function buildMicrosoft365Connector(
 async function readJsonObject(
   response: Response,
 ): Promise<Record<string, unknown>> {
-  const text = await response.text();
-  if (!text.trim()) return {};
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    return parsed && typeof parsed === 'object'
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
+  return parseJsonObject(await response.text()) ?? {};
 }
 
 function messageFromHybridAIResponse(

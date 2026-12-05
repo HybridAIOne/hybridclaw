@@ -1,3 +1,4 @@
+import { readString } from '@hybridclaw/shared/primitive-values';
 // What the agent's browser is looking at, and whether the next browser call
 // would buy something. Browser tools record the page here; the approval
 // policy reads it, because a click carries only a ref like `@e12` and the
@@ -50,7 +51,7 @@ export function recordBrowserPage(update: {
   url?: unknown;
   title?: unknown;
 }): void {
-  const url = typeof update.url === 'string' ? update.url.trim() : '';
+  const url = readString(update.url);
   if (url && url !== state.url) {
     state.url = url;
     // Refs belong to the page they were read from, and a typed secret to the

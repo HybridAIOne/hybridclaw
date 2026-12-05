@@ -12,7 +12,7 @@ import { ProviderReasoningReplaySchema } from '@hybridclaw/contracts/agent-io';
 import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { chatContentText } from '@hybridclaw/shared/message-text';
 import { resolveModelBehavior } from '@hybridclaw/shared/model-behavior';
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import { isRecord, readString } from '@hybridclaw/shared/primitive-values';
 import {
   applyChatCompletionsChunk,
   buildChatCompletionsBody,
@@ -369,11 +369,9 @@ function extractProviderErrorMessage(payload: unknown): string | null {
     return errorValue.trim();
   }
   if (!isRecord(errorValue)) return null;
-  const message =
-    typeof errorValue.message === 'string' ? errorValue.message.trim() : '';
+  const message = readString(errorValue.message);
   if (message) return message;
-  const type =
-    typeof errorValue.type === 'string' ? errorValue.type.trim() : '';
+  const type = readString(errorValue.type);
   const code =
     typeof errorValue.code === 'string' || typeof errorValue.code === 'number'
       ? String(errorValue.code).trim()

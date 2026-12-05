@@ -13,6 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type Database from 'better-sqlite3';
 import { getInFlightExecutorSessionIds } from '../agent/executor.js';
 import { recordAuditSessionRename } from '../audit/audit-paths.js';
@@ -525,7 +526,7 @@ export async function adoptAgent(params: {
   try {
     requireOwnManagedWorkspace(to, 'adopt');
   } catch (error) {
-    fail(error instanceof Error ? error.message : String(error));
+    fail(errorMessage(error));
   }
   const toWs = agentWorkspaceDir(to);
   const fromWs = agentWorkspaceDir(from);

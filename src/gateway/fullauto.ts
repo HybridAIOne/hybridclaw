@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { sleep } from '@hybridclaw/shared/sleep';
 import { truncateInline } from '@hybridclaw/shared/text';
 import { runAgent } from '../agent/agent.js';
@@ -1139,7 +1140,7 @@ async function runFullAutoTurn(sessionId: string): Promise<void> {
       delayMs: FULLAUTO_COOLDOWN_MS,
     });
   } catch (err) {
-    const errorText = err instanceof Error ? err.message : String(err);
+    const errorText = errorMessage(err);
     if (!isCurrentFullAutoRuntimeState(sessionId, state)) {
       return;
     }

@@ -6,6 +6,7 @@
  * (`scheduled-task-access.ts`); what triggers do lives in `event-triggers.ts`.
  */
 
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import { logger } from '../logger.js';
@@ -111,10 +112,7 @@ export function runTriggerToolAction(body: unknown): {
       tz: normalizeTrimmedString(body.tz),
     });
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
   logger.info(
     { taskId: task.id, sessionId, source: task.trigger?.source },

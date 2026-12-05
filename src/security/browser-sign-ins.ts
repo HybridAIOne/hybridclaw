@@ -14,7 +14,7 @@
  * into `http_request` calls.
  */
 import { createHash } from 'node:crypto';
-
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   listRuntimeSecretMetadata,
   readStoredRuntimeSecret,
@@ -153,8 +153,7 @@ export function saveBrowserSignIn(params: {
       'A password that starts or ends with a space cannot be saved.',
     );
   }
-  const username =
-    typeof params.username === 'string' ? params.username.trim() : '';
+  const username = readString(params.username);
   const names = browserSignInSecretNames(host);
   saveNamedRuntimeSecrets({
     [names.password]: password,

@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { findAgentConfig, listAgents } from '../agents/agent-registry.js';
 import type { AgentConfig } from '../agents/agent-types.js';
 import {
@@ -61,7 +62,7 @@ export function resolveA2AAgentId(agentId: string): string {
     try {
       return parseAgentIdentity(agent.canonicalId).id;
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       throw new A2AEnvelopeValidationError([
         `canonical id for local agent ${agent.id} is invalid: ${detail}`,
       ]);

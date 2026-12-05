@@ -4,7 +4,7 @@
  * must stay in that chat and never reach the main chat, and it is no
  * conversation to search.
  */
-import { isRecord } from './primitive-values.js';
+import { isRecord, readString } from './primitive-values.js';
 
 export function isAppDataChat(sessionKey: string): boolean {
   return /^(?:feed|ideas)-/.test(sessionKey);
@@ -18,7 +18,7 @@ export function feedEditionKey(sessionKey: string): string | undefined {
 }
 
 function field(value: unknown, limit: number): string | undefined {
-  const text = typeof value === 'string' ? value.trim() : '';
+  const text = readString(value);
   return text && text.length <= limit ? text : undefined;
 }
 

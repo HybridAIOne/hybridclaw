@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type { ClassifiedAction } from '../approval-policy.js';
 import { WORKSPACE_ROOT } from '../runtime-paths.js';
 import type { ToolDefinition, ToolRunResult } from '../types.js';
@@ -575,7 +575,7 @@ async function applyPlan(
       writePlan(plan);
     }
   } catch (err) {
-    receipt.error = err instanceof Error ? err.message : String(err);
+    receipt.error = errorMessage(err);
   }
   writePlan(plan);
   return {

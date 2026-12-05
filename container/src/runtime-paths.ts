@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { isManagedTempMediaDirName } from '@hybridclaw/shared/managed-temp-media';
+import { readString } from '@hybridclaw/shared/primitive-values';
 
 export const BASH_DOCKER_CONTAINER = String(
   process.env.HYBRIDCLAW_BASH_DOCKER_CONTAINER || '',
@@ -89,10 +90,7 @@ function loadExtraMountAliases(): ExtraMountAlias[] {
               .map((value) => value.trim())
               .filter(Boolean)
           : [];
-        const containerPath =
-          typeof mount.containerPath === 'string'
-            ? mount.containerPath.trim()
-            : '';
+        const containerPath = readString(mount.containerPath);
         if (hostPaths.length === 0 || !containerPath) return null;
         return {
           hostPaths,

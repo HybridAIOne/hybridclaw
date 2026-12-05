@@ -8,13 +8,14 @@
  */
 import { createHash } from 'node:crypto';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { repairUnicodeForJson } from '@hybridclaw/shared/unicode-utils';
 import type { StructuredAuditEntry } from '../types/audit.js';
 
 function parsePayload(raw: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    if (isRecord(parsed)) {
       return parsed as Record<string, unknown>;
     }
   } catch {

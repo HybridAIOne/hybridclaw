@@ -11,14 +11,17 @@
 import './node-version-guard.js';
 
 import path from 'node:path';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import type { BoostAnswer, BoostOffer } from '@hybridclaw/shared/boost-offer';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
 import { CONTEXT_GUARD_DEFAULTS } from '@hybridclaw/shared/context-guard-config';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { throwIfExecutionDeadlineExceeded } from '@hybridclaw/shared/execution-deadline';
 import { withHybridAICorrelationHeaders } from '@hybridclaw/shared/hybridai-correlation-headers';
 import { normalizeLocalContextMode } from '@hybridclaw/shared/local-tool-config';
 import { chatContentText } from '@hybridclaw/shared/message-text';
 import { shouldOfferMessageTool } from '@hybridclaw/shared/message-tool-channels';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
 import { sleep } from '@hybridclaw/shared/sleep';
 import {
@@ -270,9 +273,7 @@ let inFlightInput: ContainerInput | null = null;
 let activeTurnToolHistory: TurnToolHistory | null = null;
 
 function normalizeTaskModelBaseUrl(baseUrl: string | undefined): string {
-  return String(baseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
+  return normalizeBaseUrl(String(baseUrl || ''));
 }
 
 function resolveTaskModelsForRequest(
@@ -546,7 +547,7 @@ function extractToolArtifacts(
   let parsed: Record<string, unknown> | null = null;
   try {
     const value = JSON.parse(result) as unknown;
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
+    if (isRecord(value)) {
       parsed = value as Record<string, unknown>;
     }
   } catch {
@@ -1699,7 +1700,7 @@ async function processRequestInner(
         error:
           err instanceof ProviderRequestError
             ? err.message
-            : `API error: ${err instanceof Error ? err.message : String(err)}`,
+            : `API error: ${errorMessage(err)}`,
       };
       await emitRuntimeEvent({
         event: 'turn_end',
@@ -2850,6 +2851,6 @@ main().catch((err) => {
     status: 'error',
     result: null,
     toolsUsed: [],
-    error: `Unhandled error: ${err instanceof Error ? err.message : String(err)}`,
+    error: `Unhandled error: ${errorMessage(err)}`,
   });
 });

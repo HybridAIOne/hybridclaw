@@ -3,7 +3,7 @@ import { createHash, createPublicKey } from 'node:crypto';
 import { resolveTxt } from 'node:dns/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import {
   getRuntimeAssetRevisionState,
@@ -292,9 +292,9 @@ function requireE2EEAdvertisement(value: unknown): A2AE2EEAdvertisement {
   } catch (error) {
     throw new GatewayRequestError(
       400,
-      `Peer must advertise supported A2A E2EE key material: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      `Peer must advertise supported A2A E2EE key material: ${errorMessage(
+        error,
+      )}`,
     );
   }
 }
@@ -739,7 +739,7 @@ async function notifyRemotePairingRequest(params: {
     return {
       status: 'failed',
       url: endpoint.toString(),
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     };
   }
 }
@@ -1046,7 +1046,7 @@ export async function handleA2APairingRequestInbound(
     sendJson(
       res,
       error instanceof GatewayRequestError ? error.statusCode : 400,
-      { error: error instanceof Error ? error.message : String(error) },
+      { error: errorMessage(error) },
     );
   }
 }

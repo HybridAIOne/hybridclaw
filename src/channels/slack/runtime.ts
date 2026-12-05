@@ -1,5 +1,6 @@
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { App, LogLevel } from '@slack/bolt';
 import { DEFAULT_AGENT_ID } from '../../agents/agent-types.js';
 import {
@@ -992,9 +993,7 @@ async function startSlackRuntime(handler: {
           await respondToSlackSlashCommand(
             respond,
             routing.target,
-            formatSlackMrkdwn(
-              `**Gateway Error:** ${error instanceof Error ? error.message : String(error)}`,
-            ),
+            formatSlackMrkdwn(`**Gateway Error:** ${errorMessage(error)}`),
           ).catch(() => undefined);
         }
       });
@@ -1128,9 +1127,7 @@ async function startSlackRuntime(handler: {
         if (approvalTarget) {
           await postSlackText(
             approvalTarget,
-            formatSlackMrkdwn(
-              `**Gateway Error:** ${error instanceof Error ? error.message : String(error)}`,
-            ),
+            formatSlackMrkdwn(`**Gateway Error:** ${errorMessage(error)}`),
           ).catch(() => {});
         }
       }

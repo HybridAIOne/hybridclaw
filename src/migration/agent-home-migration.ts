@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import YAML from 'yaml';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import {
@@ -505,7 +506,7 @@ function maybeReadNumber(value: unknown): number | null {
 }
 
 function maybeReadString(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
+  return readString(value);
 }
 
 function clampInteger(value: number, min: number, max: number): number {
@@ -724,8 +725,8 @@ function resolveSecretInput(
     return trimmed;
   }
   if (isRecord(value)) {
-    const source = typeof value.source === 'string' ? value.source.trim() : '';
-    const id = typeof value.id === 'string' ? value.id.trim() : '';
+    const source = readString(value.source);
+    const id = readString(value.id);
     if (source === 'env' && id) return env[id]?.trim() || null;
   }
   return null;
@@ -758,11 +759,10 @@ function normalizeMcpServers(raw: unknown): Record<string, McpServerConfig> {
   const normalized: Record<string, McpServerConfig> = {};
   for (const [name, value] of Object.entries(raw)) {
     if (!isRecord(value)) continue;
-    const command =
-      typeof value.command === 'string' ? value.command.trim() : '';
+    const command = readString(value.command);
     const args = normalizeStringArray(value.args);
-    const cwd = typeof value.cwd === 'string' ? value.cwd.trim() : '';
-    const url = typeof value.url === 'string' ? value.url.trim() : '';
+    const cwd = readString(value.cwd);
+    const url = readString(value.url);
     const env = isRecord(value.env)
       ? Object.fromEntries(
           Object.entries(value.env)
@@ -1564,8 +1564,7 @@ const openClawAdapter: SourceAdapter = {
       );
     }
 
-    const prefix =
-      typeof discord.prefix === 'string' ? discord.prefix.trim() : '';
+    const prefix = readString(discord.prefix);
     const discordChanges: Record<string, unknown> = {};
     const currentDiscord = {
       prefix: draft.discord.prefix,

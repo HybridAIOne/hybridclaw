@@ -16,6 +16,7 @@
  * request to steer.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { isRecord } from '../utils/type-guards.js';
 import { readJsonBody, sendJson } from './gateway-http-utils.js';
 import { steerGatewaySession } from './gateway-request-runtime.js';
@@ -31,9 +32,8 @@ export async function handleChatSteerRoute(
   res.setHeader('Cache-Control', 'no-store');
   const raw = await readJsonBody(req);
   const body = isRecord(raw) ? raw : {};
-  const sessionId =
-    typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
-  const content = typeof body.content === 'string' ? body.content.trim() : '';
+  const sessionId = readString(body.sessionId);
+  const content = readString(body.content);
   if (!sessionId || !content) {
     sendJson(res, 400, { error: 'Expected `sessionId` and `content`.' });
     return;

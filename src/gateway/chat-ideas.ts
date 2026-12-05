@@ -14,6 +14,7 @@
 
 import type { ServerResponse } from 'node:http';
 import { parseJsonObject } from '@hybridclaw/shared/json';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { readSingleEmoji } from '@hybridclaw/shared/reactions';
 import {
   findAgentConfig,
@@ -176,7 +177,7 @@ function buildRecentConversations(
 }
 
 function readIdeaField(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
+  return readString(value);
 }
 
 export function parseChatIdeas(content: string): ChatIdea[] {

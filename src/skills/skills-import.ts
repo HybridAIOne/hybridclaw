@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { resolveInstallPath } from '../infra/install-root.js';
 import { expandHomePath } from '../utils/path.js';
@@ -252,7 +252,7 @@ async function extractSkillZip(
   } catch (error) {
     const code = (error as NodeJS.ErrnoException | null)?.code;
     if (code && SKILL_ZIP_SERVER_ERROR_CODES.has(code)) throw error;
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     throw new SkillImportError(
       message.startsWith('ZIP ')
         ? message
@@ -757,7 +757,7 @@ export async function importSkill(
       });
     } catch (error) {
       throw new SkillImportError(
-        `Imported skill "${skillName}": ${error instanceof Error ? error.message : String(error)}`,
+        `Imported skill "${skillName}": ${errorMessage(error)}`,
         { cause: error },
       );
     }

@@ -12,6 +12,7 @@
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { resolveEffectiveTimezone } from '@hybridclaw/shared/workspace-time';
 import { ensureBrowserProfileHostDir } from '../browser/profile-dir.js';
 import {
@@ -318,7 +319,7 @@ export const containerRunner = createWorkerRunner({
                 provider: policy.provider,
                 model: policy.model,
                 maxTokens: policy.maxTokens,
-                error: error instanceof Error ? error.message : String(error),
+                error: errorMessage(error),
               },
             ];
           }

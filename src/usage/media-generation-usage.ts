@@ -1,4 +1,5 @@
 import { estimateAudioTranscriptionCostUsd } from '@hybridclaw/shared/audio-transcription-pricing';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import {
   readFiniteNumber,
   readString,
@@ -27,15 +28,6 @@ function readInteger(value: unknown): number {
 function readCostUsd(value: unknown): number | undefined {
   const parsed = readNonNegativeNumber(value);
   return parsed == null ? undefined : parsed;
-}
-
-function parseToolResult(result: string): Record<string, unknown> | null {
-  try {
-    const parsed = JSON.parse(result) as unknown;
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 }
 
 function mediaModelName(provider: string, model: string): string {
@@ -226,7 +218,7 @@ export function buildMediaGenerationUsageEvents(
   const events: TokenUsageEvent[] = [];
   for (const execution of input.toolExecutions) {
     if (execution.isError || execution.blocked) continue;
-    const payload = parseToolResult(execution.result);
+    const payload = parseJsonObject(execution.result);
     if (!payload) continue;
     const params = {
       sessionId: input.sessionId,

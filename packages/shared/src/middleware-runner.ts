@@ -3,6 +3,7 @@ import type {
   MiddlewareDecision,
   MiddlewarePhase,
 } from './middleware-contract.ts';
+import { readString } from './primitive-values.js';
 import { isRecord } from './primitive-values.ts';
 
 export interface MiddlewareRunnerEvent {
@@ -24,7 +25,7 @@ export interface MiddlewareRunnerOptions {
 }
 
 function safeText(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
+  return readString(value);
 }
 
 function safeMetadata(value: unknown): Record<string, unknown> | undefined {

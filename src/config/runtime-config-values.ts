@@ -1,3 +1,4 @@
+import { readString } from '@hybridclaw/shared/primitive-values';
 /**
  * Scalar configuration normalization preserves the store's existing fallback rules.
  * Unlike runtime-config, these pure helpers neither read nor persist settings.
@@ -21,9 +22,7 @@ export function normalizeStringArray(
   fallback: string[],
 ): string[] {
   if (Array.isArray(value)) {
-    const normalized = value
-      .map((item) => (typeof item === 'string' ? item.trim() : ''))
-      .filter(Boolean);
+    const normalized = value.map((item) => readString(item)).filter(Boolean);
     if (normalized.length > 0) return normalized;
     return fallback;
   }

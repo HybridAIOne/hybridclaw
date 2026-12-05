@@ -1,3 +1,5 @@
+import { readString } from '@hybridclaw/shared/primitive-values';
+
 const EXPECTED_TRANSPORT_ERROR_CODES = new Set([
   'ECONNABORTED',
   'ECONNREFUSED',
@@ -59,8 +61,7 @@ function getOwnTransportErrorDetails(error: unknown): TransportErrorDetails {
   return {
     code:
       typeof candidate.code === 'string' ? candidate.code.toUpperCase() : '',
-    host:
-      typeof candidate.hostname === 'string' ? candidate.hostname.trim() : '',
+    host: readString(candidate.hostname),
     message: typeof candidate.message === 'string' ? candidate.message : '',
   };
 }

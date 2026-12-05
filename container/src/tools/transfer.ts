@@ -7,7 +7,7 @@
  * as an artifact with its own media type; it pays nothing.
  */
 import { createHash } from 'node:crypto';
-
+import { readString } from '@hybridclaw/shared/primitive-values';
 import type { ToolDefinition } from '../types.js';
 
 export const DRAFT_TRANSFER_TOOL = 'draft_transfer';
@@ -51,12 +51,7 @@ export function isValidIban(iban: string): boolean {
 
 function amountOf(value: unknown): string | undefined {
   if (value === undefined || value === null || value === '') return undefined;
-  const text =
-    typeof value === 'number'
-      ? String(value)
-      : typeof value === 'string'
-        ? value.trim()
-        : '';
+  const text = typeof value === 'number' ? String(value) : readString(value);
   if (!/^\d{1,9}(\.\d{1,2})?$/.test(text)) {
     throw new Error(
       '`amount` must be the sum in euros as a number, such as 37.2.',

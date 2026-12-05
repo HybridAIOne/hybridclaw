@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { APP_VERSION, CONTAINER_IMAGE } from '../config/config.js';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { isRecord } from '../utils/type-guards.js';
@@ -573,8 +574,7 @@ function buildErrorWithEarlierPullFailure(
   lastPullError: string | null,
 ): unknown {
   if (!lastPullError) return buildError;
-  const detail =
-    buildError instanceof Error ? buildError.message : String(buildError);
+  const detail = errorMessage(buildError);
   return new Error(
     `${detail} (after a published image pull also failed: ${lastPullError})`,
   );
@@ -606,7 +606,7 @@ async function buildAndValidateImage(params: {
   } = params;
 
   const handleFailure = (err: unknown): void => {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     if (fallbackToExistingImage) {
       console.warn(
         `${commandName}: Unable to refresh image automatically. Continuing with existing container image '${imageName}'.`,
@@ -652,7 +652,7 @@ async function buildAndValidateImage(params: {
           indicator.succeed('Agent runtime ready.');
           return;
         } catch (err) {
-          lastPullError = err instanceof Error ? err.message : String(err);
+          lastPullError = errorMessage(err);
         }
       }
     } finally {

@@ -7,6 +7,8 @@
  * answer, first responder wins. NOT a chat turn in the run's session; every
  * other answer passes through to the chat turn unchanged.
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { resolveAgentForRequest } from '../agents/agent-registry.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import { getJob } from '../memory/jobs.js';
@@ -104,7 +106,7 @@ async function resumeScheduledRun(
       };
     },
     onError: (error) => {
-      reply.error = error instanceof Error ? error.message : String(error);
+      reply.error = errorMessage(error);
     },
   });
   return reply;
