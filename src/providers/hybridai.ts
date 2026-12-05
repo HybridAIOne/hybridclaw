@@ -27,6 +27,7 @@ import {
   getDiscoveredHybridAIModelContextWindow,
   getDiscoveredHybridAIModelDestination,
   getDiscoveredHybridAIModelMaxTokens,
+  getDiscoveredHybridAIModelReasoningEfforts,
 } from './hybridai-discovery.js';
 import type {
   AIProvider,
@@ -88,6 +89,13 @@ export async function callHybridAITextModel(
       chatbotId: context.chatbotId,
       enableRag: context.enableRag,
       tools: options.tools,
+      reasoningEffort:
+        options.task === 'routing_classifier' &&
+        getDiscoveredHybridAIModelReasoningEfforts(context.model).includes(
+          'none',
+        )
+          ? 'none'
+          : undefined,
       maxTokens: context.maxTokens,
     }),
     options,

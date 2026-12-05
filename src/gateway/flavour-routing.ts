@@ -15,11 +15,7 @@ import {
   modelRoutingZoneAllows,
   resolveLadder,
 } from '../providers/model-routing.js';
-import {
-  FLAVOUR_MODELS,
-  flavourOf,
-  isFlavourModelOffered,
-} from '../routing/flavours.js';
+import { flavourOf, isFlavourModelOffered } from '../routing/flavours.js';
 import { selectRoutingPolicy } from '../routing/policy.js';
 import { isConfidentialRedactionEnabled } from '../security/confidential-runtime.js';
 import { recordRoutingEvaluation } from '../usage/routing-trace.js';
@@ -60,11 +56,12 @@ export async function resolveFlavourRoute(input: TaskRoutingInput) {
   if (input.pinned || routing.enabled || routing.tiers.length) return null;
   const flavour = flavourOf(input.model, input.agentId);
   if (!flavour || findAgentBudgetHardStop(input.agentId)) return null;
-  const { small, large } = FLAVOUR_MODELS[flavour];
+  const { small, large, classifier } = routing.flavours[flavour];
   await discoverHybridAIModels();
   // Let the service enforce its wallet policy at execution. If both rungs
   // would run on the free model, a classifier would spend another free call.
   const canChoose =
+    small !== large &&
     !(input.agentId === 'hy' && hyUsesFreeModel(large)) &&
     isFlavourModelOffered(small);
   const tiers = [
@@ -81,7 +78,7 @@ export async function resolveFlavourRoute(input: TaskRoutingInput) {
           ...input,
           hasPrivateContext:
             input.hasPrivateContext || isConfidentialRedactionEnabled(),
-          model: small,
+          model: classifier === 'small' ? small : classifier,
           text: appRoutingTask(input.sessionKey, input.text),
         },
         tiers,

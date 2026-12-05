@@ -274,3 +274,13 @@
 .privacyStopButton:disabled:hover {
   background: transparent;
 }
+
+.flavours {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.flavours h3 {
+  margin: 0;
+}

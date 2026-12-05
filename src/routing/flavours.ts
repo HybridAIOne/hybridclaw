@@ -1,30 +1,20 @@
 /**
- * A flavour identifies an agent's pair of HybridAI models. Its full model
- * remains the stored preference across chats and schedules. A per-turn
+ * A stable model ID identifies each saved flavour across chats and schedules. A per-turn
  * selection never rewrites that preference or a user's model pin.
  */
 import { stripHybridAIModelPrefix } from '@hybridclaw/shared/provider-wire/model-names';
 import { resolveModelProvider } from '../providers/factory.js';
 import { getDiscoveredHybridAIModelNames } from '../providers/hybridai-discovery.js';
 
-export const FLAVOUR_MODELS = {
-  openai: { small: 'hybridai/gpt-6-luna', large: 'hybridai/gpt-6.1-sol' },
-  anthropic: {
-    small: 'hybridai/anthropic/claude-haiku-5-5',
-    large: 'hybridai/anthropic/claude-opus-5-5',
-  },
-  mistral: {
-    small: 'hybridai/mistral/mistral-small-latest',
-    large: 'hybridai/mistral/mistral-large-latest',
-  },
-  eu: {
-    small: 'hybridai/mistral/mistral-small-2603',
-    large: 'hybridai/melious/glm-5.3-flash',
-  },
-} as const;
+import {
+  FLAVOUR_ANCHORS,
+  FLAVOUR_MODELS,
+  FLAVOURS,
+  type Flavour,
+} from './flavour-config.js';
 
-export type Flavour = keyof typeof FLAVOUR_MODELS;
-export const FLAVOURS = Object.keys(FLAVOUR_MODELS) as Flavour[];
+export { FLAVOUR_MODELS } from './flavour-config.js';
+
 const key = (model: string) => stripHybridAIModelPrefix(model).toLowerCase();
 
 export function flavourOf(model: string, agentId: string): Flavour | null {
@@ -40,6 +30,7 @@ export function flavourOf(model: string, agentId: string): Flavour | null {
       // Managed Hy also has saved Luna and Haiku presets. A direct provider
       // route (e.g. anthropic/...) must never become a HybridAI route.
       return (
+        name === key(FLAVOUR_ANCHORS[flavour]) ||
         name === key(pair.large) ||
         (agentId === 'hy' &&
           (flavour === 'openai' || flavour === 'anthropic') &&
