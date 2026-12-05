@@ -2868,7 +2868,8 @@ async function importFreshHealth(options?: {
     revokePublicationsForApp,
     verifyPublicationToken,
   }));
-  vi.doMock('../src/gateway/gateway-admin-tokens.js', () => ({
+  vi.doMock('../src/gateway/gateway-admin-tokens.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     createGatewayAdminToken,
     getGatewayAdminTokens,
     revokeGatewayAdminToken,
@@ -3599,7 +3600,7 @@ describe('gateway HTTP server', () => {
         cookie: makeSessionCookie(authSecret, {
           sessionId: 'admin-session-1',
           actor: 'admin-user',
-          role: 'admin.viewer',
+          actions: ['status.read'],
         }),
         host: 'example.test',
       },
@@ -7071,6 +7072,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7127,6 +7129,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7159,6 +7162,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7186,6 +7190,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7213,6 +7218,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7234,6 +7240,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7255,6 +7262,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7280,6 +7288,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7301,6 +7310,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7322,6 +7332,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );

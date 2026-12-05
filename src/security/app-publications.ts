@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { withMemoryDatabase } from '../memory/database.js';
+import { isStoredExpiryPast, normalizeStoredExpiry } from './stored-expiry.js';
 import {
   createScryptVerifier,
   isScryptVerifierMatch,
@@ -84,17 +85,6 @@ interface AppPublicationRow {
   created_by: string | null;
   expires_at: string | null;
   revoked_at: string | null;
-}
-
-function normalizeOptionalTimestamp(
-  value: string | Date | null | undefined,
-): string | null {
-  if (value === null || value === undefined) return null;
-  const candidate = value instanceof Date ? value : new Date(value.trim());
-  if (Number.isNaN(candidate.getTime())) {
-    throw new Error('Publication expiry must be a valid date.');
-  }
-  return candidate.toISOString();
 }
 
 function normalizeNullableText(
@@ -265,13 +255,6 @@ function parsePublicationToken(
   return id ? { id, token } : null;
 }
 
-function isExpired(row: AppPublicationRow, now: Date): boolean {
-  if (!row.expires_at) return false;
-  const expiresAt = Date.parse(row.expires_at);
-  if (!Number.isFinite(expiresAt)) return true;
-  return expiresAt <= now.getTime();
-}
-
 function prunePublicationsInDatabase(
   database: Database.Database,
   now: Date,
@@ -316,7 +299,10 @@ export function createPublication(
   const allowBridge = input.allowBridge === true;
   const label = normalizePublicationLabel(input.label);
   const createdBy = normalizeNullableText(input.createdBy);
-  const expiresAt = normalizeOptionalTimestamp(input.expiresAt);
+  const expiresAt = normalizeStoredExpiry(
+    input.expiresAt,
+    'Publication expiry',
+  );
   const id = generatePublicationId();
   const token = buildPublicationToken(id);
   const tokenHash = createScryptVerifier(token);
@@ -399,7 +385,9 @@ export function verifyPublicationToken(
       return { status: 'missing' };
     }
     if (row.revoked_at) return { status: 'revoked' };
-    if (isExpired(row, now)) return { status: 'expired' };
+    if (isStoredExpiryPast(row.expires_at, now)) {
+      return { status: 'expired' };
+    }
     const publication = tryToMetadata(row);
     if (!publication) return { status: 'missing' };
     return { status: 'ok', publication };
