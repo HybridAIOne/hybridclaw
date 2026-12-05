@@ -3,13 +3,18 @@
  * Unlike provider routing, this never selects another model or repeats tools;
  * callers still decide whether replay is safe after visible streaming output.
  */
+
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import { ExecutionDeadlineError } from '@hybridclaw/shared/execution-deadline';
 import type { RuntimeProviderId } from './providers/shared.js';
 import { ProviderRequestError } from './providers/shared.js';
 
 // Existing primary-call defaults, shared with auxiliary calls (Codex fix,
 // 2026-11-08). Model fallback and streaming replay decisions remain separate.
-const RETRY_ENABLED = process.env.HYBRIDCLAW_RETRY_ENABLED !== 'false';
+const RETRY_ENABLED = parseBooleanWithDefault(
+  process.env.HYBRIDCLAW_RETRY_ENABLED,
+  true,
+);
 const RETRY_MAX_ATTEMPTS = Math.max(
   1,
   parseInt(process.env.HYBRIDCLAW_RETRY_MAX_ATTEMPTS || '3', 10),

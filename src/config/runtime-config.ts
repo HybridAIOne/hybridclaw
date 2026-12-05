@@ -16,6 +16,7 @@ import {
   DEFAULT_APPROVAL_MODE,
   normalizeApprovalMode,
 } from '@hybridclaw/shared/approval-mode';
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import {
   CONTEXT_GUARD_DEFAULTS,
   normalizeContextGuardConfig,
@@ -197,7 +198,6 @@ import {
 } from './runtime-config-revisions.js';
 import {
   normalizeBaseUrl,
-  normalizeBoolean,
   normalizeString,
   normalizeStringArray,
 } from './runtime-config-values.js';
@@ -2096,10 +2096,10 @@ function startDetachedTimer(
 }
 
 function isRuntimeConfigWatcherDisabled(): boolean {
-  const raw = String(process.env.HYBRIDCLAW_DISABLE_CONFIG_WATCHER || '')
-    .trim()
-    .toLowerCase();
-  return raw === '1' || raw === 'true' || raw === 'yes';
+  return parseBooleanWithDefault(
+    process.env.HYBRIDCLAW_DISABLE_CONFIG_WATCHER,
+    false,
+  );
 }
 
 function cloneConfig<T>(value: T): T {
@@ -2219,11 +2219,11 @@ export function normalizeDeploymentConfig(
   return {
     mode: normalizeDeploymentMode(raw.mode, fallback.mode),
     public_url: normalizeOptionalBaseUrl(raw.public_url, fallback.public_url),
-    a2a_local_mode: normalizeBoolean(
+    a2a_local_mode: parseBooleanWithDefault(
       raw.a2a_local_mode,
       fallback.a2a_local_mode,
     ),
-    a2a_e2ee_required: normalizeBoolean(
+    a2a_e2ee_required: parseBooleanWithDefault(
       raw.a2a_e2ee_required,
       fallback.a2a_e2ee_required,
     ),
@@ -2949,7 +2949,7 @@ function normalizeRuntimePluginEntry(
   });
   return {
     id,
-    enabled: normalizeBoolean(value.enabled, fallback?.enabled ?? true),
+    enabled: parseBooleanWithDefault(value.enabled, fallback?.enabled ?? true),
     ...(pluginPath ? { path: pluginPath } : {}),
     config,
   };
@@ -3040,7 +3040,7 @@ function normalizeMcpServerConfig(value: unknown): McpServerConfig | null {
       .toLowerCase() === 'oauth' && supportsMcpOAuth(transport)
       ? ('oauth' as const)
       : undefined;
-  const enabled = normalizeBoolean(value.enabled, true);
+  const enabled = parseBooleanWithDefault(value.enabled, true);
 
   if (transport === 'stdio' && !command) return null;
   if ((transport === 'http' || transport === 'sse') && !url) return null;
@@ -3287,7 +3287,7 @@ function normalizeSignalConfig(
 ): RuntimeSignalConfig {
   const raw = isRecord(value) ? value : {};
   return {
-    enabled: normalizeBoolean(raw.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, fallback.enabled),
     daemonUrl: normalizeString(raw.daemonUrl, fallback.daemonUrl, {
       allowEmpty: true,
     }),
@@ -3353,7 +3353,7 @@ function normalizeThreemaConfig(
 ): RuntimeThreemaConfig {
   const raw = isRecord(value) ? value : {};
   return {
-    enabled: normalizeBoolean(raw.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, fallback.enabled),
     apiBaseUrl: normalizeString(raw.apiBaseUrl, fallback.apiBaseUrl, {
       allowEmpty: false,
     }),
@@ -3573,7 +3573,7 @@ function normalizeWhatsAppConfig(
       min: 0,
       max: 120_000,
     }),
-    sendReadReceipts: normalizeBoolean(
+    sendReadReceipts: parseBooleanWithDefault(
       raw.sendReadReceipts,
       fallback.sendReadReceipts,
     ),
@@ -3593,7 +3593,7 @@ function normalizeLineConfig(
 ): RuntimeLineConfig {
   const raw = isRecord(value) ? value : {};
   return {
-    enabled: normalizeBoolean(raw.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, fallback.enabled),
     textChunkLimit: normalizeInteger(
       raw.textChunkLimit,
       fallback.textChunkLimit,
@@ -3611,7 +3611,7 @@ function normalizeTelegramConfig(
 ): RuntimeTelegramConfig {
   const raw = isRecord(value) ? value : {};
   return {
-    enabled: normalizeBoolean(raw.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, fallback.enabled),
     botToken: normalizeString(
       opts?.botToken ?? raw.botToken,
       fallback.botToken,
@@ -3634,7 +3634,7 @@ function normalizeTelegramConfig(
       raw.groupAllowFrom,
       fallback.groupAllowFrom,
     ),
-    requireMention: normalizeBoolean(
+    requireMention: parseBooleanWithDefault(
       raw.requireMention,
       fallback.requireMention,
     ),
@@ -3659,7 +3659,7 @@ function normalizeSlackConfig(
 ): RuntimeSlackConfig {
   const raw = isRecord(value) ? value : {};
   return {
-    enabled: normalizeBoolean(raw.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, fallback.enabled),
     groupPolicy: normalizeSlackGroupPolicy(
       raw.groupPolicy,
       fallback.groupPolicy,
@@ -3670,7 +3670,7 @@ function normalizeSlackConfig(
       raw.groupAllowFrom,
       fallback.groupAllowFrom,
     ),
-    requireMention: normalizeBoolean(
+    requireMention: parseBooleanWithDefault(
       raw.requireMention,
       fallback.requireMention,
     ),
@@ -3745,7 +3745,7 @@ function normalizeDiscordWebhookConfig(
   fallback: RuntimeDiscordWebhookConfig,
 ): RuntimeDiscordWebhookConfig {
   const raw = isRecord(value) ? value : {};
-  const enabled = normalizeBoolean(raw.enabled, fallback.enabled);
+  const enabled = parseBooleanWithDefault(raw.enabled, fallback.enabled);
   const rawWebhooks = isRecord(raw.webhooks) ? raw.webhooks : {};
   const fallbackWebhooks = fallback.webhooks || {};
   const webhooks: RuntimeDiscordWebhookConfig['webhooks'] = {};
@@ -3827,7 +3827,7 @@ function normalizeSlackWebhookConfig(
   fallback: RuntimeSlackWebhookConfig,
 ): RuntimeSlackWebhookConfig {
   const raw = isRecord(value) ? value : {};
-  const enabled = normalizeBoolean(raw.enabled, fallback.enabled);
+  const enabled = parseBooleanWithDefault(raw.enabled, fallback.enabled);
   const rawWebhooks = isRecord(raw.webhooks) ? raw.webhooks : {};
   const fallbackWebhooks = fallback.webhooks || {};
   const webhooks: RuntimeSlackWebhookConfig['webhooks'] = {};
@@ -3897,7 +3897,7 @@ function normalizeVoiceConfig(
   const rawRelay = isRecord(raw.relay) ? raw.relay : {};
   const rawPrompt = isRecord(raw.prompt) ? raw.prompt : {};
   return {
-    enabled: normalizeBoolean(raw.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, fallback.enabled),
     provider: normalizeVoiceProvider(raw.provider, fallback.provider),
     mode: normalizeVoiceMode(raw.mode, fallback.mode),
     callerPolicy: normalizeVoiceCallerPolicy(
@@ -3937,7 +3937,7 @@ function normalizeVoiceConfig(
       language: normalizeString(rawRelay.language, fallback.relay.language, {
         allowEmpty: false,
       }),
-      interruptible: normalizeBoolean(
+      interruptible: parseBooleanWithDefault(
         rawRelay.interruptible,
         fallback.relay.interruptible,
       ),
@@ -4113,7 +4113,7 @@ function normalizeIMessageConfig(
   const raw = isRecord(value) ? value : {};
   const serverUrl = normalizeBaseUrl(raw.serverUrl, fallback.serverUrl);
   return {
-    enabled: normalizeBoolean(raw.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, fallback.enabled),
     backend: normalizeIMessageBackend(raw.backend, fallback.backend),
     cliPath: normalizeString(raw.cliPath, fallback.cliPath, {
       allowEmpty: false,
@@ -4140,7 +4140,7 @@ function normalizeIMessageConfig(
     webhookPath: normalizeString(raw.webhookPath, fallback.webhookPath, {
       allowEmpty: false,
     }),
-    allowPrivateNetwork: normalizeBoolean(
+    allowPrivateNetwork: parseBooleanWithDefault(
       raw.allowPrivateNetwork,
       fallback.allowPrivateNetwork,
     ),
@@ -4183,7 +4183,7 @@ function normalizeEmailConfig(
 ): RuntimeEmailConfig {
   const raw = isRecord(value) ? value : {};
   const base = {
-    enabled: normalizeBoolean(raw.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, fallback.enabled),
     imapHost: normalizeString(raw.imapHost, fallback.imapHost, {
       allowEmpty: true,
     }),
@@ -4191,7 +4191,7 @@ function normalizeEmailConfig(
       min: 1,
       max: 65_535,
     }),
-    imapSecure: normalizeBoolean(raw.imapSecure, fallback.imapSecure),
+    imapSecure: parseBooleanWithDefault(raw.imapSecure, fallback.imapSecure),
     smtpHost: normalizeString(raw.smtpHost, fallback.smtpHost, {
       allowEmpty: true,
     }),
@@ -4199,7 +4199,7 @@ function normalizeEmailConfig(
       min: 1,
       max: 65_535,
     }),
-    smtpSecure: normalizeBoolean(raw.smtpSecure, fallback.smtpSecure),
+    smtpSecure: parseBooleanWithDefault(raw.smtpSecure, fallback.smtpSecure),
     address: normalizeString(raw.address, fallback.address, {
       allowEmpty: true,
     }),
@@ -4281,7 +4281,7 @@ function normalizeEmailAccountConfig(
         max: 65_535,
       },
     ),
-    imapSecure: normalizeBoolean(
+    imapSecure: parseBooleanWithDefault(
       value.imapSecure,
       fallback?.imapSecure ?? parent.imapSecure,
     ),
@@ -4300,7 +4300,7 @@ function normalizeEmailAccountConfig(
         max: 65_535,
       },
     ),
-    smtpSecure: normalizeBoolean(
+    smtpSecure: parseBooleanWithDefault(
       value.smtpSecure,
       fallback?.smtpSecure ?? parent.smtpSecure,
     ),
@@ -4458,7 +4458,7 @@ function normalizeDiscordPresenceConfig(
 ): RuntimeDiscordPresenceConfig {
   const raw = isRecord(value) ? value : {};
   return {
-    enabled: normalizeBoolean(raw.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, fallback.enabled),
     intervalMs: normalizeInteger(raw.intervalMs, fallback.intervalMs, {
       min: 5_000,
       max: 300_000,
@@ -4551,7 +4551,7 @@ function normalizeDiscordChannelConfig(
     value.removeAckAfterReply !== undefined ||
     channelFallback.removeAckAfterReply !== undefined
   ) {
-    channelConfig.removeAckAfterReply = normalizeBoolean(
+    channelConfig.removeAckAfterReply = parseBooleanWithDefault(
       value.removeAckAfterReply,
       channelFallback.removeAckAfterReply ??
         DEFAULT_RUNTIME_CONFIG.discord.removeAckAfterReply,
@@ -4602,7 +4602,7 @@ function normalizeDiscordChannelConfig(
     value.allowSend !== undefined ||
     channelFallback.allowSend !== undefined
   ) {
-    channelConfig.allowSend = normalizeBoolean(
+    channelConfig.allowSend = parseBooleanWithDefault(
       value.allowSend,
       channelFallback.allowSend ?? true,
     );
@@ -4713,7 +4713,7 @@ function normalizeMSTeamsTabConfig(
 ): RuntimeMSTeamsTabConfig {
   const raw = isRecord(value) ? value : {};
   return {
-    enabled: normalizeBoolean(raw.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, fallback.enabled),
     ssoAppId: normalizeString(raw.ssoAppId, fallback.ssoAppId, {
       allowEmpty: true,
     }),
@@ -4735,7 +4735,7 @@ function normalizeMSTeamsChannelConfig(
     value.requireMention !== undefined ||
     fallback.requireMention !== undefined
   ) {
-    config.requireMention = normalizeBoolean(
+    config.requireMention = parseBooleanWithDefault(
       value.requireMention,
       fallback.requireMention ?? DEFAULT_RUNTIME_CONFIG.msteams.requireMention,
     );
@@ -4783,7 +4783,7 @@ function normalizeMSTeamsTeamConfig(
     channels[channelId] = normalized;
   }
 
-  const requireMention = normalizeBoolean(
+  const requireMention = parseBooleanWithDefault(
     value.requireMention,
     fallback.requireMention ?? DEFAULT_RUNTIME_CONFIG.msteams.requireMention,
   );
@@ -4836,7 +4836,7 @@ function normalizeMSTeamsConfig(
 ): RuntimeMSTeamsConfig {
   const raw = isRecord(value) ? value : {};
   return {
-    enabled: normalizeBoolean(raw.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(raw.enabled, fallback.enabled),
     appId: normalizeString(raw.appId, fallback.appId, { allowEmpty: true }),
     tenantId: normalizeString(raw.tenantId, fallback.tenantId, {
       allowEmpty: true,
@@ -4855,7 +4855,7 @@ function normalizeMSTeamsConfig(
     dmPolicy: normalizeMSTeamsDmPolicy(raw.dmPolicy, fallback.dmPolicy),
     allowFrom: normalizeStringArray(raw.allowFrom, fallback.allowFrom),
     teams: normalizeMSTeamsTeamMap(raw.teams, fallback.teams),
-    requireMention: normalizeBoolean(
+    requireMention: parseBooleanWithDefault(
       raw.requireMention,
       fallback.requireMention,
     ),
@@ -4868,7 +4868,7 @@ function normalizeMSTeamsConfig(
       },
     ),
     replyStyle: normalizeMSTeamsReplyStyle(raw.replyStyle, fallback.replyStyle),
-    showMemoryFooter: normalizeBoolean(
+    showMemoryFooter: parseBooleanWithDefault(
       raw.showMemoryFooter,
       fallback.showMemoryFooter,
     ),
@@ -4876,7 +4876,7 @@ function normalizeMSTeamsConfig(
       min: 1,
       max: 100,
     }),
-    dangerouslyAllowNameMatching: normalizeBoolean(
+    dangerouslyAllowNameMatching: parseBooleanWithDefault(
       raw.dangerouslyAllowNameMatching,
       fallback.dangerouslyAllowNameMatching,
     ),
@@ -5066,7 +5066,7 @@ function normalizeSchedulerJobList(
         to,
         webhookUrl,
       },
-      enabled: normalizeBoolean(item.enabled, true),
+      enabled: parseBooleanWithDefault(item.enabled, true),
     });
   }
   return jobs;
@@ -5281,7 +5281,7 @@ function normalizeLocalEndpointConfigs(value: unknown): LocalEndpointConfig[] {
         `local.endpoints[${index}].name duplicates another endpoint. Give each endpoint a unique name.`,
       );
     seen.add(name);
-    const enabled = normalizeBoolean(raw.enabled, true);
+    const enabled = parseBooleanWithDefault(raw.enabled, true);
     const fallbackBaseUrl = DEFAULT_RUNTIME_CONFIG.local.backends[type].baseUrl;
     const resolvedApiKey = resolveConfiguredSecretInput(raw.apiKey, {
       path: `local.endpoints.${name}.apiKey`,
@@ -5927,7 +5927,7 @@ function normalizeBrowserConfig(
   const rawLocal = isRecord(raw.local) ? raw.local : {};
   return {
     provider: normalizeBrowserProviderKind(raw.provider, fallback.provider),
-    allowPrivateNetwork: normalizeBoolean(
+    allowPrivateNetwork: parseBooleanWithDefault(
       raw.allowPrivateNetwork,
       fallback.allowPrivateNetwork,
     ),
@@ -5937,7 +5937,7 @@ function normalizeBrowserConfig(
         fallback.local.profileRoot,
         { allowEmpty: true },
       ),
-      headed: normalizeBoolean(rawLocal.headed, fallback.local.headed),
+      headed: parseBooleanWithDefault(rawLocal.headed, fallback.local.headed),
     },
   };
 }
@@ -6039,7 +6039,7 @@ function normalizeMediaAudioConfig(
     };
   }
   return {
-    enabled: normalizeBoolean(value.enabled, fallback.enabled),
+    enabled: parseBooleanWithDefault(value.enabled, fallback.enabled),
     maxBytes: normalizeInteger(value.maxBytes, fallback.maxBytes, {
       min: 1_024,
       max: 25 * 1024 * 1024,
@@ -6175,7 +6175,7 @@ function normalizeModelRoutingConfig(
   catalog: RoutingModelReferenceCatalog,
 ): ModelRoutingConfig {
   const raw = isRecord(value) ? value : {};
-  const enabled = normalizeBoolean(raw.enabled, fallback.enabled);
+  const enabled = parseBooleanWithDefault(raw.enabled, fallback.enabled);
   const rawTiers = raw.tiers === undefined ? fallback.tiers : raw.tiers;
   if (!Array.isArray(rawTiers)) {
     throw new Error('routing.tiers must be an array.');
@@ -6448,15 +6448,15 @@ function normalizeRuntimeConfig(
   const rawRalph = isRecord(rawProactive.ralph) ? rawProactive.ralph : {};
 
   const defaultOps = DEFAULT_RUNTIME_CONFIG.ops;
-  const emailEnabled = normalizeBoolean(
+  const emailEnabled = parseBooleanWithDefault(
     rawEmail.enabled,
     DEFAULT_RUNTIME_CONFIG.email.enabled,
   );
-  const voiceEnabled = normalizeBoolean(
+  const voiceEnabled = parseBooleanWithDefault(
     rawVoice.enabled,
     DEFAULT_RUNTIME_CONFIG.voice.enabled,
   );
-  const imessageEnabled = normalizeBoolean(
+  const imessageEnabled = parseBooleanWithDefault(
     rawIMessage.enabled,
     DEFAULT_RUNTIME_CONFIG.imessage.enabled,
   );
@@ -6464,7 +6464,7 @@ function normalizeRuntimeConfig(
     rawIMessage.backend,
     DEFAULT_RUNTIME_CONFIG.imessage.backend,
   );
-  const vllmEnabled = normalizeBoolean(
+  const vllmEnabled = parseBooleanWithDefault(
     rawVllmBackend.enabled,
     DEFAULT_RUNTIME_CONFIG.local.backends.vllm.enabled,
   );
@@ -6711,7 +6711,7 @@ function normalizeRuntimeConfig(
       disabledSafetyRules: normalizeDisabledSafetyRules(
         rawSecurity.disabledSafetyRules,
       ),
-      trustModelAccepted: normalizeBoolean(
+      trustModelAccepted: parseBooleanWithDefault(
         rawSecurity.trustModelAccepted,
         DEFAULT_RUNTIME_CONFIG.security.trustModelAccepted,
       ),
@@ -6730,7 +6730,7 @@ function normalizeRuntimeConfig(
         DEFAULT_RUNTIME_CONFIG.security.trustModelAcceptedBy,
         { allowEmpty: true },
       ),
-      confidentialRedactionEnabled: normalizeBoolean(
+      confidentialRedactionEnabled: parseBooleanWithDefault(
         rawSecurity.confidentialRedactionEnabled,
         DEFAULT_RUNTIME_CONFIG.security.confidentialRedactionEnabled,
       ),
@@ -6814,11 +6814,11 @@ function normalizeRuntimeConfig(
       modelRouting.enabled,
     ),
     adaptiveSkills: {
-      enabled: normalizeBoolean(
+      enabled: parseBooleanWithDefault(
         rawAdaptiveSkills.enabled,
         DEFAULT_RUNTIME_CONFIG.adaptiveSkills.enabled,
       ),
-      observationEnabled: normalizeBoolean(
+      observationEnabled: parseBooleanWithDefault(
         rawAdaptiveSkills.observationEnabled,
         DEFAULT_RUNTIME_CONFIG.adaptiveSkills.observationEnabled,
       ),
@@ -6893,7 +6893,7 @@ function normalizeRuntimeConfig(
         DEFAULT_RUNTIME_CONFIG.adaptiveSkills.degradationToolBreakageThreshold,
         { min: 0, max: 1 },
       ),
-      autoApplyEnabled: normalizeBoolean(
+      autoApplyEnabled: parseBooleanWithDefault(
         rawAdaptiveSkills.autoApplyEnabled,
         DEFAULT_RUNTIME_CONFIG.adaptiveSkills.autoApplyEnabled,
       ),
@@ -6960,15 +6960,15 @@ function normalizeRuntimeConfig(
         rawDiscord.allowFrom,
         DEFAULT_RUNTIME_CONFIG.discord.allowFrom,
       ),
-      guildMembersIntent: normalizeBoolean(
+      guildMembersIntent: parseBooleanWithDefault(
         rawDiscord.guildMembersIntent,
         DEFAULT_RUNTIME_CONFIG.discord.guildMembersIntent,
       ),
-      presenceIntent: normalizeBoolean(
+      presenceIntent: parseBooleanWithDefault(
         rawDiscord.presenceIntent,
         DEFAULT_RUNTIME_CONFIG.discord.presenceIntent,
       ),
-      commandsOnly: normalizeBoolean(
+      commandsOnly: parseBooleanWithDefault(
         rawDiscord.commandsOnly,
         DEFAULT_RUNTIME_CONFIG.discord.commandsOnly,
       ),
@@ -7030,7 +7030,7 @@ function normalizeRuntimeConfig(
         rawDiscord.ackReactionScope,
         DEFAULT_RUNTIME_CONFIG.discord.ackReactionScope,
       ),
-      removeAckAfterReply: normalizeBoolean(
+      removeAckAfterReply: parseBooleanWithDefault(
         rawDiscord.removeAckAfterReply,
         DEFAULT_RUNTIME_CONFIG.discord.removeAckAfterReply,
       ),
@@ -7121,7 +7121,7 @@ function normalizeRuntimeConfig(
         DEFAULT_RUNTIME_CONFIG.hybridai.maxTokens,
         { min: 256, max: 32_768 },
       ),
-      enableRag: normalizeBoolean(
+      enableRag: parseBooleanWithDefault(
         rawHybridAi.enableRag,
         DEFAULT_RUNTIME_CONFIG.hybridai.enableRag,
       ),
@@ -7135,7 +7135,7 @@ function normalizeRuntimeConfig(
       models: codexModelList,
     },
     openai: {
-      enabled: normalizeBoolean(
+      enabled: parseBooleanWithDefault(
         rawOpenAI.enabled,
         DEFAULT_RUNTIME_CONFIG.openai.enabled,
       ),
@@ -7146,7 +7146,7 @@ function normalizeRuntimeConfig(
       models: openAIModelList,
     },
     anthropic: {
-      enabled: normalizeBoolean(
+      enabled: parseBooleanWithDefault(
         rawAnthropic.enabled,
         DEFAULT_RUNTIME_CONFIG.anthropic.enabled,
       ),
@@ -7164,7 +7164,7 @@ function normalizeRuntimeConfig(
     local: {
       backends: {
         ollama: {
-          enabled: normalizeBoolean(
+          enabled: parseBooleanWithDefault(
             rawOllamaBackend.enabled,
             DEFAULT_RUNTIME_CONFIG.local.backends.ollama.enabled,
           ),
@@ -7177,7 +7177,7 @@ function normalizeRuntimeConfig(
           ),
         },
         lmstudio: {
-          enabled: normalizeBoolean(
+          enabled: parseBooleanWithDefault(
             rawLmStudioBackend.enabled,
             DEFAULT_RUNTIME_CONFIG.local.backends.lmstudio.enabled,
           ),
@@ -7190,7 +7190,7 @@ function normalizeRuntimeConfig(
           ),
         },
         llamacpp: {
-          enabled: normalizeBoolean(
+          enabled: parseBooleanWithDefault(
             rawLlamacppBackend.enabled,
             DEFAULT_RUNTIME_CONFIG.local.backends.llamacpp.enabled,
           ),
@@ -7203,7 +7203,7 @@ function normalizeRuntimeConfig(
           ),
         },
         mlx: {
-          enabled: normalizeBoolean(rawMlxBackend.enabled, false),
+          enabled: parseBooleanWithDefault(rawMlxBackend.enabled, false),
           baseUrl: normalizeBaseUrl(
             rawMlxBackend.baseUrl,
             DEFAULT_RUNTIME_CONFIG.local.backends.mlx.baseUrl,
@@ -7230,7 +7230,7 @@ function normalizeRuntimeConfig(
       },
       endpoints: localEndpointConfigs,
       discovery: {
-        enabled: normalizeBoolean(
+        enabled: parseBooleanWithDefault(
           rawLocalDiscovery.enabled,
           DEFAULT_RUNTIME_CONFIG.local.discovery.enabled,
         ),
@@ -7251,7 +7251,7 @@ function normalizeRuntimeConfig(
         ),
       },
       healthCheck: {
-        enabled: normalizeBoolean(
+        enabled: parseBooleanWithDefault(
           rawLocalHealthCheck.enabled,
           DEFAULT_RUNTIME_CONFIG.local.healthCheck.enabled,
         ),
@@ -7348,12 +7348,12 @@ function normalizeRuntimeConfig(
         DEFAULT_RUNTIME_CONFIG.container.maxConcurrent,
         { min: 1 },
       ),
-      persistBashState: normalizeBoolean(
+      persistBashState: parseBooleanWithDefault(
         rawContainer.persistBashState,
         DEFAULT_RUNTIME_CONFIG.container.persistBashState,
       ),
       warmPool: {
-        enabled: normalizeBoolean(
+        enabled: parseBooleanWithDefault(
           rawContainerWarmPool.enabled,
           DEFAULT_RUNTIME_CONFIG.container.warmPool.enabled,
         ),
@@ -7431,7 +7431,7 @@ function normalizeRuntimeConfig(
         'auto',
       ),
       evaluator: normalizeRoutingEvaluator(rawRouting.evaluator),
-      showRoutingInfo: normalizeBoolean(
+      showRoutingInfo: parseBooleanWithDefault(
         rawRouting.showRoutingInfo,
         DEFAULT_RUNTIME_CONFIG.routing.showRoutingInfo,
       ),
@@ -7441,7 +7441,7 @@ function normalizeRuntimeConfig(
       ),
     },
     heartbeat: {
-      enabled: normalizeBoolean(
+      enabled: parseBooleanWithDefault(
         rawHeartbeat.enabled,
         DEFAULT_RUNTIME_CONFIG.heartbeat.enabled,
       ),
@@ -7541,14 +7541,17 @@ function normalizeRuntimeConfig(
       }),
       dbPath: normalizedDbPath,
       logLevel: normalizeLogLevel(rawOps.logLevel, defaultOps.logLevel),
-      logRequests: normalizeBoolean(rawOps.logRequests, defaultOps.logRequests),
-      debugModelResponses: normalizeBoolean(
+      logRequests: parseBooleanWithDefault(
+        rawOps.logRequests,
+        defaultOps.logRequests,
+      ),
+      debugModelResponses: parseBooleanWithDefault(
         rawOps.debugModelResponses,
         defaultOps.debugModelResponses,
       ),
     },
     observability: {
-      enabled: normalizeBoolean(
+      enabled: parseBooleanWithDefault(
         rawObservability.enabled,
         DEFAULT_RUNTIME_CONFIG.observability.enabled,
       ),
@@ -7593,7 +7596,7 @@ function normalizeRuntimeConfig(
       ),
     },
     sessionCompaction: {
-      enabled: normalizeBoolean(
+      enabled: parseBooleanWithDefault(
         rawSessionCompaction.enabled,
         DEFAULT_RUNTIME_CONFIG.sessionCompaction.enabled,
       ),
@@ -7607,7 +7610,7 @@ function normalizeRuntimeConfig(
         { min: 1_000 },
       ),
       preCompactionMemoryFlush: {
-        enabled: normalizeBoolean(
+        enabled: parseBooleanWithDefault(
           rawPreFlush.enabled,
           DEFAULT_RUNTIME_CONFIG.sessionCompaction.preCompactionMemoryFlush
             .enabled,
@@ -7662,26 +7665,26 @@ function normalizeRuntimeConfig(
       ),
     },
     promptHooks: {
-      bootstrapEnabled: normalizeBoolean(
+      bootstrapEnabled: parseBooleanWithDefault(
         rawPromptHooks.bootstrapEnabled,
         DEFAULT_RUNTIME_CONFIG.promptHooks.bootstrapEnabled,
       ),
-      memoryEnabled: normalizeBoolean(
+      memoryEnabled: parseBooleanWithDefault(
         rawPromptHooks.memoryEnabled,
         DEFAULT_RUNTIME_CONFIG.promptHooks.memoryEnabled,
       ),
-      safetyEnabled: normalizeBoolean(
+      safetyEnabled: parseBooleanWithDefault(
         rawPromptHooks.safetyEnabled,
         DEFAULT_RUNTIME_CONFIG.promptHooks.safetyEnabled,
       ),
-      proactivityEnabled: normalizeBoolean(
+      proactivityEnabled: parseBooleanWithDefault(
         rawPromptHooks.proactivityEnabled,
         DEFAULT_RUNTIME_CONFIG.promptHooks.proactivityEnabled,
       ),
     },
     proactive: {
       activeHours: {
-        enabled: normalizeBoolean(
+        enabled: parseBooleanWithDefault(
           rawActiveHours.enabled,
           DEFAULT_RUNTIME_CONFIG.proactive.activeHours.enabled,
         ),
@@ -7700,13 +7703,13 @@ function normalizeRuntimeConfig(
           DEFAULT_RUNTIME_CONFIG.proactive.activeHours.endHour,
           { min: 0, max: 23 },
         ),
-        queueOutsideHours: normalizeBoolean(
+        queueOutsideHours: parseBooleanWithDefault(
           rawActiveHours.queueOutsideHours,
           DEFAULT_RUNTIME_CONFIG.proactive.activeHours.queueOutsideHours,
         ),
       },
       delegation: {
-        enabled: normalizeBoolean(
+        enabled: parseBooleanWithDefault(
           rawDelegation.enabled,
           DEFAULT_RUNTIME_CONFIG.proactive.delegation.enabled,
         ),
@@ -7742,7 +7745,7 @@ function normalizeRuntimeConfig(
         ),
       },
       autoRetry: {
-        enabled: normalizeBoolean(
+        enabled: parseBooleanWithDefault(
           rawAutoRetry.enabled,
           DEFAULT_RUNTIME_CONFIG.proactive.autoRetry.enabled,
         ),

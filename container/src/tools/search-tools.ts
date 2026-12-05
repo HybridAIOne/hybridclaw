@@ -9,6 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
 import {
   HARD_PINNED_PATH_PATTERNS,
   matchesHardPinnedPath,
@@ -233,15 +234,6 @@ function readStringValue(value: unknown): string | undefined {
 function readNonNegativeIntegerValue(value: unknown): number | null {
   if (typeof value !== 'number') return null;
   return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
-}
-
-function readBooleanValue(value: unknown): boolean | null {
-  if (typeof value === 'boolean') return value;
-  if (typeof value !== 'string') return null;
-  const normalized = value.trim().toLowerCase();
-  if (normalized === 'true') return true;
-  if (normalized === 'false') return false;
-  return null;
 }
 
 function shellEscape(value: string): string {
@@ -871,7 +863,7 @@ export function runGrepSearch(
 ): SearchToolRunResult {
   const pattern = readStringValue(args.pattern);
   if (!pattern) return errorResult('Error: pattern is required');
-  const useRegex = readBooleanValue(args.regex) ?? false;
+  const useRegex = parseOptionalBoolean(args.regex) ?? false;
 
   const includePattern = readStringValue(args.include);
   const contextLines = Math.min(
