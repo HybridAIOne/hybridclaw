@@ -23,6 +23,9 @@ describe('parseOptionalBoolean', () => {
     ['maybe', undefined],
     [null, undefined],
     [undefined, undefined],
+    [2, undefined],
+    [-1, undefined],
+    [0.5, undefined],
     [Number.NaN, undefined],
     [{}, undefined],
   ])('%j → %j', (input, expected) => {

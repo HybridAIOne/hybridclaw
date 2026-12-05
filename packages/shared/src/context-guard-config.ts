@@ -1,4 +1,4 @@
-import { parseBooleanWithDefault } from './boolean-utils.js';
+import { parseBooleanWithDefault } from './boolean-utils.ts';
 import { isRecord } from './primitive-values.ts';
 
 export interface ContextGuardConfigShape {
