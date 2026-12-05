@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
-
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { DEFAULT_RUNTIME_HOME_DIR } from './runtime-paths.js';
 
 const RUNTIME_ENV_FILE = 'env.json';
@@ -113,10 +113,9 @@ function readRuntimeEnvStore(): RuntimeEnvStore {
     const values = (parsed as { values?: unknown }).values;
     return {
       version: RUNTIME_ENV_VERSION,
-      values:
-        values && typeof values === 'object' && !Array.isArray(values)
-          ? sanitizeRuntimeEnvValues(values as Record<string, unknown>)
-          : {},
+      values: isRecord(values)
+        ? sanitizeRuntimeEnvValues(values as Record<string, unknown>)
+        : {},
     };
   } catch {
     return { version: RUNTIME_ENV_VERSION, values: {} };

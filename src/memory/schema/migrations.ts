@@ -5,6 +5,7 @@
  */
 
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import type Database from 'better-sqlite3';
 import { DEFAULT_AGENT_ID } from '../../agents/agent-types.js';
 import {
@@ -499,7 +500,7 @@ function readPayloadActorFromLegacyFields(
 
 function readPayloadActor(payload: Record<string, unknown>): Actor | null {
   const actor = payload.actor;
-  if (actor && typeof actor === 'object' && !Array.isArray(actor)) {
+  if (isRecord(actor)) {
     const actorRecord = actor as Record<string, unknown>;
     if (!('type' in actorRecord) && !('id' in actorRecord)) return null;
     try {

@@ -1,4 +1,5 @@
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import {
   EXTERNAL_CHANNEL_KINDS,
   type ExternalChannelKind,
@@ -514,11 +515,7 @@ export function normalizeAgentA2AConfig(
   const rawSkillExposure =
     record.skillExposure ?? record.skill_exposure ?? record.skills;
   const skillExposure: Record<string, AgentA2AExposure> = {};
-  if (
-    rawSkillExposure &&
-    typeof rawSkillExposure === 'object' &&
-    !Array.isArray(rawSkillExposure)
-  ) {
+  if (isRecord(rawSkillExposure)) {
     for (const [rawSkill, rawExposure] of Object.entries(rawSkillExposure)) {
       const skill = normalizeTrimmedString(rawSkill);
       const normalizedExposure = normalizeAgentA2AExposureValue(rawExposure);

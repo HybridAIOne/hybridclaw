@@ -4,7 +4,7 @@
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { asRecord } from '@hybridclaw/shared/primitive-values';
+import { asRecord, isRecord } from '@hybridclaw/shared/primitive-values';
 
 const execFileAsync = promisify(execFile);
 
@@ -69,7 +69,7 @@ export async function runAgentBrowserCommand(params: {
       return { success: true, data: { raw: output } };
     }
 
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    if (isRecord(parsed)) {
       const parsedRecord = parsed as Record<string, unknown>;
       if (parsedRecord.success === false) {
         return {

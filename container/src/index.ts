@@ -20,6 +20,7 @@ import { withHybridAICorrelationHeaders } from '@hybridclaw/shared/hybridai-corr
 import { normalizeLocalContextMode } from '@hybridclaw/shared/local-tool-config';
 import { chatContentText } from '@hybridclaw/shared/message-text';
 import { shouldOfferMessageTool } from '@hybridclaw/shared/message-tool-channels';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
 import { sleep } from '@hybridclaw/shared/sleep';
 import {
@@ -547,7 +548,7 @@ function extractToolArtifacts(
   let parsed: Record<string, unknown> | null = null;
   try {
     const value = JSON.parse(result) as unknown;
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
+    if (isRecord(value)) {
       parsed = value as Record<string, unknown>;
     }
   } catch {

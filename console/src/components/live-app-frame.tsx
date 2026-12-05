@@ -1,4 +1,5 @@
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import {
   forwardRef,
   useCallback,
@@ -26,10 +27,6 @@ interface LiveAppBridgeMessage {
 
 export interface LiveAppFrameHandle {
   refreshData: () => boolean;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function parseBridgeMessage(value: unknown): LiveAppBridgeMessage | null {

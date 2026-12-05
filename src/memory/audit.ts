@@ -1,3 +1,4 @@
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import type Database from 'better-sqlite3';
 import type { WireRecord } from '../audit/audit-trail.js';
 import {
@@ -115,7 +116,7 @@ function readPayloadActor(
   options?: ReadPayloadActorOptions,
 ): Actor | null {
   const actor = payload.actor;
-  if (actor && typeof actor === 'object' && !Array.isArray(actor)) {
+  if (isRecord(actor)) {
     const actorRecord = actor as Record<string, unknown>;
     if (!('type' in actorRecord) && !('id' in actorRecord)) return null;
     try {
@@ -264,9 +265,7 @@ export interface AgentAnomalyRollup {
 function readPayloadObject(payload: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(payload) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
+    return isRecord(parsed) ? (parsed as Record<string, unknown>) : {};
   } catch {
     return {};
   }
@@ -306,12 +305,9 @@ export function getWeeklyAgentAnomalyRollups(
   const byAgent = new Map<string, AgentAnomalyRollup>();
   for (const row of rows) {
     const payload = readPayloadObject(row.payload);
-    const anomaly =
-      payload.anomaly &&
-      typeof payload.anomaly === 'object' &&
-      !Array.isArray(payload.anomaly)
-        ? (payload.anomaly as Record<string, unknown>)
-        : null;
+    const anomaly = isRecord(payload.anomaly)
+      ? (payload.anomaly as Record<string, unknown>)
+      : null;
     if (!anomaly) continue;
     const score = Number(anomaly.score);
     const threshold = Number(anomaly.threshold);

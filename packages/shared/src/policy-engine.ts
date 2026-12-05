@@ -1,3 +1,4 @@
+import { isRecord } from './primitive-values.js';
 /**
  * Policy engine: evaluates rules' `when` predicate trees for every policy
  * consumer (network, skill, browser stealth, secret). A predicate name resolves
@@ -73,7 +74,7 @@ function asArray<T>(value: T[]): T[] {
 }
 
 function isMapping(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  return isRecord(value);
 }
 
 // Names a value in a problem without printing a nested (maybe circular) one.

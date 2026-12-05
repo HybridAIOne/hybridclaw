@@ -1,3 +1,4 @@
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import type {
   SkillAmendmentProposalMetadata,
   SkillOptLiteApplyReport,
@@ -212,12 +213,9 @@ export function gateSkillOptLiteCandidate(input: {
   minScoreDelta?: number;
   validationDecision?: unknown;
 }): NonNullable<SkillAmendmentProposalMetadata['gate']> {
-  const normalizedDecision =
-    input.validationDecision &&
-    typeof input.validationDecision === 'object' &&
-    !Array.isArray(input.validationDecision)
-      ? (input.validationDecision as Record<string, unknown>)
-      : null;
+  const normalizedDecision = isRecord(input.validationDecision)
+    ? (input.validationDecision as Record<string, unknown>)
+    : null;
   if (normalizedDecision?.action === 'reject') {
     const reason =
       typeof normalizedDecision.reason === 'string'
