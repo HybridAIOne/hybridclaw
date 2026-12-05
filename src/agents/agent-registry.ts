@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
+import {
+  readNullableString as normalizeNullableString,
+  readString as normalizeString,
+} from '@hybridclaw/shared/primitive-values';
 import {
   DATA_DIR,
   HYBRIDAI_CHATBOT_ID,
@@ -20,11 +23,7 @@ import {
   isDatabaseInitialized,
 } from '../memory/db.js';
 import type { Session } from '../types/session.js';
-import {
-  normalizeNullableTrimmedString as normalizeNullableString,
-  normalizeOptionalTrimmedUniqueStringArray,
-  normalizeTrimmedString as normalizeString,
-} from '../utils/normalized-strings.js';
+import { normalizeOptionalTrimmedUniqueStringArray } from '../utils/normalized-strings.js';
 import {
   type AgentConfig,
   type AgentDefaultsConfig,

@@ -1,5 +1,5 @@
 import { errorMessage } from '@hybridclaw/shared/errors';
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import { isRecord, readString } from '@hybridclaw/shared/primitive-values';
 import {
   EXTERNAL_CHANNEL_KINDS,
   type ExternalChannelKind,
@@ -11,10 +11,7 @@ import {
   type SecretRef,
 } from '../security/secret-refs.js';
 import type { EscalationTarget } from '../types/execution.js';
-import {
-  normalizeTrimmedString,
-  normalizeTrimmedUniqueStringArray,
-} from '../utils/normalized-strings.js';
+import { normalizeTrimmedUniqueStringArray } from '../utils/normalized-strings.js';
 
 export type { EscalationTarget as AgentEscalationTarget } from '../types/execution.js';
 export {
@@ -126,10 +123,9 @@ export interface AgentsConfig {
 // Kept free of runtime-config so channel descriptors can compare configs
 // without an import cycle back through the channel registry.
 export function resolveConfiguredDefaultAgentId(agents: AgentsConfig): string {
-  const configured =
-    normalizeTrimmedString(agents.defaultAgentId) || DEFAULT_AGENT_ID;
+  const configured = readString(agents.defaultAgentId) || DEFAULT_AGENT_ID;
   return (agents.list ?? []).some(
-    (entry) => normalizeTrimmedString(entry.id) === configured,
+    (entry) => readString(entry.id) === configured,
   )
     ? configured
     : DEFAULT_AGENT_ID;
@@ -142,7 +138,7 @@ export function normalizeAgentChannelBindings(
   const raw = value as Record<string, unknown>;
   return Object.fromEntries(
     EXTERNAL_CHANNEL_KINDS.flatMap((kind) => {
-      const agentId = normalizeTrimmedString(raw[kind]);
+      const agentId = readString(raw[kind]);
       return agentId ? [[kind, agentId]] : [];
     }),
   );
@@ -153,7 +149,7 @@ export function resolveConfiguredChannelAgentId(
   kind: string,
 ): string {
   return (
-    normalizeTrimmedString(agents.channels?.[kind as ExternalChannelKind]) ||
+    readString(agents.channels?.[kind as ExternalChannelKind]) ||
     resolveConfiguredDefaultAgentId(agents)
   );
 }
@@ -221,7 +217,7 @@ export function buildOptionalAgentPresentation(
 
 export function normalizeAgentCv(value: unknown): AgentCv | undefined {
   if (typeof value === 'string') {
-    const asset = normalizeTrimmedString(value);
+    const asset = readString(value);
     return asset ? { asset } : undefined;
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -233,9 +229,9 @@ export function normalizeAgentCv(value: unknown): AgentCv | undefined {
     capabilities?: unknown;
     asset?: unknown;
   };
-  const summary = normalizeTrimmedString(raw.summary);
-  const background = normalizeTrimmedString(raw.background);
-  const asset = normalizeTrimmedString(raw.asset);
+  const summary = readString(raw.summary);
+  const background = readString(raw.background);
+  const asset = readString(raw.asset);
   const capabilities = Array.isArray(raw.capabilities)
     ? normalizeTrimmedUniqueStringArray(raw.capabilities)
     : [];
@@ -380,7 +376,7 @@ export function normalizeAgentWebSearchConfig(
   }
   const raw = value as Record<string, unknown>;
   const searxngBaseUrl = Object.hasOwn(raw, 'searxngBaseUrl')
-    ? normalizeTrimmedString(raw.searxngBaseUrl)
+    ? readString(raw.searxngBaseUrl)
     : fallback?.searxngBaseUrl;
   let searxngBearerTokenRef: SecretRef | undefined;
   if (
@@ -430,7 +426,7 @@ function parseAgentProxySecretRef(value: unknown, path: string): SecretRef {
 function normalizeProxyConversationScope(
   value: unknown,
 ): AgentProxyConversationScope | undefined {
-  const normalized = normalizeTrimmedString(value).toLowerCase();
+  const normalized = readString(value).toLowerCase();
   if (normalized === 'channel' || normalized === 'user') return normalized;
   return undefined;
 }
@@ -445,12 +441,12 @@ export function normalizeAgentProxyConfig(
   }
 
   const raw = value as Record<string, unknown>;
-  const kind = normalizeTrimmedString(raw.kind).toLowerCase();
+  const kind = readString(raw.kind).toLowerCase();
   if (kind !== 'hybridai') {
     throw new Error(`${path}.kind must be "hybridai".`);
   }
 
-  const baseUrl = normalizeTrimmedString(raw.baseUrl ?? raw.base_url);
+  const baseUrl = readString(raw.baseUrl ?? raw.base_url);
   if (!baseUrl) {
     throw new Error(`${path}.baseUrl is required for HybridAI proxy agents.`);
   }
@@ -469,7 +465,7 @@ export function normalizeAgentProxyConfig(
   parsedBaseUrl.search = '';
   parsedBaseUrl.hash = '';
 
-  const chatbotId = normalizeTrimmedString(raw.chatbotId ?? raw.chatbot_id);
+  const chatbotId = readString(raw.chatbotId ?? raw.chatbot_id);
   if (!chatbotId) {
     throw new Error(`${path}.chatbotId is required for HybridAI proxy agents.`);
   }
@@ -493,7 +489,7 @@ export function normalizeAgentProxyConfig(
 function normalizeAgentA2AExposureValue(
   value: unknown,
 ): AgentA2AExposure | undefined {
-  const normalized = normalizeTrimmedString(value).toLowerCase();
+  const normalized = readString(value).toLowerCase();
   if (
     normalized === 'public' ||
     normalized === 'trusted' ||
@@ -517,7 +513,7 @@ export function normalizeAgentA2AConfig(
   const skillExposure: Record<string, AgentA2AExposure> = {};
   if (isRecord(rawSkillExposure)) {
     for (const [rawSkill, rawExposure] of Object.entries(rawSkillExposure)) {
-      const skill = normalizeTrimmedString(rawSkill);
+      const skill = readString(rawSkill);
       const normalizedExposure = normalizeAgentA2AExposureValue(rawExposure);
       if (skill && normalizedExposure) {
         skillExposure[skill] = normalizedExposure;
@@ -580,7 +576,7 @@ export function validateAgentOrgChart(agents: AgentConfig[]): void {
 
   const reportsToByAgent = new Map<string, string>();
   for (const agent of agents) {
-    const reportsTo = normalizeTrimmedString(agent.reportsTo);
+    const reportsTo = readString(agent.reportsTo);
     if (!reportsTo) continue;
     if (!agentIds.has(reportsTo)) {
       throw new Error(
@@ -600,7 +596,7 @@ export function validateAgentOrgChart(agents: AgentConfig[]): void {
   // targets here; traversal code must still keep its own visited set.
   for (const agent of agents) {
     for (const delegateId of agent.delegatesTo ?? []) {
-      const normalizedDelegateId = normalizeTrimmedString(delegateId);
+      const normalizedDelegateId = readString(delegateId);
       if (!normalizedDelegateId) continue;
       if (!agentIds.has(normalizedDelegateId)) {
         throw new Error(
@@ -609,7 +605,7 @@ export function validateAgentOrgChart(agents: AgentConfig[]): void {
       }
     }
     for (const peerId of agent.peers ?? []) {
-      const normalizedPeerId = normalizeTrimmedString(peerId);
+      const normalizedPeerId = readString(peerId);
       if (!normalizedPeerId) continue;
       if (!agentIds.has(normalizedPeerId)) {
         throw new Error(
@@ -689,7 +685,7 @@ export function childAgentIds(
   parentId: string,
 ): string[] {
   return agents
-    .filter((agent) => normalizeTrimmedString(agent.extends) === parentId)
+    .filter((agent) => readString(agent.extends) === parentId)
     .map((agent) => agent.id)
     .sort();
 }
@@ -701,7 +697,7 @@ export function childAgentIds(
 export function validateAgentInheritance(agents: AgentConfig[]): void {
   const byId = new Map(agents.map((agent) => [agent.id, agent] as const));
   for (const agent of agents) {
-    const parentId = normalizeTrimmedString(agent.extends);
+    const parentId = readString(agent.extends);
     if (!parentId) continue;
     if (parentId === agent.id) {
       throw new Error(`Agent "${agent.id}" extends cannot reference itself.`);
@@ -712,7 +708,7 @@ export function validateAgentInheritance(agents: AgentConfig[]): void {
         `Agent "${agent.id}" extends references unknown agent "${parentId}".`,
       );
     }
-    if (normalizeTrimmedString(parent.extends)) {
+    if (readString(parent.extends)) {
       throw new Error(
         `Agent "${agent.id}" extends "${parentId}", which is itself a child agent; inheritance is one level deep.`,
       );

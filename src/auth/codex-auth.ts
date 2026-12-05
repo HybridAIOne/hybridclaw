@@ -4,11 +4,13 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline/promises';
-import { readString } from '@hybridclaw/shared/primitive-values';
+import {
+  readString as normalizeString,
+  readString,
+} from '@hybridclaw/shared/primitive-values';
 import { sleep } from '@hybridclaw/shared/sleep';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { CODEX_DEFAULT_BASE_URL } from '../providers/codex-constants.js';
-import { normalizeTrimmedString as normalizeString } from '../utils/normalized-strings.js';
 import { tryOpenUrlInBrowser } from '../utils/open-url.js';
 import { isRecord } from '../utils/type-guards.js';
 

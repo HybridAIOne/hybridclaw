@@ -2,12 +2,12 @@ import {
   isMSTeamsDmSessionId,
   isMSTeamsSessionId,
 } from '@hybridclaw/shared/msteams-session-ids';
+import {
+  readString as normalizeValue,
+  readNullableString,
+} from '@hybridclaw/shared/primitive-values';
 import { getSessionById } from '../../memory/db.js';
 import type { Session } from '../../types/session.js';
-import {
-  normalizeNullableTrimmedString,
-  normalizeTrimmedString as normalizeValue,
-} from '../../utils/normalized-strings.js';
 
 export const MSTEAMS_CONVERSATION_REFERENCE_KEY =
   'msteams:conversation-reference';
@@ -65,5 +65,5 @@ export function normalizeOptionalValue(value: unknown): string | null {
     typeof value === 'string' || typeof value === 'number'
       ? normalizeValue(String(value))
       : '';
-  return normalizeNullableTrimmedString(normalized);
+  return readNullableString(normalized);
 }

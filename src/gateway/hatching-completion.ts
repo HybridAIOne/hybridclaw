@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { parseJsonObject } from '@hybridclaw/shared/json';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { recordAuditEvent } from '../audit/audit-events.js';
 import type { ToolExecution } from '../types/execution.js';
-import { normalizeTrimmedString } from '../utils/normalized-strings.js';
 import {
   claimWorkspaceOnboardingStart,
   completeHatchingAfterMessageSend,
@@ -312,7 +312,7 @@ export function recordBootstrapHatchingTerminalAudit(params: {
 
 function firstRecipientCandidate(...values: unknown[]): string {
   for (const value of values) {
-    const candidate = normalizeTrimmedString(value);
+    const candidate = readString(value);
     if (candidate) return candidate;
   }
   return '';
@@ -325,7 +325,7 @@ function readNumber(value: unknown): number | undefined {
 
 function firstPathCandidate(...values: unknown[]): string {
   for (const value of values) {
-    const candidate = normalizeTrimmedString(value);
+    const candidate = readString(value);
     if (candidate) return candidate;
   }
   return '';
@@ -338,8 +338,7 @@ function readSuccessfulMessageSend(
   if (execution.isError || execution.blocked) return null;
 
   const args = parseJsonObject(execution.arguments);
-  if (!args || normalizeTrimmedString(args.action).toLowerCase() !== 'send')
-    return null;
+  if (!args || readString(args.action).toLowerCase() !== 'send') return null;
 
   const result = parseJsonObject(execution.result);
   if (result && result.ok === false) return null;
@@ -351,16 +350,12 @@ function readSuccessfulMessageSend(
     result?.channelId,
   );
 
-  const subject =
-    normalizeTrimmedString(args.subject) ||
-    normalizeTrimmedString(result?.subject);
-  const transport =
-    normalizeTrimmedString(result?.transport) ||
-    normalizeTrimmedString(args.transport);
+  const subject = readString(args.subject) || readString(result?.subject);
+  const transport = readString(result?.transport) || readString(args.transport);
   const contentLength =
     readNumber(result?.contentLength) ??
     readNumber(args.contentLength) ??
-    normalizeTrimmedString(args.content).length;
+    readString(args.content).length;
 
   return {
     recipient,
@@ -392,7 +387,7 @@ function readSuccessfulFileUpdate(
   }
   if (
     execution.name === 'memory' &&
-    normalizeTrimmedString(args.action).toLowerCase() === 'write'
+    readString(args.action).toLowerCase() === 'write'
   ) {
     return { action: 'write', toolName: execution.name, path: filePath };
   }
