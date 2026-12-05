@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import { resolveAgentConfig } from '../agents/agent-registry.js';
 import type { SkillConfigChannelKind } from '../channels/channel.js';
 import { DATA_DIR, getResolvedSandboxMode } from '../config/config.js';
@@ -299,16 +300,7 @@ function tryParseJsonArray(raw: string): unknown[] | null {
 }
 
 function tryParseJsonObject(raw: string): Record<string, unknown> | null {
-  const trimmed = stripQuotes(raw.trim());
-  if (!trimmed || (!trimmed.startsWith('{') && !trimmed.startsWith('[')))
-    return null;
-  try {
-    const parsed = JSON.parse(trimmed) as unknown;
-    if (isRecord(parsed)) return parsed;
-  } catch {
-    // ignore invalid JSON-ish values
-  }
-  return null;
+  return parseJsonObject(stripQuotes(raw.trim()));
 }
 
 function extractTopLevelSection(

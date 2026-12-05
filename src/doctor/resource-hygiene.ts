@@ -1,8 +1,9 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { logger } from '../logger.js';
 import { resourceHygieneDoctorChecks } from './checks/resource-hygiene.js';
 import type { DiagResult, DoctorFixOutcome } from './types.js';
-import { runChecks, summarizeCounts, toErrorMessage } from './utils.js';
+import { runChecks, summarizeCounts } from './utils.js';
 
 export const RESOURCE_HYGIENE_MAINTENANCE_SESSION_ID =
   'scheduler:resource-hygiene';
@@ -57,7 +58,7 @@ async function applySafeWarnFixes(
         category: result.category,
         label: result.label,
         status: 'failed',
-        message: toErrorMessage(error),
+        message: errorMessage(error),
       });
     }
   }

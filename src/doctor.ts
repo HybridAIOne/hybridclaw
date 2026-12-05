@@ -1,4 +1,5 @@
 import readline from 'node:readline/promises';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { doctorChecks } from './doctor/checks/index.js';
 import type {
   DiagResult,
@@ -11,7 +12,6 @@ import {
   normalizeDoctorComponentList,
   runChecks,
   summarizeCounts,
-  toErrorMessage,
 } from './doctor/utils.js';
 
 export type {
@@ -144,7 +144,7 @@ async function applyFixes(
           category: result.category,
           label: result.label,
           status: 'failed',
-          message: toErrorMessage(error),
+          message: errorMessage(error),
         });
 
         for (
@@ -167,7 +167,7 @@ async function applyFixes(
               category: appliedFix.category,
               label: appliedFix.label,
               status: 'rollback_failed',
-              message: toErrorMessage(rollbackError),
+              message: errorMessage(rollbackError),
             });
           }
         }
@@ -292,7 +292,7 @@ export async function runDoctorCli(argv: string[]): Promise<number> {
     }
     return report.summary.exitCode;
   } catch (error) {
-    console.error(toErrorMessage(error));
+    console.error(errorMessage(error));
     return 1;
   }
 }

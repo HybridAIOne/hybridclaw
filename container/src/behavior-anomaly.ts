@@ -10,6 +10,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseJsonObject } from '@hybridclaw/shared/json';
+import { asRecord } from '@hybridclaw/shared/primitive-values';
 
 export type BehaviorAnomalyStatus = 'scored' | 'abstained' | 'borderline';
 
@@ -95,22 +97,6 @@ function normalizeToken(value: string): string {
 
 function safeFilePart(raw: string): string {
   return raw.trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'unknown';
-}
-
-function parseJsonObject(raw: unknown): Record<string, unknown> {
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    return raw as Record<string, unknown>;
-  }
-  if (typeof raw !== 'string' || !raw.trim()) return {};
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    // Trajectory arguments are best-effort training signals only.
-  }
-  return {};
 }
 
 function firstStringField(
@@ -335,7 +321,10 @@ function readAgentSequences(filePath: string, agentId: string): string[][] {
       .map((tool) =>
         buildBehaviorTuple({
           toolName: String(tool.name || 'tool'),
-          args: parseJsonObject(tool.arguments?.content),
+          args:
+            asRecord(tool.arguments?.content) ??
+            parseJsonObject(tool.arguments?.content) ??
+            {},
         }),
       );
     if (sequence.length > 0) sequences.push(sequence);

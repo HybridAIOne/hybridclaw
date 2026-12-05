@@ -8,7 +8,7 @@
  * leave out controls the caller cannot use; it is never an access check.
  */
 import { randomBytes } from 'node:crypto';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   buildGoogleAuthorizeUrl,
   clearGoogleAuth,
@@ -162,10 +162,6 @@ const pendingConnectorOAuthFlows = new Map<string, PendingConnectorOAuthFlow>();
 
 function trimString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error || 'failed');
 }
 
 function readSecretOrEnv(name: string): string {

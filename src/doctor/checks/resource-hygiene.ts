@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { isManagedTempMediaDirName } from '@hybridclaw/shared/managed-temp-media';
 import Database from 'better-sqlite3';
 import {
@@ -26,7 +27,6 @@ import {
   readDirSize,
   readDiskFreeBytes,
   shortenHomePath,
-  toErrorMessage,
 } from '../utils.js';
 import { checkDatabaseSpace } from './database-space.js';
 
@@ -628,7 +628,7 @@ export async function checkStaleWorkspaces(
         'disk',
         'Stale workspaces',
         'error',
-        `Cannot verify orphaned workspaces without ${shortenHomePath(DB_PATH)} (${toErrorMessage(error)})`,
+        `Cannot verify orphaned workspaces without ${shortenHomePath(DB_PATH)} (${errorMessage(error)})`,
       ),
     ];
   }
@@ -806,7 +806,7 @@ export async function checkSessionCompactionBacklog(
         'database',
         'Session compaction backlog',
         'error',
-        `Cannot inspect session backlog without ${shortenHomePath(DB_PATH)} (${toErrorMessage(error)})`,
+        `Cannot inspect session backlog without ${shortenHomePath(DB_PATH)} (${errorMessage(error)})`,
       ),
     ];
   }
@@ -926,7 +926,7 @@ export async function checkOrphanedExports(
         'disk',
         'Orphaned exports',
         'error',
-        `Cannot verify export ownership without ${shortenHomePath(DB_PATH)} (${toErrorMessage(error)})`,
+        `Cannot verify export ownership without ${shortenHomePath(DB_PATH)} (${errorMessage(error)})`,
       ),
     ];
   }
@@ -1020,7 +1020,7 @@ export async function checkEmptySessions(
         'database',
         'Unstarted sessions',
         'error',
-        `Cannot inspect sessions without ${shortenHomePath(DB_PATH)} (${toErrorMessage(error)})`,
+        `Cannot inspect sessions without ${shortenHomePath(DB_PATH)} (${errorMessage(error)})`,
       ),
     ];
   }
@@ -1096,7 +1096,7 @@ export async function checkEphemeralEvalArtifacts(
         'database',
         'Ephemeral eval artifacts',
         'error',
-        `Cannot inspect eval sessions without ${shortenHomePath(DB_PATH)} (${toErrorMessage(error)})`,
+        `Cannot inspect eval sessions without ${shortenHomePath(DB_PATH)} (${errorMessage(error)})`,
       ),
     ];
   }

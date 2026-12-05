@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { sleep } from '@hybridclaw/shared/sleep';
 import type { PromptMode } from './agent/prompt-hooks.js';
 import type { PromptPartName } from './agent/prompt-parts.js';
 import { makeLazyApi, normalizeArgs } from './cli/common.js';
@@ -71,7 +72,6 @@ import {
 import type { GatewayStatus } from './gateway/gateway-types.js';
 import type { DockerAccessIssueKind } from './infra/container-setup.js';
 import { runtimeSecretsPath } from './security/runtime-secrets.js';
-import { sleep } from './utils/sleep.js';
 
 const GATEWAY_LOG_REQUESTS_WARNING =
   'Gateway request logging enabled. request_log stores best-effort redacted prompts, responses, and tool payloads for debugging. Treat this log as potentially sensitive.';

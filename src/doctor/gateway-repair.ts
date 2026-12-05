@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { gatewayHealth } from '../gateway/gateway-client.js';
 import {
   isPidRunning,
@@ -8,7 +9,6 @@ import {
   removeGatewayPidFile,
 } from '../gateway/gateway-lifecycle.js';
 import { resolveInstallRoot } from '../infra/install-root.js';
-import { sleep } from '../utils/sleep.js';
 
 function resolveGatewayCommand(): { command: string; args: string[] } {
   const installRoot = resolveInstallRoot();

@@ -14,6 +14,7 @@ import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
 import { assertBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
 import { BROWSER_PROFILE_CHROMIUM_ARGS } from '@hybridclaw/shared/browser-profile';
 import { asRecord } from '@hybridclaw/shared/primitive-values';
+import { sleep } from '@hybridclaw/shared/sleep';
 import {
   detectTwoFactorChallenge,
   EXTRACT_TEXT_PREVIEW_SCRIPT,
@@ -981,10 +982,6 @@ function findChangedDownloadSnapshots(
     }
   }
   return changed.sort((a, b) => b.mtimeMs - a.mtimeMs);
-}
-
-async function sleep(ms: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function waitForNativeDownload(

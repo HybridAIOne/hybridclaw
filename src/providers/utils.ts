@@ -5,17 +5,8 @@
  */
 import { logger } from '../logger.js';
 
+export { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 export { isRecord } from '../utils/type-guards.js';
-
-export function normalizeBaseUrl(baseUrl: string): string {
-  return baseUrl.trim().replace(/\/+$/g, '');
-}
-
-export function formatUnknownError(error: unknown): string {
-  return error instanceof Error && error.message.trim()
-    ? error.message.trim()
-    : String(error);
-}
 
 interface DiscoveryStoreStateUpdate<T> {
   _tag: 'update';

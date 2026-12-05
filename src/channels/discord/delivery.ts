@@ -1,3 +1,4 @@
+import { sleep } from '@hybridclaw/shared/sleep';
 import type {
   AttachmentBuilder,
   BaseMessageOptions,
@@ -11,7 +12,6 @@ import {
 import { chunkMessage } from '../../memory/chunk.js';
 import { formatMemoryAccessMarkdown } from '../../memory/recall-presentation.js';
 import type { MemoryAccess } from '../../types/memory.js';
-import { sleep } from '../../utils/sleep.js';
 import { formatToolsUsedFooter } from '../../utils/text-format.js';
 import { getHumanDelayMs, type HumanDelayConfig } from './human-delay.js';
 import { type MentionLookup, rewriteUserMentions } from './mentions.js';

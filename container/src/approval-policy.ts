@@ -39,6 +39,7 @@ import {
   readBrowserStealthPolicyStateFromDocument,
 } from '@hybridclaw/shared/browser-stealth-policy';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import type { ClassifierMiddlewareSkill } from '@hybridclaw/shared/middleware-contract';
 import { applyClassifierMiddlewareSync } from '@hybridclaw/shared/middleware-runner';
 import type {
@@ -603,18 +604,6 @@ function formatStakesReasoning(score: StakesScore): string {
       ? score.reasons.join('; ')
       : 'no classifier reasons reported';
   return `${score.level} stakes via ${score.classifier} (score ${score.score}, confidence ${score.confidence}): ${reasons}`;
-}
-
-function parseJsonObject(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    // ignore
-  }
-  return {};
 }
 
 function normalizeBooleanValue(raw: unknown, fallback: boolean): boolean {
@@ -2602,7 +2591,7 @@ export class TrustedAgentApprovalRuntime {
     }
     const context: ToolCallContext = {
       params,
-      args: parseJsonObject(params.argsJson),
+      args: parseJsonObject(params.argsJson) ?? {},
       policy: this.loadedPolicy,
       outOfBoundByAutonomy: false,
       escalationTarget: normalizeEscalationTarget(params.escalationTarget),

@@ -8,6 +8,7 @@
  */
 
 import path from 'node:path';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import { createA2AEnvelope } from '../a2a/envelope.js';
 import {
@@ -160,7 +161,6 @@ import {
   readCacheTokenUsage,
 } from '../usage/token-usage-buffer.js';
 import { recordWorkerAuxiliaryUsage } from '../usage/worker-model-usage.js';
-import { parseJsonObject } from '../utils/json-object.js';
 import {
   ensureBootstrapFiles,
   readUserTimezone,

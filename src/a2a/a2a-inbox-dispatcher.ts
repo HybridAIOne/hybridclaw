@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { resolveAgentEscalationTarget } from '../agents/agent-registry.js';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { parseAgentIdentity } from '../identity/agent-id.js';
@@ -78,10 +79,6 @@ let a2aInboxDispatchProcessorRunning = false;
 // A `running` item started before this process loaded was interrupted by a
 // crash or restart: no dispatch of this process owns it.
 const PROCESS_LOADED_AT = new Date().toISOString();
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function clampErrorMessage(error: unknown): string {
   return errorMessage(error).slice(0, 2_000);
