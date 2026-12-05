@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
-import { parseBooleanWithDefault } from './boolean-utils.js';
+import { parseBooleanWithDefault } from './boolean-utils.ts';
 import { isPrivateNetworkAddress } from './private-network.ts';
 
 export async function isPrivateBrowserHost(
