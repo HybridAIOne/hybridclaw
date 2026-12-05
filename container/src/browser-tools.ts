@@ -615,7 +615,7 @@ async function waitForProcessExit(
   const deadline = Date.now() + Math.max(0, timeoutMs);
   while (Date.now() < deadline) {
     if (!isProcessRunning(pid)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await sleep(50);
   }
   return !isProcessRunning(pid);
 }
@@ -2826,7 +2826,7 @@ async function runBrowserTool(
               timeoutMs: 15_000,
             }),
           gateway: postToGateway,
-          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+          sleep,
           now: Date.now,
         }),
       );

@@ -10,6 +10,7 @@
 import { randomBytes } from 'node:crypto';
 import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   buildGoogleAuthorizeUrl,
@@ -440,16 +441,7 @@ function buildMicrosoft365Connector(
 async function readJsonObject(
   response: Response,
 ): Promise<Record<string, unknown>> {
-  const text = await response.text();
-  if (!text.trim()) return {};
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    return parsed && typeof parsed === 'object'
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
+  return parseJsonObject(await response.text()) ?? {};
 }
 
 function messageFromHybridAIResponse(
