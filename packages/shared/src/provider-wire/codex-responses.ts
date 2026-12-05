@@ -13,9 +13,8 @@ import type {
   ChatMessageContent,
   ToolCall,
 } from '@hybridclaw/contracts/agent-io';
-import { readString } from '@hybridclaw/shared/primitive-values';
 import { chatContentText } from '../message-text.ts';
-import { isRecord } from '../primitive-values.ts';
+import { isRecord, readString } from '../primitive-values.ts';
 import type { ChatCompletionsToolChoice } from './chat-completions.ts';
 import { stripProviderPrefix } from './model-names.ts';
 

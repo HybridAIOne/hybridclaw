@@ -1470,17 +1470,6 @@ export function resolveSkillInvocationForTurn(params: {
   };
 }
 
-function parseToolExecutionArguments(
-  raw: string,
-): Record<string, unknown> | null {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 function collectStringLeaves(value: unknown, out: string[]): void {
   if (typeof value === 'string') {
     out.push(value);
@@ -1500,7 +1489,7 @@ const TOOL_REFERENCE_TOKEN_RE = /[A-Za-z0-9_.~/-]+(?:\/[A-Za-z0-9_.~/-]+)+/g;
 
 function extractToolReferenceTokens(execution: ToolExecution): string[] {
   const rawValues: string[] = [];
-  const parsedArgs = parseToolExecutionArguments(execution.arguments || '{}');
+  const parsedArgs = parseJsonObject(execution.arguments);
   if (parsedArgs) collectStringLeaves(parsedArgs, rawValues);
   if (execution.arguments) rawValues.push(execution.arguments);
 

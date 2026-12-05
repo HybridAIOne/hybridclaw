@@ -8,9 +8,9 @@
  * handling stay with each caller's transport.
  */
 import type { ChatMessage } from '@hybridclaw/contracts/agent-io';
-import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
+import { normalizeBaseUrl } from '../base-url.ts';
+import { parseJsonObject } from '../json.ts';
 import { chatContentText } from '../message-text.ts';
-import { isRecord } from '../primitive-values.ts';
 import { stripProviderPrefix } from './model-names.ts';
 
 export interface OllamaChatMessage {
@@ -49,17 +49,6 @@ function extractDataUriImagePayload(url: string): string | null {
   return match?.[1] || null;
 }
 
-function convertToolCallArguments(
-  rawArguments: string,
-): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(rawArguments) as unknown;
-    return isRecord(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
 function convertOllamaMessage(
   message: ChatMessage,
   toolNamesByCallId: ReadonlyMap<string, string>,
@@ -86,7 +75,7 @@ function convertOllamaMessage(
     converted.tool_calls = message.tool_calls.map((toolCall) => ({
       function: {
         name: toolCall.function.name,
-        arguments: convertToolCallArguments(toolCall.function.arguments),
+        arguments: parseJsonObject(toolCall.function.arguments) ?? {},
       },
     }));
   }
