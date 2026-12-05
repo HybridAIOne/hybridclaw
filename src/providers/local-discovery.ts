@@ -246,10 +246,6 @@ export function resolveOllamaApiBase(configuredBaseUrl?: string): string {
   return normalized.replace(/\/v1$/i, '') || 'http://127.0.0.1:11434';
 }
 
-function resolveOpenAICompatBaseUrl(configuredBaseUrl: string): string {
-  return normalizeBaseUrl(configuredBaseUrl);
-}
-
 async function fetchOpenAICompatModels(
   backend: Extract<LocalBackendType, 'llamacpp' | 'lmstudio' | 'vllm' | 'mlx'>,
   baseUrl: string,
@@ -261,7 +257,7 @@ async function fetchOpenAICompatModels(
     headers.Authorization = `Bearer ${String(apiKey).trim()}`;
   }
 
-  const apiBase = resolveOpenAICompatBaseUrl(baseUrl);
+  const apiBase = normalizeBaseUrl(baseUrl);
   const payload = await fetchJson(`${apiBase}/models`, { headers }, 5_000);
   const data =
     isRecord(payload) && Array.isArray(payload.data) ? payload.data : [];
@@ -372,7 +368,7 @@ async function discoverLmStudioModels(
   endpointName?: string,
   apiKey?: string,
 ): Promise<LocalModelInfo[]> {
-  const apiBase = resolveOpenAICompatBaseUrl(baseUrl);
+  const apiBase = normalizeBaseUrl(baseUrl);
   const restBase = apiBase.replace(/\/v1$/i, '');
   const headers: Record<string, string> = {};
   if (String(apiKey || '').trim()) {

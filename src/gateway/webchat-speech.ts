@@ -38,10 +38,6 @@ interface SpeechBackend {
   apiKey: string;
 }
 
-function trimBaseUrl(baseUrl: string): string {
-  return normalizeBaseUrl(baseUrl);
-}
-
 /**
  * Backends to try, in order. Empty when no provider is configured.
  *
@@ -56,7 +52,7 @@ function resolveSpeechBackends(): SpeechBackend[] {
   if (hybridAIKey) {
     backends.push({
       provider: 'hybridai',
-      endpoint: `${trimBaseUrl(HYBRIDAI_BASE_URL)}/v1/audio/speech`,
+      endpoint: `${normalizeBaseUrl(HYBRIDAI_BASE_URL)}/v1/audio/speech`,
       apiKey: hybridAIKey,
     });
   }
@@ -65,7 +61,7 @@ function resolveSpeechBackends(): SpeechBackend[] {
   if (openAIKey) {
     backends.push({
       provider: 'openai',
-      endpoint: `${trimBaseUrl(getRuntimeConfig().openai.baseUrl)}/audio/speech`,
+      endpoint: `${normalizeBaseUrl(getRuntimeConfig().openai.baseUrl)}/audio/speech`,
       apiKey: openAIKey,
     });
   }
