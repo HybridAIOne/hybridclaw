@@ -265,7 +265,7 @@ export interface AgentAnomalyRollup {
 function readPayloadObject(payload: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(payload) as unknown;
-    return isRecord(parsed) ? (parsed as Record<string, unknown>) : {};
+    return isRecord(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -305,9 +305,7 @@ export function getWeeklyAgentAnomalyRollups(
   const byAgent = new Map<string, AgentAnomalyRollup>();
   for (const row of rows) {
     const payload = readPayloadObject(row.payload);
-    const anomaly = isRecord(payload.anomaly)
-      ? (payload.anomaly as Record<string, unknown>)
-      : null;
+    const anomaly = isRecord(payload.anomaly) ? payload.anomaly : null;
     if (!anomaly) continue;
     const score = Number(anomaly.score);
     const threshold = Number(anomaly.threshold);

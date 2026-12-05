@@ -1,8 +1,9 @@
-import { readString } from '@hybridclaw/shared/primitive-values';
 // What the agent's browser is looking at, and whether the next browser call
 // would buy something. Browser tools record the page here; the approval
 // policy reads it, because a click carries only a ref like `@e12` and the
 // button's label lives in the last snapshot.
+
+import { readString } from '@hybridclaw/shared/primitive-values';
 
 export interface BrowserRefLabel {
   role: string;

@@ -1,8 +1,8 @@
-import { isRecord } from '@hybridclaw/shared/primitive-values';
 /**
  * Deterministic JSON for content fingerprints: object key order is immaterial,
  * while array order and ordinary JSON value semantics are preserved.
  */
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 export function stableStringify(value: unknown): string {
   return JSON.stringify(value, (_key, entry) =>
     isRecord(entry)

@@ -3,8 +3,7 @@ import type {
   MiddlewareDecision,
   MiddlewarePhase,
 } from './middleware-contract.ts';
-import { readString } from './primitive-values.js';
-import { isRecord } from './primitive-values.ts';
+import { isRecord, readString } from './primitive-values.ts';
 
 export interface MiddlewareRunnerEvent {
   skillId: string;

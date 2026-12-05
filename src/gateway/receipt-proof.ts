@@ -6,7 +6,7 @@
  * route can build a receipt without loading the command handlers.
  */
 
-import { parseAuditPayload } from '../audit/audit-trail.js';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import type { StructuredAuditEntry } from '../types/audit.js';
 
 const TEXT_LIMIT = 200;
@@ -160,5 +160,5 @@ export function proofFor(
 export function payloadOf(
   entry: StructuredAuditEntry,
 ): Record<string, unknown> {
-  return parseAuditPayload(entry.payload);
+  return parseJsonObject(entry.payload) ?? {};
 }

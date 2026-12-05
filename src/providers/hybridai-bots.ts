@@ -214,9 +214,7 @@ export function normalizeHybridAIAccountChatbotId(payload: unknown): string {
   }
 
   const record = payload as Record<string, unknown>;
-  const nested = isRecord(record.data)
-    ? (record.data as Record<string, unknown>)
-    : null;
+  const nested = isRecord(record.data) ? record.data : null;
   for (const source of [nested, record]) {
     const value = source?.user_id;
     if (typeof value === 'string' && value.trim()) {

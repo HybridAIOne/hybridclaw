@@ -1,4 +1,4 @@
-import { errorMessage } from './errors.js';
+import { errorMessage } from './errors.ts';
 export type FallbackReason = 'auth' | 'rate_limit' | 'server_error' | 'other';
 
 export function classifyProviderError(err: unknown): FallbackReason {

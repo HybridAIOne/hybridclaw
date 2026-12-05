@@ -1,4 +1,3 @@
-import { errorMessage } from '@hybridclaw/shared/errors';
 /**
  * YouTube video links for web_fetch: the watch page keeps title, channel and
  * description in the `ytInitialPlayerResponse` JSON, not in visible HTML, so
@@ -6,6 +5,7 @@ import { errorMessage } from '@hybridclaw/shared/errors';
  * back to oEmbed (title + channel) when the page is walled. It never guesses content and does no HTTP of its own: every
  * request goes through web-fetch's SSRF-guarded fetcher.
  */
+import { errorMessage } from '@hybridclaw/shared/errors';
 
 export type FetchText = (
   url: string,

@@ -1,9 +1,9 @@
-import { readString } from '@hybridclaw/shared/primitive-values';
 /**
  * Scalar configuration normalization preserves the store's existing fallback rules.
  * Unlike runtime-config, these pure helpers neither read nor persist settings.
  * They do not validate provider availability, credentials or routing authority.
  */
+import { readString } from '@hybridclaw/shared/primitive-values';
 export function normalizeString(
   value: unknown,
   fallback: string,

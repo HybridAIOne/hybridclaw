@@ -330,9 +330,7 @@ export function createBlueBubblesIMessageBackend(
         return true;
       }
 
-      const data = isRecord(payload.data)
-        ? (payload.data as Record<string, unknown>)
-        : null;
+      const data = isRecord(payload.data) ? payload.data : null;
       const handle =
         data?.handle &&
         typeof data.handle === 'object' &&

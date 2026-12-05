@@ -250,9 +250,7 @@ function normalizeSuspendedSession(value: unknown): SuspendedSession | null {
   const createdAt = typeof raw.createdAt === 'number' ? raw.createdAt : NaN;
   const expiresAt = typeof raw.expiresAt === 'number' ? raw.expiresAt : NaN;
   const modality = isInteractionModality(raw.modality) ? raw.modality : null;
-  const frameSnapshot = isRecord(raw.frameSnapshot)
-    ? (raw.frameSnapshot as Record<string, unknown>)
-    : null;
+  const frameSnapshot = isRecord(raw.frameSnapshot) ? raw.frameSnapshot : null;
   const frameUrl =
     typeof frameSnapshot?.url === 'string' ? frameSnapshot.url.trim() : '';
 

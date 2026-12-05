@@ -1,4 +1,3 @@
-import { readString } from '@hybridclaw/shared/primitive-values';
 /**
  * An approval answered as data (a card's button or `/approve`), not typed text.
  *
@@ -9,6 +8,7 @@ import { readString } from '@hybridclaw/shared/primitive-values';
  * (`container/src/approval-policy.ts`) or the pending registry
  * (`pending-approvals.ts`).
  */
+import { readString } from '@hybridclaw/shared/primitive-values';
 
 export const APPROVAL_ANSWER_SOURCE = 'approval';
 

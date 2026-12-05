@@ -212,7 +212,7 @@ export function buildTurnReceipt(calls: TurnCall[]): TurnReceipt {
 function parseArgs(text: string): Record<string, unknown> {
   try {
     const value = JSON.parse(text || '{}') as unknown;
-    return isRecord(value) ? (value as Record<string, unknown>) : {};
+    return isRecord(value) ? value : {};
   } catch {
     return {};
   }

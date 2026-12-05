@@ -1,4 +1,4 @@
-import { normalizeBaseUrl } from './base-url.js';
+import { normalizeBaseUrl } from './base-url.ts';
 import { providerModelPrefix } from './provider-ids.ts';
 
 export const ANTHROPIC_MODEL_PREFIX: 'anthropic/' =

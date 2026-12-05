@@ -79,7 +79,7 @@ function extractJsonObject(text: string): Record<string, unknown> {
   if (!trimmed) throw new Error('trace judge returned empty content');
   try {
     const parsed = JSON.parse(trimmed) as unknown;
-    return isRecord(parsed) ? (parsed as Record<string, unknown>) : {};
+    return isRecord(parsed) ? parsed : {};
   } catch {
     // Continue with fenced/embedded JSON extraction.
   }

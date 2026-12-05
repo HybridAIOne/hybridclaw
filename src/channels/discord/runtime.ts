@@ -2622,7 +2622,7 @@ export function getDiscordChannelDisplayName(
     activeClient.channels.cache.get(normalizedChannelId);
   if (!cachedChannel || typeof cachedChannel !== 'object') return null;
 
-  const rawName = 'name' in cachedChannel && readString(cachedChannel.name);
+  const rawName = 'name' in cachedChannel ? readString(cachedChannel.name) : '';
   if (!rawName) return null;
 
   return rawName.startsWith('#') ? rawName : `#${rawName}`;

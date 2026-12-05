@@ -213,7 +213,7 @@ export function gateSkillOptLiteCandidate(input: {
   validationDecision?: unknown;
 }): NonNullable<SkillAmendmentProposalMetadata['gate']> {
   const normalizedDecision = isRecord(input.validationDecision)
-    ? (input.validationDecision as Record<string, unknown>)
+    ? input.validationDecision
     : null;
   if (normalizedDecision?.action === 'reject') {
     const reason = readString(normalizedDecision.reason);
