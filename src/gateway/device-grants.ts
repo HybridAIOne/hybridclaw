@@ -18,6 +18,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import {
   type AdminRbacAction,
@@ -138,7 +139,7 @@ function prune(now: number): void {
 }
 
 function normalizeClientName(value: unknown): string {
-  const clientName = typeof value === 'string' ? value.trim() : '';
+  const clientName = readString(value);
   if (!clientName || clientName.length > CLIENT_NAME_MAX_LENGTH) {
     throw new GatewayRequestError(
       400,

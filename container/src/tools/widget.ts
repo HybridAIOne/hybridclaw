@@ -6,7 +6,7 @@
  * tells a widget from a page by that type, never by the reply's words.
  */
 import { createHash } from 'node:crypto';
-
+import { readString } from '@hybridclaw/shared/primitive-values';
 import type { ToolDefinition } from '../types.js';
 
 export const SHOW_WIDGET_TOOL = 'show_widget';
@@ -33,8 +33,8 @@ export function runShowWidget(
   args: Record<string, unknown>,
   writeFile: (relativePath: string, contents: string) => void,
 ): string {
-  const title = typeof args.title === 'string' ? args.title.trim() : '';
-  const html = typeof args.html === 'string' ? args.html.trim() : '';
+  const title = readString(args.title);
+  const html = readString(args.html);
   if (!title) throw new Error('`title` is required.');
   if (title.length > 80)
     throw new Error('`title` must be at most 80 characters.');

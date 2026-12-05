@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import path from 'node:path';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import { parse as parseYaml } from 'yaml';
@@ -606,10 +607,7 @@ function readDevelopmentDoc(relativePath: string): DevelopmentDocPage | null {
 
   return {
     body,
-    description:
-      typeof metadata.description === 'string'
-        ? metadata.description.trim()
-        : '',
+    description: readString(metadata.description),
     headings: extractHeadingsFromMarkdown(body),
     relativePath,
     routePath: routePathForDevelopmentDoc(relativePath),
@@ -633,8 +631,8 @@ function parseNavigationPage(
     throw new Error(`Invalid docs navigation page at ${context}`);
   }
 
-  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
-  const requestedPath = typeof raw.path === 'string' ? raw.path.trim() : '';
+  const title = readString(raw.title);
+  const requestedPath = readString(raw.path);
   if (!title || !requestedPath) {
     throw new Error(`Invalid docs navigation page at ${context}`);
   }
@@ -686,8 +684,7 @@ function readDevelopmentDocsNavigationManifest(): DevelopmentDocsNavigationManif
         );
       }
 
-      const title =
-        typeof rawSection.title === 'string' ? rawSection.title.trim() : '';
+      const title = readString(rawSection.title);
       if (!title || !Array.isArray(rawSection.pages)) {
         throw new Error(
           `Invalid docs navigation section at sections[${sectionIndex}]`,

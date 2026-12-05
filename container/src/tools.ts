@@ -28,7 +28,11 @@ import {
   isMSTeamsSessionId,
   looksLikeMSTeamsConversationId,
 } from '@hybridclaw/shared/msteams-session-ids';
-import { asRecord, isRecord } from '@hybridclaw/shared/primitive-values';
+import {
+  asRecord,
+  isRecord,
+  readString,
+} from '@hybridclaw/shared/primitive-values';
 import { truncateInline } from '@hybridclaw/shared/text';
 import {
   currentDateStampInTimezone,
@@ -1230,7 +1234,7 @@ function extractGoogleRpcMetadata(
 function summarizeGatewayHttpFailure(
   parsed: Record<string, unknown>,
 ): Record<string, unknown> {
-  const bodyText = typeof parsed.body === 'string' ? parsed.body.trim() : '';
+  const bodyText = readString(parsed.body);
   const bodyJson =
     isRecord(parsed.json) || Array.isArray(parsed.json)
       ? parsed.json
@@ -1777,10 +1781,10 @@ function normalizeDelegationTask(
 
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const task = raw as Record<string, unknown>;
-  const prompt = typeof task.prompt === 'string' ? task.prompt.trim() : '';
+  const prompt = readString(task.prompt);
   if (!prompt) return null;
 
-  const label = typeof task.label === 'string' ? task.label.trim() : '';
+  const label = readString(task.label);
   const model =
     typeof task.model === 'string' ? task.model.trim() : fallbackModel || '';
   const normalized: DelegationTaskSpec = { prompt };
@@ -1832,7 +1836,7 @@ function normalizeDelegationTaskList(params: {
 
 function isKnownDiscordMediaPath(localPath: string): boolean {
   const knownPaths = currentMediaContext
-    .map((entry) => (typeof entry.path === 'string' ? entry.path.trim() : ''))
+    .map((entry) => readString(entry.path))
     .filter(Boolean)
     .map((entryPath) => normalizeVisionLocalPath(entryPath))
     .filter((value): value is string => Boolean(value));
@@ -3491,7 +3495,7 @@ async function executeToolInternal(
     case 'device_data': {
       const source =
         typeof args.source === 'string' ? args.source.trim().toLowerCase() : '';
-      const query = typeof args.query === 'string' ? args.query.trim() : '';
+      const query = readString(args.query);
       return await callGatewayDeviceData(source, query);
     }
 
@@ -3594,7 +3598,7 @@ async function executeToolInternal(
     }
 
     case 'session_search': {
-      const query = typeof args.query === 'string' ? args.query.trim() : '';
+      const query = readString(args.query);
       if (!query)
         return failTool('Error: query is required for session_search');
 
@@ -4014,9 +4018,9 @@ async function executeToolInternal(
         );
       }
 
-      const label = typeof args.label === 'string' ? args.label.trim() : '';
-      const model = typeof args.model === 'string' ? args.model.trim() : '';
-      const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : '';
+      const label = readString(args.label);
+      const model = readString(args.model);
+      const prompt = readString(args.prompt);
       const tasksResult = normalizeDelegationTaskList({
         raw: args.tasks,
         fallbackModel: model || undefined,

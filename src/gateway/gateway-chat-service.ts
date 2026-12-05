@@ -10,6 +10,7 @@
 import path from 'node:path';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { parseJsonObject } from '@hybridclaw/shared/json';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import { createA2AEnvelope } from '../a2a/envelope.js';
 import {
@@ -317,7 +318,7 @@ function persistSpeechTranscriptsToScopedMemory(params: {
     if (typeof payload.action === 'string' && payload.action !== 'transcribe') {
       continue;
     }
-    const text = typeof payload.text === 'string' ? payload.text.trim() : '';
+    const text = readString(payload.text);
     if (!text) continue;
     storeSemanticMemory({
       sessionId: params.sessionId,

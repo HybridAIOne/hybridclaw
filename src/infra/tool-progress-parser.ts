@@ -1,3 +1,4 @@
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { normalizeBrowserSignInHost } from '../security/browser-sign-ins.js';
 import type {
   BrowserFrame,
@@ -99,7 +100,7 @@ const SLIDE_SAMPLES_PREFIX = '[slide-samples] ';
 const SLIDE_FORMATS = new Set(['powerpoint', 'google_slides']);
 
 function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
+  return readString(value);
 }
 
 export function parseSlideSamplesLine(line: string): SlideSamples | null {

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   getRuntimeAssetRevisionState,
   listRuntimeAssetRevisionStates,
@@ -176,8 +177,7 @@ function parsePersistedThreadState(
     issues.push(`thread state version must be ${A2A_THREAD_STATE_VERSION}`);
   }
 
-  const threadId =
-    typeof parsed.thread_id === 'string' ? parsed.thread_id.trim() : '';
+  const threadId = readString(parsed.thread_id);
   if (threadId !== expectedThreadId) {
     issues.push(`thread state is for ${threadId || '<missing>'}`);
   }

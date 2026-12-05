@@ -6,6 +6,7 @@
  * ratings or improvement feedback. The bound session operator owns both surfaces.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { readSingleEmoji } from '@hybridclaw/shared/reactions';
 import { setMessageReaction } from '../memory/db.js';
 import { isRecord } from '../utils/type-guards.js';
@@ -22,8 +23,7 @@ export async function handleChatReactionRoute(
   res.setHeader('Cache-Control', 'no-store');
   const raw = await readJsonBody(req);
   const body = isRecord(raw) ? raw : {};
-  const sessionId =
-    typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+  const sessionId = readString(body.sessionId);
   const messageId =
     Number.isSafeInteger(body.messageId) && Number(body.messageId) > 0
       ? Number(body.messageId)

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { errorMessage } from '@hybridclaw/shared/errors';
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import { isRecord, readString } from '@hybridclaw/shared/primitive-values';
 import { runAgent } from '../agent/agent.js';
 import { buildConversationContext } from '../agent/conversation.js';
 import { resolveAgentForRequest } from '../agents/agent-registry.js';
@@ -96,8 +96,7 @@ function parseProposalOutput(text: string): {
   metadata: SkillAmendmentProposalMetadata | null;
 } {
   const parsed = extractJsonObject(text);
-  const rationale =
-    typeof parsed.rationale === 'string' ? parsed.rationale.trim() : '';
+  const rationale = readString(parsed.rationale);
   const content = typeof parsed.content === 'string' ? parsed.content : '';
   if (!rationale) {
     throw new Error('Skill amendment proposal missing `rationale`.');
@@ -149,8 +148,7 @@ function parseSkillOptLiteProposalOutput(input: {
   metadata: SkillAmendmentProposalMetadata;
 } {
   const parsed = extractJsonObject(input.text);
-  const rationale =
-    typeof parsed.rationale === 'string' ? parsed.rationale.trim() : '';
+  const rationale = readString(parsed.rationale);
   if (!rationale) {
     throw new Error('SkillOpt-lite proposal missing `rationale`.');
   }
