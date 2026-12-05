@@ -114,7 +114,7 @@ other credential; the route answers cross-origin requests
 token from another origin. A
 grant allows nothing but uploads, as often as the upload quota allows until it
 expires. The body is written to disk as it arrives, `maxBytes` replaces the
-20 MiB limit other callers have, and the upload quota counts per `sub`.
+1 GiB limit for authenticated media uploads, and the upload quota counts per `sub`.
 
 A device signs out with `DELETE /api/device/token` and its own token as
 `Authorization: Bearer hck_…`. That revokes the calling token and nothing else.
