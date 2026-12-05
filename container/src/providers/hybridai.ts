@@ -32,7 +32,10 @@ import {
   STREAM_IDLE_TIMEOUT_MS,
 } from './stream-utils.js';
 
-function buildRequestBody(args: NormalizedCallArgs): Record<string, unknown> {
+function buildRequestBody(
+  args: NormalizedCallArgs,
+  reasoningSummary = false,
+): Record<string, unknown> {
   return buildHybridAIRequestBody({
     model: args.model,
     messages: args.messages,
@@ -42,6 +45,7 @@ function buildRequestBody(args: NormalizedCallArgs): Record<string, unknown> {
     maxTokens: args.maxTokens,
     reasoningEffort: args.reasoningEffort,
     adaptiveThinking: args.modelBehavior?.adaptiveThinking === true,
+    reasoningSummary,
   });
 }
 
@@ -131,7 +135,7 @@ export async function callHybridAIProviderStream(
   args: NormalizedStreamCallArgs,
 ): Promise<ChatCompletionResponse> {
   const body = {
-    ...buildRequestBody(args),
+    ...buildRequestBody(args, Boolean(args.onThinkingDelta)),
     stream: true,
     stream_options: {
       include_usage: true,
