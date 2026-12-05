@@ -18,6 +18,7 @@ import { describeBashStatePersistence } from '@hybridclaw/shared/bash-state';
 import type { BoostAnswer } from '@hybridclaw/shared/boost-offer';
 import { throwIfExecutionDeadlineExceeded } from '@hybridclaw/shared/execution-deadline';
 import { sniffImageMimeType } from '@hybridclaw/shared/image-mime';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import {
   formatMessageToolChannelList,
   normalizeMessageToolChannelKinds,
@@ -26,7 +27,8 @@ import {
   isMSTeamsSessionId,
   looksLikeMSTeamsConversationId,
 } from '@hybridclaw/shared/msteams-session-ids';
-import { asRecord } from '@hybridclaw/shared/primitive-values';
+import { asRecord, isRecord } from '@hybridclaw/shared/primitive-values';
+import { truncateInline } from '@hybridclaw/shared/text';
 import {
   currentDateStampInTimezone,
   isValidTimezone,
@@ -1205,19 +1207,6 @@ async function callGatewayPluginTool(
   return rawText;
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
-
-function parseJsonRecord(value: string): Record<string, unknown> | null {
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return isPlainRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 function firstString(...values: unknown[]): string {
   for (const value of values) {
     if (typeof value !== 'string') continue;
@@ -1230,7 +1219,7 @@ function firstString(...values: unknown[]): string {
 function extractGoogleRpcReason(error: Record<string, unknown>): string {
   const details = Array.isArray(error.details) ? error.details : [];
   for (const detail of details) {
-    if (!isPlainRecord(detail)) continue;
+    if (!isRecord(detail)) continue;
     const reason = firstString(detail.reason);
     if (reason) return reason;
   }
@@ -1242,7 +1231,7 @@ function extractGoogleRpcMetadata(
 ): Record<string, unknown> | undefined {
   const details = Array.isArray(error.details) ? error.details : [];
   for (const detail of details) {
-    if (!isPlainRecord(detail) || !isPlainRecord(detail.metadata)) continue;
+    if (!isRecord(detail) || !isRecord(detail.metadata)) continue;
     return detail.metadata;
   }
   return undefined;
@@ -1253,15 +1242,15 @@ function summarizeGatewayHttpFailure(
 ): Record<string, unknown> {
   const bodyText = typeof parsed.body === 'string' ? parsed.body.trim() : '';
   const bodyJson =
-    isPlainRecord(parsed.json) || Array.isArray(parsed.json)
+    isRecord(parsed.json) || Array.isArray(parsed.json)
       ? parsed.json
       : bodyText
-        ? parseJsonRecord(bodyText)
+        ? parseJsonObject(bodyText)
         : null;
   const upstreamError =
-    isPlainRecord(bodyJson) && isPlainRecord(bodyJson.error)
+    isRecord(bodyJson) && isRecord(bodyJson.error)
       ? bodyJson.error
-      : isPlainRecord(parsed.error)
+      : isRecord(parsed.error)
         ? parsed.error
         : null;
   const upstreamReason = upstreamError
@@ -2381,6 +2370,7 @@ const SESSION_SEARCH_MAX_RESULTS = 5;
 const SESSION_SEARCH_MAX_ROWS_PER_SESSION = 2_000;
 const SESSION_SEARCH_SNIPPET_CONTEXT = 1;
 const SESSION_SEARCH_MAX_SNIPPETS = 8;
+const SESSION_SEARCH_PREVIEW_CHARS = 240;
 const SESSION_SEARCH_MAX_LLM_CONTEXT_CHARS = 16_000;
 const SESSION_SEARCH_LLM_MAX_TOKENS = 1_200;
 const WEB_EXTRACT_CHUNK_CHARS = 12_000;
@@ -2394,12 +2384,6 @@ function parseRoleFilter(value: unknown): Set<string> | null {
     .map((part) => part.trim().toLowerCase())
     .filter(Boolean);
   return roles.length > 0 ? new Set(roles) : null;
-}
-
-function truncateInline(text: string, max = 240): string {
-  const oneLine = text.replace(/\s+/g, ' ').trim();
-  if (oneLine.length <= max) return oneLine;
-  return `${oneLine.slice(0, max)}...`;
 }
 
 function collectTranscriptRows(filePath: string): TranscriptRow[] {
@@ -2510,7 +2494,7 @@ function summarizeSessionCandidate(
     for (let i = from; i <= to; i++) {
       if (seenIndexes.has(i)) continue;
       seenIndexes.add(i);
-      const line = `[${rows[i].role.toUpperCase()}] ${truncateInline(rows[i].content)}`;
+      const line = `[${rows[i].role.toUpperCase()}] ${truncateInline(rows[i].content, SESSION_SEARCH_PREVIEW_CHARS)}`;
       snippets.push(line);
       if (snippets.length >= SESSION_SEARCH_MAX_SNIPPETS) break;
     }
@@ -2523,9 +2507,13 @@ function summarizeSessionCandidate(
     const row = rows[idx];
     const role = row.role.toLowerCase();
     if (role === 'user' && userMatches.length < 2) {
-      userMatches.push(truncateInline(row.content));
+      userMatches.push(
+        truncateInline(row.content, SESSION_SEARCH_PREVIEW_CHARS),
+      );
     } else if (role === 'assistant' && assistantMatches.length < 2) {
-      assistantMatches.push(truncateInline(row.content));
+      assistantMatches.push(
+        truncateInline(row.content, SESSION_SEARCH_PREVIEW_CHARS),
+      );
     }
   }
 

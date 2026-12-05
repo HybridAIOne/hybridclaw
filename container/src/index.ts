@@ -20,6 +20,7 @@ import { normalizeLocalContextMode } from '@hybridclaw/shared/local-tool-config'
 import { chatContentText } from '@hybridclaw/shared/message-text';
 import { shouldOfferMessageTool } from '@hybridclaw/shared/message-tool-channels';
 import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
+import { sleep } from '@hybridclaw/shared/sleep';
 import {
   collapseSystemMessages,
   mergeSystemMessage,
@@ -444,10 +445,6 @@ function injectSkillCacheHint(messages: ChatMessage[]): ChatMessage[] {
     ].join('\n'),
     'last',
   );
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function emitStreamDelta(delta: string): void {

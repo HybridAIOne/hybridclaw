@@ -1,3 +1,4 @@
+import { sleep } from '@hybridclaw/shared/sleep';
 import type { AttachmentBuilder, Message as DiscordMessage } from 'discord.js';
 import {
   DISCORD_MAX_LINES_PER_MESSAGE,
@@ -5,7 +6,6 @@ import {
 } from '../../config/config.js';
 import { logger } from '../../logger.js';
 import { chunkMessage } from '../../memory/chunk.js';
-import { sleep } from '../../utils/sleep.js';
 import { getHumanDelayMs, type HumanDelayConfig } from './human-delay.js';
 import { withDiscordRetry } from './retry.js';
 import { logDiscordApiError } from './transport-errors.js';

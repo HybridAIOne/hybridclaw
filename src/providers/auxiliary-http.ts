@@ -7,11 +7,12 @@
  * `Record<RuntimeProviderId, AuxiliaryTextCaller>` table. Never performs I/O
  * or provider selection itself.
  */
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { readProviderCacheUsage } from '@hybridclaw/shared/provider-cache-usage';
 import type { ChatMessage } from '../types/api.js';
 import type { RuntimeProviderId } from './provider-ids.js';
 import type { AuxiliaryTask } from './task-routing.js';
-import { formatUnknownError, isRecord } from './utils.js';
+import { isRecord } from './utils.js';
 
 export type AuxiliaryTextTask = Exclude<AuxiliaryTask, 'vision'>;
 export type RuntimeProvider = RuntimeProviderId;
@@ -103,10 +104,6 @@ export type AuxiliaryTextCaller = (
 
 export function auxiliaryContextKey(context: AuxiliaryTextCallContext): string {
   return `${context.provider}:${context.baseUrl}:${context.model}`;
-}
-
-export function errorMessage(error: unknown): string {
-  return formatUnknownError(error);
 }
 
 export function serializeAuxiliaryError(

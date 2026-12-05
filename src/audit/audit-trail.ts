@@ -16,6 +16,7 @@ import { hash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { type FileHandle, mkdir, open, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import { redactSecretsDeep } from '../security/redact.js';
 import { getAuditSessionDir, getAuditWirePath } from './audit-paths.js';
 
@@ -508,22 +509,9 @@ export function verifyAuditSessionChain(sessionId: string): AuditVerifyResult {
   };
 }
 
-export function truncateAuditText(value: string, maxChars = 280): string {
-  const normalized = value.replace(/\s+/g, ' ').trim();
-  if (normalized.length <= maxChars) return normalized;
-  return `${normalized.slice(0, maxChars)}...`;
-}
-
-export function parseJsonObject(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-    return {};
-  } catch {
-    return {};
-  }
+/** An audit row's JSON payload; `{}` when it is missing or not an object. */
+export function readAuditPayload(raw: string): Record<string, unknown> {
+  return parseJsonObject(raw) ?? {};
 }
 
 export function readAuditString(

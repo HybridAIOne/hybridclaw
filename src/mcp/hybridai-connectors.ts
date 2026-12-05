@@ -4,6 +4,7 @@
  * trust every proxied connector or grant execution/approval permission.
  */
 
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { HYBRIDAI_MCP_SERVER_NAME } from '@hybridclaw/shared/mcp-server-config';
 import { getHybridAIApiKey } from '../auth/hybridai-auth.js';
 import {
@@ -35,14 +36,10 @@ interface HybridAIConnectorsMcpOptions {
   mapUrl?: (url: string) => string;
 }
 
-function normalizeBaseUrl(raw: string | undefined): string {
-  return String(raw || HYBRIDAI_BASE_URL || 'https://hybridai.one')
-    .trim()
-    .replace(/\/+$/g, '');
-}
-
 function resolveGatewayUrl(options: HybridAIConnectorsMcpOptions): string {
-  const baseUrl = normalizeBaseUrl(options.baseUrl);
+  const baseUrl = normalizeBaseUrl(
+    options.baseUrl || HYBRIDAI_BASE_URL || 'https://hybridai.one',
+  );
   const url = `${baseUrl}${HYBRIDAI_CONNECTORS_MCP_PATH}`;
   return options.mapUrl ? options.mapUrl(url) : url;
 }
