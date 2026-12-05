@@ -3,12 +3,13 @@
  * Unlike the Slack runtime handlers, this builds registration data; it does
  * not migrate historical command names or execute commands.
  */
+
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   buildCanonicalSlashCommandDefinitions,
   type CanonicalSlashCommandDefinition,
 } from '../../command-registry.js';
 import { resolveTextChannelSlashCommands } from '../../gateway/text-channel-commands.js';
-import { normalizeTrimmedString } from '../../utils/normalized-strings.js';
 import { asRecord, isRecord } from '../../utils/type-guards.js';
 
 export interface SlackManifestSlashCommand {
@@ -45,8 +46,8 @@ function buildSlackManifestSlashCommand(
   definition: CanonicalSlashCommandDefinition,
 ): SlackManifestSlashCommand {
   const usageHint =
-    normalizeTrimmedString(definition.tuiMenuEntries?.[0]?.label) ||
-    normalizeTrimmedString(definition.tuiMenu?.label) ||
+    readString(definition.tuiMenuEntries?.[0]?.label) ||
+    readString(definition.tuiMenu?.label) ||
     undefined;
 
   return {
@@ -58,7 +59,7 @@ function buildSlackManifestSlashCommand(
 }
 
 function normalizeManifestCommandName(value: unknown): string {
-  return normalizeTrimmedString(value).toLowerCase();
+  return readString(value).toLowerCase();
 }
 
 function dedupeSlackManifestSlashCommands(
@@ -119,7 +120,7 @@ export function mergeSlackSlashCommandsIntoManifest(
   const oauthConfig = asRecord(manifest.oauth_config) || {};
   const scopes = asRecord(oauthConfig.scopes) || {};
   const botScopes = Array.isArray(scopes.bot)
-    ? scopes.bot.map((value) => normalizeTrimmedString(value)).filter(Boolean)
+    ? scopes.bot.map((value) => readString(value)).filter(Boolean)
     : [];
   const mergedBotScopes = [...botScopes];
   if (!mergedBotScopes.includes('commands')) {

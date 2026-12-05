@@ -1,4 +1,5 @@
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   getRuntimeConfig,
   type RuntimeConfig,
@@ -10,7 +11,6 @@ import { listRuntimeConfigRevisions } from '../config/runtime-config-revisions.j
 import { logger } from '../logger.js';
 import { callAuxiliaryModel } from '../providers/auxiliary.js';
 import { inferProviderFromModelPrefix } from '../providers/provider-ids.js';
-import { normalizeTrimmedString } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import { reloadPluginRuntime } from './gateway-plugin-service.js';
 import type {
@@ -77,7 +77,7 @@ function normalizeStringArray(value: unknown, fieldLabel: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const entry of value) {
-    const normalized = normalizeTrimmedString(entry);
+    const normalized = readString(entry);
     const key = normalized.toLowerCase();
     if (!normalized || seen.has(key)) continue;
     seen.add(key);
@@ -87,7 +87,7 @@ function normalizeStringArray(value: unknown, fieldLabel: string): string[] {
 }
 
 function normalizeMode(value: unknown): GatewayAdminOutputGuardProfile['mode'] {
-  const normalized = normalizeTrimmedString(value).toLowerCase();
+  const normalized = readString(value).toLowerCase();
   return SUPPORTED_MODES.includes(
     normalized as GatewayAdminOutputGuardProfile['mode'],
   )
@@ -96,7 +96,7 @@ function normalizeMode(value: unknown): GatewayAdminOutputGuardProfile['mode'] {
 }
 
 function normalizeModelSource(value: unknown): OutputGuardModelSource {
-  const normalized = normalizeTrimmedString(value).toLowerCase();
+  const normalized = readString(value).toLowerCase();
   if (!normalized) return 'default';
   if (SUPPORTED_MODEL_SOURCES.includes(normalized as OutputGuardModelSource)) {
     return normalized as OutputGuardModelSource;
@@ -105,7 +105,7 @@ function normalizeModelSource(value: unknown): OutputGuardModelSource {
 }
 
 function normalizeFailureMode(value: unknown): OutputGuardFailureMode {
-  const normalized = normalizeTrimmedString(value).toLowerCase();
+  const normalized = readString(value).toLowerCase();
   return SUPPORTED_FAILURE_MODES.includes(normalized as OutputGuardFailureMode)
     ? (normalized as OutputGuardFailureMode)
     : 'allow';
@@ -124,7 +124,7 @@ function normalizeModelConfig(
 ): OutputGuardModelClientConfig {
   const raw = isRecord(value) ? value : {};
   const provider = normalizeModelSource(raw.provider);
-  const model = normalizeTrimmedString(raw.model);
+  const model = readString(raw.model);
   if (provider === 'model' && !model) {
     throw new Error(`Output guard ${label} model is required.`);
   }
@@ -137,7 +137,7 @@ function normalizeProfileModelConfig(
   if (value === undefined) return defaultModelConfig();
   const raw = isRecord(value) ? value : {};
   const provider = normalizeModelSource(raw.provider);
-  const model = normalizeTrimmedString(raw.model);
+  const model = readString(raw.model);
   return { provider, model: provider === 'model' ? model : '' };
 }
 
@@ -146,7 +146,7 @@ function runtimeModelConfigToProfile(
 ): GatewayAdminOutputGuardModelConfig {
   const raw = isRecord(value) ? value : {};
   const provider = normalizeModelSource(raw.provider);
-  const model = normalizeTrimmedString(raw.model);
+  const model = readString(raw.model);
   return { provider, model: provider === 'model' ? model : '' };
 }
 
@@ -189,7 +189,7 @@ function normalizeProfile(value: unknown): GatewayAdminOutputGuardProfile {
   return {
     enabled: raw.enabled !== false,
     mode: normalizeMode(raw.mode),
-    policy: normalizeTrimmedString(raw.policy),
+    policy: readString(raw.policy),
     doList: normalizeStringArray(raw.doList, 'Do list'),
     dontList: normalizeStringArray(raw.dontList, "Don't list"),
     bannedPhrases: normalizeStringArray(raw.bannedPhrases, 'Banned phrases'),
@@ -494,14 +494,14 @@ function parseClassifierVerdict(text: string): ClassifierVerdict | null {
     return null;
   }
   if (!isRecord(parsed)) return null;
-  const verdict = normalizeTrimmedString(parsed.verdict).toLowerCase();
+  const verdict = readString(parsed.verdict).toLowerCase();
   if (verdict !== 'compliant' && verdict !== 'non_compliant') return null;
   const reasons = Array.isArray(parsed.reasons)
     ? parsed.reasons.filter(
         (entry): entry is string => typeof entry === 'string',
       )
     : [];
-  const severity = normalizeTrimmedString(parsed.severity).toLowerCase();
+  const severity = readString(parsed.severity).toLowerCase();
   return {
     verdict,
     reasons,
@@ -690,7 +690,7 @@ export async function previewGatewayAdminOutputGuardProfile(
   body: unknown,
 ): Promise<GatewayAdminOutputGuardPreviewResponse> {
   const raw = isRecord(body) ? body : {};
-  const sample = normalizeTrimmedString(raw.sample);
+  const sample = readString(raw.sample);
   if (!sample) {
     throw new Error('Sample output is required.');
   }
