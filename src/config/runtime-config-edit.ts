@@ -7,10 +7,6 @@ const FORBIDDEN_CONFIG_PATH_SEGMENTS = new Set([
   'prototype',
 ]);
 
-function isConfigObject(value: unknown): value is Record<string, unknown> {
-  return isRecord(value);
-}
-
 function splitRuntimeConfigPath(keyPath: string): string[] {
   const segments = keyPath
     .split('.')
@@ -47,7 +43,7 @@ export function setRuntimeConfigValueAtPath(
 
   for (const segment of segments.slice(0, -1)) {
     const next = current[segment];
-    if (!isConfigObject(next)) {
+    if (!isRecord(next)) {
       throw new Error(`Config key \`${keyPath}\` was not found.`);
     }
     current = next;
@@ -71,7 +67,7 @@ export function getRuntimeConfigValueAtPath(
   let current: unknown = config;
 
   for (const segment of segments) {
-    if (!isConfigObject(current) || !Object.hasOwn(current, segment)) {
+    if (!isRecord(current) || !Object.hasOwn(current, segment)) {
       throw new Error(`Config key \`${keyPath}\` was not found.`);
     }
     current = current[segment];

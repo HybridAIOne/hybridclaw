@@ -8,10 +8,6 @@ interface SideEffectHandlers {
   onError?: (message: string) => void;
 }
 
-function describeSideEffectError(err: unknown): string {
-  return errorMessage(err);
-}
-
 export function formatSideEffectNotice(notices: string[]): string | null {
   const normalized = notices.map((n) => n.trim()).filter(Boolean);
   if (normalized.length === 0) return null;
@@ -54,7 +50,7 @@ export function processSideEffects(
     } catch (err) {
       logger.error({ effect, err }, 'Failed to process delegation side-effect');
       handlers.onError?.(
-        `Delegation could not be started: ${describeSideEffectError(err)}`,
+        `Delegation could not be started: ${errorMessage(err)}`,
       );
     }
   }

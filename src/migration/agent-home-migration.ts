@@ -505,10 +505,6 @@ function maybeReadNumber(value: unknown): number | null {
   return null;
 }
 
-function maybeReadString(value: unknown): string {
-  return readString(value);
-}
-
 function clampInteger(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Math.round(value)));
 }
@@ -519,7 +515,7 @@ function normalizeOpenClawIdentityLinks(
   if (!isRecord(value)) return {};
   const normalized: RuntimeConfig['sessionRouting']['identityLinks'] = {};
   for (const [identity, rawAliases] of Object.entries(value)) {
-    const normalizedIdentity = maybeReadString(identity).toLowerCase();
+    const normalizedIdentity = readString(identity).toLowerCase();
     if (!normalizedIdentity || !Array.isArray(rawAliases)) continue;
     const aliases = normalizeStringArray(rawAliases).map((alias) =>
       alias.toLowerCase(),
@@ -573,7 +569,7 @@ function applyOpenClawProviderConfig(
   for (const [providerName, providerConfig] of Object.entries(providers)) {
     if (!isRecord(providerConfig)) continue;
     const name = providerName.toLowerCase();
-    const baseUrl = maybeReadString(providerConfig.baseUrl);
+    const baseUrl = readString(providerConfig.baseUrl);
     const providerModels = normalizeStringArray(providerConfig.models);
 
     const applyModels = (targetModels: string[]) =>
@@ -1249,7 +1245,7 @@ const openClawAdapter: SourceAdapter = {
       ? snapshot.config.gateway
       : {};
     const auth = isRecord(gateway.auth) ? gateway.auth : {};
-    const gatewayToken = maybeReadString(auth.token);
+    const gatewayToken = readString(auth.token);
     if (gatewayToken && !secrets.GATEWAY_API_TOKEN) {
       secrets.GATEWAY_API_TOKEN = gatewayToken;
     }
@@ -1257,7 +1253,7 @@ const openClawAdapter: SourceAdapter = {
     const authProfiles = parseAuthProfiles(sourceRoot);
     for (const [profileName, profileData] of Object.entries(authProfiles)) {
       const apiKey =
-        maybeReadString(profileData.key) || maybeReadString(profileData.apiKey);
+        readString(profileData.key) || readString(profileData.apiKey);
       if (!apiKey) continue;
       const name = profileName.toLowerCase();
       if (name.includes('openrouter') && !secrets.OPENROUTER_API_KEY) {
@@ -1432,15 +1428,15 @@ const openClawAdapter: SourceAdapter = {
     }
 
     const gatewayBaseUrl =
-      maybeReadString(gateway.baseUrl) ||
-      maybeReadString(gateway.url) ||
-      maybeReadString(gateway.origin);
+      readString(gateway.baseUrl) ||
+      readString(gateway.url) ||
+      readString(gateway.origin);
     const currentGatewayBaseUrl = draft.ops.gatewayBaseUrl;
     const currentWebApiToken = draft.ops.webApiToken;
     if (gatewayBaseUrl) {
       draft.ops.gatewayBaseUrl = gatewayBaseUrl;
     }
-    const webApiToken = maybeReadString(gatewayAuth.webApiToken);
+    const webApiToken = readString(gatewayAuth.webApiToken);
     if (webApiToken) {
       draft.ops.webApiToken = webApiToken;
     }
@@ -1476,7 +1472,7 @@ const openClawAdapter: SourceAdapter = {
       );
     }
 
-    const searchProvider = maybeReadString(search.provider).toLowerCase();
+    const searchProvider = readString(search.provider).toLowerCase();
     const currentSearchProvider = draft.web.search.provider;
     const currentSearchDefaultCount = draft.web.search.defaultCount;
     const currentSearchCacheTtlMinutes = draft.web.search.cacheTtlMinutes;
@@ -1533,7 +1529,7 @@ const openClawAdapter: SourceAdapter = {
       );
     }
 
-    const logLevel = maybeReadString(
+    const logLevel = readString(
       logging.level || logging.logLevel,
     ).toLowerCase();
     if (
@@ -1664,7 +1660,7 @@ const openClawAdapter: SourceAdapter = {
       dmScope: draft.sessionRouting.dmScope,
       identityLinks: cloneIdentityLinks(draft.sessionRouting.identityLinks),
     };
-    const sessionDmScope = maybeReadString(session.dmScope).toLowerCase();
+    const sessionDmScope = readString(session.dmScope).toLowerCase();
     if (
       sessionDmScope === 'per-channel-peer' &&
       draft.sessionRouting.dmScope !== 'per-channel-peer'
