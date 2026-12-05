@@ -3,6 +3,7 @@
  * Usage: npm run tui
  */
 import readline from 'node:readline';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   APPROVE_COMMAND_USAGE,
   type ApprovalScopeMode,
@@ -838,7 +839,7 @@ async function handleTuiClipboardPaste(rl: readline.Interface): Promise<void> {
     tuiPendingMedia = [...tuiPendingMedia, ...uploaded];
     printInfo(`Queued ${summarizeGatewayMediaItems(uploaded)}.`);
   } catch (err) {
-    printError(err instanceof Error ? err.message : String(err), {
+    printError(errorMessage(err), {
       leadingBlank: false,
     });
   } finally {
@@ -2477,7 +2478,7 @@ async function runGatewayCommand(
       );
     }
   } catch (err) {
-    printError(err instanceof Error ? err.message : String(err));
+    printError(errorMessage(err));
   }
 }
 
@@ -2788,9 +2789,7 @@ async function handleSlashCommand(
           existing =
             response.servers.find((server) => server.name === name) || null;
         } catch (error) {
-          printInfo(
-            `Failed to load MCP servers: ${error instanceof Error ? error.message : String(error)}`,
-          );
+          printInfo(`Failed to load MCP servers: ${errorMessage(error)}`);
           return true;
         }
         if (!existing) {
@@ -3095,7 +3094,7 @@ async function processMessage(
     if (abortController.signal.aborted) return;
     s.clearThinkingPreview();
     process.stdout.write('\n');
-    printError(err instanceof Error ? err.message : String(err), {
+    printError(errorMessage(err), {
       leadingBlank: false,
     });
   } finally {
@@ -3164,7 +3163,7 @@ async function processFullAutoSteeringMessage(
         restorePendingMedia(rl, queuedMedia);
       }
       if (abortController.signal.aborted) return;
-      printError(err instanceof Error ? err.message : String(err));
+      printError(errorMessage(err));
     } finally {
       fullAutoSteeringInFlight = false;
       if (activeRunAbortController === abortController) {
@@ -3606,7 +3605,7 @@ async function main(): Promise<void> {
         promptTuiInput(rl);
       })
       .catch((err) => {
-        printError(err instanceof Error ? err.message : String(err));
+        printError(errorMessage(err));
         promptTuiInput(rl);
       });
   };

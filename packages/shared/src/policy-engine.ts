@@ -6,6 +6,7 @@
  * consumer can deny or reject an unreadable user rule. NOT a section parser:
  * each consumer owns its actions and what an unreadable rule means.
  */
+import { isRecord, readString } from './primitive-values.ts';
 export type PolicyActionType =
   | 'allow'
   | 'block'
@@ -73,7 +74,7 @@ function asArray<T>(value: T[]): T[] {
 }
 
 function isMapping(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  return isRecord(value);
 }
 
 // Names a value in a problem without printing a nested (maybe circular) one.
@@ -185,7 +186,7 @@ function describePredicateProblem(
   predicates: PolicyPredicateParameters,
   path: string,
 ): string {
-  const name = typeof node.predicate === 'string' ? node.predicate.trim() : '';
+  const name = readString(node.predicate);
   if (!Object.hasOwn(predicates, name)) {
     return `${path} predicate ${describeValue(node.predicate)} is unknown (known: ${Object.keys(predicates).join(', ')})`;
   }

@@ -11,6 +11,7 @@ import {
   waitForMemoryFileLock,
   writeMemoryFileAtomic,
 } from '@hybridclaw/shared/memory-file';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { SessionStateSet } from '../session-state.js';
 import type { ToolRunResult } from '../types.js';
 import { assertTextPayload } from './text-payload.js';
@@ -93,8 +94,7 @@ export async function runMemoryWrite(
     let payload: unknown;
     switch (action) {
       case 'append': {
-        const content =
-          typeof args.content === 'string' ? args.content.trim() : '';
+        const content = readString(args.content);
         if (!content)
           return fail('Error: content is required for memory append');
         const trimmed = existing.trimEnd();

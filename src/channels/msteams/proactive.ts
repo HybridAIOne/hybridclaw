@@ -7,6 +7,8 @@
  * NOT the message tool's Teams send (`tool-actions.ts`), which stays limited
  * to the current Teams session; quiet hours and queuing live in dispatch.
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { logger } from '../../logger.js';
 import { getAllSessions } from '../../memory/db.js';
 import type { ArtifactMetadata } from '../../types/execution.js';
@@ -111,7 +113,7 @@ export async function sendProactive(
     if (status !== 401 && status !== 403 && status !== 404) throw error;
     return {
       status: 'failed',
-      reason: `${error instanceof Error ? error.message : String(error)}. The stored Teams conversation reference may be stale; send the bot a message in that conversation to refresh it.`,
+      reason: `${errorMessage(error)}. The stored Teams conversation reference may be stale; send the bot a message in that conversation to refresh it.`,
     };
   }
   return { status: 'delivered' };

@@ -1,3 +1,4 @@
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import type { RuntimeConfig } from './runtime-config.js';
 
 const FORBIDDEN_CONFIG_PATH_SEGMENTS = new Set([
@@ -7,7 +8,7 @@ const FORBIDDEN_CONFIG_PATH_SEGMENTS = new Set([
 ]);
 
 function isConfigObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
+  return isRecord(value);
 }
 
 function splitRuntimeConfigPath(keyPath: string): string[] {

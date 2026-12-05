@@ -7,7 +7,7 @@
  * server authorization (`mcp/mcp-oauth.ts`).
  */
 import { createHash, randomBytes } from 'node:crypto';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { normalizeTrimmedString } from '../utils/normalized-strings.js';
 import { asStringArray } from '../utils/type-guards.js';
 
@@ -154,9 +154,7 @@ export async function registerPublicClient(input: {
       signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS),
     });
   } catch (err) {
-    throw new Error(
-      `OAuth client registration failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new Error(`OAuth client registration failed: ${errorMessage(err)}`);
   }
   const payload = (await response.json().catch(() => ({}))) as Record<
     string,
@@ -210,9 +208,7 @@ export async function requestToken(
       signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
     });
   } catch (err) {
-    throw new Error(
-      `OAuth token request failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new Error(`OAuth token request failed: ${errorMessage(err)}`);
   }
   const payload = (await response.json().catch(() => ({}))) as TokenResponse;
   if (!response.ok) {
@@ -279,9 +275,7 @@ export async function requestDeviceAuthorization(input: {
       signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
     });
   } catch (err) {
-    throw new Error(
-      `OAuth device authorization failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new Error(`OAuth device authorization failed: ${errorMessage(err)}`);
   }
   const payload = (await response.json().catch(() => ({}))) as Record<
     string,

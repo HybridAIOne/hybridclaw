@@ -10,6 +10,7 @@ import {
   type SearchProviderName,
   WEB_SEARCH_PROVIDER_NAMES,
 } from '@hybridclaw/contracts/web-search-config';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   BRAVE_SEARCH_ENDPOINT,
   BROWSER_USER_AGENT,
@@ -453,9 +454,7 @@ export async function runSecondOpinionWebSearch(params: {
       }
       failures.push(`${provider}: no results`);
     } catch (error) {
-      failures.push(
-        `${provider}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      failures.push(`${provider}: ${errorMessage(error)}`);
     }
   }
   throw new Error(

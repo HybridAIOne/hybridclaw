@@ -3,6 +3,8 @@
 // policy reads it, because a click carries only a ref like `@e12` and the
 // button's label lives in the last snapshot.
 
+import { readString } from '@hybridclaw/shared/primitive-values';
+
 export interface BrowserRefLabel {
   role: string;
   name: string;
@@ -50,7 +52,7 @@ export function recordBrowserPage(update: {
   url?: unknown;
   title?: unknown;
 }): void {
-  const url = typeof update.url === 'string' ? update.url.trim() : '';
+  const url = readString(update.url);
   if (url && url !== state.url) {
     state.url = url;
     // Refs belong to the page they were read from, and a typed secret to the

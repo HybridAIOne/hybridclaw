@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { parse as parseYaml } from 'yaml';
-
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 
 export const CONFIDENTIAL_CONFIG_FILE = '.confidential.yml';
@@ -176,10 +177,7 @@ export function parseConfidentialYaml(
   sourcePath: string | null = null,
 ): ConfidentialRuleSet {
   const data = parseYaml(source) as unknown;
-  const raw =
-    data && typeof data === 'object' && !Array.isArray(data)
-      ? (data as RawConfig)
-      : {};
+  const raw = isRecord(data) ? (data as RawConfig) : {};
   return { rules: parseRuleSet(raw), sourcePath };
 }
 
@@ -210,7 +208,7 @@ export function loadConfidentialRules(
       return parseConfidentialYaml(raw, candidate);
     } catch (error) {
       console.warn(
-        `[confidential] failed to load ${candidate}: ${error instanceof Error ? error.message : String(error)}`,
+        `[confidential] failed to load ${candidate}: ${errorMessage(error)}`,
       );
       return { rules: [], sourcePath: candidate };
     }

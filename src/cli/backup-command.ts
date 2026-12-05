@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline/promises';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import Database from 'better-sqlite3';
 import * as yauzl from 'yauzl';
 import * as yazl from 'yazl';
@@ -355,7 +356,7 @@ function parseBackupManifest(raw: string): BackupManifest {
     parsed = JSON.parse(raw);
   } catch (error) {
     throw new Error(
-      `Backup manifest is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+      `Backup manifest is not valid JSON: ${errorMessage(error)}`,
     );
   }
   if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) {

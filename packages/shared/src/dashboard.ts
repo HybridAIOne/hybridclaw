@@ -6,6 +6,8 @@
  * dashboards and to refresh one. The HybridAI app draws it natively, so the
  * format is data only: no HTML, no script.
  */
+
+import { errorMessage } from './errors.ts';
 import { isRecord } from './primitive-values.ts';
 
 export type DashboardRefreshSchedule = 'daily' | 'weekly';
@@ -303,7 +305,7 @@ export function normalizeDashboard(
     dashboard.panels = panels;
     return { dashboard };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    return { error: errorMessage(error) };
   }
 }
 

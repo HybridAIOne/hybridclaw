@@ -8,7 +8,9 @@
  */
 
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { parseJsonObject } from '@hybridclaw/shared/json';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import { createA2AEnvelope } from '../a2a/envelope.js';
 import {
@@ -316,7 +318,7 @@ function persistSpeechTranscriptsToScopedMemory(params: {
     if (typeof payload.action === 'string' && payload.action !== 'transcribe') {
       continue;
     }
-    const text = typeof payload.text === 'string' ? payload.text.trim() : '';
+    const text = readString(payload.text);
     if (!text) continue;
     storeSemanticMemory({
       sessionId: params.sessionId,
@@ -443,7 +445,7 @@ async function routeEscalationApproval(params: {
       event: {
         ...auditBase,
         result: 'failed',
-        reason: error instanceof Error ? error.message : String(error),
+        reason: errorMessage(error),
       },
     });
   }
@@ -528,7 +530,7 @@ function readGatewayPromptPartDefault(
   try {
     return parsePromptPartList(raw, flagName);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     throw new Error(`Invalid value for ${envName}: ${message}`);
   }
 }
@@ -919,9 +921,7 @@ async function handleGatewayMessageInner(
             (childResult.status === 'success' ? '(no reply)' : 'failed');
         } catch (error) {
           // One unhealthy agent must not abort the rest of the fanout.
-          childText = `failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`;
+          childText = `failed: ${errorMessage(error)}`;
         }
         outputs.push(`@${targetAgentId}: ${childText}`);
       }
@@ -2821,9 +2821,10 @@ async function handleGatewayMessageInner(
     tail.mark('promoteWorkspaceSkills');
 
     if (output.status === 'error') {
-      const errorMessage = output.error || 'Unknown agent error.';
+      const agentErrorText = output.error || 'Unknown agent error.';
       // The chat is told in plain words; the records keep the provider's.
-      const credit = provider === 'hybridai' ? outOfCredit(errorMessage) : null;
+      const credit =
+        provider === 'hybridai' ? outOfCredit(agentErrorText) : null;
       const durationMs = Date.now() - startedAt;
       logger.warn(
         {
@@ -2832,7 +2833,7 @@ async function handleGatewayMessageInner(
           toolCallCount: toolExecutions.length,
           firstTextDeltaMs,
           artifactCount: output.artifacts?.length || 0,
-          agentError: errorMessage,
+          agentError: agentErrorText,
         },
         'Gateway chat completed with agent error',
       );
@@ -2842,7 +2843,7 @@ async function handleGatewayMessageInner(
         event: {
           type: 'error',
           errorType: 'agent',
-          message: errorMessage,
+          message: agentErrorText,
           recoverable: true,
           stage: agentStage,
         },
@@ -2861,7 +2862,7 @@ async function handleGatewayMessageInner(
         userSource: userTurnSource(req),
         userDynamicContext: dynamicContext,
         steerNotes,
-        error: errorMessage,
+        error: agentErrorText,
         toolHistory: output.toolHistory,
         toolHistoryForReplay: output.toolHistoryForReplay,
         tools:
@@ -2905,7 +2906,7 @@ async function handleGatewayMessageInner(
           chatbotId,
           messages: requestMessages,
           status: 'error',
-          error: errorMessage,
+          error: agentErrorText,
           toolExecutions,
           toolsUsed: output.toolsUsed || [],
           durationMs,
@@ -2926,15 +2927,15 @@ async function handleGatewayMessageInner(
         tokenUsage: output.tokenUsage,
         error: credit
           ? outOfCreditReply(credit, readUserTimezone(agentId))
-          : errorMessage,
+          : agentErrorText,
         errorCode: output.errorCode,
         userMessageId: storedErrorTurn.userMessageId,
         assistantMessageId: storedErrorTurn.assistantMessageId,
         ...receiptOf(toolExecutions),
       };
-      if (!isExpectedChatError(errorMessage, interrupted)) {
+      if (!isExpectedChatError(agentErrorText, interrupted)) {
         captureGatewayChatResultError({
-          message: errorMessage,
+          message: agentErrorText,
           errorType: 'agent',
           sessionId: req.sessionId,
           channelId: req.channelId,
@@ -3229,7 +3230,7 @@ async function handleGatewayMessageInner(
     );
     return attachSessionIdentity(result);
   } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
+    const errorMsg = errorMessage(err);
     const durationMs = Date.now() - startedAt;
     logAudit('error', req.sessionId, { error: errorMsg }, durationMs);
     logger.error(

@@ -4,6 +4,9 @@
  * model gets the reason as tool results and may correct it. NOT argument
  * validation per tool (the tool handlers do that) and not a permission check.
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { isCompleteToolCallFinish } from './model-response-completion.js';
 import type { ToolCall, ToolExecution } from './types.js';
 
@@ -29,7 +32,7 @@ export function validateToolCallBatch(
     try {
       parsed = JSON.parse(argsJson);
     } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
+      const detail = errorMessage(err);
       return `Model emitted malformed tool arguments for \`${toolName}\`: ${detail}.`;
     }
 
@@ -81,7 +84,7 @@ export function withReplaySafeArguments(toolCalls: ToolCall[]): ToolCall[] {
   return toolCalls.map((call) => {
     try {
       const parsed = JSON.parse(call.function.arguments) as unknown;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      if (isRecord(parsed)) {
         return call;
       }
     } catch {}

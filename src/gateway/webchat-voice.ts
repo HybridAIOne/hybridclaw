@@ -38,6 +38,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import WebSocket, * as wsModule from 'ws';
 import { displayNameForAgent } from '../agents/agent-registry.js';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
@@ -172,7 +173,7 @@ function sendFrame(ws: WebSocket, frame: Record<string, unknown>): void {
 }
 
 function resolveVoiceSessionId(requested: unknown, agentId: string): string {
-  const candidate = typeof requested === 'string' ? requested.trim() : '';
+  const candidate = readString(requested);
   if (
     candidate &&
     classifySessionKeyShape(candidate) !== 'canonical_malformed'

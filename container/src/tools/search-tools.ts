@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   HARD_PINNED_PATH_PATTERNS,
   matchesHardPinnedPath,
@@ -525,7 +526,7 @@ function buildRegexSearchMatcher(pattern: string): SearchMatcher | string {
       return regex.test(value);
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     return `invalid regex pattern: ${message}`;
   }
 }

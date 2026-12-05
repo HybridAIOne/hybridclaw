@@ -1,3 +1,4 @@
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { logger } from '../logger.js';
 import { withMemoryDatabase } from '../memory/db.js';
 import type { Session } from '../types/session.js';
@@ -95,7 +96,7 @@ function parseSetterActor(raw: string | null): GoalSetterActor | null {
   if (!raw?.trim()) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<GoalSetterActor>;
-    const id = typeof parsed.id === 'string' ? parsed.id.trim() : '';
+    const id = readString(parsed.id);
     const type = parsed.type;
     if (!id || (type !== 'user' && type !== 'agent' && type !== 'system')) {
       return null;

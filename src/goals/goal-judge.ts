@@ -4,6 +4,7 @@
  * Failures and missing evidence keep the bounded continuation loop open.
  */
 import { randomUUID } from 'node:crypto';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import {
   type GoalJudgeEvent,
@@ -176,7 +177,7 @@ async function recordGoalJudgeUsage(params: {
 }
 
 function isEmptyGoalJudgeResponseError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   return message.includes('goal_judge returned an empty response');
 }
 
@@ -242,7 +243,7 @@ async function judgeGoalCompletionDirect(
   } catch (error) {
     return {
       done: false,
-      reason: error instanceof Error ? error.message : String(error),
+      reason: errorMessage(error),
       parseFailure: true,
     };
   }

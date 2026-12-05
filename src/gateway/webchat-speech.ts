@@ -14,6 +14,7 @@
  * NOT a voice-call or streaming-conversation runtime.
  */
 
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { readHybridAIApiKey } from '../auth/hybridai-auth.js';
 import { HYBRIDAI_BASE_URL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
@@ -38,7 +39,7 @@ interface SpeechBackend {
 }
 
 function trimBaseUrl(baseUrl: string): string {
-  return baseUrl.trim().replace(/\/+$/, '');
+  return normalizeBaseUrl(baseUrl);
 }
 
 /**

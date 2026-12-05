@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { parseIdArg, parseLowerArg } from '../command-parsing.js';
 import {
   doesNetworkHostPatternExpandToSubdomains,
@@ -560,7 +561,7 @@ export function runPolicyCommand(
     return {
       kind: 'error',
       title: 'Policy Command Failed',
-      text: error instanceof Error ? error.message : String(error),
+      text: errorMessage(error),
     };
   }
 }

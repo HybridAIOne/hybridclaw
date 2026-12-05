@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import type Database from 'better-sqlite3';
 import { withMemoryDatabase } from '../memory/database.js';
 import {
@@ -67,10 +68,6 @@ function normalizeApiTokenLabel(value: string): string {
   return label;
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
-
 function hasRbacClaimKey(value: Record<string, unknown>): boolean {
   return (
     Object.hasOwn(value, 'actions') ||
@@ -83,11 +80,11 @@ function hasRbacClaimKey(value: Record<string, unknown>): boolean {
 export function normalizeApiTokenClaims(
   value: Record<string, unknown>,
 ): Record<string, unknown> {
-  if (!isPlainRecord(value)) {
+  if (!isRecord(value)) {
     throw new Error('API token claims must be an object.');
   }
   const normalized = JSON.parse(JSON.stringify(value)) as unknown;
-  if (!isPlainRecord(normalized)) {
+  if (!isRecord(normalized)) {
     throw new Error('API token claims must be JSON-serializable.');
   }
   if (!hasRbacClaimKey(normalized)) {
@@ -99,9 +96,7 @@ export function normalizeApiTokenClaims(
 function parseStoredClaims(value: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(value) as unknown;
-    return isPlainRecord(parsed)
-      ? normalizeApiTokenClaims(parsed)
-      : { actions: [] };
+    return isRecord(parsed) ? normalizeApiTokenClaims(parsed) : { actions: [] };
   } catch {
     return { actions: [] };
   }

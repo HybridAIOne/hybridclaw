@@ -1,5 +1,6 @@
 /** Human chat decisions cross the connector boundary with a host-only proof. */
 import { createHmac } from 'node:crypto';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { platformApprovalId } from '@hybridclaw/shared/connector-approval';
 import { getHybridAIApiKey } from '../auth/hybridai-auth.js';
 import { HYBRIDAI_BASE_URL, WEB_API_TOKEN } from '../config/config.js';
@@ -58,7 +59,7 @@ export async function forwardConnectorDecision(
   const claim = claimConnectorDecision(sessionId, answer.approvalId, userId);
   // A network failure or timeout releases the claim like a rejected save.
   const response = await fetch(
-    `${HYBRIDAI_BASE_URL.replace(/\/+$/, '')}/api/v1/connectors/approvals/${id}/runtime`,
+    `${normalizeBaseUrl(HYBRIDAI_BASE_URL)}/api/v1/connectors/approvals/${id}/runtime`,
     {
       method: 'POST',
       headers: {

@@ -3,6 +3,8 @@
  * Unlike command previews this payload is complete; it does not reconstruct
  * missing arguments or authorize any action.
  */
+
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import type { ChatStreamApproval } from '../../api/chat-types';
 import css from './review-card.module.css';
 
@@ -101,7 +103,7 @@ export function ApprovalReview({ approval }: { approval: ChatStreamApproval }) {
       {approval.reviewArguments ? (
         <section className={css.approvalReview} aria-label="Action details">
           <strong>Action details</strong>
-          {review && typeof review === 'object' && !Array.isArray(review) ? (
+          {isRecord(review) ? (
             <ReviewValue value={review} />
           ) : (
             <p>

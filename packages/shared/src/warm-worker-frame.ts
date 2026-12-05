@@ -9,6 +9,7 @@
  * the IPC auth secret and the session still arrive with that request. NOT a
  * request: a worker that gets this frame still waits for one.
  */
+import { isRecord } from './primitive-values.ts';
 
 export function encodeWarmWorkerFrame<T>(
   mcpServers: Record<string, T>,
@@ -23,7 +24,5 @@ export function readWarmWorkerFrame(
   const servers = (
     value as { warmWorker?: { mcpServers?: unknown } } | null | undefined
   )?.warmWorker?.mcpServers;
-  return servers && typeof servers === 'object' && !Array.isArray(servers)
-    ? (servers as Record<string, unknown>)
-    : null;
+  return isRecord(servers) ? servers : null;
 }

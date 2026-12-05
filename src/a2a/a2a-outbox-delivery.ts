@@ -1,5 +1,5 @@
 import type { JsonWebKey } from 'node:crypto';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import {
@@ -102,9 +102,7 @@ function assertBearerAuthConfigured(
       sinkKind: 'http',
     });
   } catch (error) {
-    throw new A2AFailFastError(
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new A2AFailFastError(errorMessage(error));
   }
 }
 
@@ -532,7 +530,7 @@ export async function deliverA2AItem(
       agentCardCacheTtlMs: opts.agentCardCacheTtlMs,
     });
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     const statusCode =
       error instanceof A2AHttpError ? error.statusCode : undefined;
     if (
@@ -580,7 +578,7 @@ export async function deliverA2AItem(
       });
     }
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     failA2AItem(deliveryItem, now, reason, attemptDetails(deliveryItem));
     return 'failed';
   }
@@ -616,7 +614,7 @@ export async function deliverA2AItem(
       );
     }
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     failA2AItem(deliveryItem, now, reason, attemptDetails(deliveryItem));
     return 'failed';
   }
@@ -658,7 +656,7 @@ export async function deliverA2AItem(
       opts.fetchImpl,
     );
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     if (error instanceof A2AFailFastError) {
       failA2AItem(deliveryItem, now, reason, attemptDetails(deliveryItem));
       return 'failed';
@@ -703,7 +701,7 @@ export async function deliverA2AItem(
       requireTasksSendResponse(jsonRpcResponse);
     }
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     failA2AItem(
       deliveryItem,
       now,

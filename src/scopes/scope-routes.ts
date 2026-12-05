@@ -7,6 +7,7 @@
  * their next run fails with `scope_deleted` (`scope-session.ts`).
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { findAgentConfig, getAgentById } from '../agents/agent-registry.js';
 import { readJsonBody, sendJson } from '../gateway/gateway-http-utils.js';
 import { isRecord } from '../utils/type-guards.js';
@@ -29,7 +30,7 @@ const STATUS_BY_CODE: Record<ScopeError['code'], number> = {
 };
 
 function knownAgentId(value: unknown): string | null {
-  const agentId = typeof value === 'string' ? value.trim() : '';
+  const agentId = readString(value);
   if (!agentId) return null;
   return getAgentById(agentId) || findAgentConfig(agentId) ? agentId : null;
 }

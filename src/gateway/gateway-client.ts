@@ -1,4 +1,6 @@
 import type { GatewayHealthResponse } from '@hybridclaw/contracts/gateway-health';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type { SkillConfigChannelKind } from '../channels/channel.js';
 import {
   GATEWAY_API_TOKEN,
@@ -49,7 +51,7 @@ export { renderGatewayCommand };
 export type GatewayChatRequest = GatewayChatRequestBody;
 
 function gatewayUrl(pathname: string): string {
-  const base = GATEWAY_CLIENT_BASE_URL.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(GATEWAY_CLIENT_BASE_URL);
   const path = pathname.startsWith('/') ? pathname : `/${pathname}`;
   return `${base}${path}`;
 }
@@ -94,7 +96,7 @@ async function requestJson<T>(pathname: string, init: RequestInit): Promise<T> {
   try {
     response = await fetch(gatewayUrl(pathname), init);
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = errorMessage(err);
     throw new Error(
       `Gateway request failed (${GATEWAY_CLIENT_BASE_URL}): ${detail}`,
     );
