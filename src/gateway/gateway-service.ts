@@ -5241,17 +5241,13 @@ function redactGatewayAdminConfigSecrets(config: RuntimeConfig): RuntimeConfig {
 
 function preserveGatewayAdminEmailAccountPasswordRefs(config: RuntimeConfig) {
   const source = getRuntimeConfigSourceSnapshot();
-  const sourceEmail = isRecord(source.email)
-    ? (source.email as Record<string, unknown>)
-    : null;
+  const sourceEmail = isRecord(source.email) ? source.email : null;
   const sourceAccounts = Array.isArray(sourceEmail?.accounts)
     ? sourceEmail.accounts
     : [];
   for (let index = 0; index < sourceAccounts.length; index += 1) {
     const sourceAccount = sourceAccounts[index];
-    const password = isRecord(sourceAccount)
-      ? (sourceAccount as Record<string, unknown>).password
-      : null;
+    const password = isRecord(sourceAccount) ? sourceAccount.password : null;
     if (!isSecretRefInput(password)) continue;
     const account = config.email.accounts[index];
     if (!account) continue;

@@ -1,4 +1,3 @@
-import { isRecord } from './primitive-values.js';
 /**
  * Stdin frame a warm worker gets before its first request: the MCP servers to
  * connect while it waits, so a claimed spare does not start connecting only
@@ -10,6 +9,7 @@ import { isRecord } from './primitive-values.js';
  * the IPC auth secret and the session still arrive with that request. NOT a
  * request: a worker that gets this frame still waits for one.
  */
+import { isRecord } from './primitive-values.ts';
 
 export function encodeWarmWorkerFrame<T>(
   mcpServers: Record<string, T>,
@@ -24,5 +24,5 @@ export function readWarmWorkerFrame(
   const servers = (
     value as { warmWorker?: { mcpServers?: unknown } } | null | undefined
   )?.warmWorker?.mcpServers;
-  return isRecord(servers) ? (servers as Record<string, unknown>) : null;
+  return isRecord(servers) ? servers : null;
 }

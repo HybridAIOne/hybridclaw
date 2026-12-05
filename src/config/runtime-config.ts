@@ -7801,7 +7801,7 @@ function loadConfigPatchFromDisk(): {
       content: raw,
     },
     patch: parseConfigPatch(parsed),
-    source: isRecord(parsed) ? (parsed as Record<string, unknown>) : {},
+    source: isRecord(parsed) ? parsed : {},
   };
 }
 

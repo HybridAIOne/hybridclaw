@@ -13,7 +13,7 @@ import type {
   BoostCategory,
   BoostPrompt,
 } from '@hybridclaw/contracts/boost-offer';
-import { readString } from './primitive-values.js';
+import { readString } from './primitive-values.ts';
 
 /** A platform offer (`_meta["hybridai/boostOffer"]` on a tool result). */
 export interface BoostOffer extends BoostPrompt {

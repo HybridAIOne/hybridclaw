@@ -773,7 +773,7 @@ function buildSyntheticSentMessagesFromAudit(params: {
       }
 
       const argumentsValue = isRecord(payload.arguments)
-        ? (payload.arguments as Record<string, unknown>)
+        ? payload.arguments
         : null;
       if (!argumentsValue) {
         return null;
@@ -995,7 +995,7 @@ function resolveSyntheticContentFromAudit(params: {
         return false;
       }
       const argumentsValue = isRecord(payload.arguments)
-        ? (payload.arguments as Record<string, unknown>)
+        ? payload.arguments
         : null;
       if (!argumentsValue) {
         return false;

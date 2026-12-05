@@ -1097,9 +1097,7 @@ async function handleApiBrowserTool(
   const toolName = String(body.toolName || '').trim();
   const sessionId = normalizeGatewayBrowserSessionId(body.sessionId);
   const agentId = normalizeGatewayBrowserAgentId(body.agentId);
-  const args = isRecord(body.args)
-    ? (body.args as Record<string, unknown>)
-    : {};
+  const args = isRecord(body.args) ? body.args : {};
 
   if (toolName === 'browser_frame') {
     await sendGatewayBrowserFrame(res, sessionId, args);
@@ -4384,9 +4382,7 @@ async function handleApiPluginTool(
     sendJson(res, 400, { error: 'Missing `toolName` in request body.' });
     return;
   }
-  const args = isRecord(body.args)
-    ? (body.args as Record<string, unknown>)
-    : {};
+  const args = isRecord(body.args) ? body.args : {};
   try {
     const result = await runGatewayPluginTool({
       toolName,

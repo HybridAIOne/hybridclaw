@@ -1,10 +1,10 @@
-import { readString } from './primitive-values.js';
 /**
  * An email the agent drafted for the user to review: the `draft_email` tool's
  * arguments, checked once here so the tool and the gateway agree on what a
  * draft is. The apps show it as an email card with Send and Discard; drafting
  * sends nothing.
  */
+import { readString } from './primitive-values.ts';
 
 /** A checked draft: every one has From, To and Subject. */
 export interface EmailDraft {

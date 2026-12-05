@@ -1,4 +1,3 @@
-import { isRecord, readString } from './primitive-values.js';
 /**
  * Policy engine: evaluates rules' `when` predicate trees for every policy
  * consumer (network, skill, browser stealth, secret). A predicate name resolves
@@ -7,6 +6,7 @@ import { isRecord, readString } from './primitive-values.js';
  * consumer can deny or reject an unreadable user rule. NOT a section parser:
  * each consumer owns its actions and what an unreadable rule means.
  */
+import { isRecord, readString } from './primitive-values.ts';
 export type PolicyActionType =
   | 'allow'
   | 'block'

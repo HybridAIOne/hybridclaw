@@ -1,10 +1,9 @@
-import { readString } from './primitive-values.js';
-
 /**
  * Emoji reactions on chat messages: the one-emoji check shared by the
  * gateway's reaction route and idea icons, so
  * model or client text never lands where a single emoji belongs.
  */
+import { readString } from './primitive-values.ts';
 
 // ZWJ sequences, skin tones and flags count as one emoji.
 const SINGLE_EMOJI_PATTERN =

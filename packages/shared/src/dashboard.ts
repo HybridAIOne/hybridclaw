@@ -7,7 +7,7 @@
  * format is data only: no HTML, no script.
  */
 
-import { errorMessage } from './errors.js';
+import { errorMessage } from './errors.ts';
 import { isRecord } from './primitive-values.ts';
 
 export type DashboardRefreshSchedule = 'daily' | 'weekly';

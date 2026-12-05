@@ -4,7 +4,7 @@
  * must stay in that chat and never reach the main chat, and it is no
  * conversation to search.
  */
-import { isRecord, readString } from './primitive-values.js';
+import { isRecord, readString } from './primitive-values.ts';
 
 export function isAppDataChat(sessionKey: string): boolean {
   return /^(?:feed|ideas)-/.test(sessionKey);
