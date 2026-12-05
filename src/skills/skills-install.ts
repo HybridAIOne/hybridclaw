@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { getResolvedSandboxMode } from '../config/config.js';
 import { resolveInstallPath } from '../infra/install-root.js';
 import { hasResolvableNodeModule } from '../utils/node-modules.js';
@@ -346,7 +346,7 @@ async function runCommand(
       resolve({
         code: null,
         stdout,
-        stderr: err instanceof Error ? err.message : String(err),
+        stderr: errorMessage(err),
       });
     });
     child.stdout?.on('data', (chunk) => {
@@ -454,7 +454,7 @@ async function runDownloadInstall(
     });
   } catch (err) {
     return createInstallFailure({
-      message: err instanceof Error ? err.message : String(err),
+      message: errorMessage(err),
     });
   }
 }
@@ -520,7 +520,7 @@ async function installHostRuntimeTools(
     release = claimSetupLock(target, 'skill library setup');
   } catch (err) {
     return createInstallFailure({
-      message: err instanceof Error ? err.message : String(err),
+      message: errorMessage(err),
     });
   }
   try {

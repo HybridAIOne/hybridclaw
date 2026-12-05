@@ -19,6 +19,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { LookupFunction } from 'node:net';
 import net from 'node:net';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   HTTP_RESPONSE_ARTIFACT_DIR,
   HTTP_RESPONSE_ARTIFACT_PREFIX,
@@ -1013,7 +1014,7 @@ async function acquireGoogleServiceAccountAccessToken(
   } catch (error) {
     throw new GatewayRequestError(
       502,
-      `Google service-account token exchange failed: ${error instanceof Error ? error.message : String(error)}`,
+      `Google service-account token exchange failed: ${errorMessage(error)}`,
     );
   }
 
@@ -2053,7 +2054,7 @@ function captureSecretResponseFields(
   try {
     saveNamedRuntimeSecrets(secrets);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     throw new GatewayRequestError(400, message);
   }
   return captured;
@@ -2086,7 +2087,7 @@ function captureSecretResponseHeaders(
   try {
     saveNamedRuntimeSecrets(secrets);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     throw new GatewayRequestError(400, message);
   }
   return captured;

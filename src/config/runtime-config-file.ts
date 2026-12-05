@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { isRecord } from '../utils/type-guards.js';
 import {
   type RuntimeConfigChangeMeta,
@@ -82,7 +83,7 @@ export function writeSerializedConfigFile(
     });
   } catch (err) {
     console.warn(
-      `[runtime-config] revision sync failed after save: ${err instanceof Error ? err.message : String(err)}`,
+      `[runtime-config] revision sync failed after save: ${errorMessage(err)}`,
     );
   }
   return true;

@@ -20,7 +20,7 @@
  * reports `refresh_failed` instead of `connected`.
  */
 import { createHash } from 'node:crypto';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   type AuthorizationServerMetadata,
   discoverAuthorizationServerMetadata,
@@ -271,7 +271,7 @@ export async function startMcpOAuthFlow(input: {
           clientName: CLIENT_NAME,
         }).catch((err: unknown) => {
           throw new Error(
-            `MCP ${err instanceof Error ? err.message : String(err)} The authorization server may require a manually configured client id.`,
+            `MCP ${errorMessage(err)} The authorization server may require a manually configured client id.`,
           );
         })
       : null;
@@ -481,7 +481,7 @@ async function refreshMcpAccessToken(
       {
         serverName,
         reason: failure,
-        err: err instanceof Error ? err.message : String(err),
+        err: errorMessage(err),
       },
       'MCP OAuth token refresh failed',
     );

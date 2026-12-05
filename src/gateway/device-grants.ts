@@ -17,6 +17,7 @@
  */
 import { randomBytes, randomInt } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import {
   type AdminRbacAction,
@@ -405,7 +406,7 @@ export async function handleDeviceGrantRoute(
     const statusCode =
       err instanceof GatewayRequestError ? err.statusCode : 500;
     sendJson(res, statusCode, {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     });
   }
 }

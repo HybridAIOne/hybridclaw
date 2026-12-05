@@ -13,6 +13,7 @@ import path from 'node:path';
 import type { ApprovalMode } from '@hybridclaw/contracts/approval-mode';
 import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
 import { isDynamicContextMessageText } from '@hybridclaw/shared/dynamic-context';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { buildMcpServerNamespaces } from '@hybridclaw/shared/mcp-tool-namespaces';
 import {
   isAudioMediaItem,
@@ -2737,7 +2738,7 @@ function getHybridAIBotFetchFailureInput(
   }
 
   return {
-    message: error instanceof Error ? error.message : String(error),
+    message: errorMessage(error),
   };
 }
 
@@ -6655,10 +6656,7 @@ export function saveGatewayAdminPolicyRule(input: {
         : addPolicyRule(workspacePath, input.rule);
     return mapGatewayAdminPolicyStateValue(state);
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
 }
 
@@ -6671,10 +6669,7 @@ export function deleteGatewayAdminPolicyRule(input: {
     const state = deletePolicyRule(workspacePath, String(input.index)).state;
     return mapGatewayAdminPolicyStateValue(state);
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
 }
 
@@ -6687,10 +6682,7 @@ export function saveGatewayAdminPolicyDefault(input: {
     const state = setPolicyDefault(workspacePath, input.defaultAction);
     return mapGatewayAdminPolicyStateValue(state);
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
 }
 
@@ -6703,10 +6695,7 @@ export function saveGatewayAdminPolicyLanHttpAccess(input: {
     const state = setLanHttpAccessMode(workspacePath, input.mode);
     return mapGatewayAdminPolicyStateValue(state);
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
 }
 
@@ -6719,10 +6708,7 @@ export function applyGatewayAdminPolicyPreset(input: {
     const state = applyPolicyPreset(workspacePath, input.presetName).state;
     return mapGatewayAdminPolicyStateValue(state);
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
 }
 
@@ -9518,10 +9504,7 @@ export async function handleGatewayCommand(
             ];
             return infoCommand('Agent Installed', lines.join('\n'));
           } catch (error) {
-            return badCommand(
-              'Agent Install Failed',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Agent Install Failed', errorMessage(error));
           } finally {
             resolvedArchive?.cleanup?.();
           }
@@ -9685,10 +9668,7 @@ export async function handleGatewayCommand(
             await runBtwSideQuestion(session, question),
           );
         } catch (error) {
-          return badCommand(
-            'BTW Failed',
-            error instanceof Error ? error.message : String(error),
-          );
+          return badCommand('BTW Failed', errorMessage(error));
         }
       }
 
@@ -9701,7 +9681,7 @@ export async function handleGatewayCommand(
         } catch (error) {
           return badCommand(
             error instanceof AuxCommandUsageError ? 'Usage' : 'Aux Failed',
-            error instanceof Error ? error.message : String(error),
+            errorMessage(error),
           );
         }
       }
@@ -9717,10 +9697,7 @@ export async function handleGatewayCommand(
             ),
           );
         } catch (error) {
-          return badCommand(
-            'Second Opinion Failed',
-            error instanceof Error ? error.message : String(error),
-          );
+          return badCommand('Second Opinion Failed', errorMessage(error));
         }
       }
 
@@ -10422,10 +10399,7 @@ export async function handleGatewayCommand(
                 `Added secret route for \`${urlPrefix}\` using \`${formatRouteSecretLabel(secret)}\` as \`${authLabel}\`.`,
               );
             } catch (error) {
-              return badCommand(
-                'Secret Route Failed',
-                error instanceof Error ? error.message : String(error),
-              );
+              return badCommand('Secret Route Failed', errorMessage(error));
             }
           }
 
@@ -10496,10 +10470,7 @@ export async function handleGatewayCommand(
                   : `No secret routes matched \`${urlPrefix}\`.`,
               );
             } catch (error) {
-              return badCommand(
-                'Secret Route Failed',
-                error instanceof Error ? error.message : String(error),
-              );
+              return badCommand('Secret Route Failed', errorMessage(error));
             }
           }
 
@@ -10572,10 +10543,7 @@ export async function handleGatewayCommand(
               `Stored runtime env \`${name}\` in \`${runtimeEnvPath()}\`.`,
             );
           } catch (error) {
-            return badCommand(
-              'Invalid Env Value',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Invalid Env Value', errorMessage(error));
           }
         }
 
@@ -10585,10 +10553,7 @@ export async function handleGatewayCommand(
             saveNamedRuntimeEnv({ [name]: null });
             return plainCommand(`Removed runtime env \`${name}\`.`);
           } catch (error) {
-            return badCommand(
-              'Invalid Env Value',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Invalid Env Value', errorMessage(error));
           }
         }
 
@@ -10606,10 +10571,7 @@ export async function handleGatewayCommand(
               ].join('\n'),
             );
           } catch (error) {
-            return badCommand(
-              'Invalid Env Value',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Invalid Env Value', errorMessage(error));
           }
         }
 
@@ -10754,10 +10716,7 @@ export async function handleGatewayCommand(
               text,
             );
           } catch (error) {
-            return badCommand(
-              'Config Reload Failed',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Config Reload Failed', errorMessage(error));
           }
         }
 
@@ -10785,10 +10744,7 @@ export async function handleGatewayCommand(
               ].join('\n'),
             );
           } catch (error) {
-            return badCommand(
-              'Config Read Failed',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Config Read Failed', errorMessage(error));
           }
         }
 
@@ -10830,10 +10786,7 @@ export async function handleGatewayCommand(
               text,
             );
           } catch (error) {
-            return badCommand(
-              'Config Update Failed',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Config Update Failed', errorMessage(error));
           }
         }
 
@@ -11008,10 +10961,7 @@ export async function handleGatewayCommand(
               ].join('\n'),
             );
           } catch (error) {
-            return badCommand(
-              'MCP OAuth Login Failed',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('MCP OAuth Login Failed', errorMessage(error));
           }
         }
 
@@ -11301,10 +11251,7 @@ export async function handleGatewayCommand(
               'Nothing to compact. The session is already within the preserved recent window.',
             );
           }
-          return badCommand(
-            'Compaction Failed',
-            err instanceof Error ? err.message : String(err),
-          );
+          return badCommand('Compaction Failed', errorMessage(err));
         }
       }
 
@@ -11378,10 +11325,7 @@ export async function handleGatewayCommand(
             ].join('\n'),
           );
         } catch (err) {
-          return badCommand(
-            'Memory Consolidation Failed',
-            err instanceof Error ? err.message : String(err),
-          );
+          return badCommand('Memory Consolidation Failed', errorMessage(err));
         }
       }
 

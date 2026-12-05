@@ -152,7 +152,7 @@ export async function probeAnthropic(): Promise<ProviderProbeResult> {
     } catch (error) {
       return {
         reachable: false,
-        detail: error instanceof Error ? error.message : String(error),
+        detail: errorMessage(error),
       };
     }
 
@@ -184,7 +184,7 @@ export async function probeAnthropic(): Promise<ProviderProbeResult> {
   } catch (error) {
     return {
       reachable: false,
-      detail: error instanceof Error ? error.message : String(error),
+      detail: errorMessage(error),
     };
   }
 

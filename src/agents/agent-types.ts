@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   EXTERNAL_CHANNEL_KINDS,
   type ExternalChannelKind,
@@ -170,7 +171,7 @@ export function normalizeAgentIdentityFields(params: {
       canonicalId = parsed.id;
       canonicalUserSlug = parsed.userSlug;
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       throw new Error(`${params.path}.canonicalId is invalid: ${detail}`);
     }
   }
@@ -184,7 +185,7 @@ export function normalizeAgentIdentityFields(params: {
       ownerUserId = parsed.id;
       ownerUsername = parsed.username;
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       throw new Error(`${params.path}.ownerUserId is invalid: ${detail}`);
     }
   }

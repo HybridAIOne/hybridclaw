@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { listAgents } from '../agents/agent-registry.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { getGatewayAdminTunnelStatus } from '../gateway/gateway-tunnel-service.js';
@@ -69,7 +70,7 @@ class LocalDeploymentA2AIdentityResolverBackend
       try {
         canonicalAgentIds.add(resolveA2AAgentId(agent.id));
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = errorMessage(error);
         throw new IdentityResolverError(
           `Local A2A identity resolution failed for agent ${agent.id}: ${reason}`,
         );

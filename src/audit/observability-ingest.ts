@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   APP_VERSION,
   HYBRIDAI_API_KEY,
@@ -360,7 +361,7 @@ async function requestIngestToken(
       }),
     });
   } catch (err) {
-    const text = err instanceof Error ? err.message : String(err);
+    const text = errorMessage(err);
     return {
       ok: false,
       statusCode: 0,
@@ -562,7 +563,7 @@ async function postBatch(
       body: payloadText,
     });
   } catch (err) {
-    const text = err instanceof Error ? err.message : String(err);
+    const text = errorMessage(err);
     return {
       ok: false,
       statusCode: 0,
@@ -827,7 +828,7 @@ async function flushObservability(reason: string): Promise<void> {
     }
   } catch (err) {
     if (generation !== flushGeneration) return;
-    const text = err instanceof Error ? err.message : String(err);
+    const text = errorMessage(err);
     ingestState.lastFailureAt = new Date().toISOString();
     ingestState.lastError = text;
     logger.warn({ reason, error: text }, 'Observability ingest flush crashed');
