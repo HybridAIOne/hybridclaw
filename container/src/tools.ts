@@ -929,10 +929,9 @@ function withAutomaticGatewayAuth(
 ): Record<string, unknown> {
   if (!gatewayApiToken || !isSameGatewayTarget(args.url)) return args;
   const rawHeaders = args.headers;
-  const headers =
-    rawHeaders && typeof rawHeaders === 'object' && !Array.isArray(rawHeaders)
-      ? { ...(rawHeaders as Record<string, unknown>) }
-      : {};
+  const headers = isRecord(rawHeaders)
+    ? { ...(rawHeaders as Record<string, unknown>) }
+    : {};
   for (const key of Object.keys(headers)) {
     if (key.toLowerCase() === 'authorization') delete headers[key];
   }
@@ -983,7 +982,7 @@ async function callGatewayMessageAction(
   let parsed: Record<string, unknown> | null = null;
   try {
     const maybe = JSON.parse(rawText) as unknown;
-    if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+    if (isRecord(maybe)) {
       parsed = maybe as Record<string, unknown>;
     }
   } catch {
@@ -1105,7 +1104,7 @@ async function callGatewaySchedulerTask(
   let parsed: Record<string, unknown> | null = null;
   try {
     const maybe = JSON.parse(rawText) as unknown;
-    if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+    if (isRecord(maybe)) {
       parsed = maybe as Record<string, unknown>;
     }
   } catch {
@@ -1175,7 +1174,7 @@ async function callGatewayPluginTool(
   let parsed: Record<string, unknown> | null = null;
   try {
     const maybe = JSON.parse(rawText) as unknown;
-    if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+    if (isRecord(maybe)) {
       parsed = maybe as Record<string, unknown>;
     }
   } catch {
@@ -1317,7 +1316,7 @@ async function callGatewayHttpRequest(
   let parsed: Record<string, unknown> | null = null;
   try {
     const maybe = JSON.parse(rawText) as unknown;
-    if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+    if (isRecord(maybe)) {
       parsed = maybe as Record<string, unknown>;
     }
   } catch {
@@ -1384,7 +1383,7 @@ async function callGatewaySecretInject(
   let parsed: Record<string, unknown> | null = null;
   try {
     const maybe = JSON.parse(rawText) as unknown;
-    if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+    if (isRecord(maybe)) {
       parsed = maybe as Record<string, unknown>;
     }
   } catch {
@@ -3317,10 +3316,7 @@ async function executeToolInternal(
           readStringValue(args.imagePath) ||
           readStringValue(args.file);
         const components =
-          Array.isArray(args.components) ||
-          (args.components &&
-            typeof args.components === 'object' &&
-            !Array.isArray(args.components))
+          Array.isArray(args.components) || isRecord(args.components)
             ? args.components
             : undefined;
         if (filePath) {

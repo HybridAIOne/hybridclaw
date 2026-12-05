@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { parseJsonObject } from '@hybridclaw/shared/json';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import {
   detectTwoFactorChallenge as detectSharedTwoFactorChallenge,
   TWO_FACTOR_MODALITIES,
@@ -251,12 +252,9 @@ function normalizeSuspendedSession(value: unknown): SuspendedSession | null {
   const createdAt = typeof raw.createdAt === 'number' ? raw.createdAt : NaN;
   const expiresAt = typeof raw.expiresAt === 'number' ? raw.expiresAt : NaN;
   const modality = isInteractionModality(raw.modality) ? raw.modality : null;
-  const frameSnapshot =
-    raw.frameSnapshot &&
-    typeof raw.frameSnapshot === 'object' &&
-    !Array.isArray(raw.frameSnapshot)
-      ? (raw.frameSnapshot as Record<string, unknown>)
-      : null;
+  const frameSnapshot = isRecord(raw.frameSnapshot)
+    ? (raw.frameSnapshot as Record<string, unknown>)
+    : null;
   const frameUrl =
     typeof frameSnapshot?.url === 'string' ? frameSnapshot.url.trim() : '';
 
@@ -283,12 +281,9 @@ function normalizeSuspendedSession(value: unknown): SuspendedSession | null {
     raw.status === 'expired'
       ? raw.status
       : 'pending';
-  const context =
-    raw.context &&
-    typeof raw.context === 'object' &&
-    !Array.isArray(raw.context)
-      ? (raw.context as SuspendedSessionContext)
-      : {};
+  const context = isRecord(raw.context)
+    ? (raw.context as SuspendedSessionContext)
+    : {};
 
   return {
     schemaVersion: 1,

@@ -4021,12 +4021,7 @@ function normalizeSecretRouteSecret(
 function isStoreSecretRouteSecret(
   secret: RuntimeHttpRequestAuthRuleSecret,
 ): secret is { source: 'store'; id: string } {
-  return (
-    typeof secret === 'object' &&
-    secret !== null &&
-    !Array.isArray(secret) &&
-    secret.source === 'store'
-  );
+  return isRecord(secret) && secret.source === 'store';
 }
 
 function formatRouteSecretLabel(
@@ -5249,23 +5244,17 @@ function redactGatewayAdminConfigSecrets(config: RuntimeConfig): RuntimeConfig {
 
 function preserveGatewayAdminEmailAccountPasswordRefs(config: RuntimeConfig) {
   const source = getRuntimeConfigSourceSnapshot();
-  const sourceEmail =
-    source.email &&
-    typeof source.email === 'object' &&
-    !Array.isArray(source.email)
-      ? (source.email as Record<string, unknown>)
-      : null;
+  const sourceEmail = isRecord(source.email)
+    ? (source.email as Record<string, unknown>)
+    : null;
   const sourceAccounts = Array.isArray(sourceEmail?.accounts)
     ? sourceEmail.accounts
     : [];
   for (let index = 0; index < sourceAccounts.length; index += 1) {
     const sourceAccount = sourceAccounts[index];
-    const password =
-      sourceAccount &&
-      typeof sourceAccount === 'object' &&
-      !Array.isArray(sourceAccount)
-        ? (sourceAccount as Record<string, unknown>).password
-        : null;
+    const password = isRecord(sourceAccount)
+      ? (sourceAccount as Record<string, unknown>).password
+      : null;
     if (!isSecretRefInput(password)) continue;
     const account = config.email.accounts[index];
     if (!account) continue;

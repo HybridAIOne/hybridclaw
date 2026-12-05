@@ -1095,10 +1095,9 @@ async function handleApiBrowserTool(
   const toolName = String(body.toolName || '').trim();
   const sessionId = normalizeGatewayBrowserSessionId(body.sessionId);
   const agentId = normalizeGatewayBrowserAgentId(body.agentId);
-  const args =
-    body.args && typeof body.args === 'object' && !Array.isArray(body.args)
-      ? (body.args as Record<string, unknown>)
-      : {};
+  const args = isRecord(body.args)
+    ? (body.args as Record<string, unknown>)
+    : {};
 
   if (toolName === 'browser_frame') {
     await sendGatewayBrowserFrame(res, sessionId, args);
@@ -4385,10 +4384,9 @@ async function handleApiPluginTool(
     sendJson(res, 400, { error: 'Missing `toolName` in request body.' });
     return;
   }
-  const args =
-    body.args && typeof body.args === 'object' && !Array.isArray(body.args)
-      ? (body.args as Record<string, unknown>)
-      : {};
+  const args = isRecord(body.args)
+    ? (body.args as Record<string, unknown>)
+    : {};
   try {
     const result = await runGatewayPluginTool({
       toolName,
@@ -4982,7 +4980,7 @@ function parseApiAdminSecretName(pathname: string): string | null {
 }
 
 function readAdminSecretBodyValue(body: unknown): unknown {
-  if (body && typeof body === 'object' && !Array.isArray(body)) {
+  if (isRecord(body)) {
     return (body as { value?: unknown }).value;
   }
   return undefined;
@@ -6973,12 +6971,9 @@ async function handleApiCreateInteractiveEscalation(
     if (!prompt) {
       throw new GatewayRequestError(400, 'Expected non-empty `prompt`.');
     }
-    const escalationTarget =
-      body.escalationTarget &&
-      typeof body.escalationTarget === 'object' &&
-      !Array.isArray(body.escalationTarget)
-        ? (body.escalationTarget as { channel: string; recipient: string })
-        : undefined;
+    const escalationTarget = isRecord(body.escalationTarget)
+      ? (body.escalationTarget as { channel: string; recipient: string })
+      : undefined;
     const userId =
       normalizeOptionalString(body.userId) ||
       escalationTarget?.recipient ||

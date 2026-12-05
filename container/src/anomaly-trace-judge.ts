@@ -1,4 +1,5 @@
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import type { ToolApprovalEvaluation } from './approval-policy.js';
 import {
   type AuxiliaryTaskContext,
@@ -78,9 +79,7 @@ function extractJsonObject(text: string): Record<string, unknown> {
   if (!trimmed) throw new Error('trace judge returned empty content');
   try {
     const parsed = JSON.parse(trimmed) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
+    return isRecord(parsed) ? (parsed as Record<string, unknown>) : {};
   } catch {
     // Continue with fenced/embedded JSON extraction.
   }
@@ -89,7 +88,7 @@ function extractJsonObject(text: string): Record<string, unknown> {
   if (fenced?.[1]) {
     try {
       const parsed = JSON.parse(fenced[1].trim()) as unknown;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      if (isRecord(parsed)) {
         return parsed as Record<string, unknown>;
       }
     } catch {
@@ -102,7 +101,7 @@ function extractJsonObject(text: string): Record<string, unknown> {
   if (start >= 0 && end > start) {
     try {
       const parsed = JSON.parse(trimmed.slice(start, end + 1)) as unknown;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      if (isRecord(parsed)) {
         return parsed as Record<string, unknown>;
       }
     } catch {

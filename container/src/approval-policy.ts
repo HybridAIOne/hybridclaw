@@ -56,7 +56,7 @@ import {
   normalizeNetworkPort,
   readNetworkPolicyState,
 } from '@hybridclaw/shared/network-policy';
-import { asRecord } from '@hybridclaw/shared/primitive-values';
+import { asRecord, isRecord } from '@hybridclaw/shared/primitive-values';
 import YAML from 'yaml';
 import {
   type ApprovalDirective,
@@ -1064,9 +1064,7 @@ function isExpectedJsonFieldType(
     case 'string':
       return typeof value === expectedType && value !== null;
     case 'object':
-      return (
-        typeof value === 'object' && value !== null && !Array.isArray(value)
-      );
+      return isRecord(value);
     default:
       return true;
   }
