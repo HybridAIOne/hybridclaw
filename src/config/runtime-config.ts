@@ -1,3 +1,9 @@
+import {
+  FLAVOUR_MODELS,
+  type FlavourConfig,
+  isClefModel,
+  normalizeFlavourConfig,
+} from '../routing/flavour-config.js';
 /**
  * Runtime configuration validates source data before making it active.
  * Startup reads compatible fields from newer schemas without persisting them.
@@ -494,6 +500,7 @@ export interface RuntimeRoutingConciergeConfig {
 }
 
 export interface RuntimeRoutingConfig extends ModelRoutingConfig {
+  flavours: FlavourConfig;
   maximumZone: ModelRoutingZone;
   evaluator: RoutingEvaluatorConfig;
   showRoutingInfo: boolean;
@@ -1928,6 +1935,7 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
     },
   },
   routing: {
+    flavours: FLAVOUR_MODELS,
     maximumZone: 'cloud',
     evaluator: DEFAULT_ROUTING_EVALUATOR,
     // Product default (2026-09-21): routing details are opt-in; telemetry stays enabled.
@@ -7420,6 +7428,7 @@ function normalizeRuntimeConfig(
     media: normalizeMediaConfig(rawMedia, DEFAULT_RUNTIME_CONFIG.media),
     routing: {
       ...modelRouting,
+      flavours: normalizeFlavourConfig(rawRouting.flavours),
       maximumZone: normalizeRoutingChoice(
         rawRouting.maximumZone,
         MODEL_ROUTING_ZONES,
@@ -8302,7 +8311,11 @@ function validateRoutingForSave(config: RuntimeConfig): void {
     routing.concierge.model,
     routing.concierge.comparisonModel,
   ]) {
-    const modelZone = getLocalClassifier(model) ? 'local' : zone(model);
+    const modelZone = getLocalClassifier(model)
+      ? 'local'
+      : isClefModel(model)
+        ? 'eu-provider'
+        : zone(model);
     if (
       model &&
       (modelZone === null ||

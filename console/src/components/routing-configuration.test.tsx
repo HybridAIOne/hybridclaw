@@ -629,3 +629,52 @@ it('offers an installed local decision router under local privacy without a JEV 
   fireEvent.change(live, { target: { value: 'local-decision/laya' } });
   expect((live as HTMLSelectElement).value).toBe('local-decision/laya');
 });
+
+it('edits an individual flavour with the custom ladder off and preserves concurrent changes', async () => {
+  const config = {
+    routing: { ...routing, enabled: false, tiers: [], defaultStart: '' },
+  };
+  mocks.fetch.mockResolvedValue({ config });
+  renderWithProviders(
+    <RoutingConfiguration
+      models={[
+        {
+          id: 'hybridai/melious/gemma-4-31b',
+          provider: 'hybridai',
+        } as ChatModel,
+      ]}
+    />,
+  );
+  fireEvent.change(await screen.findByLabelText('Flavour'), {
+    target: { value: 'eu' },
+  });
+  fireEvent.change(screen.getByLabelText('Routine model'), {
+    target: { value: 'hybridai/melious/gemma-4-31b' },
+  });
+  fireEvent.change(screen.getByLabelText('Decision model'), {
+    target: { value: 'melious/clef-flash' },
+  });
+  mocks.fetch.mockResolvedValue({
+    config: {
+      routing: {
+        ...config.routing,
+        flavours: { eu: { large: 'hybridai/melious/other' } },
+      },
+    },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save routing' }));
+  await waitFor(() =>
+    expect(mocks.save).toHaveBeenCalledWith('test-token', {
+      routing: {
+        ...config.routing,
+        flavours: {
+          eu: {
+            large: 'hybridai/melious/other',
+            small: 'hybridai/melious/gemma-4-31b',
+            classifier: 'melious/clef-flash',
+          },
+        },
+      },
+    }),
+  );
+});
