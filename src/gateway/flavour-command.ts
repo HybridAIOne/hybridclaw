@@ -12,15 +12,15 @@ import {
   upsertRegisteredAgent,
 } from '../agents/agent-registry.js';
 import { HYBRIDAI_MODEL } from '../config/config.js';
+import { getRuntimeConfig } from '../config/runtime-config.js';
 import { updateSessionModel } from '../memory/sessions.js';
 import { refreshAvailableModelCatalogs } from '../providers/model-catalog.js';
 import {
-  FLAVOUR_MODELS,
+  FLAVOUR_ANCHORS,
   FLAVOURS,
   type Flavour,
-  flavourOf,
-  isFlavourModelOffered,
-} from '../routing/flavours.js';
+} from '../routing/flavour-config.js';
+import { flavourOf, isFlavourModelOffered } from '../routing/flavours.js';
 import type { Session } from '../types/session.js';
 import {
   badCommand,
@@ -40,7 +40,7 @@ const USAGE =
 async function availableFlavours(): Promise<Flavour[]> {
   await refreshAvailableModelCatalogs({ includeHybridAI: true });
   return FLAVOURS.filter((flavour) =>
-    isFlavourModelOffered(FLAVOUR_MODELS[flavour].large),
+    isFlavourModelOffered(getRuntimeConfig().routing.flavours[flavour].large),
   );
 }
 
@@ -48,9 +48,12 @@ async function answer(
   agentId: string,
   json: boolean,
 ): Promise<GatewayCommandResult> {
-  const model =
+  const preference =
     resolveAgentModel(getStoredAgentConfig(agentId)) || HYBRIDAI_MODEL;
-  const flavour = flavourOf(model, agentId);
+  const flavour = flavourOf(preference, agentId);
+  const model = flavour
+    ? getRuntimeConfig().routing.flavours[flavour].large
+    : preference;
   if (json) {
     const available = await availableFlavours();
     return plainCommand(
@@ -82,12 +85,12 @@ export async function handleFlavourCommand(
   if (!(await availableFlavours()).includes(flavour)) {
     return badCommand(
       'Flavour',
-      `${FLAVOUR_MODELS[flavour].large} isn't offered by HybridAI yet, so the agent stays as it is.`,
+      `${getRuntimeConfig().routing.flavours[flavour].large} isn't offered by HybridAI yet, so the agent stays as it is.`,
     );
   }
   upsertRegisteredAgent({
     ...(getStoredAgentConfig(agentId) ?? { id: agentId }),
-    model: FLAVOUR_MODELS[flavour].large,
+    model: FLAVOUR_ANCHORS[flavour],
   });
   // This chat follows right away; a model pinned here would otherwise win.
   updateSessionModel(session.id, null);

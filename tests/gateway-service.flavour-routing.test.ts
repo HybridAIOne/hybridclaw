@@ -20,16 +20,51 @@ async function fixture() {
   ]);
   const freeOnly = new Set<string>();
   const classify = vi.fn((_model: string, _task: string) => '{"tier":"small"}');
+  const decide = vi.fn((_model: string) => 0.96);
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url, init) => {
       if (String(url).endsWith('/models'))
         return Response.json({
-          data: models.map((id) => ({ id, hy_free_only: freeOnly.has(id) })),
+          data: models.map((id) => ({
+            id,
+            hy_free_only: freeOnly.has(id),
+            reasoning_efforts: id.endsWith('qwen3.8-27b')
+              ? ['none', 'high']
+              : [],
+          })),
         });
+      if (String(url).endsWith('/v1/decisions')) {
+        const { model, questions, input } = JSON.parse(init.body);
+        expect(init.headers.Authorization).toBe('Bearer synthetic-key');
+        expect(
+          questions[0].choices.map((choice: { value: string }) => choice.value),
+        ).toEqual(['small', 'large']);
+        expect(input).toBe('List public events.');
+        const confidence = decide(model);
+        return Response.json({
+          model,
+          answers: [
+            {
+              name: 'tier',
+              type: 'choice',
+              choice: 'small',
+              confidence,
+              probabilities: [
+                { value: 'small', probability: confidence },
+                { value: 'large', probability: 1 - confidence },
+              ],
+            },
+          ],
+          usage: { input_tokens: 77, output_tokens: 0, total_tokens: 77 },
+        });
+      }
       if (String(url).endsWith('/chat/completions')) {
         const body = JSON.parse(init.body);
         expect(body.messages).toHaveLength(2);
+        expect(body.reasoning_effort).toBe(
+          body.model.endsWith('qwen3.8-27b') ? 'none' : undefined,
+        );
         expect(init.headers['X-HybridClaw-Model-Selection']).toBe('routed');
         return Response.json({
           choices: [
@@ -80,6 +115,7 @@ async function fixture() {
   return {
     FLAVOUR_MODELS,
     freeOnly,
+    decide,
     models,
     classify,
     db,
@@ -255,4 +291,77 @@ test('scheduled jobs respect an operator ladder and refuse a pin outside its pri
   );
   expect(run).toHaveBeenCalledTimes(1);
   expect(classify).toHaveBeenCalledTimes(1);
+});
+
+test('a saved EU preference uses configured models, accounts for Clef and preserves quality on uncertainty', async () => {
+  const {
+    updateRuntimeConfig,
+    upsertRegisteredAgent,
+    models,
+    decide,
+    classify,
+    send,
+  } = await fixture();
+  const routine = 'hybridai/melious/gemma-4-31b';
+  const difficult = 'hybridai/melious/qwen3.8-27b';
+  models.push(routine);
+  upsertRegisteredAgent({ id: 'hy', model: 'hybridai/melious/glm-5.3-flash' });
+  for (const classifier of ['melious/clef', 'melious/clef-flash'] as const) {
+    updateRuntimeConfig((draft) => {
+      draft.routing.flavours.eu = {
+        small: routine,
+        large: difficult,
+        classifier,
+      };
+    });
+    const result = await send('List public events.');
+    expect(result.model).toBe(routine);
+    expect(decide).toHaveBeenLastCalledWith(classifier);
+    expect(result.routingTrace?.attempts).toContainEqual(
+      expect.objectContaining({
+        model: classifier,
+        kind: 'auxiliary',
+        inputTokens: 77,
+        outputTokens: 0,
+      }),
+    );
+    decide.mockReturnValueOnce(0.55);
+    expect((await send('List public events.')).model).toBe(difficult);
+    expect((await send('Summarize private correspondence.')).model).toBe(
+      difficult,
+    );
+  }
+  updateRuntimeConfig((draft) => {
+    draft.routing.flavours.eu.small = difficult;
+  });
+  expect((await send('List public events.')).model).toBe(difficult);
+  expect(decide).toHaveBeenCalledTimes(4);
+  expect(classify).not.toHaveBeenCalled();
+});
+
+test('Qwen can classify and execute routine EU work using its advertised non-reasoning mode for the decision', async () => {
+  const { updateRuntimeConfig, upsertRegisteredAgent, send, classify } =
+    await fixture();
+  const qwen = 'hybridai/melious/qwen3.8-27b';
+  upsertRegisteredAgent({ id: 'hy', model: 'hybridai/melious/glm-5.3-flash' });
+  updateRuntimeConfig((draft) => {
+    draft.routing.flavours.eu = {
+      small: qwen,
+      large: 'hybridai/melious/glm-5.3-flash',
+      classifier: 'small',
+    };
+  });
+  expect((await send('List public events.')).model).toBe(qwen);
+  expect(classify).toHaveBeenCalledOnce();
+});
+
+test('the EU flavour rejects out-of-family execution models and decision-only models on save', async () => {
+  const { updateRuntimeConfig } = await fixture();
+  for (const id of ['hybridai/gpt-6-luna', 'hybridai/melious/clef']) {
+    expect(() =>
+      updateRuntimeConfig((draft) => {
+        draft.routing.flavours.eu.small = id;
+      }),
+    ).toThrow('routing.flavours.eu.small');
+  }
 });

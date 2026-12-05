@@ -630,6 +630,14 @@ function resolveDiscoveredPricing(model: string): {
   cacheRead?: number | null;
   cacheWrite?: number | null;
 } {
+  // Hosted decision rates are input-only (EUR per million, December 2026).
+  if (model === 'melious/clef' || model === 'melious/clef-flash') {
+    const price = model === 'melious/clef' ? 0.22 : 0.033;
+    return {
+      input: (price * MODEL_METADATA_USD_TO_EUR.usdPerEur) / 1_000_000,
+      output: 0,
+    };
+  }
   // TypeSafe published pricing, verified 2026-09-21: $0.042/M input, free output.
   // https://typesafe.ai/blog/introducing-system-one-models-and-jev
   if (/^jev\/jev-(latest|1\.13(?:\.\d+)?)$/.test(model)) {
