@@ -32,7 +32,12 @@ import {
   type DiscoveredModelPricingUsdPerToken,
   readDiscoveredModelPricingUsdPerToken,
 } from './pricing-discovery.js';
-import { createDiscoveryStore, isRecord, normalizeBaseUrl } from './utils.js';
+import {
+  createDiscoveryStore,
+  isRecord,
+  normalizeBaseUrl,
+  readModelListEntries,
+} from './utils.js';
 
 const HYBRIDAI_DISCOVERY_PATHS = ['/models', '/v1/models'] as const;
 const HYBRIDAI_ERROR_MESSAGE_MAX_CHARS = 200;
@@ -192,18 +197,6 @@ async function readHybridAIErrorResponse(response: Response): Promise<string> {
   } catch {
     return sanitizeHybridAIErrorMessage(text) || `HTTP ${response.status}`;
   }
-}
-
-function getDiscoveryEntries(payload: unknown): unknown[] {
-  // Observed HybridAI discovery responses in
-  // tests/model-catalog.test.ts and tests/gateway-status.test.ts use
-  // `{ data: [...] }`. Keep the bare-array and `{ models: [...] }` branches as
-  // compatibility shims for older or self-hosted deployments that may not wrap
-  // entries the same way.
-  if (Array.isArray(payload)) return payload;
-  if (isRecord(payload) && Array.isArray(payload.data)) return payload.data;
-  if (isRecord(payload) && Array.isArray(payload.models)) return payload.models;
-  return [];
 }
 
 interface HybridAIModelKeyLookup {
@@ -402,7 +395,7 @@ export function createHybridAIDiscoveryStore(): HybridAIDiscoveryStore {
     const reasoningEffortsByModel = new Map<string, ReasoningEffort[]>();
     const adaptiveThinkingByModel = new Map<string, boolean>();
 
-    for (const entry of getDiscoveryEntries(payload)) {
+    for (const entry of readModelListEntries(payload)) {
       if (!isRecord(entry)) continue;
       const normalized = readModelId(entry);
       if (!normalized) continue;
