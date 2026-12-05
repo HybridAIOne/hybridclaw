@@ -7,7 +7,6 @@ import {
   type AppKind,
   type AppPublication,
   type AppSummary,
-  appViewUrl,
   createAppPublication,
   deleteApp,
   downloadAppTeamsManifest,
@@ -15,6 +14,7 @@ import {
   fetchAppPublications,
   fetchApps,
   revokeAppPublication,
+  submitAppView,
   updateApp,
 } from '../api/apps';
 import { fetchMSTeamsTabStatus } from '../api/client';
@@ -1193,15 +1193,16 @@ function AppViewer(props: {
               </button>
             ) : null}
             {app && props.token ? (
-              <a
+              <button
+                type="button"
                 className={styles.secondaryButton}
-                href={appViewUrl(app.id, props.token)}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  submitAppView(app.id, props.token, '_blank');
+                }}
               >
                 Open in new tab ↗
-              </a>
+              </button>
             ) : null}
             <DialogClose
               className={styles.secondaryButton}
