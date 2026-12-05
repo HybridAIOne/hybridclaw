@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { errorMessage } from '@hybridclaw/shared/errors';
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import {
+  isRecord,
+  readNullableString,
+} from '@hybridclaw/shared/primitive-values';
 import { parse as parseYaml } from 'yaml';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 
@@ -77,18 +80,12 @@ function asEntries(raw: unknown): RawEntry[] {
   );
 }
 
-function asNonEmptyString(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed ? trimmed : null;
-}
-
 function asAliasList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const result: string[] = [];
   for (const entry of value) {
-    const normalized = asNonEmptyString(entry);
+    const normalized = readNullableString(entry);
     if (!normalized) continue;
     const key = normalized.toLowerCase();
     if (seen.has(key)) continue;
@@ -104,9 +101,9 @@ function buildLiteralRule(
   index: number,
 ): ConfidentialRule | null {
   const primary =
-    asNonEmptyString(entry.name) ||
-    asNonEmptyString(entry.label) ||
-    asNonEmptyString(entry.term);
+    readNullableString(entry.name) ||
+    readNullableString(entry.label) ||
+    readNullableString(entry.term);
   if (!primary) return null;
   const aliases = asAliasList(entry.aliases);
   return {
@@ -125,8 +122,8 @@ function buildPatternRule(
   index: number,
 ): ConfidentialRule | null {
   const label =
-    asNonEmptyString(entry.name) || asNonEmptyString(entry.label) || null;
-  const regexSource = asNonEmptyString(entry.regex);
+    readNullableString(entry.name) || readNullableString(entry.label) || null;
+  const regexSource = readNullableString(entry.regex);
   if (!label || !regexSource) return null;
   const caseInsensitive =
     entry.case_insensitive === true || entry.caseInsensitive === true;

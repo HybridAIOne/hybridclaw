@@ -3,7 +3,10 @@
  * command preview. This projection never changes approval scope or execution.
  * Credentials and attachment bytes are not part of the review transport.
  */
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import {
+  isRecord,
+  readOptionalString,
+} from '@hybridclaw/shared/primitive-values';
 import {
   INBOX_CLEANUP_TOOL,
   inboxCleanupReview,
@@ -59,16 +62,12 @@ const MESSAGE_TARGET_KEYS = [
 ] as const;
 const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 
-function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-}
-
 /** Who a message-tool call names; none means the current conversation. */
 export function messageToolTarget(
   args: Record<string, unknown>,
 ): string | undefined {
   for (const key of MESSAGE_TARGET_KEYS) {
-    const value = stringValue(args[key]);
+    const value = readOptionalString(args[key]);
     if (value) return value;
   }
   return undefined;
@@ -88,7 +87,7 @@ export function messageToolOutsideTarget(
 ): string | undefined {
   const current = currentChannelId ? channelKey(currentChannelId) : undefined;
   for (const key of MESSAGE_TARGET_KEYS) {
-    const value = stringValue(args[key]);
+    const value = readOptionalString(args[key]);
     if (value && channelKey(value) !== current) return value;
   }
   return undefined;
@@ -104,7 +103,7 @@ export function messageToolEmailTarget(
 
 function stringList(value: unknown): string[] | undefined {
   const list = (Array.isArray(value) ? value : [value])
-    .map(stringValue)
+    .map(readOptionalString)
     .filter((item): item is string => Boolean(item));
   return list.length ? list : undefined;
 }
@@ -114,16 +113,18 @@ function stringList(value: unknown): string[] | undefined {
 function messageEmailReview(
   args: Record<string, unknown>,
 ): Record<string, unknown> | undefined {
-  if (stringValue(args.action)?.toLowerCase() !== 'send') return undefined;
+  if (readOptionalString(args.action)?.toLowerCase() !== 'send')
+    return undefined;
   const to = messageToolEmailTarget(args);
   if (!to) return undefined;
-  const subject = stringValue(args.subject) ?? stringValue(args.title);
+  const subject =
+    readOptionalString(args.subject) ?? readOptionalString(args.title);
   const body =
-    stringValue(args.content) ??
-    stringValue(args.text) ??
-    stringValue(args.message);
+    readOptionalString(args.content) ??
+    readOptionalString(args.text) ??
+    readOptionalString(args.message);
   const file = ['filePath', 'attachmentPath', 'mediaPath', 'imagePath', 'file']
-    .map((key) => stringValue(args[key]))
+    .map((key) => readOptionalString(args[key]))
     .find(Boolean);
   const cc = stringList(args.cc);
   const bcc = stringList(args.bcc);
@@ -233,7 +234,9 @@ export function approvalReviewArguments(
     // description travels beside it, labelled, so a card can word its own ask.
     try {
       const args: unknown = JSON.parse(argsJson);
-      const command = isRecord(args) ? stringValue(args.command) : undefined;
+      const command = isRecord(args)
+        ? readOptionalString(args.command)
+        : undefined;
       return command
         ? bounded({ command, ...(description ? { description } : {}) })
         : undefined;

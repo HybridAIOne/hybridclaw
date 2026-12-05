@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
-import { readString } from '@hybridclaw/shared/primitive-values';
+import {
+  readFiniteNumber,
+  readString,
+} from '@hybridclaw/shared/primitive-values';
 import YAML from 'yaml';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import {
@@ -494,15 +497,6 @@ function parseAuthProfiles(
   return Object.fromEntries(
     Object.entries(profiles).filter(([, value]) => isRecord(value)),
   ) as Record<string, Record<string, unknown>>;
-}
-
-function maybeReadNumber(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return null;
 }
 
 function clampInteger(value: number, min: number, max: number): number {
@@ -1481,12 +1475,12 @@ const openClawAdapter: SourceAdapter = {
       draft.web.search.provider = searchProvider;
       webSearchDetails.provider = searchProvider;
     }
-    const searchMaxResults = maybeReadNumber(search.maxResults);
+    const searchMaxResults = readFiniteNumber(search.maxResults);
     if (searchMaxResults !== null) {
       draft.web.search.defaultCount = clampInteger(searchMaxResults, 1, 10);
       webSearchDetails.defaultCount = draft.web.search.defaultCount;
     }
-    const searchCacheTtlMinutes = maybeReadNumber(search.cacheTtlMinutes);
+    const searchCacheTtlMinutes = readFiniteNumber(search.cacheTtlMinutes);
     if (searchCacheTtlMinutes !== null) {
       draft.web.search.cacheTtlMinutes = Math.max(
         0,
@@ -1572,7 +1566,7 @@ const openClawAdapter: SourceAdapter = {
       draft.discord.prefix = prefix;
       discordChanges.prefix = prefix;
     }
-    const discordTextChunkLimit = maybeReadNumber(discord.textChunkLimit);
+    const discordTextChunkLimit = readFiniteNumber(discord.textChunkLimit);
     if (discordTextChunkLimit !== null) {
       draft.discord.textChunkLimit = Math.max(
         1,

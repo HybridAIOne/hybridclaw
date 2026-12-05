@@ -28,7 +28,7 @@ import {
   buildMcpServerNamespaces,
   sanitizeMcpToolSegment,
 } from '@hybridclaw/shared/mcp-tool-namespaces';
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import { isRecord, toTrimmedString } from '@hybridclaw/shared/primitive-values';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import {
@@ -150,10 +150,6 @@ function isAnsweredByServer(error: unknown): boolean {
     error.code !== ErrorCode.ConnectionClosed &&
     error.code !== ErrorCode.RequestTimeout
   );
-}
-
-function normalizeText(value: unknown): string {
-  return String(value || '').trim();
 }
 
 function buildNamespacedToolName(
@@ -494,7 +490,7 @@ export class McpClientManager {
   ) {
     switch (config.transport) {
       case 'stdio': {
-        const command = normalizeText(config.command);
+        const command = toTrimmedString(config.command);
         if (!command) {
           throw new Error(`MCP server ${name} requires a command for stdio`);
         }
@@ -510,7 +506,7 @@ export class McpClientManager {
         });
       }
       case 'http': {
-        const url = normalizeText(config.url);
+        const url = toTrimmedString(config.url);
         if (!url) {
           throw new Error(`MCP server ${name} requires a URL for http`);
         }
@@ -519,7 +515,7 @@ export class McpClientManager {
         });
       }
       case 'sse': {
-        const url = normalizeText(config.url);
+        const url = toTrimmedString(config.url);
         if (!url) {
           throw new Error(`MCP server ${name} requires a URL for sse`);
         }
@@ -632,8 +628,8 @@ export class McpClientManager {
         seenNames,
       );
       const rawSchema = isRecord(tool.inputSchema) ? tool.inputSchema : {};
-      const description = normalizeText(tool.description)
-        ? `[MCP ${serverName}] ${normalizeText(tool.description)}`
+      const description = toTrimmedString(tool.description)
+        ? `[MCP ${serverName}] ${toTrimmedString(tool.description)}`
         : `[MCP ${serverName}] Tool ${tool.name}`;
       return {
         serverName,

@@ -8,7 +8,7 @@ import { deflateRawSync } from 'node:zlib';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   readFiniteNumberOr,
-  readString as readStringValue,
+  readString,
 } from '@hybridclaw/shared/primitive-values';
 import {
   resolveWorkspacePath,
@@ -132,11 +132,11 @@ const MERMAID_HEADERS: Record<MermaidDiagramType, RegExp> = {
 };
 
 function readSourceValue(args: Record<string, unknown>): string {
-  return readStringValue(args.source);
+  return readString(args.source);
 }
 
 function normalizeFormat(value: unknown): DiagramFormat {
-  const raw = readStringValue(value).toLowerCase();
+  const raw = readString(value).toLowerCase();
   if (
     raw === 'plantuml' ||
     raw === 'graphviz' ||
@@ -152,14 +152,14 @@ function normalizeRenderTarget(
   value: unknown,
   format: DiagramFormat,
 ): DiagramRenderTarget {
-  const raw = readStringValue(value).toLowerCase();
+  const raw = readString(value).toLowerCase();
   if (raw === 'png' || raw === 'pdf' || raw === 'none') return raw;
   if (raw === 'svg') return 'svg';
   return format === 'excalidraw' ? 'none' : 'svg';
 }
 
 function normalizeDiagramType(value: unknown, description = ''): DiagramType {
-  const raw = readStringValue(value).toLowerCase().replace(/_/g, '-');
+  const raw = readString(value).toLowerCase().replace(/_/g, '-');
   if (
     raw === 'sequence' ||
     raw === 'flowchart' ||
@@ -528,7 +528,7 @@ function appendInstructionAnnotation(
 }
 
 function readArtifactRef(args: Record<string, unknown>): string {
-  return readStringValue(args.artifact_ref);
+  return readString(args.artifact_ref);
 }
 
 function resolveLoadedSource(
@@ -586,8 +586,8 @@ function normalizeRequest(
   args: Record<string, unknown>,
   action: DiagramAction,
 ): NormalizedDiagramRequest {
-  const description = readStringValue(args.description);
-  const instructions = readStringValue(args.instructions);
+  const description = readString(args.description);
+  const instructions = readString(args.instructions);
   const format = normalizeFormat(args.format);
   const sourceFromArgs = readSourceValue(args);
   const artifactRef = readArtifactRef(args);
@@ -675,7 +675,7 @@ function readNumber(value: unknown, fallback: number): number {
 }
 
 function readElementColor(value: unknown, fallback: string): string {
-  const color = readStringValue(value);
+  const color = readString(value);
   return color && color !== 'transparent' ? color : fallback;
 }
 
@@ -711,9 +711,9 @@ function renderExcalidrawSvg(source: string): Buffer {
       const elementHeight = Math.max(1, readNumber(element.height, 60));
       const stroke = readElementColor(element.strokeColor, '#1e1e1e');
       const fill = readElementColor(element.backgroundColor, 'none');
-      const type = readStringValue(element.type);
+      const type = readString(element.type);
       if (type === 'text') {
-        const text = readStringValue(element.text || element.originalText);
+        const text = readString(element.text || element.originalText);
         const fontSize = readNumber(element.fontSize, 20);
         return text
           .split(/\r?\n/)
@@ -942,8 +942,8 @@ async function renderPlantUml(
     throw new Error('PlantUML rendering supports svg or png.');
   }
   const baseUrl =
-    readStringValue(process.env.HYBRIDCLAW_PLANTUML_SERVER_URL) ||
-    readStringValue(process.env.PLANTUML_SERVER_URL);
+    readString(process.env.HYBRIDCLAW_PLANTUML_SERVER_URL) ||
+    readString(process.env.PLANTUML_SERVER_URL);
   if (!baseUrl) {
     if (target === 'svg') {
       return {
