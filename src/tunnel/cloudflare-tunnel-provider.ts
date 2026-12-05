@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { recordAuditEvent as defaultRecordAuditEvent } from '../audit/audit-events.js';
 import { readStoredRuntimeSecret } from '../security/runtime-secrets.js';
 import {
@@ -25,7 +26,6 @@ import {
 } from './tunnel-provider.js';
 import {
   DEFAULT_TUNNEL_AUDIT_SESSION_ID,
-  errorMessage,
   makeTunnelRunId,
   normalizeDurationMs,
   normalizeHealthCheckPath,

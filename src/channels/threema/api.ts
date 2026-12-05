@@ -1,3 +1,4 @@
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import type { ParsedThreemaTarget } from './target.js';
 
 const DEFAULT_THREEMA_API_BASE_URL = 'https://msgapi.threema.ch';
@@ -11,10 +12,6 @@ export class ThreemaApiError extends Error {
     super(`Threema Gateway ${endpoint} failed (${statusCode}): ${description}`);
     this.name = 'ThreemaApiError';
   }
-}
-
-function trimTrailingSlashes(value: string): string {
-  return value.replace(/\/+$/, '');
 }
 
 function isLocalThreemaApiHost(hostname: string): boolean {
@@ -37,9 +34,9 @@ export function normalizeThreemaApiBaseUrl(value?: string | null): string {
         'Threema API base URL must use https unless it points to localhost.',
       );
     }
-    return trimTrailingSlashes(url.toString());
+    return normalizeBaseUrl(url.toString());
   }
-  return trimTrailingSlashes(`https://${trimmed}`);
+  return normalizeBaseUrl(`https://${trimmed}`);
 }
 
 function appendRecipient(

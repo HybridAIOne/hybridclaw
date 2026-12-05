@@ -4,6 +4,7 @@
  * models; tool permissions and provider credentials remain separate boundaries.
  */
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { HYBRIDAI_MODEL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { logger } from '../logger.js';
@@ -205,10 +206,6 @@ function estimateModelUnitCostUsd(
   const input = pricing.input ?? pricing.output ?? 0;
   const output = pricing.output ?? pricing.input ?? 0;
   return input + output;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function hasModelPrefix(model: string, prefix: string): boolean {

@@ -21,6 +21,8 @@ import { getAuditSessionDir, getAuditWirePath } from './audit-paths.js';
 
 export { getAuditSessionDir, getAuditWirePath } from './audit-paths.js';
 
+import { parseJsonObject } from '@hybridclaw/shared/json';
+
 export const AUDIT_PROTOCOL_VERSION = '2.0';
 const WIRE_FILE_NAME = 'wire.jsonl';
 const FALLBACK_PREV_HASH = 'GENESIS';
@@ -508,22 +510,9 @@ export function verifyAuditSessionChain(sessionId: string): AuditVerifyResult {
   };
 }
 
-export function truncateAuditText(value: string, maxChars = 280): string {
-  const normalized = value.replace(/\s+/g, ' ').trim();
-  if (normalized.length <= maxChars) return normalized;
-  return `${normalized.slice(0, maxChars)}...`;
-}
-
-export function parseJsonObject(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-    return {};
-  } catch {
-    return {};
-  }
+/** An audit row's JSON payload; `{}` when it is missing or not an object. */
+export function parseAuditPayload(raw: string): Record<string, unknown> {
+  return parseJsonObject(raw) ?? {};
 }
 
 export function readAuditString(

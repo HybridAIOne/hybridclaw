@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   readStoredRuntimeSecret,
   runtimeSecretsPath,
@@ -410,15 +410,10 @@ export function getGoogleAuthStatus(): {
   };
 }
 
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error || '');
-}
-
 export function getGoogleWorkspaceRuntimeEnvRecoveryHint(
   error: unknown,
 ): string {
-  const message = getErrorMessage(error);
+  const message = errorMessage(error);
   if (message.includes('invalid_grant')) {
     return 'Stored Google OAuth refresh token is expired or revoked. Run `hybridclaw auth login google --account <email>` to re-authorize Google, include `--client-id` and `--client-secret` if they are not already stored, complete the browser consent flow, then retry the request. Do not pass `--refresh-token`; unset `GOOGLE_OAUTH_REFRESH_TOKEN` first if it is exported.';
   }

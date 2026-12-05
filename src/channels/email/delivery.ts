@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { marked } from 'marked';
 import type { Transporter } from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
@@ -7,7 +8,6 @@ import sanitizeHtml from 'sanitize-html';
 import { EMAIL_TEXT_CHUNK_LIMIT } from '../../config/config.js';
 import { logger } from '../../logger.js';
 import { chunkMessage } from '../../memory/chunk.js';
-import { sleep } from '../../utils/sleep.js';
 import { DEFAULT_EMAIL_SUBJECT } from './constants.js';
 import { extractInlineEmailSubject } from './inline-subject.js';
 import {

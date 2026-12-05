@@ -10,6 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ExecutionDeadline } from '@hybridclaw/contracts/agent-io';
 import type { FileWriteGuardContext } from '@hybridclaw/shared/file-write-guard';
+import { truncateInline } from '@hybridclaw/shared/text';
 import type { WorkspaceOverrides } from '../agent/executor-types.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { normalizeHybridAIModelForRuntime } from '../providers/model-names.js';
@@ -22,7 +23,6 @@ import type {
   DelegationSideEffect,
   DelegationTaskSpec,
 } from '../types/side-effects.js';
-import { abbreviateForUser } from './gateway-formatting.js';
 
 const MAX_DELEGATION_TASKS = 6;
 
@@ -286,7 +286,7 @@ export function renderDelegationTaskTitle(
     ?.replace(/\s+/g, ' ')
     .replace(/[.:;,\s]+$/, '')
     .trim();
-  if (promptTitle) return abbreviateForUser(promptTitle, 72);
+  if (promptTitle) return truncateInline(promptTitle, 72);
   if (mode === 'chain') return `step ${index + 1}/${total}`;
   if (mode === 'parallel') return `task ${index + 1}/${total}`;
   return 'task';

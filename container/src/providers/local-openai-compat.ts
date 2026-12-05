@@ -9,6 +9,7 @@
 
 import { createHash } from 'node:crypto';
 import { ProviderReasoningReplaySchema } from '@hybridclaw/contracts/agent-io';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { chatContentText } from '@hybridclaw/shared/message-text';
 import { resolveModelBehavior } from '@hybridclaw/shared/model-behavior';
 import { isRecord } from '@hybridclaw/shared/primitive-values';
@@ -70,12 +71,6 @@ function buildHeaders(apiKey: string): Record<string, string> {
     headers.Authorization = `Bearer ${String(apiKey).trim()}`;
   }
   return headers;
-}
-
-function normalizeBaseUrl(baseUrl: string): string {
-  return String(baseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
 }
 
 function isMistralCompatModel(

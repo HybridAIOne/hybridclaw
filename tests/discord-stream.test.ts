@@ -22,7 +22,7 @@ async function importFreshStream() {
   vi.doMock('../src/channels/discord/human-delay.js', () => ({
     getHumanDelayMs,
   }));
-  vi.doMock('../src/utils/sleep.js', () => ({
+  vi.doMock('@hybridclaw/shared/sleep', () => ({
     sleep,
   }));
   vi.doMock('../src/logger.ts', () => ({
@@ -55,7 +55,7 @@ afterEach(() => {
   vi.doUnmock('../src/config/config.ts');
   vi.doUnmock('../src/memory/chunk.js');
   vi.doUnmock('../src/channels/discord/human-delay.js');
-  vi.doUnmock('../src/utils/sleep.js');
+  vi.doUnmock('@hybridclaw/shared/sleep');
   vi.doUnmock('../src/logger.ts');
   vi.doUnmock('../src/channels/discord/transport-errors.js');
   vi.resetModules();

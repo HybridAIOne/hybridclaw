@@ -4,6 +4,7 @@
  * Known text-only models use fallback. Skills Hub does not control the classifier.
  */
 
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { stripAdaptiveThinkingBehavior } from '@hybridclaw/shared/model-behavior';
 import {
   DEFAULT_COMPRESSION_MAX_TOKENS,
@@ -134,10 +135,6 @@ function getSelectedTaskModel(task: AuxiliaryTask): string {
 
 function selectFirstNonEmpty(values: string[]): string | undefined {
   return values.find((value) => value.trim())?.trim();
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 export function resolveDefaultAuxiliaryModelForProvider(

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { escapeRegExp } from '@hybridclaw/shared/regex';
 import {
-  parseJsonObject,
+  parseAuditPayload,
   readAuditBoolean as readBoolean,
   readAuditNumber as readNumber,
   readAuditString as readString,
@@ -877,7 +877,7 @@ function buildTraceSystemPrompts(turns: TurnGroup[]): {
   for (const turn of turns) {
     const agentStart = summarizeTurnRows(turn.rows).agentStart;
     if (!agentStart) continue;
-    const agentStartPayload = parseJsonObject(agentStart.payload);
+    const agentStartPayload = parseAuditPayload(agentStart.payload);
     const systemPrompt = readString(agentStartPayload, 'systemPrompt');
     if (!systemPrompt) continue;
     const promptHash = traceSystemPromptHash(systemPrompt);
@@ -890,7 +890,7 @@ function buildTraceSystemPrompts(turns: TurnGroup[]): {
 function readTurnDynamicContext(summary: TurnRowSummary): string | null {
   const agentStart = summary.agentStart;
   if (!agentStart) return null;
-  const agentStartPayload = parseJsonObject(agentStart.payload);
+  const agentStartPayload = parseAuditPayload(agentStart.payload);
   const content = agentStartPayload.dynamicContext;
   return typeof content === 'string' && content.trim() ? content : null;
 }
@@ -899,7 +899,7 @@ function buildUserTraceStep(
   turn: TurnGroup,
   stepIndex: number,
 ): Record<string, unknown> | null {
-  const turnStartPayload = parseJsonObject(turn.turnStart.payload);
+  const turnStartPayload = parseAuditPayload(turn.turnStart.payload);
   const userInput =
     readString(turnStartPayload, 'userInput') ||
     readString(turnStartPayload, 'rawUserInput');
@@ -917,7 +917,7 @@ function buildToolResultByCallId(
 ): Map<string, ToolResultSummary> {
   const resultByToolCallId = new Map<string, ToolResultSummary>();
   for (const row of toolResultRows) {
-    const payload = parseJsonObject(row.payload);
+    const payload = parseAuditPayload(row.payload);
     const toolCallId = readString(payload, 'toolCallId');
     if (!toolCallId) continue;
     resultByToolCallId.set(toolCallId, {
@@ -934,7 +934,7 @@ function buildToolCallTraceEntries(
   resultByToolCallId: Map<string, ToolResultSummary>,
 ): Array<Record<string, unknown>> {
   return toolCallRows.map((row) => {
-    const payload = parseJsonObject(row.payload);
+    const payload = parseAuditPayload(row.payload);
     const toolCallId =
       readString(payload, 'toolCallId') || `${turn.runId}:tool`;
     const result = resultByToolCallId.get(toolCallId);
@@ -952,7 +952,7 @@ function buildObservationTraceEntries(
   toolResultRows: StructuredAuditEntry[],
 ): Array<Record<string, unknown>> {
   return toolResultRows.map((row) => {
-    const payload = parseJsonObject(row.payload);
+    const payload = parseAuditPayload(row.payload);
     const resultSummary =
       readString(payload, 'resultFull') ||
       readString(payload, 'resultPreview') ||
@@ -972,7 +972,7 @@ function readTurnModelId(
   fallbackModel: string,
 ): string {
   const agentStartPayload = summary.agentStart
-    ? parseJsonObject(summary.agentStart.payload)
+    ? parseAuditPayload(summary.agentStart.payload)
     : null;
   return (
     formatModelForDisplay(
@@ -985,14 +985,14 @@ function readTurnTokenUsage(
   summary: TurnRowSummary,
 ): Record<string, number> | undefined {
   const usagePayload = summary.usageRow
-    ? parseJsonObject(summary.usageRow.payload)
+    ? parseAuditPayload(summary.usageRow.payload)
     : null;
   return buildStepTokenUsage(usagePayload);
 }
 
 function readTurnFinishReason(summary: TurnRowSummary): string | null {
   const turnEndPayload = summary.turnEnd
-    ? parseJsonObject(summary.turnEnd.payload)
+    ? parseAuditPayload(summary.turnEnd.payload)
     : null;
   return turnEndPayload ? readString(turnEndPayload, 'finishReason') : null;
 }
@@ -1013,7 +1013,7 @@ function readTurnAssistantMessageReference(
   summary: TurnRowSummary,
 ): AssistantMessageReference {
   const turnEndPayload = summary.turnEnd
-    ? parseJsonObject(summary.turnEnd.payload)
+    ? parseAuditPayload(summary.turnEnd.payload)
     : null;
   if (turnEndPayload) {
     const reference = readAssistantMessageReference(turnEndPayload);
@@ -1021,7 +1021,7 @@ function readTurnAssistantMessageReference(
   }
 
   const onboardingPayload = summary.onboardingAssistantMessage
-    ? parseJsonObject(summary.onboardingAssistantMessage.payload)
+    ? parseAuditPayload(summary.onboardingAssistantMessage.payload)
     : null;
   return onboardingPayload
     ? readAssistantMessageReference(onboardingPayload)
@@ -1075,7 +1075,7 @@ function resolveTurnAgentContent(
   }
 
   const errorPayload = summary.errorRow
-    ? parseJsonObject(summary.errorRow.payload)
+    ? parseAuditPayload(summary.errorRow.payload)
     : null;
   return {
     content: readString(errorPayload || {}, 'message') || '',
@@ -1267,7 +1267,7 @@ function buildTraceSteps(params: {
       ...(summary.turnEnd && {
         skill_import:
           readString(
-            parseJsonObject(summary.turnEnd.payload),
+            parseAuditPayload(summary.turnEnd.payload),
             'skillImportOutcome',
           ) ?? undefined,
       }),
@@ -1296,7 +1296,7 @@ function collectTraceAttributionPaths(turns: TurnGroup[]): string[] {
     const summary = summarizeTurnRows(turn.rows);
     const resultByToolCallId = buildToolResultByCallId(summary.toolResultRows);
     for (const row of summary.toolCallRows) {
-      const payload = parseJsonObject(row.payload);
+      const payload = parseAuditPayload(row.payload);
       const toolCallId =
         readString(payload, 'toolCallId') || `${turn.runId}:tool`;
       const result = resultByToolCallId.get(toolCallId);
@@ -1368,7 +1368,7 @@ function buildTraceAttribution(params: {
     const summary = summarizeTurnRows(turn.rows);
     const resultByToolCallId = buildToolResultByCallId(summary.toolResultRows);
     for (const row of summary.toolCallRows) {
-      const payload = parseJsonObject(row.payload);
+      const payload = parseAuditPayload(row.payload);
       const toolName = readString(payload, 'toolName') || '';
       if (!['edit', 'write'].includes(toolName)) continue;
       const toolCallId =
@@ -1424,7 +1424,7 @@ function buildTraceToolDefinitions(
   for (const turn of turns) {
     const summary = summarizeTurnRows(turn.rows);
     for (const row of summary.toolCallRows) {
-      const payload = parseJsonObject(row.payload);
+      const payload = parseAuditPayload(row.payload);
       const toolName = readString(payload, 'toolName');
       if (toolName) toolNames.add(toolName);
     }
