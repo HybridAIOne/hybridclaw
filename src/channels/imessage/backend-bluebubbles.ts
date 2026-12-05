@@ -3,6 +3,7 @@ import { lookup } from 'node:dns/promises';
 import fs from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { URL } from 'node:url';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { isPrivateNetworkAddress } from '@hybridclaw/shared/private-network';
 import {
   getConfigSnapshot,
@@ -329,12 +330,9 @@ export function createBlueBubblesIMessageBackend(
         return true;
       }
 
-      const data =
-        payload.data &&
-        typeof payload.data === 'object' &&
-        !Array.isArray(payload.data)
-          ? (payload.data as Record<string, unknown>)
-          : null;
+      const data = isRecord(payload.data)
+        ? (payload.data as Record<string, unknown>)
+        : null;
       const handle =
         data?.handle &&
         typeof data.handle === 'object' &&

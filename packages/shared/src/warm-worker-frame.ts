@@ -1,3 +1,4 @@
+import { isRecord } from './primitive-values.js';
 /**
  * Stdin frame a warm worker gets before its first request: the MCP servers to
  * connect while it waits, so a claimed spare does not start connecting only
@@ -23,7 +24,5 @@ export function readWarmWorkerFrame(
   const servers = (
     value as { warmWorker?: { mcpServers?: unknown } } | null | undefined
   )?.warmWorker?.mcpServers;
-  return servers && typeof servers === 'object' && !Array.isArray(servers)
-    ? (servers as Record<string, unknown>)
-    : null;
+  return isRecord(servers) ? (servers as Record<string, unknown>) : null;
 }

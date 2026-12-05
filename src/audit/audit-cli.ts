@@ -1,4 +1,5 @@
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import {
   beginInstructionApprovalAudit,
   completeInstructionApprovalAudit,
@@ -36,7 +37,7 @@ function red(text: string): string {
 function parsePayload(payloadRaw: string): Record<string, unknown> | null {
   try {
     const parsed = JSON.parse(payloadRaw) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    if (isRecord(parsed)) {
       return parsed as Record<string, unknown>;
     }
     return null;

@@ -6,6 +6,7 @@
  */
 
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { isCompleteToolCallFinish } from './model-response-completion.js';
 import type { ToolCall, ToolExecution } from './types.js';
 
@@ -83,7 +84,7 @@ export function withReplaySafeArguments(toolCalls: ToolCall[]): ToolCall[] {
   return toolCalls.map((call) => {
     try {
       const parsed = JSON.parse(call.function.arguments) as unknown;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      if (isRecord(parsed)) {
         return call;
       }
     } catch {}

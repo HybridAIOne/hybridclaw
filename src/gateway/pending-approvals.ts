@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { parseJsonObject } from '@hybridclaw/shared/json';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import {
   listRuntimeAssetRevisionStates,
   syncRuntimeAssetRevisionState,
@@ -161,9 +162,7 @@ function normalizeDurablePendingApproval(
         ? (raw.presentation as ApprovalPresentation)
         : createApprovalPresentation('text'),
     approval:
-      raw.approval &&
-      typeof raw.approval === 'object' &&
-      !Array.isArray(raw.approval) &&
+      isRecord(raw.approval) &&
       (raw.approval as PendingApproval).approvalId === approvalId
         ? (raw.approval as PendingApproval)
         : undefined,

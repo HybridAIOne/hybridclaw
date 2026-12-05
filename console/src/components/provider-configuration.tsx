@@ -1,3 +1,4 @@
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   fromGatewayModelProviderKey,
@@ -75,10 +76,6 @@ function describeProvider(key: GatewayModelProviderKey): ProviderDescriptor {
 
 const PROVIDERS: ReadonlyArray<ProviderDescriptor> =
   GATEWAY_MODEL_PROVIDER_KEYS.map(describeProvider);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 function secretRefId(value: unknown, fallback: string): string {
   return isRecord(value) &&

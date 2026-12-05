@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import type Database from 'better-sqlite3';
 import type {
   AgentConfig,
@@ -120,7 +121,7 @@ function parseAgentModelConfig(
       const value = parsed.trim();
       return value || undefined;
     }
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    if (isRecord(parsed)) {
       const primary =
         typeof (parsed as { primary?: unknown }).primary === 'string'
           ? (parsed as { primary: string }).primary.trim()

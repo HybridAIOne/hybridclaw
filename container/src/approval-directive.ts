@@ -2,6 +2,8 @@
  * Parses the existing command wire format used by approval buttons and CLIs.
  * Natural language is interpreted by approval-reply, never by this parser.
  */
+
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import type { ApprovalPrelude } from './approval-policy.js';
 
 type ApprovalMode = NonNullable<ApprovalPrelude['approvalMode']>;
@@ -30,9 +32,7 @@ function parseModeFromApproveMatch(
 function draftEmail(json: string): Record<string, unknown> | null {
   try {
     const value = JSON.parse(json);
-    return value && typeof value === 'object' && !Array.isArray(value)
-      ? value
-      : null;
+    return isRecord(value) ? value : null;
   } catch {
     return null;
   }
