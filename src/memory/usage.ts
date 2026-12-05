@@ -4,6 +4,7 @@
  * inferred from shared chat membership. This module does not select agents.
  */
 import { randomUUID } from 'node:crypto';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type Database from 'better-sqlite3';
 import type { AgentBudgetUnit } from '../agents/agent-types.js';
 import { logger } from '../logger.js';
@@ -243,7 +244,7 @@ function notifyUsageRecordSubscribers(agentIds: string[]): void {
       logger.warn(
         {
           subscriberIndex,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
         },
         'Usage record subscriber failed',
       );

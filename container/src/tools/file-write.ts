@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { writeFileAtomicExclusive } from '@hybridclaw/shared/atomic-write';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   lockMemoryFile,
   writeMemoryFileAtomic,
@@ -252,16 +253,12 @@ export async function runFileWrite(
     }
     const recovery = await recordFileWriteConflict(sessionId, args.path);
     if (recovery) {
-      throw new Error(
-        `${error instanceof Error ? error.message : String(error)}${revision}\n${recovery}`,
-        { cause: error },
-      );
+      throw new Error(`${errorMessage(error)}${revision}\n${recovery}`, {
+        cause: error,
+      });
     }
     if (revision)
-      throw new Error(
-        `${error instanceof Error ? error.message : String(error)}${revision}`,
-        { cause: error },
-      );
+      throw new Error(`${errorMessage(error)}${revision}`, { cause: error });
     throw error;
   }
   await resolveFileWriteConflict(sessionId, args.path);

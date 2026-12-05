@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   normalizeOptionalTrimmedUniqueStringArray,
   normalizeTrimmedString,
@@ -123,9 +124,7 @@ export function parseAgentTeamStructureSnapshot(
     parsed = JSON.parse(raw) as unknown;
   } catch (error) {
     throw new Error(
-      `Team structure revision is not valid JSON: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      `Team structure revision is not valid JSON: ${errorMessage(error)}`,
     );
   }
   if (!isRecord(parsed)) {

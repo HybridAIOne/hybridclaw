@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { parseJsonObject } from '@hybridclaw/shared/json';
 import {
   detectTwoFactorChallenge as detectSharedTwoFactorChallenge,
@@ -541,7 +542,7 @@ function queueTimeoutEscalation(session: SuspendedSession): {
     return {
       result: 'failed',
       target,
-      reason: error instanceof Error ? error.message : String(error),
+      reason: errorMessage(error),
     };
   }
 }

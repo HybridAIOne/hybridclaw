@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   beginInstructionApprovalAudit,
   completeInstructionApprovalAudit,
@@ -120,7 +121,7 @@ function runInstructionHashesCommand(args: string[]): void {
       });
     } catch (err) {
       process.exitCode = 1;
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       console.log(red(message));
       completeInstructionApprovalAudit({
         context: auditContext,

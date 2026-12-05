@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { readString } from '@hybridclaw/shared/primitive-values';
 import { truncateInline } from '@hybridclaw/shared/text';
 import { resolveWorkspacePath, WORKSPACE_ROOT } from '../runtime-paths.js';
@@ -253,7 +254,7 @@ export async function runSlideSamplesTool(
     }
   } catch (error) {
     fs.rmSync(outDir, { recursive: true, force: true });
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     return {
       ok: false,
       text: `Error: the sample slides could not be shown (${reason.slice(0, 200)}). Pass .png pictures of them instead, or describe the looks in a short list and ask which one the user wants.`,

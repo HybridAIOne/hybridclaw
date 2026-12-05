@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { errorMessage } from '@hybridclaw/shared/errors';
 
 export interface LegacySecretFileMigrationOptions<TSecrets> {
   filePath: string;
@@ -65,7 +66,7 @@ export function migrateLegacySecretFile<TSecrets>({
         fs.renameSync(legacyPath, filePath);
       } catch (restoreError) {
         throw new Error(
-          `migration rollback failed for ${filePath}: ${restoreError instanceof Error ? restoreError.message : String(restoreError)}`,
+          `migration rollback failed for ${filePath}: ${errorMessage(restoreError)}`,
         );
       }
     }

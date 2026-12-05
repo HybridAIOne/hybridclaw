@@ -1,4 +1,5 @@
 import type { GatewayHealthResponse } from '@hybridclaw/contracts/gateway-health';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type { SkillConfigChannelKind } from '../channels/channel.js';
 import {
   GATEWAY_API_TOKEN,
@@ -94,7 +95,7 @@ async function requestJson<T>(pathname: string, init: RequestInit): Promise<T> {
   try {
     response = await fetch(gatewayUrl(pathname), init);
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = errorMessage(err);
     throw new Error(
       `Gateway request failed (${GATEWAY_CLIENT_BASE_URL}): ${detail}`,
     );

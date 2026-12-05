@@ -17,6 +17,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { primaryTokenUsage } from '@hybridclaw/shared/token-usage';
 import {
   makeAuditRunId,
@@ -419,7 +420,7 @@ async function flushQueuedUsage(): Promise<void> {
     }
     const dropped = batch.length - requeueCount;
     if (dropped > 0) state.totalDropped += dropped;
-    state.lastError = err instanceof Error ? err.message : String(err);
+    state.lastError = errorMessage(err);
     logger.warn(
       {
         err,

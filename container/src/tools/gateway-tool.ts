@@ -7,6 +7,7 @@ import {
   TOOL_ERROR_CODES,
   type ToolErrorCode,
 } from '@hybridclaw/contracts/tool-error-code';
+import { errorMessage } from '@hybridclaw/shared/errors';
 
 export interface GatewayToolTarget {
   baseUrl: string;
@@ -42,7 +43,7 @@ export async function postGatewayTool(
   } catch (err) {
     return {
       ok: false,
-      text: `Error: ${route} request failed: ${err instanceof Error ? err.message : String(err)}`,
+      text: `Error: ${route} request failed: ${errorMessage(err)}`,
     };
   }
   const rawText = await response.text();

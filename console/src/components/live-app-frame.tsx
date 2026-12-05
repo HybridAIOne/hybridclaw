@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   forwardRef,
   useCallback,
@@ -118,7 +119,7 @@ export const LiveAppFrame = forwardRef<LiveAppFrameHandle, LiveAppFrameProps>(
             if (!active) return;
             postResult(message.requestId, {
               ok: false,
-              error: error instanceof Error ? error.message : String(error),
+              error: errorMessage(error),
             });
           });
       };

@@ -40,6 +40,7 @@ import {
   readBrowserStealthPolicyStateFromDocument,
 } from '@hybridclaw/shared/browser-stealth-policy';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { parseJsonObject } from '@hybridclaw/shared/json';
 import type { ClassifierMiddlewareSkill } from '@hybridclaw/shared/middleware-contract';
 import { applyClassifierMiddlewareSync } from '@hybridclaw/shared/middleware-runner';
@@ -880,7 +881,7 @@ export function loadPolicyFromDisk(policyPath: string): ApprovalPolicyConfig {
       filePolicy = parsePolicyYaml(raw);
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     console.error(
       `[approval-policy] failed to load policy from ${policyPath}: ${message}`,
     );
@@ -4175,7 +4176,7 @@ export class TrustedAgentApprovalRuntime {
   private warnInvalidPinnedRedPattern(pattern: string, error: unknown): void {
     if (this.invalidPinnedRedPatternWarnings.has(pattern)) return;
     this.invalidPinnedRedPatternWarnings.add(pattern);
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     console.warn(
       `[approval-policy] invalid pinned_red regex in ${this.policyPath}; rule will not match: ${pattern} (${message})`,
     );

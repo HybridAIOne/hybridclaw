@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 /**
  * YouTube video links for web_fetch: the watch page keeps title, channel and
  * description in the `ytInitialPlayerResponse` JSON, not in visible HTML, so
@@ -133,7 +134,7 @@ export async function readYouTubeVideo(
       oembed = await readOEmbed(watchUrl, fetchText);
     } catch (error) {
       throw new Error(
-        `YouTube video ${videoId} could not be read${reason ? `: ${reason}` : ''} (${error instanceof Error ? error.message : String(error)}).`,
+        `YouTube video ${videoId} could not be read${reason ? `: ${reason}` : ''} (${errorMessage(error)}).`,
       );
     }
     return {

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { MessageActionRequest } from '@hybridclaw/contracts/message-action';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { sleep } from '@hybridclaw/shared/sleep';
 import {
   AttachmentBuilder,
@@ -1659,7 +1660,7 @@ export async function initDiscord(
           interaction.message as DiscordMessage,
         ).catch(() => {});
       } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
+        const detail = errorMessage(error);
         logger.error(
           { error, guildId, channelId, userId: interaction.user.id },
           'Discord reset button failed',
@@ -1736,7 +1737,7 @@ export async function initDiscord(
         await pending.entry.disableButtons?.().catch(() => {});
       } catch (error) {
         rollbackPendingApprovalClaim(pending.claim);
-        const detail = error instanceof Error ? error.message : String(error);
+        const detail = errorMessage(error);
         logger.error(
           { error, guildId, channelId, userId: interaction.user.id },
           'Discord approval button failed',
@@ -1802,7 +1803,7 @@ export async function initDiscord(
           sendChunkedInteractionReply(interaction, text, files, components),
       );
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       logger.error(
         { error, guildId, channelId, userId: interaction.user.id },
         'Discord slash command failed',
@@ -2063,7 +2064,7 @@ export async function initDiscord(
         { error, channelId, sessionId },
         'Conversation batch handling failed',
       );
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       if (stream.hasSentMessages()) {
         await stream.fail(formatError('Gateway Error', detail));
       } else {

@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type { ToolApprovalEvaluation } from './approval-policy.js';
 import {
   type AuxiliaryTaskContext,
@@ -224,7 +225,7 @@ export async function resolveBorderlineAnomalyWithTraceJudge(input: {
       response: response.response,
     };
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     return {
       evaluation: withTraceJudgeResult(input.evaluation, {
         verdict: 'error',

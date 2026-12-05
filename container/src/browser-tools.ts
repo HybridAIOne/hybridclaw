@@ -16,6 +16,7 @@ import {
   browserPrivateNetworkAllowed,
 } from '@hybridclaw/shared/browser-navigation';
 import { BROWSER_PROFILE_CHROMIUM_ARGS } from '@hybridclaw/shared/browser-profile';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { asRecord } from '@hybridclaw/shared/primitive-values';
 import { sleep } from '@hybridclaw/shared/sleep';
 import {
@@ -3747,7 +3748,7 @@ async function runBrowserTool(
     }
   } catch (err) {
     if (err instanceof IncompleteVisionAnalysisError) return err.output;
-    return failure(err instanceof Error ? err.message : String(err));
+    return failure(errorMessage(err));
   }
 }
 

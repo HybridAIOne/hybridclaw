@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   createContext,
   type ReactNode,
@@ -103,7 +104,7 @@ export function AuthProvider(props: { children: ReactNode }) {
           status: 'error',
           token: '',
           gatewayStatus: null,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
         });
       }
     };
@@ -173,7 +174,7 @@ export function AuthProvider(props: { children: ReactNode }) {
         status: 'prompt',
         token: '',
         gatewayStatus: null,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       });
     }
   }, []);

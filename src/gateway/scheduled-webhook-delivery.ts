@@ -7,6 +7,8 @@
  * NOT the A2A webhook outbox: there is no retry queue here; the scheduler's
  * own retry policy owns failed runs.
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   signWebhookBody,
   WEBHOOK_SIGNATURE_HEADER,
@@ -48,8 +50,6 @@ export async function deliverScheduledWebhook(
       body,
     });
   } catch (error) {
-    throw new Error(
-      `Webhook delivery failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    throw new Error(`Webhook delivery failed: ${errorMessage(error)}`);
   }
 }

@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   estimateMessageTokens,
   estimateTextTokens,
@@ -363,9 +364,7 @@ export async function judgeTrace(
       const result = parseJudgeResult(response.content);
       return result;
     } catch (err) {
-      failures.push(
-        `${model}: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      failures.push(`${model}: ${errorMessage(err)}`);
     }
   }
 

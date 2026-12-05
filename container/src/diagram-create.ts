@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { deflateRawSync } from 'node:zlib';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   readFiniteNumberOr,
   readString as readStringValue,
@@ -338,9 +339,7 @@ function validateExcalidraw(source: string): DiagramValidation {
         errors.push('Excalidraw JSON must include an elements array.');
     }
   } catch (err) {
-    errors.push(
-      `Excalidraw source is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    errors.push(`Excalidraw source is not valid JSON: ${errorMessage(err)}`);
   }
   return { valid: errors.length === 0, errors };
 }

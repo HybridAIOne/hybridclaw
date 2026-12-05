@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   getRuntimeConfig,
   type RuntimeConfig,
@@ -558,7 +559,7 @@ async function runPreviewClassifier(
       verdict: null,
       severity: null,
       reasons: [],
-      message: error instanceof Error ? error.message : String(error),
+      message: errorMessage(error),
       model: null,
     };
   }

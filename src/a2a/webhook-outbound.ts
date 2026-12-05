@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import {
   listRuntimeAssetRevisionStates,
@@ -495,7 +495,7 @@ async function deliverWebhookItem(
       timestampSeconds: Math.trunc(now.getTime() / 1000),
     });
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     failWebhookItem(item, now, reason);
     return 'failed';
   }
@@ -515,7 +515,7 @@ async function deliverWebhookItem(
       opts.fetchImpl,
     );
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     if (attemptNumber >= maxAttempts) {
       failWebhookItem(item, now, reason);
       return 'failed';

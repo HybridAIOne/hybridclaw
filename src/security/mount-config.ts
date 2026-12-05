@@ -1,5 +1,5 @@
 import path from 'node:path';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type { RuntimeConfig } from '../config/runtime-config.js';
 import type { AdditionalMount } from '../types/security.js';
 import { expandHomePath } from '../utils/path.js';
@@ -176,7 +176,7 @@ export function parseLegacyAdditionalMountBinds(
     return {
       binds: [],
       warnings: [
-        `Failed to parse container.additionalMounts JSON: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to parse container.additionalMounts JSON: ${errorMessage(err)}`,
       ],
     };
   }

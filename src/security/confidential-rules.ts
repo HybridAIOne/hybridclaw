@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { parse as parseYaml } from 'yaml';
-
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 
 export const CONFIDENTIAL_CONFIG_FILE = '.confidential.yml';
@@ -210,7 +210,7 @@ export function loadConfidentialRules(
       return parseConfidentialYaml(raw, candidate);
     } catch (error) {
       console.warn(
-        `[confidential] failed to load ${candidate}: ${error instanceof Error ? error.message : String(error)}`,
+        `[confidential] failed to load ${candidate}: ${errorMessage(error)}`,
       );
       return { rules: [], sourcePath: candidate };
     }
