@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { runAgent } from '../agent/agent.js';
 import { buildConversationContext } from '../agent/conversation.js';
 import { resolveAgentForRequest } from '../agents/agent-registry.js';
@@ -516,7 +517,7 @@ export async function proposeAmendment(input: {
           type: 'skill.amendment.gate',
           skillName: skill.name,
           accepted: false,
-          reason: error instanceof Error ? error.message : String(error),
+          reason: errorMessage(error),
           proposalKind: 'skillopt_lite',
           evidence: evidence.evidence,
         },
@@ -537,7 +538,7 @@ export async function proposeAmendment(input: {
       event: {
         type: 'skill.amendment.skillopt_lite_fallback',
         skillName: skill.name,
-        reason: error instanceof Error ? error.message : String(error),
+        reason: errorMessage(error),
       },
     });
   }

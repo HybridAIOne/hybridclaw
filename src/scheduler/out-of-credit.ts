@@ -11,6 +11,8 @@
  * refusals HybridAI sends: the free allowance (with its reset time) and an
  * exhausted credit balance.
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { HYBRIDAI_BASE_URL } from '../config/config.js';
 
 const OUT_OF_CREDIT =
@@ -27,7 +29,7 @@ export interface OutOfCredit {
 }
 
 export function outOfCredit(error: unknown): OutOfCredit | null {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   if (!OUT_OF_CREDIT.test(message)) return null;
   const reset = RESETS_AT.exec(message);
   const resetsAt = reset ? Date.parse(`${reset[1]}T${reset[2]}:00Z`) : NaN;

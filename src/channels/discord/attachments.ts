@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   AUDIO_FILE_EXTENSION_RE,
   IMAGE_FILE_EXTENSION_RE,
@@ -159,7 +160,7 @@ async function cacheDiscordAttachment(params: {
         mimeType: resolvedMime,
       };
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       fetchErrors.push(`${detail}@${candidateUrl}`);
     }
   }

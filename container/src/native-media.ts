@@ -5,13 +5,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { sniffImageMimeType } from '@hybridclaw/shared/image-mime';
 import {
   isAudioMediaItem,
   isImageMediaItem,
 } from '@hybridclaw/shared/media-kind';
 import { chatContentText } from '@hybridclaw/shared/message-text';
-
 import { inferArtifactMimeType } from './artifacts.js';
 import { isSafeDiscordCdnUrl } from './discord-cdn.js';
 import { resolveMediaPath, resolveWorkspacePath } from './runtime-paths.js';
@@ -137,7 +137,7 @@ async function resolveMediaImagePartUrl(
       }
     } catch (err) {
       console.error(
-        `[media] failed to read local media ${localPath}: ${err instanceof Error ? err.message : String(err)}`,
+        `[media] failed to read local media ${localPath}: ${errorMessage(err)}`,
       );
     }
   }
@@ -177,7 +177,7 @@ async function resolveMediaAudioPart(
       }
     } catch (err) {
       console.error(
-        `[media] failed to read local audio ${localPath}: ${err instanceof Error ? err.message : String(err)}`,
+        `[media] failed to read local audio ${localPath}: ${errorMessage(err)}`,
       );
     }
   }

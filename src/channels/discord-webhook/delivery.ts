@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { classifyGatewayError } from '../../gateway/gateway-error-utils.js';
 import { chunkMessage } from '../../memory/chunk.js';
 import { withTransportRetry } from '../../utils/transport-retry.js';
@@ -189,7 +190,7 @@ function extractDiscordWebhookRetryAfterMs(
 }
 
 export function sanitizeDiscordWebhookError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
+  const raw = errorMessage(error);
   const sanitized = raw
     .replace(
       DISCORD_WEBHOOK_URL_RE,

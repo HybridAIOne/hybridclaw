@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import { parse as parseYaml } from 'yaml';
@@ -262,7 +263,7 @@ function parseDevelopmentDoc(
   try {
     metadata = (parseYaml(match[1]) as DevelopmentDocMetadata | null) || {};
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     throw new Error(`Invalid frontmatter in ${relativePath}: ${message}`);
   }
   return {
@@ -667,7 +668,7 @@ function readDevelopmentDocsNavigationManifest(): DevelopmentDocsNavigationManif
       fs.readFileSync(DEVELOPMENT_DOCS_NAVIGATION_PATH, 'utf8'),
     ) as unknown;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     throw new Error(`Invalid docs navigation manifest: ${message}`);
   }
 
@@ -2583,7 +2584,7 @@ export function serveDocs(url: URL, res: ServerResponse): boolean {
     res.end(html);
     return true;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     res.writeHead(500, {
       'Cache-Control': 'no-cache',
       'Content-Type': 'text/html; charset=utf-8',

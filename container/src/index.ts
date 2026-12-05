@@ -14,6 +14,7 @@ import path from 'node:path';
 import type { BoostAnswer, BoostOffer } from '@hybridclaw/shared/boost-offer';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
 import { CONTEXT_GUARD_DEFAULTS } from '@hybridclaw/shared/context-guard-config';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { throwIfExecutionDeadlineExceeded } from '@hybridclaw/shared/execution-deadline';
 import { withHybridAICorrelationHeaders } from '@hybridclaw/shared/hybridai-correlation-headers';
 import { normalizeLocalContextMode } from '@hybridclaw/shared/local-tool-config';
@@ -1699,7 +1700,7 @@ async function processRequestInner(
         error:
           err instanceof ProviderRequestError
             ? err.message
-            : `API error: ${err instanceof Error ? err.message : String(err)}`,
+            : `API error: ${errorMessage(err)}`,
       };
       await emitRuntimeEvent({
         event: 'turn_end',
@@ -2850,6 +2851,6 @@ main().catch((err) => {
     status: 'error',
     result: null,
     toolsUsed: [],
-    error: `Unhandled error: ${err instanceof Error ? err.message : String(err)}`,
+    error: `Unhandled error: ${errorMessage(err)}`,
   });
 });

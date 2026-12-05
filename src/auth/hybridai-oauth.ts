@@ -17,7 +17,7 @@
  */
 import http from 'node:http';
 import type readline from 'node:readline/promises';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   HYBRIDAI_API_KEY,
   refreshRuntimeSecretsFromEnv,
@@ -685,7 +685,7 @@ async function refreshHybridAIAccessToken(): Promise<HybridAITokenRefreshOutcome
       return 'signed-out';
     }
     logger.warn(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: errorMessage(err) },
       'HybridAI access token refresh failed; will retry',
     );
     return 'unavailable';
@@ -719,7 +719,7 @@ export function startHybridAIAccessTokenMaintenance(): () => void {
   const tick = () => {
     void ensureFreshHybridAIAccessToken().catch((err: unknown) => {
       logger.warn(
-        { error: err instanceof Error ? err.message : String(err) },
+        { error: errorMessage(err) },
         'HybridAI access token maintenance failed',
       );
     });

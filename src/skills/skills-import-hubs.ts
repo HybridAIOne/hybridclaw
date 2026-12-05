@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { sleep } from '@hybridclaw/shared/sleep';
 import { safeExtractZip } from '../agents/claw-security.js';
 import { logger } from '../logger.js';
@@ -188,8 +189,7 @@ async function fetchResponse(
     }
   }
 
-  const message =
-    lastError instanceof Error ? lastError.message : String(lastError);
+  const message = errorMessage(lastError);
   throw new SkillImportError(`Request failed for ${input}: ${message}`);
 }
 

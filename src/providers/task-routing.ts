@@ -419,7 +419,7 @@ export async function resolveTaskModelPolicy(
     return {
       model,
       maxTokens,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     };
   }
 }

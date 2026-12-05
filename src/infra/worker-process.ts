@@ -10,6 +10,7 @@
  */
 import type { ChildProcess } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { generateIpcAuthSecret } from '@hybridclaw/shared/ipc-input-auth';
 import type { ExecutorSessionHealthSnapshot } from '../agent/executor-types.js';
 import { logger } from '../logger.js';
@@ -243,7 +244,7 @@ export function createWorkerEntry(params: {
   // without stdio and emits 'error' next tick, fatal if nobody listens.
   proc.on('error', (err) => {
     entry.lifecycle.exit(
-      `${strategy.runtimeLabel} failed before producing output: ${err instanceof Error ? err.message : String(err)}`,
+      `${strategy.runtimeLabel} failed before producing output: ${errorMessage(err)}`,
     );
     params.remove(entry);
     logger.error({ ...fields, error: err }, `${capitalize(worker)} error`);

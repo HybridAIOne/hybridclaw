@@ -4,6 +4,7 @@
  * JSON payload that `/mcp add <name> <json>` expects.
  */
 import type readline from 'node:readline';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { sleep } from '@hybridclaw/shared/sleep';
 import {
   fetchGatewayMcpOAuthStatus,
@@ -234,7 +235,7 @@ export async function runTuiMcpOAuthLogin(input: {
     started = await deps.startOAuth(input.name);
   } catch (error) {
     console.log(
-      `  ${palette.red}OAuth login failed:${palette.reset} ${error instanceof Error ? error.message : String(error)}`,
+      `  ${palette.red}OAuth login failed:${palette.reset} ${errorMessage(error)}`,
     );
     return false;
   }
@@ -395,9 +396,7 @@ export async function promptTuiMcpServerWizard(input: {
   try {
     config = buildTuiMcpServerConfig(answers);
   } catch (error) {
-    console.log(
-      `  ${palette.red}${error instanceof Error ? error.message : String(error)}${palette.reset}`,
-    );
+    console.log(`  ${palette.red}${errorMessage(error)}${palette.reset}`);
     return;
   }
   if (existing?.config.enabled === false) config.enabled = false;
@@ -407,7 +406,7 @@ export async function promptTuiMcpServerWizard(input: {
     response = await deps.saveServer({ name, config });
   } catch (error) {
     console.log(
-      `  ${palette.red}Save failed:${palette.reset} ${error instanceof Error ? error.message : String(error)}`,
+      `  ${palette.red}Save failed:${palette.reset} ${errorMessage(error)}`,
     );
     return;
   }

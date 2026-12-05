@@ -3,6 +3,7 @@
  * maintain memory, and reach out when needed.
  */
 
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { runAgent } from '../agent/agent.js';
 import { buildConversationContext } from '../agent/conversation.js';
 import {
@@ -465,7 +466,7 @@ export function startHeartbeat(
         event: {
           type: 'error',
           errorType: 'heartbeat',
-          message: err instanceof Error ? err.message : String(err),
+          message: errorMessage(err),
           recoverable: true,
         },
       });

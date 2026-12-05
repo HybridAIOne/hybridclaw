@@ -19,6 +19,7 @@ import {
   CONNECTOR_APPROVAL_REQUIRED_META,
   parseConnectorApproval,
 } from '@hybridclaw/shared/connector-approval';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   HYBRIDAI_MCP_SERVER_NAME,
   parseMcpToolBehaviorConfig,
@@ -545,7 +546,7 @@ export class McpClientManager {
       void emitRuntimeEvent({
         event: 'mcp_server_error',
         serverName: name,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       });
     };
     transport.onclose = () => {
@@ -568,7 +569,7 @@ export class McpClientManager {
     try {
       handle.tools = await this.discoverTools(handle, MCP_RELIST_TIMEOUT_MS);
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       console.error(
         `[mcp:${handle.serverName}] failed to relist tools: ${detail}`,
       );
@@ -739,7 +740,7 @@ export class McpClientManager {
       await emitRuntimeEvent({
         event: 'mcp_server_error',
         serverName,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       });
       if (retry === 'none') throw error;
       // Reconnect either way: a failed server has no tools until it does.
@@ -773,7 +774,7 @@ export class McpClientManager {
   private markUnhealthy(handle: McpClientHandle, error: unknown): void {
     if (this.clients.get(handle.serverName) !== handle) return;
     handle.healthy = false;
-    handle.lastError = error instanceof Error ? error.message : String(error);
+    handle.lastError = errorMessage(error);
     handle.tools = [];
     this.rebuildToolIndex();
   }

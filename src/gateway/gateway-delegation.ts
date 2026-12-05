@@ -14,6 +14,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ExecutionDeadline } from '@hybridclaw/contracts/agent-io';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { earliestExecutionDeadline } from '@hybridclaw/shared/execution-deadline';
 import type { FileWriteGuardContext } from '@hybridclaw/shared/file-write-guard';
 import { enqueueDelegation } from '../agent/delegation-manager.js';
@@ -638,7 +639,7 @@ export function enqueueDelegationBatchFromSideEffects(
           artifacts,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         failDelegationJob(publicId, message);
         logger.error(
           { err, parentSessionId, channelId, publicId, internalId: jobId },

@@ -3,6 +3,8 @@
  * Unmigrated Teams registries require an intermediate release before cleanup;
  * unlike the channel-user store, this module never serves user lookups.
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type Database from 'better-sqlite3';
 import { DEFAULT_AGENT_ID } from '../../agents/agent-types.js';
 import {
@@ -625,7 +627,7 @@ function ensureRecentChatMessageSearchIndex(database: Database.Database): void {
     `);
   } catch (error) {
     throw new Error(
-      `Recent chat content search requires SQLite FTS5 support: ${error instanceof Error ? error.message : String(error)}`,
+      `Recent chat content search requires SQLite FTS5 support: ${errorMessage(error)}`,
     );
   }
 

@@ -16,6 +16,7 @@ import {
 import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
 import { describeBashStatePersistence } from '@hybridclaw/shared/bash-state';
 import type { BoostAnswer } from '@hybridclaw/shared/boost-offer';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { throwIfExecutionDeadlineExceeded } from '@hybridclaw/shared/execution-deadline';
 import { sniffImageMimeType } from '@hybridclaw/shared/image-mime';
 import { parseJsonObject } from '@hybridclaw/shared/json';
@@ -974,9 +975,7 @@ async function callGatewayMessageAction(
     });
   } catch (err) {
     return failTool(
-      `Error: message action request failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      `Error: message action request failed: ${errorMessage(err)}`,
     );
   }
 
@@ -1049,9 +1048,7 @@ async function callGatewayDeviceData(
     });
   } catch (err) {
     throw new ToolExecutionFailure(
-      `Error: phone data request failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      `Error: phone data request failed: ${errorMessage(err)}`,
     );
   }
   const rawText = await response.text();
@@ -1101,9 +1098,7 @@ async function callGatewaySchedulerTask(
     });
   } catch (err) {
     throw new ToolExecutionFailure(
-      `Error: scheduled task request failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      `Error: scheduled task request failed: ${errorMessage(err)}`,
     );
   }
   const rawText = await response.text();
@@ -1173,11 +1168,7 @@ async function callGatewayPluginTool(
       PLUGIN_TOOL_TIMEOUT_MS,
     );
   } catch (err) {
-    return failTool(
-      `Error: plugin tool request failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
-    );
+    return failTool(`Error: plugin tool request failed: ${errorMessage(err)}`);
   }
 
   const rawText = response.text;
@@ -1318,9 +1309,7 @@ async function callGatewayHttpRequest(
     });
   } catch (err) {
     return failTool(
-      `Error: http_request dispatch failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      `Error: http_request dispatch failed: ${errorMessage(err)}`,
     );
   }
 
@@ -1387,9 +1376,7 @@ async function callGatewaySecretInject(
     });
   } catch (err) {
     return failTool(
-      `Error: secret injection request failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      `Error: secret injection request failed: ${errorMessage(err)}`,
     );
   }
 
@@ -1526,9 +1513,7 @@ async function lookupBrowserSecretNames(
       );
     }
   } catch (err) {
-    return failTool(
-      `Error: ${toolName} lookup failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    return failTool(`Error: ${toolName} lookup failed: ${errorMessage(err)}`);
   }
   return parsed?.saved === true ? parsed : null;
 }
@@ -2057,7 +2042,7 @@ async function runVisionAnalyze(
     } catch (err) {
       // Source fallback cannot replace pixels after an inference failure.
       if (imageLoaded) throw err;
-      const detail = err instanceof Error ? err.message : String(err);
+      const detail = errorMessage(err);
       errors.push(`${candidate}: ${detail}`);
     }
   }
@@ -2831,7 +2816,7 @@ async function executeToolInternal(
   try {
     parsedArgs = JSON.parse(argsJson);
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = errorMessage(err);
     return failTool(
       `Error: tool arguments were malformed JSON (${detail}). Retry with a valid JSON object; for very large file contents, split the work into smaller write/edit calls.`,
     );
@@ -2986,9 +2971,7 @@ async function executeToolInternal(
       try {
         return runShowWidget(args, writeWorkspaceFile);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -2996,9 +2979,7 @@ async function executeToolInternal(
       try {
         return runDraftTransfer(args, writeWorkspaceFile);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3006,9 +2987,7 @@ async function executeToolInternal(
       try {
         return runAskQuestions(args, writeWorkspaceFile);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3016,9 +2995,7 @@ async function executeToolInternal(
       try {
         return runShowDashboard(args, writeWorkspaceFile, readWorkspaceText);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3542,9 +3519,7 @@ async function executeToolInternal(
       try {
         return await runInboxCleanup(args, mcpClientManager);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
     case 'trigger': {
@@ -3821,7 +3796,7 @@ async function executeToolInternal(
           lines.push('LLM processing: applied');
         } catch (err) {
           lines.push(
-            `LLM processing failed; returning raw extraction. ${err instanceof Error ? err.message : String(err)}`,
+            `LLM processing failed; returning raw extraction. ${errorMessage(err)}`,
           );
         }
       }
@@ -3871,9 +3846,7 @@ async function executeToolInternal(
           buildDiagramRuntimeOptions(),
         );
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3885,9 +3858,7 @@ async function executeToolInternal(
           buildDiagramRuntimeOptions(),
         );
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3895,9 +3866,7 @@ async function executeToolInternal(
       try {
         return await runDiagramTool('validate', args);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3915,9 +3884,7 @@ async function executeToolInternal(
           },
         });
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -4183,9 +4150,7 @@ export async function executeToolWithMetadata(
       };
     }
     return {
-      output: hideTypedSecrets(
-        `Tool error: ${err instanceof Error ? err.message : String(err)}`,
-      ),
+      output: hideTypedSecrets(`Tool error: ${errorMessage(err)}`),
       isError: true,
       ...(errorCode ? { errorCode } : {}),
     };

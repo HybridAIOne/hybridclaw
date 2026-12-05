@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { appendAuditEvent, createAuditRunId } from '../audit/audit-trail.js';
 import type { SkillConfigChannelKind } from '../channels/channel.js';
 import {
@@ -232,9 +233,7 @@ function parseSkillPackageSnapshotFile(
   try {
     assertSafeRelativePath(filePath);
   } catch (err) {
-    throw new Error(
-      `${label} has invalid path: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new Error(`${label} has invalid path: ${errorMessage(err)}`);
   }
 
   const mode = value.mode;

@@ -6,6 +6,7 @@
  * that the gateway starts after the turn (`tools.ts` queues it).
  */
 
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { fileWriteGuardProof } from './file-write-review-context.js';
 import { postGatewayJson } from './gateway-json-post.js';
 import type { DelegationSideEffect } from './types.js';
@@ -47,9 +48,7 @@ export async function waitForDelegation(params: {
     );
   } catch (err) {
     return {
-      error: `Error: delegate request failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      error: `Error: delegate request failed: ${errorMessage(err)}`,
     };
   }
   let parsed: { result?: unknown; error?: unknown } | null = null;

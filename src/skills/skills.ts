@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { parseJsonObject } from '@hybridclaw/shared/json';
 import { resolveAgentConfig } from '../agents/agent-registry.js';
 import type { SkillConfigChannelKind } from '../channels/channel.js';
@@ -912,7 +913,7 @@ function parseSkillManifestForDiscovery(
     logger.warn(
       {
         path: skillFile,
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       },
       'Ignoring invalid skill manifest frontmatter',
     );
