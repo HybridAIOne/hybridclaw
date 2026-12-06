@@ -22,6 +22,7 @@ import { resolveInstallPath } from '../infra/install-root.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import { logger } from '../logger.js';
 import { withSpanSync } from '../observability/otel.js';
+import { discoverPlugins } from '../plugins/plugin-discovery.js';
 import {
   evaluateSkillPolicyAccess,
   readWorkspaceSkillPolicyState,
@@ -68,6 +69,7 @@ export { SKILL_MANIFEST_CREDENTIAL_KINDS };
 export type SkillSource =
   | 'extra'
   | 'bundled'
+  | 'plugin'
   | 'codex'
   | 'claude'
   | 'agents-personal'
@@ -825,6 +827,23 @@ function resolveUserPath(raw: string): string {
 function resolveBundledSkillsDir(): string | null {
   const bundledDir = resolveInstallPath('skills');
   return fs.existsSync(bundledDir) ? bundledDir : null;
+}
+
+// The plugin manager already warns about broken plugin dirs at startup; skill
+// loads run every turn, so discovery here logs at debug.
+const pluginSkillDiscoveryLogger = {
+  warn: (details: Record<string, unknown>, message: string) =>
+    logger.debug(details, message),
+};
+
+/** `skills/` of every enabled plugin, so a plugin installs its own skills. */
+function resolvePluginSkillsDirs(): string[] {
+  return discoverPlugins(getRuntimeConfig(), {
+    homeDir: DEFAULT_RUNTIME_HOME_DIR,
+    cwd: process.cwd(),
+    includeProjectPlugins: true,
+    logger: pluginSkillDiscoveryLogger,
+  }).map((plugin) => path.join(plugin.dir, 'skills'));
 }
 
 function resolveProjectSkillsDir(): string {
@@ -1817,6 +1836,9 @@ function collectResolvedSkillCandidates(): SkillCandidate[] {
   const bundledSkills = bundledSkillsDir
     ? scanSkillsDir(bundledSkillsDir, 'bundled')
     : [];
+  const pluginSkills = resolvePluginSkillsDirs().flatMap((dir) =>
+    scanSkillsDir(dir, 'plugin'),
+  );
   const codexSkills = codexDirs.flatMap((dir) => scanSkillsDir(dir, 'codex'));
   const claudeSkills = scanSkillsDir(claudeSkillsDir, 'claude');
   const agentsPersonalSkills = scanSkillsDir(
@@ -1844,6 +1866,7 @@ function collectResolvedSkillCandidates(): SkillCandidate[] {
 
   mergeSkills(extraSkills);
   mergeSkills(bundledSkills);
+  mergeSkills(pluginSkills);
   mergeSkills(managedCommunitySkills);
   mergeSkills(codexSkills);
   mergeSkills(claudeSkills);
@@ -2110,7 +2133,7 @@ export function loadSkillCatalogs(): {
 
 /**
  * Load all skills with precedence:
- * extra < bundled < community < codex < claude < agents-personal < agents-project < workspace.
+ * extra < bundled < plugin < community < codex < claude < agents-personal < agents-project < workspace.
  * Any non-workspace skill selected by precedence is mirrored into workspace so
  * the container can read it via /workspace/... paths.
  */

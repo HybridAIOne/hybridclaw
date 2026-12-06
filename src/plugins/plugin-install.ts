@@ -30,11 +30,8 @@ import {
   planPluginDependencyInstall,
   resolveExecutableFromSearchDirs,
 } from './plugin-dependencies.js';
-import {
-  loadPluginManifest,
-  MANIFEST_FILE_NAME,
-  PluginManager,
-} from './plugin-manager.js';
+import { loadPluginManifest, MANIFEST_FILE_NAME } from './plugin-discovery.js';
+import { PluginManager } from './plugin-manager.js';
 import { fetchPluginDirFromNpmSpec } from './plugin-npm-fetch.js';
 import {
   listPluginCatalogRoots,

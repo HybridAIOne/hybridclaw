@@ -449,9 +449,11 @@ hybridclaw gateway status             # gateway liveness, PID, build/version dia
 Skill resolution order (first match wins):
 1. `config.skills.extraDirs[]`
 2. Bundled: `skills/<name>`
-3. `$CODEX_HOME/skills`
-4. `~/.codex/skills`, `~/.claude/skills`, `~/.agents/skills`
-5. Project/workspace: `./.agents/skills`, `./skills`
+3. Enabled plugins: `plugins/<id>/skills/<name>` (ship a skill there when it
+   only works with that plugin's tools)
+4. `$CODEX_HOME/skills`
+5. `~/.codex/skills`, `~/.claude/skills`, `~/.agents/skills`
+6. Project/workspace: `./.agents/skills`, `./skills`
 
 ### 7.2 Adding a Provider
 

@@ -6,8 +6,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { MANIFEST_FILE_NAME } from './plugin-discovery.js';
 import type { PluginInstallCommandRunner } from './plugin-install.js';
-import { MANIFEST_FILE_NAME } from './plugin-manager.js';
 
 function collectTopLevelNodeModuleDirs(nodeModulesRoot: string): string[] {
   if (!fs.existsSync(nodeModulesRoot)) return [];

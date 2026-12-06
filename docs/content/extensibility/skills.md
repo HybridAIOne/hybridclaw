@@ -14,6 +14,8 @@ Skill roots include:
 
 - `config.skills.extraDirs[]`
 - bundled package skills in `skills/`
+- `skills/` of each enabled plugin (see
+  [Plugin skills](./plugins.md#plugin-skills))
 - `$CODEX_HOME/skills`
 - `~/.codex/skills`
 - `~/.claude/skills`
@@ -22,7 +24,7 @@ Skill roots include:
 
 ## Resolution Rules
 
-- precedence: `extra < bundled < codex < claude < agents-personal < agents-project < workspace`
+- precedence: `extra < bundled < plugin < community < codex < claude < agents-personal < agents-project < workspace`
 - skills merge by `name`
 - higher-precedence definitions override lower-precedence ones
 - trust-aware scanning blocks risky personal or workspace skills; it skips

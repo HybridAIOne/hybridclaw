@@ -155,6 +155,9 @@ in a hand-edited config are dropped when the plugin loads.
   contains no credentials, and does not change tool schemas or permissions.
   Configuration does not prove service health or model access. `action="list"`
   rechecks readiness after configuration changes and provides setup details.
+  The plugin ships the `image-generation`, `video-generation`,
+  `speech.transcribe`, and `speech.detect-language` skills, so installs
+  without it carry neither the tools nor the skills that call them.
 - `public-warnings` provides `public_warnings` for official German warnings
   (NINA: civil protection, KATWARN, BIWAPP, DWD weather, floods, police) by
   town or district. Places the agent watches are checked every 10 minutes,
@@ -330,6 +333,22 @@ The manifest supports:
   command that fixes it instead of answering `Unknown command`, and
   `hybridclaw voice` points at `hybridclaw gateway voice`. A manifest that
   declares `commands` cannot register a slash command missing from the list
+
+### Plugin skills
+
+A plugin can ship skills next to its code in `skills/<skill-name>/SKILL.md`.
+While the plugin is enabled, the skill loader picks them up with source
+`plugin`; disable or uninstall the plugin and they disappear with it. Use this
+for skills that only make sense with the plugin's tools, so the tool and the
+instructions for it are installed together.
+
+- Precedence: plugin skills override bundled skills of the same name and are
+  overridden by community, personal, and workspace skills.
+- Trust: plugin skills are scanned by the skill guard at the `personal` trust
+  level, like `skills.extraDirs`, even when the plugin itself is bundled.
+- Discovery uses the same enabled-plugin selection as the plugin manager but
+  does not import the plugin: a plugin that is enabled but fails to load still
+  contributes its skills.
 
 `memoryProvider: true` is intentionally narrower than `kind: memory`. Use it
 only for plugins that should behave like a primary external memory system.

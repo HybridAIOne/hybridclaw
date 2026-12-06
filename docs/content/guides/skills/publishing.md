@@ -48,8 +48,8 @@ Generate or edit raster images through the `image_generate` tool from the
 persistence, and media delivery paths, and calls providers from the gateway so
 their keys never enter the sandbox.
 
-**Prerequisites** — `hybridclaw plugin install media-tools`, plus at least one
-supported image provider key in the encrypted secret store, or a session model
+**Prerequisites** — `hybridclaw plugin install media-tools`, which ships this
+skill with the tool, plus at least one supported image provider key in the encrypted secret store, or a session model
 on OpenAI Codex, Gemini, or xAI.
 
 > 💡 **Tips & Tricks**
@@ -79,8 +79,8 @@ Generate short videos through the `video_generate` tool from the `media-tools`
 plugin. The plugin handles provider selection, output persistence, warnings,
 and artifact delivery.
 
-**Prerequisites** — `hybridclaw plugin install media-tools`, plus an OpenAI or
-Gemini key in the encrypted secret store, or a session model on OpenAI Codex or
+**Prerequisites** — `hybridclaw plugin install media-tools`, which ships this
+skill with the tool, plus an OpenAI or Gemini key in the encrypted secret store, or a session model on OpenAI Codex or
 Gemini.
 
 > 💡 **Tips & Tricks**
