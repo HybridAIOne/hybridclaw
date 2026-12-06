@@ -6,7 +6,7 @@ sidebar_position: 4
 
 # Bundled Skills
 
-HybridClaw ships with 79 bundled skills. The production business skills are
+The production business skills are
 implemented as helper-backed workflows with targeted tests, eval scenarios,
 credential boundaries, and approval tiers. `Qwen/Qwen3.6-27B-FP8` is the
 small-model validation baseline for the business-skill path, so the catalog is
@@ -27,6 +27,7 @@ A few notable categories:
 - communication and runtime utilities: `fax-send`, `hybridclaw-help`, `current-time`, `personality`, `channel-catchup`
 - delivery and travel handoffs: `handoff-links`
 - saving money in Germany and the EU (prices, subscriptions, contracts, delay compensation): `money-saving`
+- portfolio weights, hypothetical trades and historical tail loss: `portfolio-analysis`
 
 ## Commands
 

@@ -6,9 +6,8 @@ sidebar_position: 1
 
 # Skills Catalog
 
-HybridClaw ships **79 bundled skills**. The pages below cover the main
-user-facing catalog groups with prerequisites, install commands, tips &
-tricks, ready-to-try example prompts, and troubleshooting.
+The catalog groups skills by task and lists prerequisites, install commands,
+example prompts, and troubleshooting steps.
 
 The strongest part of the catalog is the production business skill set: CRM,
 marketing, analytics, finance, cloud, office, and operations workflows use
@@ -44,7 +43,7 @@ For production package requirements see
 | Productivity | feature-planning, human-distill, project-manager, miro, trello | [Productivity Skills](./productivity.md) |
 | Memory & Knowledge | llm-wiki, notion, obsidian, personality, zettelkasten | [Memory & Knowledge Skills](./memory-knowledge.md) |
 | Publishing | diagram, excalidraw, hermes3000-writing, image-generation, manim-video, video-generation, video.from-script, wordpress, write-blog-post | [Publishing Skills](./publishing.md) |
-| Integrations & Utilities | 1password, stripe, mailchimp, download-platform-invoices, airtable, fastbill, hubspot, lexware-office, firecrawl, ga4, google-ads, heygen, sokosumi, gog, google-workspace, microsoft-365, zoho, current-time, handoff-links, hybridclaw-help, iss-position, money-saving, search.web, search.news, search.images | [Integrations & Utilities](./integrations.md) |
+| Integrations & Utilities | 1password, stripe, mailchimp, download-platform-invoices, airtable, fastbill, hubspot, lexware-office, firecrawl, ga4, google-ads, heygen, sokosumi, gog, google-workspace, microsoft-365, zoho, current-time, handoff-links, hybridclaw-help, iss-position, money-saving, portfolio-analysis, search.web, search.news, search.images | [Integrations & Utilities](./integrations.md) |
 | Security & Privacy | distil-pii-redactor | [Integrations & Utilities](./integrations.md#distil-pii-redactor) |
 
 ## Evaluating Example Prompts
