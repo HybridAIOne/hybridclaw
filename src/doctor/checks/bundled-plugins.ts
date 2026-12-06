@@ -3,11 +3,14 @@
  * HybridClaw now enables in place. Such copies predate in-place installs and
  * never upgrade, so they miss the bundled plugin's fixes and the skills it
  * ships. NOT a general plugin health check: plugins with installable
- * dependencies still live in a home copy by design and are not flagged.
+ * dependencies still live in a home copy by design and are not flagged, and a
+ * disabled plugin is left alone because reinstalling would enable it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { getRuntimeConfig } from '../../config/runtime-config.js';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../../config/runtime-paths.js';
+import { resolveInstallPath } from '../../infra/install-root.js';
 import {
   hasInstallablePluginDependencies,
   planPluginDependencyInstall,
@@ -16,28 +19,40 @@ import {
   loadPluginManifest,
   MANIFEST_FILE_NAME,
 } from '../../plugins/plugin-discovery.js';
-import {
-  listBundledInstallablePlugins,
-  reinstallPlugin,
-} from '../../plugins/plugin-install.js';
 import type { DiagResult } from '../types.js';
 import { makeResult, shortenHomePath } from '../utils.js';
 
 const LABEL = 'Bundled plugins';
 
-function listStaleHomeCopies(homeDir: string): string[] {
-  const stale: string[] = [];
-  for (const plugin of listBundledInstallablePlugins()) {
-    const homeCopy = path.join(homeDir, 'plugins', plugin.id);
-    if (!fs.existsSync(path.join(homeCopy, MANIFEST_FILE_NAME))) continue;
-    const manifest = loadPluginManifest(
-      path.join(plugin.dir, MANIFEST_FILE_NAME),
-    );
-    const plan = planPluginDependencyInstall(plugin.dir, manifest);
-    if (hasInstallablePluginDependencies(plan)) continue;
-    stale.push(plugin.id);
-  }
-  return stale;
+type StaleCopy = { id: string; bundledDir: string };
+
+function findStaleCopy(homeCopy: string, disabled: Set<string>) {
+  if (!fs.existsSync(path.join(homeCopy, MANIFEST_FILE_NAME))) return null;
+  const id = path.basename(homeCopy);
+  if (disabled.has(id)) return null;
+  const bundledDir = resolveInstallPath('plugins', id);
+  const bundledManifest = path.join(bundledDir, MANIFEST_FILE_NAME);
+  if (!fs.existsSync(bundledManifest)) return null;
+  const manifest = loadPluginManifest(bundledManifest);
+  if (manifest.id !== id) return null;
+  const plan = planPluginDependencyInstall(bundledDir, manifest);
+  if (hasInstallablePluginDependencies(plan)) return null;
+  return { id, bundledDir };
+}
+
+function listStaleHomeCopies(homeDir: string): StaleCopy[] {
+  const pluginsDir = path.join(homeDir, 'plugins');
+  if (!fs.existsSync(pluginsDir)) return [];
+  const disabled = new Set(
+    getRuntimeConfig()
+      .plugins.list.filter((entry) => entry.enabled === false)
+      .map((entry) => entry.id),
+  );
+  return fs
+    .readdirSync(pluginsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => findStaleCopy(path.join(pluginsDir, entry.name), disabled))
+    .filter((copy): copy is StaleCopy => copy !== null);
 }
 
 export async function checkBundledPluginCopies(
@@ -50,17 +65,24 @@ export async function checkBundledPluginCopies(
     ];
   }
   const pluginsDir = shortenHomePath(path.join(homeDir, 'plugins'));
+  const ids = stale.map((copy) => copy.id).join(', ');
   return [
     makeResult(
       'config',
       LABEL,
       'warn',
-      `Old copies in ${pluginsDir} shadow the bundled ${stale.join(', ')} and miss their updates and skills; run \`hybridclaw plugin reinstall <id>\``,
+      `Copies in ${pluginsDir} shadow the bundled ${ids} and miss their updates and skills; run \`hybridclaw plugin reinstall <id>\``,
       {
-        summary: `Reinstall ${stale.join(', ')} from the bundled copy`,
+        summary: `Replace the ${pluginsDir} copies of ${ids} with the bundled plugins (local changes to those copies are deleted)`,
         requiresApproval: true,
         apply: async () => {
-          for (const id of stale) await reinstallPlugin(id, { homeDir });
+          // Loaded only for the fix: install pulls in the plugin manager.
+          const { reinstallPlugin } = await import(
+            '../../plugins/plugin-install.js'
+          );
+          for (const copy of stale) {
+            await reinstallPlugin(copy.bundledDir, { homeDir });
+          }
         },
       },
     ),

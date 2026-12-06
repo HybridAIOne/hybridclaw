@@ -336,8 +336,13 @@ export function discoverPlugins(
   // bundled plugin's directory is not named after its id.
   let bundledById: Map<string, PluginCandidate> | null = null;
   const findBundled = (id: string): PluginCandidate | undefined => {
-    const direct = path.join(resolveInstallPath('plugins'), id);
-    if (fs.existsSync(path.join(direct, MANIFEST_FILE_NAME))) {
+    const bundledRoot = resolveInstallPath('plugins');
+    const direct = path.join(bundledRoot, id);
+    // A configured id is not validated as a path; only look at direct children.
+    if (
+      path.dirname(direct) === bundledRoot &&
+      fs.existsSync(path.join(direct, MANIFEST_FILE_NAME))
+    ) {
       try {
         const candidate = scanPluginDir(direct, 'bundled');
         if (candidate.id === id) return candidate;

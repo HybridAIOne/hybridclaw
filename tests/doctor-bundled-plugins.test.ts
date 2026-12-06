@@ -11,7 +11,7 @@ import { useCleanMocks, useTempDir } from './test-utils.ts';
 const makeTempDir = useTempDir('hybridclaw-doctor-bundled-plugins-');
 useCleanMocks({ resetModules: true, unstubAllEnvs: true });
 
-async function setup(withHomeCopy: boolean) {
+async function setup(withHomeCopy: boolean, disabled = false) {
   const homeDir = makeTempDir();
   vi.stubEnv('HYBRIDCLAW_DATA_DIR', homeDir);
   vi.stubEnv('HYBRIDCLAW_DISABLE_CONFIG_WATCHER', '1');
@@ -26,6 +26,11 @@ async function setup(withHomeCopy: boolean) {
   }
   const config = await import('../src/config/runtime-config.ts');
   config.ensureRuntimeConfigFile();
+  if (disabled) {
+    config.updateRuntimeConfig((draft) => {
+      draft.plugins.list = [{ id: 'media-tools', enabled: false, config: {} }];
+    });
+  }
   const { checkBundledPluginCopies } = await import(
     '../src/doctor/checks/bundled-plugins.ts'
   );
@@ -56,4 +61,18 @@ test('a home copy of a bundled plugin warns, and the fix restores the bundled co
       .plugins.list.find((entry) => entry.id === 'media-tools')?.enabled,
   ).toBe(true);
   expect((await checkBundledPluginCopies())[0].severity).toBe('ok');
+  // The fix loads the plugin installer (and the plugin manager) cold.
+}, 60_000);
+
+test('a home copy of a disabled bundled plugin is left alone', async () => {
+  const { config, checkBundledPluginCopies } = await setup(true, true);
+  const [result] = await checkBundledPluginCopies();
+
+  expect(result.severity).toBe('ok');
+  expect(result.fix).toBeUndefined();
+  expect(
+    config
+      .getRuntimeConfig()
+      .plugins.list.find((entry) => entry.id === 'media-tools')?.enabled,
+  ).toBe(false);
 });

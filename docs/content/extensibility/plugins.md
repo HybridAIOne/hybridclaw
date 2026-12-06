@@ -349,8 +349,9 @@ instructions for it are installed together.
 - Trust: plugin skills are scanned by the skill guard at the `personal` trust
   level, like `skills.extraDirs`, even when the plugin itself is bundled. A
   blocked plugin skill cannot be unblocked, and an `.import-source.json` the
-  plugin ships is ignored; copy the skill into a `skills.extraDirs` directory
-  to review and use it.
+  plugin ships is ignored. To review and use one anyway, copy it into the
+  managed skills directory (`~/.hybridclaw/skills`), which overrides plugin
+  skills, leave out any `.import-source.json`, and unblock that copy.
 - Install refuses a symlink under `skills/` that points outside the plugin,
   because the installed copy would contain the linked host file.
 - Discovery uses the same enabled-plugin selection as the plugin manager but

@@ -16,6 +16,7 @@ Skill roots include:
 - bundled package skills in `skills/`
 - `skills/` of each enabled plugin (see
   [Plugin skills](./plugins.md#plugin-skills))
+- managed community skills in `~/.hybridclaw/skills`
 - `$CODEX_HOME/skills`
 - `~/.codex/skills`
 - `~/.claude/skills`

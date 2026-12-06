@@ -433,13 +433,12 @@ export function loadBundledSkillCatalogForGrader(installRoot: string): Skill[] {
   const skills: Skill[] = [];
   for (const root of listGraderSkillRoots(installRoot)) {
     if (!fs.existsSync(root.dir)) continue;
-    skills.push(...loadGraderSkillsFromDir(installRoot, root.dir, root.source));
+    skills.push(...loadGraderSkillsFromDir(root.dir, root.source));
   }
   return skills;
 }
 
 function loadGraderSkillsFromDir(
-  installRoot: string,
   skillsDir: string,
   source: 'bundled' | 'plugin',
 ): Skill[] {
@@ -479,7 +478,8 @@ function loadGraderSkillsFromDir(
       filePath,
       baseDir,
       source,
-      location: path.relative(installRoot, filePath).split(path.sep).join('/'),
+      // Where the agent reads it: plugin skills are mirrored to skills/ too.
+      location: `skills/${entry.name}/SKILL.md`,
     });
   }
   return skills;

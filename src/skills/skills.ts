@@ -1913,7 +1913,7 @@ export function unblockGuardedSkill(
 
   if (blockedSkill.source === 'plugin') {
     throw new SkillGuardUnblockInputError(
-      `Skill "${blockedSkill.name}" ships with a plugin and cannot be unblocked; copy it into a skills.extraDirs directory to review and use it.`,
+      `Skill "${blockedSkill.name}" ships with a plugin and cannot be unblocked. To review and use it, copy it without its .import-source.json into ${resolveManagedCommunitySkillsDir()}, which overrides plugin skills, and unblock that copy.`,
     );
   }
   const markerPath = path.join(blockedSkill.baseDir, IMPORT_SOURCE_MARKER);

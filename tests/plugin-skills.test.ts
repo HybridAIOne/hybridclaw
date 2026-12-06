@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { loadIsolatedSkillsRuntime } from './helpers/skills-workspace-runtime.ts';
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
@@ -108,6 +108,17 @@ describe('plugin skills', () => {
     expect(() => runtime.skills.unblockGuardedSkill('risky-skill')).toThrow(
       runtime.skills.SkillGuardUnblockInputError,
     );
+
+    // The documented way out: a managed copy overrides it and can be unblocked.
+    const managedCopy = path.join(runtime.managedDir, 'risky-skill');
+    fs.mkdirSync(managedCopy, { recursive: true });
+    fs.copyFileSync(
+      path.join(riskyDir, 'SKILL.md'),
+      path.join(managedCopy, 'SKILL.md'),
+    );
+    expect(skill('risky-skill')).toBeUndefined();
+    runtime.skills.unblockGuardedSkill('risky-skill');
+    expect(skill('risky-skill')?.source).toBe('community');
   });
 
   test('an enabled home plugin contributes its skills with source plugin', async () => {
@@ -154,6 +165,35 @@ describe('plugin skills', () => {
     ]);
 
     expect(skill('path-skill')?.source).toBe('plugin');
+  });
+
+  test.each([
+    { order: ['demo-plugin', 'aaa-plugin'], winner: 'demo-plugin' },
+    { order: ['aaa-plugin', 'demo-plugin'], winner: 'aaa-plugin' },
+  ])('the plugin listed first in plugins.list wins a skill-name tie ($order)', async ({
+    order,
+    winner,
+  }) => {
+    const { root, skill } = await setup(
+      order.map((id) => ({ id, enabled: true })),
+    );
+    const other = writeHomePlugin(root, 'aaa-plugin');
+    writeSkill(path.join(other, 'skills', 'demo-skill'), 'demo-skill');
+
+    expect(skill('demo-skill')?.baseDir).toBe(
+      path.join(root, '.hybridclaw', 'plugins', winner, 'skills', 'demo-skill'),
+    );
+  });
+
+  test('a mirrored agent-workspace copy does not shadow the plugin skill', async () => {
+    const { runtime, pluginDir, skill } = await setup([]);
+    runtime.skills.loadSkills('main');
+    vi.spyOn(process, 'cwd').mockReturnValue(runtime.workspaceDir);
+
+    expect(skill('demo-skill')?.source).toBe('plugin');
+    expect(skill('demo-skill')?.baseDir).toBe(
+      path.join(pluginDir, 'skills', 'demo-skill'),
+    );
   });
 
   test('a configured plugin wins a skill-name tie over an unconfigured one', async () => {
