@@ -61,8 +61,7 @@ test('a home copy of a bundled plugin warns, and the fix restores the bundled co
       .plugins.list.find((entry) => entry.id === 'media-tools')?.enabled,
   ).toBe(true);
   expect((await checkBundledPluginCopies())[0].severity).toBe('ok');
-  // The fix loads the plugin installer (and the plugin manager) cold.
-}, 60_000);
+}, 60_000); // The fix loads the plugin installer (and plugin manager) cold.
 
 test('a home copy of a disabled bundled plugin is left alone', async () => {
   const { config, checkBundledPluginCopies } = await setup(true, true);
@@ -75,4 +74,17 @@ test('a home copy of a disabled bundled plugin is left alone', async () => {
       .getRuntimeConfig()
       .plugins.list.find((entry) => entry.id === 'media-tools')?.enabled,
   ).toBe(false);
+});
+
+test('a hand-placed plugin of another id in the bundled id dir is left alone', async () => {
+  const { homeDir, checkBundledPluginCopies } = await setup(true);
+  fs.writeFileSync(
+    path.join(homeDir, 'plugins', 'media-tools', 'hybridclaw.plugin.yaml'),
+    'id: my-media\nversion: 0.0.1\nentrypoint: index.js\n',
+  );
+
+  const [result] = await checkBundledPluginCopies();
+
+  expect(result.severity).toBe('ok');
+  expect(result.fix).toBeUndefined();
 });

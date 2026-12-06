@@ -27,9 +27,13 @@ const LABEL = 'Bundled plugins';
 type StaleCopy = { id: string; bundledDir: string };
 
 function findStaleCopy(homeCopy: string, disabled: Set<string>) {
-  if (!fs.existsSync(path.join(homeCopy, MANIFEST_FILE_NAME))) return null;
+  const homeManifest = path.join(homeCopy, MANIFEST_FILE_NAME);
+  if (!fs.existsSync(homeManifest)) return null;
   const id = path.basename(homeCopy);
   if (disabled.has(id)) return null;
+  // Install names the dir after the manifest id; anything else is a
+  // hand-placed plugin the fix must not delete.
+  if (loadPluginManifest(homeManifest).id !== id) return null;
   const bundledDir = resolveInstallPath('plugins', id);
   const bundledManifest = path.join(bundledDir, MANIFEST_FILE_NAME);
   if (!fs.existsSync(bundledManifest)) return null;
