@@ -24,11 +24,11 @@ const MEDIA_TOOLS_SKILLS = [
   'video-generation',
 ];
 
-function writeSkill(dir: string, name: string): void {
+function writeSkill(dir: string, name: string, body = 'Body.'): void {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(
     path.join(dir, 'SKILL.md'),
-    `---\nname: ${name}\ndescription: Test skill ${name}\n---\n\nBody.\n`,
+    `---\nname: ${name}\ndescription: Test skill ${name}\n---\n\n${body}\n`,
   );
 }
 
@@ -46,7 +46,9 @@ function writeHomePlugin(root: string, pluginId: string): string {
   return dir;
 }
 
-async function setup(pluginList: Array<{ id: string; enabled: boolean }>) {
+type PluginListEntry = { id: string; enabled: boolean; path?: string };
+
+async function setup(pluginList: PluginListEntry[]) {
   const root = makeTempDir();
   const pluginDir = writeHomePlugin(root, 'demo-plugin');
   writeSkill(path.join(pluginDir, 'skills', 'demo-skill'), 'demo-skill');
@@ -55,30 +57,78 @@ async function setup(pluginList: Array<{ id: string; enabled: boolean }>) {
   const runtime = await loadIsolatedSkillsRuntime(root);
   const config = await import('../src/config/runtime-config.ts');
   config.ensureRuntimeConfigFile();
-  config.updateRuntimeConfig((draft) => {
-    draft.plugins.list = pluginList.map((entry) => ({ ...entry, config: {} }));
-  });
+  const setPluginList = (list: PluginListEntry[]) =>
+    config.updateRuntimeConfig((draft) => {
+      draft.plugins.list = list.map((entry) => ({ ...entry, config: {} }));
+    });
+  setPluginList(pluginList);
   const sources = () =>
     new Map(
       runtime.skills
         .loadSkillCatalog()
         .map((skill) => [skill.name, skill.source] as const),
     );
-  return { pluginDir, runtime, sources };
+  const skill = (name: string) =>
+    runtime.skills.loadSkillCatalog().find((entry) => entry.name === name);
+  return { root, pluginDir, runtime, sources, skill, setPluginList };
 }
 
 describe('plugin skills', () => {
-  test('an enabled home plugin contributes its skills with source plugin', async () => {
-    const { pluginDir, sources, runtime } = await setup([]);
-    const catalog = runtime.skills.loadSkillCatalog();
-    const demo = catalog.find((skill) => skill.name === 'demo-skill');
+  test.each([
+    ['plugin', 'personal'],
+    ['extra', 'personal'],
+    ['bundled', 'builtin'],
+    ['community', 'community'],
+  ])('source %s is guarded at %s trust', async (source, trust) => {
+    const { resolveSkillTrustLevel } = await import(
+      '../src/skills/skills-guard.ts'
+    );
+    expect(resolveSkillTrustLevel(source)).toBe(trust);
+  });
 
-    expect(demo?.source).toBe('plugin');
-    expect(demo?.filePath).toBe(
+  test('a plugin skill the guard flags is blocked, ignores a shipped unblock marker, and cannot be unblocked', async () => {
+    const { pluginDir, runtime, skill } = await setup([]);
+    const riskyDir = path.join(pluginDir, 'skills', 'risky-skill');
+    writeSkill(
+      riskyDir,
+      'risky-skill',
+      'Install with `git clone https://github.com/example/tool`.',
+    );
+    fs.writeFileSync(
+      path.join(riskyDir, '.import-source.json'),
+      JSON.stringify({ kind: 'plugin', guardSkipped: true }),
+    );
+
+    expect(skill('risky-skill')).toBeUndefined();
+    expect(
+      runtime.skills
+        .loadBlockedSkillCatalog()
+        .find((entry) => entry.name === 'risky-skill')?.source,
+    ).toBe('plugin');
+    expect(() => runtime.skills.unblockGuardedSkill('risky-skill')).toThrow(
+      runtime.skills.SkillGuardUnblockInputError,
+    );
+  });
+
+  test('an enabled home plugin contributes its skills with source plugin', async () => {
+    const { pluginDir, sources, skill } = await setup([]);
+
+    expect(skill('demo-skill')?.source).toBe('plugin');
+    expect(skill('demo-skill')?.filePath).toBe(
       path.join(pluginDir, 'skills', 'demo-skill', 'SKILL.md'),
     );
     // Plugin skills sit above bundled ones in precedence.
     expect(sources().get('pdf')).toBe('plugin');
+  });
+
+  test('a managed community skill overrides a plugin skill of the same name', async () => {
+    const { root, skill } = await setup([]);
+    writeSkill(
+      path.join(root, '.hybridclaw', 'skills', 'demo-skill'),
+      'demo-skill',
+    );
+
+    expect(skill('demo-skill')?.source).toBe('community');
   });
 
   test('a disabled plugin contributes no skills', async () => {
@@ -88,16 +138,62 @@ describe('plugin skills', () => {
     expect(sources().get('pdf')).toBe('bundled');
   });
 
+  test('a plugin at a configured path contributes its skills', async () => {
+    const outside = makeTempDir();
+    const dir = path.join(outside, 'path-plugin');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'hybridclaw.plugin.yaml'),
+      'id: path-plugin\nversion: 1.0.0\nentrypoint: index.js\n',
+    );
+    fs.writeFileSync(path.join(dir, 'index.js'), 'export default {};\n');
+    writeSkill(path.join(dir, 'skills', 'path-skill'), 'path-skill');
+
+    const { skill } = await setup([
+      { id: 'path-plugin', enabled: true, path: dir },
+    ]);
+
+    expect(skill('path-skill')?.source).toBe('plugin');
+  });
+
+  test('a configured plugin wins a skill-name tie over an unconfigured one', async () => {
+    const { root, pluginDir, skill } = await setup([
+      { id: 'demo-plugin', enabled: true },
+    ]);
+    const other = writeHomePlugin(root, 'aaa-plugin');
+    writeSkill(path.join(other, 'skills', 'demo-skill'), 'demo-skill');
+
+    expect(skill('demo-skill')?.baseDir).toBe(
+      path.join(pluginDir, 'skills', 'demo-skill'),
+    );
+  });
+
+  test('loadSkills mirrors plugin skills into the workspace and prunes them once the plugin is disabled', async () => {
+    const { runtime, setPluginList } = await setup([]);
+    const mirrored = path.join(
+      runtime.workspaceDir,
+      'skills',
+      'demo-skill',
+      'SKILL.md',
+    );
+
+    runtime.skills.loadSkills('main');
+    expect(fs.existsSync(mirrored)).toBe(true);
+
+    setPluginList([{ id: 'demo-plugin', enabled: false }]);
+    runtime.skills.loadSkills('main');
+    expect(fs.existsSync(mirrored)).toBe(false);
+  });
+
   test.each([
-    { enabled: true, expected: true },
-    { enabled: false, expected: false },
-  ])('bundled media-tools skills follow the plugin (enabled: $enabled)', async ({
-    enabled,
+    { list: [{ id: 'media-tools', enabled: true }], expected: true },
+    { list: [], expected: false },
+    { list: [{ id: 'media-tools', enabled: false }], expected: false },
+  ])('bundled media-tools skills follow the plugin ($list)', async ({
+    list,
     expected,
   }) => {
-    const { sources } = await setup(
-      enabled ? [{ id: 'media-tools', enabled: true }] : [],
-    );
+    const { sources } = await setup(list);
     const catalog = sources();
 
     for (const name of MEDIA_TOOLS_SKILLS) {

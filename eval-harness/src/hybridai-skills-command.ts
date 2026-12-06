@@ -410,9 +410,39 @@ export function syncHybridaiSkillsFixturesWithDocs(
   return harvested;
 }
 
+function listGraderSkillRoots(
+  installRoot: string,
+): Array<{ dir: string; source: 'bundled' | 'plugin' }> {
+  const roots: Array<{ dir: string; source: 'bundled' | 'plugin' }> = [
+    { dir: path.join(installRoot, 'skills'), source: 'bundled' },
+  ];
+  const pluginsDir = path.join(installRoot, 'plugins');
+  if (!fs.existsSync(pluginsDir)) return roots;
+  for (const plugin of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
+    if (!plugin.isDirectory()) continue;
+    roots.push({
+      dir: path.join(pluginsDir, plugin.name, 'skills'),
+      source: 'plugin',
+    });
+  }
+  return roots;
+}
+
+/** Bundled skills plus the skills bundled plugins ship. */
 export function loadBundledSkillCatalogForGrader(installRoot: string): Skill[] {
-  const skillsDir = path.join(installRoot, 'skills');
-  if (!fs.existsSync(skillsDir)) return [];
+  const skills: Skill[] = [];
+  for (const root of listGraderSkillRoots(installRoot)) {
+    if (!fs.existsSync(root.dir)) continue;
+    skills.push(...loadGraderSkillsFromDir(installRoot, root.dir, root.source));
+  }
+  return skills;
+}
+
+function loadGraderSkillsFromDir(
+  installRoot: string,
+  skillsDir: string,
+  source: 'bundled' | 'plugin',
+): Skill[] {
   const entries = fs.readdirSync(skillsDir, { withFileTypes: true });
   const skills: Skill[] = [];
   for (const entry of entries) {
@@ -448,8 +478,8 @@ export function loadBundledSkillCatalogForGrader(installRoot: string): Skill[] {
       },
       filePath,
       baseDir,
-      source: 'bundled',
-      location: `skills/${entry.name}/SKILL.md`,
+      source,
+      location: path.relative(installRoot, filePath).split(path.sep).join('/'),
     });
   }
   return skills;

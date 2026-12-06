@@ -15,6 +15,7 @@ import {
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { resolveInstallRoot } from '../infra/install-root.js';
 import { readStoredRuntimeSecret } from '../security/runtime-secrets.js';
+import { pathWithin, safeRealPath } from '../skills/skills-guard-structure.js';
 import { hasExecutableCommand } from '../utils/executables.js';
 import {
   allRequiredBinsAvailable,
@@ -318,6 +319,18 @@ function preparePluginSource(
   };
 }
 
+// Plugin skills are mirrored into agent workspaces, and the copy dereferences
+// symlinks, so one leaving the plugin would put an arbitrary host file there
+// as a plain file the skill guard can no longer recognise as an escape.
+function assertSkillSymlinkStaysInPlugin(sourceDir: string, src: string): void {
+  if (path.relative(sourceDir, src).split(path.sep)[0] !== 'skills') return;
+  if (!fs.lstatSync(src).isSymbolicLink()) return;
+  if (pathWithin(safeRealPath(sourceDir), safeRealPath(src))) return;
+  throw new Error(
+    `Plugin skill symlink ${path.relative(sourceDir, src)} points outside the plugin.`,
+  );
+}
+
 function copyPluginTree(sourceDir: string, targetDir: string): void {
   fs.cpSync(sourceDir, targetDir, {
     recursive: true,
@@ -325,7 +338,9 @@ function copyPluginTree(sourceDir: string, targetDir: string): void {
     filter: (src) => {
       if (src === sourceDir) return true;
       const base = path.basename(src);
-      return base !== '.git' && base !== 'node_modules';
+      if (base === '.git' || base === 'node_modules') return false;
+      assertSkillSymlinkStaysInPlugin(sourceDir, src);
+      return true;
     },
   });
 }

@@ -446,13 +446,15 @@ hybridclaw gateway status             # gateway liveness, PID, build/version dia
 4. Bundled script paths are mirrored into `/workspace/skills/<name>` at runtime.
 5. Test: `hybridclaw skill list` should show the new skill.
 
-Skill resolution order (first match wins):
+Skill resolution order (lowest to highest precedence; a later source wins on
+the same name):
 1. `config.skills.extraDirs[]`
 2. Bundled: `skills/<name>`
 3. Enabled plugins: `plugins/<id>/skills/<name>` (ship a skill there when it
    only works with that plugin's tools)
-4. `$CODEX_HOME/skills`
-5. `~/.codex/skills`, `~/.claude/skills`, `~/.agents/skills`
+4. Community (managed): `~/.hybridclaw/skills`
+5. `$CODEX_HOME/skills`, `~/.codex/skills`, `~/.claude/skills`,
+   `~/.agents/skills`
 6. Project/workspace: `./.agents/skills`, `./skills`
 
 ### 7.2 Adding a Provider

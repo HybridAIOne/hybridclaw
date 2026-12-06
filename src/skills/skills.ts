@@ -22,7 +22,7 @@ import { resolveInstallPath } from '../infra/install-root.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import { logger } from '../logger.js';
 import { withSpanSync } from '../observability/otel.js';
-import { discoverPlugins } from '../plugins/plugin-discovery.js';
+import { discoverEnabledPlugins } from '../plugins/plugin-discovery.js';
 import {
   evaluateSkillPolicyAccess,
   readWorkspaceSkillPolicyState,
@@ -829,23 +829,6 @@ function resolveBundledSkillsDir(): string | null {
   return fs.existsSync(bundledDir) ? bundledDir : null;
 }
 
-// The plugin manager already warns about broken plugin dirs at startup; skill
-// loads run every turn, so discovery here logs at debug.
-const pluginSkillDiscoveryLogger = {
-  warn: (details: Record<string, unknown>, message: string) =>
-    logger.debug(details, message),
-};
-
-/** `skills/` of every enabled plugin, so a plugin installs its own skills. */
-function resolvePluginSkillsDirs(): string[] {
-  return discoverPlugins(getRuntimeConfig(), {
-    homeDir: DEFAULT_RUNTIME_HOME_DIR,
-    cwd: process.cwd(),
-    includeProjectPlugins: true,
-    logger: pluginSkillDiscoveryLogger,
-  }).map((plugin) => path.join(plugin.dir, 'skills'));
-}
-
 function resolveProjectSkillsDir(): string {
   return path.join(process.cwd(), 'skills');
 }
@@ -885,7 +868,7 @@ function shouldPreserveExistingSkill(
     return true;
   }
   return (
-    existing.source === 'bundled' &&
+    (existing.source === 'bundled' || existing.source === 'plugin') &&
     candidate.source === 'workspace' &&
     isMirroredAgentWorkspaceSkillDir(candidate.baseDir)
   );
@@ -1836,9 +1819,13 @@ function collectResolvedSkillCandidates(): SkillCandidate[] {
   const bundledSkills = bundledSkillsDir
     ? scanSkillsDir(bundledSkillsDir, 'bundled')
     : [];
-  const pluginSkills = resolvePluginSkillsDirs().flatMap((dir) =>
-    scanSkillsDir(dir, 'plugin'),
-  );
+  // Discovery lists configured plugins first; merging is last-wins, so
+  // reverse it for a configured plugin to win a skill-name tie.
+  const pluginSkills = discoverEnabledPlugins()
+    .reverse()
+    .flatMap((plugin) =>
+      scanSkillsDir(path.join(plugin.dir, 'skills'), 'plugin'),
+    );
   const codexSkills = codexDirs.flatMap((dir) => scanSkillsDir(dir, 'codex'));
   const claudeSkills = scanSkillsDir(claudeSkillsDir, 'claude');
   const agentsPersonalSkills = scanSkillsDir(
@@ -1924,6 +1911,11 @@ export function unblockGuardedSkill(
     );
   }
 
+  if (blockedSkill.source === 'plugin') {
+    throw new SkillGuardUnblockInputError(
+      `Skill "${blockedSkill.name}" ships with a plugin and cannot be unblocked; copy it into a skills.extraDirs directory to review and use it.`,
+    );
+  }
   const markerPath = path.join(blockedSkill.baseDir, IMPORT_SOURCE_MARKER);
   const marker = readImportSourceMarker(blockedSkill.baseDir);
   if (typeof marker.kind !== 'string') {
@@ -1964,7 +1956,9 @@ function partitionGuardedSkillCandidates(
   const blocked: BlockedSkillCatalogEntry[] = [];
 
   for (const skill of skills) {
-    if (wasGuardSkippedAtImport(skill.baseDir)) {
+    // A plugin ships its skill dirs, so a marker there is the plugin's claim,
+    // not an operator's unblock.
+    if (skill.source !== 'plugin' && wasGuardSkippedAtImport(skill.baseDir)) {
       allowed.push(skill);
       continue;
     }

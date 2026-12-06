@@ -343,12 +343,23 @@ for skills that only make sense with the plugin's tools, so the tool and the
 instructions for it are installed together.
 
 - Precedence: plugin skills override bundled skills of the same name and are
-  overridden by community, personal, and workspace skills.
+  overridden by community, personal, and workspace skills. When two enabled
+  plugins ship the same skill name, the one listed earlier in `plugins.list`
+  wins.
 - Trust: plugin skills are scanned by the skill guard at the `personal` trust
-  level, like `skills.extraDirs`, even when the plugin itself is bundled.
+  level, like `skills.extraDirs`, even when the plugin itself is bundled. A
+  blocked plugin skill cannot be unblocked, and an `.import-source.json` the
+  plugin ships is ignored; copy the skill into a `skills.extraDirs` directory
+  to review and use it.
+- Install refuses a symlink under `skills/` that points outside the plugin,
+  because the installed copy would contain the linked host file.
 - Discovery uses the same enabled-plugin selection as the plugin manager but
   does not import the plugin: a plugin that is enabled but fails to load still
   contributes its skills.
+- A home copy of a bundled plugin (`~/.hybridclaw/plugins/<id>`, left by
+  installs from before bundled plugins were enabled in place) shadows the
+  bundled plugin and misses the skills it ships. `hybridclaw doctor` flags it;
+  `hybridclaw plugin reinstall <id>` switches back to the bundled copy.
 
 `memoryProvider: true` is intentionally narrower than `kind: memory`. Use it
 only for plugins that should behave like a primary external memory system.

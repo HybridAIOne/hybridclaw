@@ -12,8 +12,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import type { RuntimeConfig } from '../config/runtime-config.js';
+import {
+  getRuntimeConfig,
+  type RuntimeConfig,
+} from '../config/runtime-config.js';
+import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { resolveInstallPath } from '../infra/install-root.js';
+import { logger } from '../logger.js';
 import { normalizeOptionalTrimmedString } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import {
@@ -326,14 +331,33 @@ export function discoverPlugins(
     if (!discovered.has(candidate.id)) discovered.set(candidate.id, candidate);
   }
 
-  const available = new Map<string, PluginCandidate>(discovered);
-  for (const candidate of scanDirectory(
-    resolveInstallPath('plugins'),
-    'bundled',
-    options.logger,
-  )) {
-    if (!available.has(candidate.id)) available.set(candidate.id, candidate);
-  }
+  // Skill loads run this every turn: read a configured bundled plugin's own
+  // `plugins/<id>` first, and scan every bundled manifest only when a
+  // bundled plugin's directory is not named after its id.
+  let bundledById: Map<string, PluginCandidate> | null = null;
+  const findBundled = (id: string): PluginCandidate | undefined => {
+    const direct = path.join(resolveInstallPath('plugins'), id);
+    if (fs.existsSync(path.join(direct, MANIFEST_FILE_NAME))) {
+      try {
+        const candidate = scanPluginDir(direct, 'bundled');
+        if (candidate.id === id) return candidate;
+      } catch {
+        // The full scan below logs why this directory is invalid.
+      }
+    }
+    if (!bundledById) {
+      bundledById = new Map();
+      for (const candidate of scanDirectory(
+        resolveInstallPath('plugins'),
+        'bundled',
+        options.logger,
+      )) {
+        if (!bundledById.has(candidate.id))
+          bundledById.set(candidate.id, candidate);
+      }
+    }
+    return bundledById.get(id);
+  };
 
   const selected = new Map<string, PluginCandidate>(discovered);
   for (const entry of configuredEntries) {
@@ -354,7 +378,7 @@ export function discoverPlugins(
           );
         }
       } else {
-        candidate = available.get(entry.id);
+        candidate = discovered.get(entry.id) ?? findBundled(entry.id);
       }
       if (!candidate) {
         options.logger.warn(
@@ -426,4 +450,25 @@ function scanPluginDir(
     enabled: true,
     config: {},
   };
+}
+
+// The plugin manager already warns about broken plugin dirs at startup;
+// callers outside it (skill loads run every turn) log those at debug.
+const quietDiscoveryLogger: DiscoveryLogger = {
+  warn: (details, message) => logger.debug(details, message),
+};
+
+/**
+ * The plugins the gateway's plugin manager selects for `config`, with its
+ * home dir and cwd, for callers that need the set without loading plugins.
+ */
+export function discoverEnabledPlugins(
+  config: RuntimeConfig = getRuntimeConfig(),
+): PluginCandidate[] {
+  return discoverPlugins(config, {
+    homeDir: DEFAULT_RUNTIME_HOME_DIR,
+    cwd: process.cwd(),
+    includeProjectPlugins: true,
+    logger: quietDiscoveryLogger,
+  });
 }

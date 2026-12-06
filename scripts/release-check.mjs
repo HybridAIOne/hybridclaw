@@ -20,6 +20,13 @@ const requiredExactPaths = [
   'container/package.json',
   'container/dist/index.js',
   'container/npm-shrinkwrap.json',
+  // media-tools ships the image, video, and speech skills with its tools.
+  'plugins/media-tools/hybridclaw.plugin.yaml',
+  'plugins/media-tools/src/index.js',
+  'plugins/media-tools/skills/image-generation/SKILL.md',
+  'plugins/media-tools/skills/video-generation/SKILL.md',
+  'plugins/media-tools/skills/speech.transcribe/SKILL.md',
+  'plugins/media-tools/skills/speech.detect-language/SKILL.md',
   'plugins/connector-events/hybridclaw.plugin.yaml',
   'plugins/connector-events/package.json',
   'plugins/connector-events/src/index.js',

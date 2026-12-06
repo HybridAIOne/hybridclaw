@@ -17,6 +17,9 @@ user-invocable: true
 Use the `image_generate` tool when the user asks you to create, generate,
 render, edit, restyle, or make a deliverable raster image.
 
+If `image_generate` is not in your tool list, the `media-tools` plugin failed to
+load; tell the user to check `hybridclaw plugin list`.
+
 Do not use `image_generate` to inspect or describe an existing image. Use
 `vision_analyze` for image understanding.
 

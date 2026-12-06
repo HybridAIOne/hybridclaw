@@ -6,7 +6,7 @@ sidebar_position: 4
 
 # Bundled Skills
 
-HybridClaw ships with 79 bundled skills. The production business skills are
+HybridClaw ships with 75 bundled skills. The production business skills are
 implemented as helper-backed workflows with targeted tests, eval scenarios,
 credential boundaries, and approval tiers. `Qwen/Qwen3.6-27B-FP8` is the
 small-model validation baseline for the business-skill path, so the catalog is
