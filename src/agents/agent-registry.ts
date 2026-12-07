@@ -51,6 +51,10 @@ import {
   validateAgentOrgChart,
 } from './agent-types.js';
 import {
+  assertDistinctAgentWorkspaces,
+  safeWorkspaceName,
+} from './agent-workspace-name.js';
+import {
   hasAgentReference,
   escalationChain as resolveOrgChartEscalationChain,
   peersOf as resolveOrgChartPeers,
@@ -614,6 +618,7 @@ function syncConfiguredAgentsToDatabase(): void {
   const finalAgents = Array.from(finalAgentsById.values());
   validateAgentOrgChart(finalAgents);
   validateAgentInheritance(finalAgents);
+  assertDistinctAgentWorkspaces(agentsToUpsert, storedAgentsById, finalAgents);
   dbUpsertAgentsWithTeamRevision({
     agents: agentsToUpsert,
     finalAgents,
@@ -622,14 +627,6 @@ function syncConfiguredAgentsToDatabase(): void {
       source: 'agent-registry',
     },
   });
-}
-
-function safeWorkspaceName(rawName: string): string {
-  // This only makes the workspace segment filesystem-safe; it does not
-  // preserve uniqueness. Values like `foo-bar` and `foo_bar` normalize to the
-  // same directory, so agent ids / workspace overrides should remain stable
-  // and intentionally unique at the config layer.
-  return rawName.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
 function agentRootDirByWorkspaceName(workspaceName: string): string {
@@ -863,6 +860,7 @@ export function upsertRegisteredAgent(agent: AgentConfig): AgentConfig {
     throw new Error('Agent id is required.');
   }
   ensureRegistryCurrent();
+  assertDistinctAgentWorkspaces([normalized], registry, [...registry.values()]);
   const nextAgentsById = new Map<string, AgentConfig>(registry);
   nextAgentsById.set(normalized.id, normalized);
   if (!nextAgentsById.has(DEFAULT_AGENT_ID)) {

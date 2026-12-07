@@ -39,6 +39,7 @@ import {
   readBrowserStealthPolicyStateFromDocument,
 } from '@hybridclaw/shared/browser-stealth-policy';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import type { ClassifierMiddlewareSkill } from '@hybridclaw/shared/middleware-contract';
 import { applyClassifierMiddlewareSync } from '@hybridclaw/shared/middleware-runner';
 import type {
@@ -532,6 +533,14 @@ export const DEFAULT_POLICY: ApprovalPolicyConfig = {
   },
 };
 
+// Every workspace is seeded with a policy.yaml that repeats the default path
+// rule, so the OS-file exemption matches that rule by value, not identity.
+const DEFAULT_PINNED_PATH_RULES = new Set(
+  DEFAULT_POLICY.pinnedRed.flatMap((rule) =>
+    rule.paths ? [rule.paths.join('\0')] : [],
+  ),
+);
+
 const CRITICAL_BASH_RE =
   /\b(sudo|mkfs(?:\.[a-z0-9_+-]+)?|shutdown|reboot|poweroff)\b|:\(\)\s*\{.*\};\s*:|\bchmod\s+777\b/i;
 const FORCE_PUSH_RE = /\bgit\s+push\s+--force(?:-with-lease)?\b/i;
@@ -595,18 +604,6 @@ function formatStakesReasoning(score: StakesScore): string {
       ? score.reasons.join('; ')
       : 'no classifier reasons reported';
   return `${score.level} stakes via ${score.classifier} (score ${score.score}, confidence ${score.confidence}): ${reasons}`;
-}
-
-function parseJsonObject(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    // ignore
-  }
-  return {};
 }
 
 function normalizeBooleanValue(raw: unknown, fallback: boolean): boolean {
@@ -2594,7 +2591,7 @@ export class TrustedAgentApprovalRuntime {
     }
     const context: ToolCallContext = {
       params,
-      args: parseJsonObject(params.argsJson),
+      args: parseJsonObject(params.argsJson) ?? {},
       policy: this.loadedPolicy,
       outOfBoundByAutonomy: false,
       escalationTarget: normalizeEscalationTarget(params.escalationTarget),
@@ -4167,8 +4164,9 @@ export class TrustedAgentApprovalRuntime {
         }
       }
       if (Array.isArray(rule.paths) && rule.paths.length > 0) {
-        for (const pathHint of this.loadedPolicy.pinnedRed ===
-        DEFAULT_POLICY.pinnedRed
+        for (const pathHint of DEFAULT_PINNED_PATH_RULES.has(
+          rule.paths.join('\0'),
+        )
           ? defaultPathHints
           : input.pathHints) {
           if (

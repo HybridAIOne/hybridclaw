@@ -153,7 +153,10 @@ describe('gateway auth token helpers', () => {
     expect(setCookieHeader).toEqual(
       expect.stringContaining(`${SESSION_COOKIE_NAME}=`),
     );
-    expect(setCookieHeader).toEqual(expect.stringContaining('HttpOnly'));
+    expect(SESSION_COOKIE_NAME).toMatch(/^__Host-/);
+    expect(setCookieHeader).toEqual(expect.stringContaining('; HttpOnly; Secure;'));
+    expect(setCookieHeader).toEqual(expect.stringContaining('; Path=/;'));
+    expect(setCookieHeader).not.toContain('Domain=');
     expect(setCookieHeader).toEqual(expect.stringContaining('Max-Age=86400'));
 
     const sessionCookie = String(setCookieHeader).split(';', 1)[0];

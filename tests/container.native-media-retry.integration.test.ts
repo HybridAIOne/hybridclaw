@@ -7,8 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, expect, test } from 'vitest';
 import {
   encodeAuthenticatedInput,
-  generateIpcAuthSecret,
-} from '@hybridclaw/shared/ipc-input-auth';
+  generateIpcAuthSecret, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
 import type {
   ChatMessage,
   ContainerInput,
@@ -233,6 +232,7 @@ async function startWorker(reply: (messages: ChatMessage[]) => ModelReply) {
         encodeAuthenticatedInput(
           ipcAuthSecret,
           JSON.stringify({ ...base, ...mediaTurn }),
+          IPC_MAC_PURPOSES.input,
         ),
       );
       return waitOutput();

@@ -109,6 +109,22 @@ are the owner's, the same ones the master token reaches, so chats the hosting
 service relayed before stay readable. A browser launch token is never accepted
 as a pass, and a pass never opens the console.
 
+A hosting service whose own web app shows the chat lets the browser send a
+file straight to the gateway instead of relaying its bytes. It signs an upload
+grant: the claims `sub` (the person uploading), `maxBytes` (the largest file
+that person may send) and a short `exp`, as base64url JSON, a dot, and the
+base64url HMAC-SHA256 of that segment. The HMAC key is not the auth secret but
+the hex HMAC-SHA256 of the text `hybridclaw-media-upload-grant` keyed with it,
+so a grant is never accepted as a launch token, a session or a device pass,
+and none of those is accepted as a grant. The browser sends
+`POST /api/media/upload` with the grant as `X-Hybridclaw-Upload-Grant` and no
+other credential; the route answers cross-origin requests
+(`Access-Control-Allow-Origin: *`) and takes neither a cookie nor a bearer
+token from another origin. A
+grant allows nothing but uploads, as often as the upload quota allows until it
+expires. The body is written to disk as it arrives, `maxBytes` replaces the
+1 GiB limit for authenticated media uploads, and the upload quota counts per `sub`.
+
 A device signs out with `DELETE /api/device/token` and its own token as
 `Authorization: Bearer hck_…`. That revokes the calling token and nothing else.
 

@@ -4,7 +4,7 @@
  * JSON payload that `/mcp add <name> <json>` expects.
  */
 import type readline from 'node:readline';
-
+import { sleep } from '@hybridclaw/shared/sleep';
 import {
   fetchGatewayMcpOAuthStatus,
   saveGatewayAdminMcpServer,
@@ -19,7 +19,6 @@ import type {
 import { isValidMcpServerName } from './mcp/server-config.js';
 import type { McpServerConfig } from './types/models.js';
 import { tryOpenUrlInBrowser } from './utils/open-url.js';
-import { sleep } from './utils/sleep.js';
 
 const OAUTH_POLL_INTERVAL_MS = 2_000;
 const OAUTH_POLL_TIMEOUT_MS = 3 * 60_000;

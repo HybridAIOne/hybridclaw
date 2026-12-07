@@ -1566,7 +1566,7 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
     replyStyle: 'thread',
     showMemoryFooter: true,
     // 100 MB (owner call, 2026-08-21): Teams downloads stream to the managed
-    // cache; the console upload limit remains 20 MB.
+    // cache.
     mediaMaxMb: 100,
     dangerouslyAllowNameMatching: false,
     mediaAllowHosts: [

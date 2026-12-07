@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const AUTH_SECRET_FILE = '/run/secrets/hybridclaw_auth_secret';
-export const SESSION_COOKIE_NAME = 'hybridclaw_session';
+export const SESSION_COOKIE_NAME = '__Host-hybridclaw_session';
 export const SESSION_TTL_SECONDS = 24 * 60 * 60;
 export const LOCAL_WEB_SESSION_COOKIE_NAME = 'hybridclaw_local_session';
 export const LOCAL_WEB_SESSION_TTL_SECONDS = 12 * 60 * 60;
@@ -214,6 +214,7 @@ function buildSessionCookieValue(params: {
   ttlSeconds: number;
   expiresAtSeconds: number;
   sameSite: 'Lax' | 'Strict';
+  secure?: boolean;
 }): string {
   return [
     `${params.name}=${params.token}`,
@@ -221,6 +222,7 @@ function buildSessionCookieValue(params: {
     `Max-Age=${params.ttlSeconds}`,
     `Expires=${new Date(params.expiresAtSeconds * 1000).toUTCString()}`,
     'HttpOnly',
+    ...(params.secure ? ['Secure'] : []),
     `SameSite=${params.sameSite}`,
   ].join('; ');
 }
@@ -258,6 +260,40 @@ export function verifyDeviceHandoffToken(token: string): VerifiedDeviceHandoff {
     throw new Error('Invalid or expired auth token.');
   }
   return { ...payload, sub, jti };
+}
+
+// An upload grant is the only credential a browser on another origin sends to
+// `/api/media/upload`. Whoever holds the shared secret signs it for one person
+// and says how large that person's file may be. Its key is derived from the
+// secret, so no claim makes a grant pass as a launch token or a session.
+const MEDIA_UPLOAD_GRANT_KEY_LABEL = 'hybridclaw-media-upload-grant';
+
+export interface VerifiedMediaUploadGrant {
+  sub: string;
+  maxBytes: number;
+}
+
+export function verifyMediaUploadGrant(
+  token: string,
+): VerifiedMediaUploadGrant | null {
+  const secret = readSharedSecret();
+  if (!secret) return null;
+  const key = createHmac('sha256', secret)
+    .update(MEDIA_UPLOAD_GRANT_KEY_LABEL)
+    .digest('hex');
+  const payload = verifySignedToken(token, key);
+  if (!payload) return null;
+  const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
+  const maxBytes = payload.maxBytes;
+  if (
+    !sub ||
+    typeof maxBytes !== 'number' ||
+    !Number.isSafeInteger(maxBytes) ||
+    maxBytes < 1
+  ) {
+    return null;
+  }
+  return { sub, maxBytes };
 }
 
 export function getSessionAuthPayload(
@@ -342,6 +378,7 @@ export function setSessionCookie(
       ttlSeconds: SESSION_TTL_SECONDS,
       expiresAtSeconds: expiresAt,
       sameSite: 'Lax',
+      secure: true,
     }),
   );
 }

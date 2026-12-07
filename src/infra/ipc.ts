@@ -27,7 +27,10 @@ import {
   normalizePositiveTimeoutMs,
   resolveExecutionDeadline,
 } from '@hybridclaw/shared/execution-deadline';
-import { encodeAuthenticatedInput } from '@hybridclaw/shared/ipc-input-auth';
+import {
+  encodeAuthenticatedInput,
+  IPC_MAC_PURPOSES,
+} from '@hybridclaw/shared/ipc-input-auth';
 import {
   ipcOutputFileName,
   isIpcOutputFileName,
@@ -39,6 +42,7 @@ import {
 } from '@hybridclaw/shared/ipc-wakeup';
 import { isSteerInboxEntryName } from '@hybridclaw/shared/steer-inbox';
 import { resolveAgentWorkspaceId } from '../agents/agent-registry.js';
+import { safeWorkspaceName } from '../agents/agent-workspace-name.js';
 import { CONTAINER_MAX_OUTPUT_SIZE, DATA_DIR } from '../config/config.js';
 import { mlxRelayHeaders } from '../inference/mlx-relay.js';
 import { logger } from '../logger.js';
@@ -65,9 +69,11 @@ function ipcFilePath(sessionId: string, filename: string): string {
 }
 
 function agentDir(agentId: string): string {
-  const workspaceId = resolveAgentWorkspaceId(agentId);
-  const safe = workspaceId.replace(/[^a-zA-Z0-9_-]/g, '_');
-  return path.join(DATA_DIR, 'agents', safe);
+  return path.join(
+    DATA_DIR,
+    'agents',
+    safeWorkspaceName(resolveAgentWorkspaceId(agentId)),
+  );
 }
 
 // Each redactor drops the secret-bearing fields by destructuring them out and
@@ -173,9 +179,11 @@ export function writeInput(
 ): string {
   const inputPath = ipcFilePath(sessionId, 'input.json');
   const body = JSON.stringify(buildRedactedInput(input));
-  fs.writeFileSync(inputPath, encodeAuthenticatedInput(opts.authSecret, body), {
-    mode: 0o600,
-  });
+  fs.writeFileSync(
+    inputPath,
+    encodeAuthenticatedInput(opts.authSecret, body, IPC_MAC_PURPOSES.input),
+    { mode: 0o600 },
+  );
   logger.debug({ sessionId, path: inputPath }, 'Wrote IPC input');
   return inputPath;
 }

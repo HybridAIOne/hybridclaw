@@ -6,8 +6,7 @@ import path from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import {
   encodeAuthenticatedInput,
-  generateIpcAuthSecret,
-} from '@hybridclaw/shared/ipc-input-auth';
+  generateIpcAuthSecret, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
 import type {
   ContainerInput,
   ContainerOutput,
@@ -146,6 +145,7 @@ async function startWorker(params: {
             ...input,
             messages: [...input.messages, { role: 'user', content: text }],
           }),
+          IPC_MAC_PURPOSES.input,
         ),
       );
       return output();

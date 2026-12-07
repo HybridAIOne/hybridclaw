@@ -252,7 +252,6 @@ async function importFreshCli(options?: {
   };
   gatewayReachable?: boolean;
   gatewayStatusReachable?: boolean;
-  gatewayHealthSandboxMode?: 'host' | 'container' | null;
   gatewayStatusSandboxMode?: 'host' | 'container' | null;
   sandboxMode?: 'host' | 'container';
   sandboxModeExplicit?: boolean;
@@ -1116,27 +1115,7 @@ async function importFreshCli(options?: {
     if (!options?.gatewayReachable) {
       throw new Error('gateway unavailable');
     }
-    return {
-      status: 'ok',
-      sandbox: options?.gatewayHealthSandboxMode
-        ? {
-            mode: options.gatewayHealthSandboxMode,
-            modeExplicit: true,
-            runningInsideContainer: false,
-            image: null,
-            network: null,
-            memory: null,
-            memorySwap: null,
-            cpus: null,
-            securityFlags: [],
-            mountAllowlistPath: '/tmp/mount-allowlist.json',
-            additionalMountsConfigured: 0,
-            activeSessions: 0,
-            activeSessionIds: [],
-            warning: null,
-          }
-        : undefined,
-    };
+    return { status: 'ok', webAuthConfigured: true };
   });
   const gatewayStatus = vi.fn(async () => {
     if (options?.gatewayStatusReachable === false) {
@@ -5393,23 +5372,22 @@ describe('CLI hybridai commands', () => {
     expect(runTui).toHaveBeenCalledTimes(1);
   });
 
-  it('uses unauthenticated gateway health sandbox mode for tui preflight when status auth fails', async () => {
+  it('uses local container preflight when gateway status auth fails', async () => {
     const { cli, ensureContainerImageReady, ensureHostRuntimeReady, runTui } =
       await importFreshCli({
         gatewayReachable: true,
         gatewayStatusReachable: false,
         sandboxMode: 'container',
-        gatewayHealthSandboxMode: 'host',
       });
 
     await cli.main(['tui']);
 
-    expect(ensureHostRuntimeReady).toHaveBeenCalledTimes(1);
-    expect(ensureContainerImageReady).not.toHaveBeenCalled();
+    expect(ensureHostRuntimeReady).not.toHaveBeenCalled();
+    expect(ensureContainerImageReady).toHaveBeenCalledTimes(1);
     expect(runTui).toHaveBeenCalledTimes(1);
   });
 
-  it('uses container preflight when gateway health reports container mode without fetching authenticated status', async () => {
+  it('uses container preflight when authenticated gateway status reports container mode', async () => {
     const {
       cli,
       ensureContainerImageReady,
@@ -5419,13 +5397,12 @@ describe('CLI hybridai commands', () => {
     } = await importFreshCli({
       gatewayReachable: true,
       sandboxMode: 'container',
-      gatewayHealthSandboxMode: 'container',
-      gatewayStatusSandboxMode: 'host',
+      gatewayStatusSandboxMode: 'container',
     });
 
     await cli.main(['tui']);
 
-    expect(gatewayStatus).not.toHaveBeenCalled();
+    expect(gatewayStatus).toHaveBeenCalledTimes(1);
     expect(ensureContainerImageReady).toHaveBeenCalledTimes(1);
     expect(ensureHostRuntimeReady).not.toHaveBeenCalled();
     expect(runTui).toHaveBeenCalledTimes(1);

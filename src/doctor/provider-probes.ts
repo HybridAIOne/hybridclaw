@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   requireAnthropicApiKey,
   requireAnthropicClaudeCliCredential,
@@ -29,11 +30,7 @@ import { fetchHybridAIBots } from '../providers/hybridai-bots.js';
 import { readOpenAIAPIKey } from '../providers/openai.js';
 import { readApiKeyForOpenAICompatProvider } from '../providers/openai-compat-remote.js';
 import { buildOpenRouterAttributionHeaders } from '../providers/openrouter-utils.js';
-import {
-  formatUnknownError,
-  isRecord,
-  normalizeBaseUrl,
-} from '../providers/utils.js';
+import { isRecord, normalizeBaseUrl } from '../providers/utils.js';
 
 export interface ProviderProbeResult {
   reachable: boolean;
@@ -57,7 +54,7 @@ export async function probeHybridAI(): Promise<ProviderProbeResult> {
   } catch (error) {
     return {
       reachable: false,
-      detail: formatUnknownError(error),
+      detail: errorMessage(error),
     };
   }
   const latencyMs = Date.now() - startedAt;

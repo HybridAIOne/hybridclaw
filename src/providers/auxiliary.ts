@@ -8,6 +8,8 @@
  * `openai-compat-text.ts`) owns its own HTTP text caller. NOT the worker-side
  * auxiliary router (`container/src/providers/auxiliary.ts`).
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { withHybridAICorrelationHeaders } from '@hybridclaw/shared/hybridai-correlation-headers';
 import { logger } from '../logger.js';
 import type { ChatMessage } from '../types/api.js';
@@ -24,7 +26,6 @@ import {
   type AuxiliaryTextCaller,
   type AuxiliaryTextResponse,
   auxiliaryContextKey,
-  errorMessage,
   type RuntimeProvider,
   serializeAuxiliaryError,
 } from './auxiliary-http.js';

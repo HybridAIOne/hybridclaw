@@ -7,6 +7,8 @@
  * `openai.ts`, `local-ollama.ts`, `openai-compat-text.ts`) or retry/telemetry
  * wrapper (`auxiliary.ts`); this module never issues model completions itself.
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { getProviderContextError } from '@hybridclaw/shared/provider-context';
 import { resolveProviderRequestMaxTokens } from '@hybridclaw/shared/request-max-tokens';
 import { toGatewayModelProviderKey } from '../gateway/model-provider-keys.js';
@@ -17,7 +19,6 @@ import {
   type AuxiliaryTextCallContext,
   type AuxiliaryTextTask,
   auxiliaryContextKey,
-  errorMessage,
   type RuntimeProvider,
   serializeAuxiliaryError,
 } from './auxiliary-http.js';

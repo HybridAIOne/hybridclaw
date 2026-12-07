@@ -232,12 +232,33 @@ function isBearerToken(value: string): boolean {
   return /[A-Za-z0-9]/.test(value) && !BEARER_PROSE_WORD_RE.test(value);
 }
 
-const JSON_SECRET_KEY_RE =
-  /((?:["'])(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|webhook[_-]?secret|auth(?:orization)?|token|secret|password|private[_-]?key)(?:["'])\s*:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,\s}\]]+)/gi;
+function redactEscapedJsonSecretValue(value: string, escapes: string): string {
+  const open = `${escapes}"`;
+  if (!value.startsWith(open)) return maskSecret(value);
+  const closed = value.length > open.length && value.endsWith(open);
+  const inner = value.slice(open.length, closed ? -open.length : undefined);
+  // Escapes are dropped so a kept prefix or suffix cannot end mid-escape.
+  return `${open}${maskSecret(inner.replaceAll('\\', ''))}${closed ? open : ''}`;
+}
+
+const SECRET_KEY_NAME_SOURCE =
+  'api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|webhook[_-]?secret|auth(?:orization)?|token|secret|password|private[_-]?key';
+const JSON_SECRET_KEY_RE = new RegExp(
+  String.raw`((?:["'])(?:${SECRET_KEY_NAME_SOURCE})(?:["'])\s*:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,\s}\]]+)`,
+  'gi',
+);
+// The same key inside JSON that was itself string-encoded k times: every quote
+// is preceded by a run of 2^k - 1 backslashes. A value ends at a quote whose
+// run is exactly that long; longer runs are quotes escaped inside the value.
+// An unterminated value runs to the end of the text (fail closed, owner call
+// 2026-12-04: truncated tool output masks the tail rather than leak it).
+const JSON_ESCAPED_SECRET_KEY_RE = new RegExp(
+  String.raw`((\\+)"(?:${SECRET_KEY_NAME_SOURCE})\2"\s*:\s*)(\2"(?:[^\\]|(?!\2")\\+"|\\+(?![\\"]))*(?:\2"|$)|[^,\s}\]\\]+)`,
+  'gi',
+);
 const ENV_SECRET_ASSIGNMENT_RE =
   /\b((?:KEY|[A-Za-z_][A-Za-z0-9_]*?(?:API[_-]?KEY|ACCESS[_-]?KEY|ACCESS[_-]?TOKEN|REFRESH[_-]?TOKEN|CLIENT[_-]?SECRET|WEBHOOK[_-]?SECRET|AUTH(?:ORIZATION)?|TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE[_-]?KEY)[A-Za-z0-9_]*))\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s"'`]+)/gi;
-const OBJECT_SECRET_KEY_RE =
-  /(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|webhook[_-]?secret|auth(?:orization)?|token|secret|password|private[_-]?key)/i;
+const OBJECT_SECRET_KEY_RE = new RegExp(SECRET_KEY_NAME_SOURCE, 'i');
 
 export const CREDENTIAL_REDACTION_PATTERNS: readonly SecretRedactionPattern[] =
   Object.freeze([
@@ -253,6 +274,16 @@ export const CREDENTIAL_REDACTION_PATTERNS: readonly SecretRedactionPattern[] =
         `${prefix}${redactStructuredSecretValue(value)}`,
       shouldRun: (text) =>
         text.includes(':') && (text.includes('"') || text.includes("'")),
+    },
+    {
+      match: JSON_ESCAPED_SECRET_KEY_RE,
+      replace: (
+        _match: string,
+        prefix: string,
+        escapes: string,
+        value: string,
+      ) => `${prefix}${redactEscapedJsonSecretValue(value, escapes)}`,
+      shouldRun: (text) => text.includes('\\"'),
     },
     {
       match: ENV_SECRET_ASSIGNMENT_RE,
@@ -378,11 +409,8 @@ export const SECRET_REDACTION_PATTERNS: readonly SecretRedactionPattern[] =
       match:
         /(?<!\w)((?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4})(?!\w)/g,
       replace: replacePhone,
-      shouldRun: (text) =>
-        text.includes('(') ||
-        text.includes(' ') ||
-        text.includes('.') ||
-        text.includes('-'),
+      // Every match has a separator from this class (tab, newline, NBSP too).
+      shouldRun: (text) => /[\s.-]/.test(text),
     },
     {
       match: /(?<!\w)(\+\d{1,3}(?:[\s./-]?\d){6,14})(?!\w)/g,

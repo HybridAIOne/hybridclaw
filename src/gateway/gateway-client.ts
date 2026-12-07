@@ -1,3 +1,4 @@
+import type { GatewayHealthResponse } from '@hybridclaw/contracts/gateway-health';
 import type { SkillConfigChannelKind } from '../channels/channel.js';
 import {
   GATEWAY_API_TOKEN,
@@ -350,8 +351,8 @@ export async function gatewayStatus(): Promise<GatewayStatus> {
   });
 }
 
-export async function gatewayHealth(): Promise<GatewayStatus> {
-  return requestJson<GatewayStatus>('/health', { method: 'GET' });
+export async function gatewayHealth(): Promise<GatewayHealthResponse> {
+  return requestJson<GatewayHealthResponse>('/health', { method: 'GET' });
 }
 
 export async function fetchGatewayAdminSkills(): Promise<GatewayAdminSkillsResponse> {

@@ -38,6 +38,19 @@ function signAuthPayload(
   return `${payloadSegment}.${signature}`;
 }
 
+function signMediaUploadGrant(
+  claims: Record<string, unknown>,
+  secret: string,
+): string {
+  const key = createHmac('sha256', secret)
+    .update('hybridclaw-media-upload-grant')
+    .digest('hex');
+  return signAuthPayload(
+    { exp: Math.floor(Date.now() / 1000) + 60, ...claims },
+    key,
+  );
+}
+
 function makeTempDocsDir(options?: {
   includeMalformedFrontmatter?: boolean;
 }): string {
@@ -444,11 +457,20 @@ function makeRequest(params: {
   });
 }
 
+function listUploadedMediaFiles(dataDir: string): string[] {
+  const cacheDir = path.join(dataDir, 'uploaded-media-cache');
+  if (!fs.existsSync(cacheDir)) return [];
+  return fs
+    .readdirSync(cacheDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name);
+}
+
 function makeSessionCookie(
   secret: string,
   payload: Record<string, unknown>,
 ): string {
-  return `hybridclaw_session=${signAuthPayload(
+  return `__Host-hybridclaw_session=${signAuthPayload(
     {
       typ: 'session',
       exp: Math.floor(Date.now() / 1000) + 3600,
@@ -2905,7 +2927,8 @@ async function importFreshHealth(options?: {
       vi.fn(async () => ({ ok: true })),
     ),
   }));
-  vi.doMock('../src/gateway/media-upload-quota.ts', () => ({
+  vi.doMock('../src/gateway/media-upload-quota.ts', async () => ({
+    ...(await vi.importActual('../src/gateway/media-upload-quota.ts')),
     consumeGatewayMediaUploadQuota,
   }));
   vi.doMock('../src/gateway/webchat-dictation.js', () => ({
@@ -3262,26 +3285,24 @@ async function createAndRedeemMobileChatQr(params: {
     continueRes,
     sessionCookie: getCookiePair(
       getSetCookieHeader(continueRes),
-      'hybridclaw_session',
+      '__Host-hybridclaw_session',
     ),
   };
 }
 
 describe('gateway HTTP server', () => {
   test('starts the HTTP server and serves the health endpoint without auth', async () => {
-    const state = await importFreshHealth();
-    const req = makeRequest({ url: '/health' });
+    const state = await importFreshHealth({ webApiToken: 'test-key' });
+    const req = makeRequest({ url: '/health', noAuth: true });
     const res = makeResponse();
 
     state.handler(req as never, res as never);
     await vi.waitFor(() => expect(res.statusCode).toBe(200));
 
     expect(state.listenArgs).toEqual({ host: '127.0.0.1', port: 9090 });
-    expect(state.getGatewayStatus).toHaveBeenCalledWith({
-      includeCoworkerLiveness: false,
-      refreshProviderHealth: false,
-    });
-    expect(JSON.parse(res.body)).toEqual({ status: 'ok', sessions: 2 });
+    expect(state.getGatewayStatus).not.toHaveBeenCalled();
+    expect(res.headers['Cache-Control']).toBe('no-store');
+    expect(JSON.parse(res.body)).toEqual({ status: 'ok', webAuthConfigured: true });
   });
 
   test('issues a local web-session cookie for loopback console pages when WEB_API_TOKEN is unset', async () => {
@@ -3345,8 +3366,8 @@ describe('gateway HTTP server', () => {
       expect(res.headers['Content-Security-Policy']).toContain(
         "frame-src 'self' blob:",
       );
-      expect(res.headers['Content-Security-Policy']).not.toContain(
-        'frame-ancestors',
+      expect(res.headers['Content-Security-Policy']).toContain(
+        "frame-ancestors 'none'",
       );
     }
   });
@@ -3810,7 +3831,8 @@ describe('gateway HTTP server', () => {
     });
 
     const liveReq = makeRequest({
-      url: `/api/apps/${liveApp.id}/view?token=web-token`,
+      url: `/api/apps/${liveApp.id}/view`,
+      headers: { authorization: 'Bearer web-token' },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -3834,7 +3856,8 @@ describe('gateway HTTP server', () => {
     expect(liveRes.body).toContain('<body>mail</body>');
 
     const staticReq = makeRequest({
-      url: `/api/apps/${staticApp.id}/view?token=web-token`,
+      url: `/api/apps/${staticApp.id}/view`,
+      headers: { authorization: 'Bearer web-token' },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -4108,7 +4131,8 @@ describe('gateway HTTP server', () => {
     );
 
     const viewReq = makeRequest({
-      url: `/api/apps/${app.id}/view?token=${payload.viewToken}`,
+      url: `/api/apps/${app.id}/view`,
+      headers: { authorization: `Bearer ${payload.viewToken}` },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -4703,7 +4727,7 @@ describe('gateway HTTP server', () => {
     expect(state.revokePublicationsForApp).toHaveBeenCalledWith(app.id);
   });
 
-  test('requires matching appIds on scoped app view query tokens', async () => {
+  test('requires matching appIds on scoped app view form tokens', async () => {
     const apiToken = 'hck_app_view';
     const apiTokens = {
       [apiToken]: {
@@ -4731,7 +4755,10 @@ describe('gateway HTTP server', () => {
     apiTokens[apiToken].claims.appIds = [allowedApp.id];
 
     const allowedReq = makeRequest({
-      url: `/api/apps/${allowedApp.id}/view?token=${apiToken}`,
+      url: `/api/apps/${allowedApp.id}/view`,
+      method: 'POST',
+      body: new URLSearchParams({ token: apiToken }).toString(),
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'http://127.0.0.1:9090' },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -4744,7 +4771,10 @@ describe('gateway HTTP server', () => {
     expect(allowedRes.body).toContain('<body>allowed</body>');
 
     const deniedReq = makeRequest({
-      url: `/api/apps/${deniedApp.id}/view?token=${apiToken}`,
+      url: `/api/apps/${deniedApp.id}/view`,
+      method: 'POST',
+      body: new URLSearchParams({ token: apiToken }).toString(),
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'http://127.0.0.1:9090' },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -4757,7 +4787,7 @@ describe('gateway HTTP server', () => {
     expect(deniedRes.body).not.toContain('denied');
   });
 
-  test('accepts scoped hck query tokens on the live app bridge path', async () => {
+  test('accepts scoped bearer tokens on the live app bridge path', async () => {
     const apiToken = 'hck_app_bridge';
     const apiTokens = {
       [apiToken]: {
@@ -4782,7 +4812,8 @@ describe('gateway HTTP server', () => {
     apiTokens[apiToken].claims.appIds = [liveApp.id];
     const req = makeRequest({
       method: 'POST',
-      url: `/api/apps/${liveApp.id}/bridge/tool?token=${apiToken}`,
+      url: `/api/apps/${liveApp.id}/bridge/tool`,
+      headers: { authorization: `Bearer ${apiToken}` },
       noAuth: true,
       body: {
         toolName: 'hybridai__microsoft_graph__send_message',
@@ -4831,7 +4862,8 @@ describe('gateway HTTP server', () => {
     });
     apiTokens[apiToken].claims.appIds = [liveApp.id];
     const req = makeRequest({
-      url: `/api/apps/${liveApp.id}/view?token=${apiToken}`,
+      url: `/api/apps/${liveApp.id}/view`,
+      headers: { authorization: `Bearer ${apiToken}` },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -4887,7 +4919,8 @@ describe('gateway HTTP server', () => {
 
     const req = makeRequest({
       method: 'POST',
-      url: `/api/apps/${liveApp.id}/bridge/tool?token=${apiToken}`,
+      url: `/api/apps/${liveApp.id}/bridge/tool`,
+      headers: { authorization: `Bearer ${apiToken}` },
       noAuth: true,
       body: {
         toolName: 'hybridai__microsoft_graph__get_message',
@@ -6985,7 +7018,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/agents.html',
       headers: {
-        cookie: `hybridclaw_session=${sessionToken}`,
+        cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
     const res = makeResponse();
@@ -7011,13 +7044,14 @@ describe('gateway HTTP server', () => {
     );
     const state = await importFreshHealth({ authSecret });
     const req = makeRequest({ url: '/admin/sessions' });
-    req.headers.cookie = `hybridclaw_session=${sessionToken}`;
+    req.headers.cookie = `__Host-hybridclaw_session=${sessionToken}`;
     const res = makeResponse();
 
     state.handler(req as never, res as never);
 
     expect(res.statusCode).toBe(200);
     expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
+    expect(res.headers['Content-Security-Policy']).toContain("frame-ancestors 'none'");
     expect(res.body).toContain('<h1>Admin</h1>');
   });
 
@@ -7065,7 +7099,7 @@ describe('gateway HTTP server', () => {
     expect(res.statusCode).toBe(302);
     expect(res.headers.Location).toBe('/admin');
     expect(res.headers['Set-Cookie']).toEqual(
-      expect.stringContaining('hybridclaw_session='),
+      expect.stringContaining('__Host-hybridclaw_session='),
     );
     expect(res.headers['Set-Cookie']).toEqual(
       expect.stringContaining('HttpOnly'),
@@ -7127,7 +7161,7 @@ describe('gateway HTTP server', () => {
     expect(res.body).not.toContain('my-web-token');
     expect(res.body).not.toContain('hybridclaw_token');
     expect(res.headers['Set-Cookie']).toEqual(
-      expect.stringContaining('hybridclaw_session='),
+      expect.stringContaining('__Host-hybridclaw_session='),
     );
     expect(res.headers['Set-Cookie']).toEqual(
       expect.stringContaining('HttpOnly'),
@@ -7876,7 +7910,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/chat/recent?userId=web-user-a&channelId=web&limit=25&q=deploy',
       headers: {
-        cookie: `hybridclaw_session=${sessionToken}`,
+        cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
     const res = makeResponse();
@@ -7951,7 +7985,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/chat/recent?channelId=web&limit=25&q=deploy',
       headers: {
-        cookie: `hybridclaw_session=${sessionToken}`,
+        cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
     const res = makeResponse();
@@ -7983,7 +8017,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: `/api/chat/recent?userId=web-user-a&channelId=web&limit=9999&q=${longQuery}`,
       headers: {
-        cookie: `hybridclaw_session=${sessionToken}`,
+        cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
     const res = makeResponse();
@@ -8072,7 +8106,7 @@ describe('gateway HTTP server', () => {
       `window.location.replace("/chat/${encodeURIComponent(sessionId)}");`,
     );
     expect(continueRes.headers['Set-Cookie']).toEqual(
-      expect.stringContaining('hybridclaw_session='),
+      expect.stringContaining('__Host-hybridclaw_session='),
     );
     expect(continueRes.headers['Set-Cookie']).toEqual(
       expect.stringContaining('HttpOnly'),
@@ -8159,7 +8193,7 @@ describe('gateway HTTP server', () => {
     });
 
     expect(continueRes.statusCode).toBe(200);
-    expect(sessionCookie).toMatch(/^hybridclaw_session=.+/);
+    expect(sessionCookie).toMatch(/^__Host-hybridclaw_session=.+/);
     expect(continueRes.body).toContain(
       `window.location.replace("/chat/${encodeURIComponent(sessionId)}");`,
     );
@@ -13930,6 +13964,38 @@ describe('gateway HTTP server', () => {
     });
   });
 
+  test('accepts MP4 uploads so the agent can edit a video the user sent', async () => {
+    const dataDir = makeTempDataDir();
+    const state = await importFreshHealth({ dataDir });
+    const req = makeRequest({
+      method: 'POST',
+      url: '/api/media/upload',
+      headers: {
+        'content-type': 'video/mp4',
+        'x-hybridclaw-filename': encodeURIComponent('clip.mp4'),
+      },
+      // Larger than the old 20 MiB cap: a phone sends its recording as is.
+      body: Buffer.alloc(25 * 1024 * 1024, 1),
+    });
+    const res = makeResponse();
+
+    state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
+
+    expect(res.statusCode).toBe(200);
+    const media = JSON.parse(res.body).media as { path: string };
+    expect(media).toMatchObject({
+      filename: 'clip.mp4',
+      mimeType: 'video/mp4',
+      sizeBytes: 25 * 1024 * 1024,
+    });
+    const storedPath = path.join(
+      dataDir,
+      media.path.replace(/^\/uploaded-media-cache/, 'uploaded-media-cache'),
+    );
+    expect(fs.statSync(storedPath).size).toBe(25 * 1024 * 1024);
+  });
+
   test('rejects unsupported upload media types like text/html', async () => {
     const dataDir = makeTempDataDir();
     const state = await importFreshHealth({ dataDir });
@@ -13984,15 +14050,131 @@ describe('gateway HTTP server', () => {
     expect(state.consumeGatewayMediaUploadQuota).toHaveBeenCalledWith({
       key: 'gateway-token',
       bytes: 'png-bytes'.length,
+      limitBytes: 1024 * 1024 * 1024,
     });
     expect(res.statusCode).toBe(429);
     expect(res.headers['Retry-After']).toBe('12');
     expect(JSON.parse(res.body)).toEqual({
       error: 'Media upload quota exceeded. Try again later.',
     });
-    expect(fs.existsSync(path.join(dataDir, 'uploaded-media-cache'))).toBe(
-      false,
+    expect(listUploadedMediaFiles(dataDir)).toEqual([]);
+  });
+
+  test('a page on another origin uploads with a grant, up to the size the grant states', async () => {
+    const dataDir = makeTempDataDir();
+    const authSecret = 'media-upload-grant-secret';
+    const state = await importFreshHealth({ dataDir, authSecret });
+    const upload = async (
+      grant: string,
+      body: string,
+      headers: Record<string, string> = {},
+    ) => {
+      const res = makeResponse();
+      state.handler(
+        makeRequest({
+          method: 'POST',
+          url: '/api/media/upload',
+          noAuth: true,
+          headers: {
+            origin: 'https://app.example.com',
+            'x-hybridclaw-upload-grant': grant,
+            'x-hybridclaw-filename': 'prices.csv',
+            ...headers,
+          },
+          body: Buffer.from(body),
+        }) as never,
+        res as never,
+      );
+      await waitForResponse(res, (next) => next.writableEnded);
+      return res;
+    };
+
+    const preflight = makeResponse();
+    state.handler(
+      makeRequest({
+        method: 'OPTIONS',
+        url: '/api/media/upload',
+        noAuth: true,
+      }) as never,
+      preflight as never,
     );
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.getHeader('Access-Control-Allow-Origin')).toBe('*');
+    expect(preflight.getHeader('Access-Control-Allow-Headers')).toContain(
+      'X-Hybridclaw-Upload-Grant',
+    );
+
+    const grant = signMediaUploadGrant(
+      { sub: 'user-7', maxBytes: 16 },
+      authSecret,
+    );
+    const stored = await upload(grant, 'a,b\n1,2\n');
+    expect(stored.statusCode).toBe(200);
+    expect(stored.getHeader('Access-Control-Allow-Origin')).toBe('*');
+    // The sender named no type; the filename says CSV.
+    expect(JSON.parse(stored.body).media).toMatchObject({
+      filename: 'prices.csv',
+      mimeType: 'text/csv',
+      sizeBytes: 8,
+    });
+    expect(state.consumeGatewayMediaUploadQuota).toHaveBeenCalledWith({
+      key: 'grant:user-7',
+      bytes: 8,
+      limitBytes: 1024 * 1024 * 1024,
+    });
+    const generic = await upload(grant, 'PK', {
+      'x-hybridclaw-filename': 'skill.zip',
+      'content-type': 'application/octet-stream',
+    });
+    expect(JSON.parse(generic.body).media.mimeType).toBe('application/zip');
+    // A type the sender does name is not overruled by the filename.
+    const named = await upload(grant, '<p>x</p>', {
+      'content-type': 'text/html',
+    });
+    expect(named.statusCode).toBe(415);
+    expect(listUploadedMediaFiles(dataDir)).toHaveLength(2);
+
+    // Past the grant's size nothing stays behind, declared or not.
+    const declaredTooLarge = await upload(grant, 'x'.repeat(17), {
+      'content-length': '17',
+    });
+    expect(declaredTooLarge.statusCode).toBe(413);
+    const tooLarge = await upload(grant, 'x'.repeat(17));
+    expect(tooLarge.statusCode).toBe(413);
+    expect(listUploadedMediaFiles(dataDir)).toHaveLength(2);
+
+    const rejected = [
+      signMediaUploadGrant({ sub: 'user-7', maxBytes: 16, exp: 1 }, authSecret),
+      signMediaUploadGrant({ sub: 'user-7', maxBytes: 16 }, 'another-secret'),
+      signMediaUploadGrant({ sub: 'user-7' }, authSecret),
+      // A launch token or session is signed with the secret itself.
+      signAuthPayload(
+        {
+          sub: 'user-7',
+          maxBytes: 16,
+          exp: Math.floor(Date.now() / 1000) + 60,
+        },
+        authSecret,
+      ),
+    ];
+    for (const token of rejected) {
+      const res = await upload(token, 'a,b\n');
+      expect(res.statusCode).toBe(401);
+      expect(res.getHeader('Access-Control-Allow-Origin')).toBe('*');
+    }
+    expect(listUploadedMediaFiles(dataDir)).toHaveLength(2);
+
+    // A grant opens no console session.
+    const launch = makeResponse();
+    state.handler(
+      makeRequest({
+        url: `/auth/callback?token=${encodeURIComponent(grant)}`,
+        noAuth: true,
+      }) as never,
+      launch as never,
+    );
+    expect(launch.statusCode).toBe(401);
+    expect(launch.getHeader('Set-Cookie')).toBeUndefined();
   });
 
   test('transcribes authenticated webchat dictation without storing media', async () => {
@@ -16309,84 +16491,20 @@ describe('gateway HTTP server', () => {
     expect(order).toEqual(['pin', 'body', 'close']);
   });
 
-  test('allows explicitly self-signed TLS on the outbound http_request connection', async () => {
-    const homeDir = makeTempDocsRoot('hybridclaw-http-self-signed-tls-');
-    process.env.HOME = homeDir;
-    writeRuntimeConfig(homeDir);
-    writeAllowAllSecretPolicy(homeDir);
-
-    const connectorMock = vi.fn((_options, callback) => {
-      callback(null, {});
-    });
-    const closeMock = vi.fn(async () => undefined);
-    const buildConnectorMock = vi.fn(() => connectorMock);
-    vi.doMock('undici', () => ({
-      Agent: vi.fn().mockImplementation(function (options) {
-        return {
-          close: closeMock,
-          connect: options.connect,
-        };
-      }),
-      buildConnector: buildConnectorMock,
-    }));
-    vi.doMock('node:dns/promises', () => ({
-      lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]),
-    }));
-    const state = await importFreshHealth({
-      dataDir: path.join(homeDir, '.hybridclaw', 'data'),
-      gatewayApiToken: 'gateway-token',
-    });
-    const fetchMock = vi.fn(async (_url, options) => {
-      await new Promise<void>((resolve, reject) => {
-        options.dispatcher.connect(
-          {
-            hostname: 'bridge.example.com',
-            port: '443',
-            protocol: 'https:',
-          },
-          (error: Error | null) => {
-            if (error) {
-              reject(error);
-              return;
-            }
-            resolve();
-          },
-        );
-      });
-      return new Response(JSON.stringify({ ok: true }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
-    });
+  test('requires certificate trust for outbound HTTP requests', async () => {
+    const state = await importFreshHealth({ gatewayApiToken: 'gateway-token' });
+    const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-
     const req = makeRequest({
       method: 'POST',
       url: '/api/http/request',
-      headers: { authorization: 'Bearer gateway-token' },
-      body: {
-        url: 'https://bridge.example.com/clip/v2/resource/light',
-        allowSelfSignedTls: true,
-      },
+      body: { url: 'https://bridge.example.com/status', allowSelfSignedTls: true },
     });
     const res = makeResponse();
-
     state.handler(req as never, res as never);
     await settle();
-
-    expect(res.statusCode).toBe(200);
-    expect(buildConnectorMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        rejectUnauthorized: false,
-      }),
-    );
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.any(URL),
-      expect.objectContaining({
-        dispatcher: expect.anything(),
-      }),
-    );
-    expect(closeMock).toHaveBeenCalledOnce();
+    expect(res.statusCode).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   test('blocks pinned TLS fingerprint mismatches on the outbound http_request connection', async () => {
@@ -17614,11 +17732,6 @@ describe('gateway HTTP server', () => {
   test.each([
     { name: 'default', protocol: 'http', options: {} },
     {
-      name: 'self-signed TLS',
-      protocol: 'https',
-      options: { allowSelfSignedTls: true },
-    },
-    {
       name: 'pinned TLS',
       protocol: 'https',
       options: { tlsCertificateSha256: 'a'.repeat(64) },
@@ -17989,7 +18102,7 @@ describe('gateway HTTP server', () => {
     );
   });
 
-  test('dispatches resolved env store URLs with self-signed TLS allowance', async () => {
+  test('dispatches resolved env store URLs with a stored TLS certificate pin', async () => {
     const homeDir = makeTempDocsRoot('hybridclaw-http-private-env-tls-');
     process.env.HOME = homeDir;
     writeRuntimeConfig(homeDir);
@@ -18000,9 +18113,11 @@ describe('gateway HTTP server', () => {
     saveNamedRuntimeEnv({
       HUE_BRIDGE_HOST: 'https://192.168.178.73',
     });
-    const { readStoredRuntimeSecret } = await import(
+    const { readStoredRuntimeSecret, saveNamedRuntimeSecrets } = await import(
       '../src/security/runtime-secrets.ts'
     );
+
+    saveNamedRuntimeSecrets({ HUE_BRIDGE_CERTIFICATE_SHA256: 'a'.repeat(64) });
 
     const dataDir = path.join(homeDir, '.hybridclaw', 'data');
     const workspacePath = path.join(dataDir, 'agents', 'main', 'workspace');
@@ -18075,7 +18190,7 @@ describe('gateway HTTP server', () => {
           },
         ],
         replaceSecretPlaceholders: true,
-        allowSelfSignedTls: true,
+        tlsCertificateSha256SecretName: 'HUE_BRIDGE_CERTIFICATE_SHA256',
       },
     });
     const res = makeResponse();
@@ -18324,7 +18439,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18363,7 +18479,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(`/uploaded-media-cache/${relativePath.replace(/\\/g, '/')}`)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(`/uploaded-media-cache/${relativePath.replace(/\\/g, '/')}`)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18394,7 +18511,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18418,7 +18536,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent('/uploaded-media-cache/2026-03-24/1710000000000-abcd-upload.png')}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent('/uploaded-media-cache/2026-03-24/1710000000000-abcd-upload.png')}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18453,7 +18572,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18473,7 +18593,7 @@ describe('gateway HTTP server', () => {
     expect(res.body).toContain('window.pwned');
   });
 
-  test('mentions query-token auth in artifact auth failures', async () => {
+  test('identifies bearer auth in artifact auth failures', async () => {
     const dataDir = makeTempDataDir();
     const artifactPath = path.join(
       dataDir,
@@ -18502,7 +18622,7 @@ describe('gateway HTTP server', () => {
     expect(res.statusCode).toBe(401);
     expect(JSON.parse(res.body)).toEqual({
       error:
-        'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>` or pass `?token=<WEB_API_TOKEN>`.',
+        'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>`.',
     });
   });
 
@@ -18527,7 +18647,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(symlinkPath)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(symlinkPath)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18569,7 +18690,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();

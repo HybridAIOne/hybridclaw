@@ -7,6 +7,7 @@
  */
 
 import { normalizeMimeType } from '@hybridclaw/shared/media-kind';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { DEFAULT_AGENT_ID } from '../../agents/agent-types.js';
 import { APP_VERSION, getConfigSnapshot } from '../../config/config.js';
 import { renderQrSvg } from '../../gateway/qr-svg.js';
@@ -16,7 +17,6 @@ import { createUploadedMediaContextItem } from '../../media/uploaded-media-cache
 import { chunkMessage } from '../../memory/chunk.js';
 import { buildSessionKey } from '../../session/session-key.js';
 import { SlidingWindowRateLimiter } from '../../utils/rate-limiter.js';
-import { sleep } from '../../utils/sleep.js';
 import {
   describeExpectedTransportError,
   isExpectedTransportError,

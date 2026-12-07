@@ -1,3 +1,4 @@
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import { isSilentReply, stripSilentToken } from '../agent/silent-reply.js';
 import { getSessionById } from '../memory/db.js';
 import {
@@ -9,20 +10,6 @@ import {
   filterGatewayChatResultForSessionShowMode,
   normalizeSessionShowMode,
 } from './show-mode.js';
-
-function parseJsonObject(raw: unknown): Record<string, unknown> | null {
-  if (typeof raw !== 'string') return null;
-  const text = raw.trim();
-  if (!text) return null;
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-      return null;
-    return parsed as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
 
 function extractVisionAnalysisFromToolResult(raw: unknown): string | null {
   const parsed = parseJsonObject(raw);

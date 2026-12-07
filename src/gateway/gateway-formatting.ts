@@ -16,12 +16,6 @@ export function formatCompactNumber(value: number | null): string {
   return String(Math.round(value));
 }
 
-export function abbreviateForUser(text: string, maxChars: number): string {
-  const normalized = text.replace(/\s+/g, ' ').trim();
-  if (normalized.length <= maxChars) return normalized;
-  return `${normalized.slice(0, Math.max(0, maxChars - 3)).trimEnd()}...`;
-}
-
 export function formatRalphIterations(value: number): string {
   if (value === -1) return 'unlimited';
   if (value <= 0) return 'off';

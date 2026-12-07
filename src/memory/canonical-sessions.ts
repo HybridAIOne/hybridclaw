@@ -1,3 +1,4 @@
+import { truncateInline } from '@hybridclaw/shared/text';
 import type Database from 'better-sqlite3';
 import type {
   CanonicalSession,
@@ -27,12 +28,6 @@ function normalizeCanonicalRole(role: string): string {
     return normalized;
   }
   return 'user';
-}
-
-function truncateCanonicalContent(content: string): string {
-  const compact = content.replace(/\s+/g, ' ').trim();
-  if (compact.length <= CANONICAL_MESSAGE_MAX_CHARS) return compact;
-  return `${compact.slice(0, CANONICAL_MESSAGE_MAX_CHARS)}...`;
 }
 
 function parseCanonicalMessages(raw: unknown): CanonicalSessionMessage[] {
@@ -99,7 +94,10 @@ function buildCanonicalSummary(params: {
           : message.role === 'tool'
             ? 'Tool'
             : 'User';
-    const compact = truncateCanonicalContent(message.content);
+    const compact = truncateInline(
+      message.content,
+      CANONICAL_MESSAGE_MAX_CHARS,
+    );
     if (!compact) continue;
     lines.push(`${role}: ${compact}`);
   }

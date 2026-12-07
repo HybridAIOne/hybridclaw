@@ -12,8 +12,7 @@ import path from 'node:path';
 import { afterEach } from 'vitest';
 import {
   encodeAuthenticatedInput,
-  generateIpcAuthSecret,
-} from '@hybridclaw/shared/ipc-input-auth';
+  generateIpcAuthSecret, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
 import type {
   ContainerInput,
   ContainerOutput,
@@ -158,7 +157,7 @@ export function useContainerAgentHarness() {
         const nextInput = { ...input, ...patch };
         fs.writeFileSync(
           path.join(ipc, 'input.json'),
-          encodeAuthenticatedInput(ipcAuthSecret, JSON.stringify(nextInput)),
+          encodeAuthenticatedInput(ipcAuthSecret, JSON.stringify(nextInput), IPC_MAC_PURPOSES.input),
         );
         return waitOutput(nextInput.requestId);
       },

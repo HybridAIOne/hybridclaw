@@ -5,6 +5,8 @@
  * decides the final tunnel state. Provider-internal races (health-check
  * reconnects vs. stop) are the provider's job (`tunnel/*-tunnel-provider.ts`).
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import {
   getRuntimeConfig,
@@ -22,10 +24,7 @@ import type {
   TunnelState,
   TunnelStatus,
 } from '../tunnel/tunnel-provider.js';
-import {
-  DEFAULT_TUNNEL_AUDIT_SESSION_ID,
-  errorMessage,
-} from '../tunnel/tunnel-provider-utils.js';
+import { DEFAULT_TUNNEL_AUDIT_SESSION_ID } from '../tunnel/tunnel-provider-utils.js';
 import { isRecord } from '../utils/type-guards.js';
 import type {
   GatewayAdminTunnelConfig,

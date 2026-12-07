@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LiveAppFrame, type LiveAppFrameHandle } from './live-app-frame';
 
 vi.mock('../api/apps', () => ({
-  appViewUrl: (id: string, token: string) => `/app/${id}?token=${token}`,
+  submitAppView: vi.fn(),
   callLiveAppTool: vi.fn(),
 }));
 

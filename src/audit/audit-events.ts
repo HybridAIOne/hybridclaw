@@ -4,6 +4,8 @@
  * consent. Unlike approval policy, this module records decisions, never grants
  * permission or controls whether an action executes.
  */
+
+import { truncateInline } from '@hybridclaw/shared/text';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { logger } from '../logger.js';
 import { logStructuredAuditEvent } from '../memory/audit.js';
@@ -18,8 +20,7 @@ import {
   type AuditEventPayload,
   appendAuditEvent,
   createAuditRunId,
-  parseJsonObject,
-  truncateAuditText,
+  readAuditPayload,
 } from './audit-trail.js';
 
 export interface RecordAuditEventInput {
@@ -57,7 +58,7 @@ export async function recordAuditEventStrict(
 }
 
 function summarizeToolResult(text: string): string {
-  return truncateAuditText(text, 280);
+  return truncateInline(text, 280);
 }
 
 function redactToolResult(text: string): string {
@@ -149,7 +150,7 @@ export function turnToolSummary(
       tool.name === 'bash' && tool.arguments
         ? [
             {
-              command: parseJsonObject(tool.arguments).command,
+              command: readAuditPayload(tool.arguments).command,
               failed: tool.isError === true || tool.blocked === true,
               result: tool.result || '',
             },
@@ -193,7 +194,7 @@ export function emitToolExecutionAuditEvents(input: {
       (effectiveDecision === 'auto'
         ? 'allowed'
         : `approval:${effectiveDecision}`);
-    const argumentsObject = parseJsonObject(execution.arguments || '{}');
+    const argumentsObject = readAuditPayload(execution.arguments || '{}');
     const auditArguments = sanitizeAuditArguments(
       execution.name,
       argumentsObject,
@@ -435,8 +436,9 @@ export function emitToolExecutionAuditEvents(input: {
           ? { errorCode: execution.errorCode }
           : {}),
         blocked: Boolean(execution.blocked),
-        resultSummary: summarizeToolResult(execution.result || ''),
-        resultPreview: truncateAuditText(
+        // Same redacted text as the preview: the summary is hash-chained too.
+        resultSummary: summarizeToolResult(result),
+        resultPreview: truncateInline(
           result,
           toolResultsConfig?.maxChars ?? 4_000,
         ),

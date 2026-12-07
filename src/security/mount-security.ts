@@ -4,10 +4,15 @@
  * security configuration.
  *
  * Allowlist location: ~/.config/hybridclaw/mount-allowlist.json
+ *
+ * Blocked patterns are checked against the on-disk real path, case-insensitively
+ * with Unicode folding, so a spelling a case-insensitive filesystem resolves to
+ * a blocked directory (`~/.SSH`, `~/.ſſh`) is blocked too.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { escapeRegExp } from '@hybridclaw/shared/regex';
 
 import { MOUNT_ALLOWLIST_PATH } from '../config/config.js';
 import { logger } from '../logger.js';
@@ -103,7 +108,9 @@ function expandPath(p: string): string {
 
 function getRealPath(p: string): string | null {
   try {
-    return fs.realpathSync(p);
+    // `.native` returns the on-disk spelling on case-insensitive filesystems
+    // (APFS: `~/.SSH` -> `~/.ssh`); plain `realpathSync` keeps the typed case.
+    return fs.realpathSync.native(p);
   } catch {
     return null;
   }
@@ -113,12 +120,10 @@ function matchesBlockedPattern(
   realPath: string,
   blockedPatterns: string[],
 ): string | null {
-  const pathParts = realPath.split(path.sep);
+  // Case-insensitive with Unicode folding (`ſ` folds to `s`), so a spelling
+  // the filesystem treats as the same name cannot slip past on any FS.
   for (const pattern of blockedPatterns) {
-    for (const part of pathParts) {
-      if (part === pattern || part.includes(pattern)) return pattern;
-    }
-    if (realPath.includes(pattern)) return pattern;
+    if (new RegExp(escapeRegExp(pattern), 'iu').test(realPath)) return pattern;
   }
   return null;
 }
