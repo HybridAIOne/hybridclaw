@@ -169,6 +169,8 @@ describe('HybridAI container provider', () => {
     expect(requestBody).not.toHaveProperty('reasoning_effort');
     expect(requestBody).not.toHaveProperty('chat_template_kwargs');
     expect(requestBody).not.toHaveProperty('thinking');
+    // Nobody shows this call's thinking, so the model writes no summary of it.
+    expect(requestBody).not.toHaveProperty('reasoning');
   });
 
   test('keeps delta-only streams unchanged, including repeated text', async () => {
@@ -350,6 +352,7 @@ describe('HybridAI container provider', () => {
       type: 'adaptive',
       display: 'summarized',
     });
+    expect(requestBody?.reasoning).toEqual({ summary: 'auto' });
     expect(result.choices[0]?.message.reasoning_content).toBe(
       'Plan carefully',
     );
