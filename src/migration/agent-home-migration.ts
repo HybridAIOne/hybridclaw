@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
 import YAML from 'yaml';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import {
@@ -499,15 +500,6 @@ function maybeReadNumber(value: unknown): number | null {
   if (typeof value === 'string' && value.trim()) {
     const parsed = Number(value);
     if (Number.isFinite(parsed)) return parsed;
-  }
-  return null;
-}
-
-function maybeReadBoolean(value: unknown): boolean | null {
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'string') {
-    if (value === 'true') return true;
-    if (value === 'false') return false;
   }
   return null;
 }
@@ -1410,8 +1402,8 @@ const openClawAdapter: SourceAdapter = {
       );
     }
 
-    const enableRag = maybeReadBoolean(defaults.enableRag);
-    if (enableRag !== null) {
+    const enableRag = parseOptionalBoolean(defaults.enableRag);
+    if (enableRag !== undefined) {
       const currentEnableRag = draft.agents.defaults?.enableRag;
       draft.hybridai.enableRag = enableRag;
       draft.agents.defaults = {
@@ -1594,13 +1586,15 @@ const openClawAdapter: SourceAdapter = {
       discordChanges.textChunkLimit = draft.discord.textChunkLimit;
     }
     const discordIntents = isRecord(discord.intents) ? discord.intents : {};
-    const presenceIntent = maybeReadBoolean(discordIntents.presence);
-    if (presenceIntent !== null) {
+    const presenceIntent = parseOptionalBoolean(discordIntents.presence);
+    if (presenceIntent !== undefined) {
       draft.discord.presenceIntent = presenceIntent;
       discordChanges.presenceIntent = presenceIntent;
     }
-    const guildMembersIntent = maybeReadBoolean(discordIntents.guildMembers);
-    if (guildMembersIntent !== null) {
+    const guildMembersIntent = parseOptionalBoolean(
+      discordIntents.guildMembers,
+    );
+    if (guildMembersIntent !== undefined) {
       draft.discord.guildMembersIntent = guildMembersIntent;
       discordChanges.guildMembersIntent = guildMembersIntent;
     }
