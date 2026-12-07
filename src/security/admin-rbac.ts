@@ -2,8 +2,9 @@
  * Admin routes require named capabilities from this catalog; role expansion
  * never authenticates a request. HTTP authentication and local-host restrictions
  * remain the gateway's responsibility, outside these authorization mappings.
- * The gateway denies an admin route left unmapped here to every scoped caller
- * without a `*` claim, so each new core admin route needs an entry. Plugin
+ * The gateway denies an `/api` route left unmapped here to every scoped caller
+ * (API token or session with claims) without a `*` claim, so each new core
+ * route needs an entry. Plugin
  * admin routes are mapped by their registration instead, and may only name
  * an action from this catalog; a plugin that needs its own actions adds them
  * to `PLUGIN_ADMIN_RBAC_ACTIONS` in core.
@@ -149,6 +150,7 @@ export type AdminRbacAction = (typeof ADMIN_RBAC_ACTIONS)[number];
 // worker, task container, or skill script can reach on the gateway.
 const AGENT_RUNTIME_ROUTES: ReadonlySet<string> = new Set([
   NOTES_RUNTIME_PATH,
+  '/api/browser/payment-card',
   '/api/browser/sign-in',
   '/api/browser/take-over',
   '/api/browser/take-over/close',
@@ -508,7 +510,11 @@ export function resolveAdminRbacAction(
   rawMethod: string,
 ): AdminRbacAction | null {
   const method = rawMethod.toUpperCase();
-  if (pathname === '/api/admin/overview' && method === 'GET') {
+  // `/api/events` streams the same overview snapshot (2026-12-04, audit S5).
+  if (
+    (pathname === '/api/admin/overview' || pathname === '/api/events') &&
+    method === 'GET'
+  ) {
     return 'admin.overview.read';
   }
   if (pathname === '/api/admin/secrets' && method === 'GET') {
