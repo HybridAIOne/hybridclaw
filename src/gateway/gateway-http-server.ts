@@ -24,6 +24,7 @@ import {
 } from '@hybridclaw/shared/media-kind';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { EXTRACT_TWO_FACTOR_PAGE_STATE_FUNCTION_SOURCE } from '@hybridclaw/shared/two-factor-detection';
 import * as yazl from 'yazl';
 import {
@@ -217,7 +218,6 @@ import {
   normalizeOptionalTrimmedString as normalizeOptionalString,
   normalizeTrimmedUniqueStringArray,
 } from '../utils/normalized-strings.js';
-import { sleep } from '../utils/sleep.js';
 import { isRecord } from '../utils/type-guards.js';
 import { uuidV5 } from '../utils/uuid-v5.js';
 import { resolveRealtimeConnection } from '../voice/realtime-credentials.js';

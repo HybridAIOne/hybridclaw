@@ -245,11 +245,12 @@ test('tool result audit keeps a redacted preview and no full copy by default', a
     10,
   ).find((event) => event.event_type === 'tool.result');
   const payload = JSON.parse(result?.payload || '{}') as Record<string, string>;
-  expect(payload.resultSummary.length).toBeLessThanOrEqual(283);
+  expect(payload.resultSummary.length).toBeLessThanOrEqual(280);
+  expect(payload.resultSummary.endsWith('…')).toBe(true);
   expect(payload.resultPreview.length).toBeGreaterThan(
     payload.resultSummary.length,
   );
-  expect(payload.resultPreview.length).toBeLessThanOrEqual(4003);
+  expect(payload.resultPreview.length).toBeLessThanOrEqual(4000);
   expect(payload).not.toHaveProperty('resultFull');
   expect(payload.resultPreview).not.toContain(
     'sk-test-ABCDEFGHIJKLMNOP1234567890',
@@ -267,7 +268,7 @@ test('tool result audit keeps a redacted preview and no full copy by default', a
     expect(payload.resultSummary).not.toContain(leaked);
     expect(payload.resultPreview).not.toContain(leaked);
   }
-  expect(payload.resultPreview.startsWith(payload.resultSummary.slice(0, -3)))
+  expect(payload.resultPreview.startsWith(payload.resultSummary.slice(0, -1)))
     .toBe(true);
 });
 

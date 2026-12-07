@@ -21,7 +21,7 @@ vi.mock('../src/config/config.js', () => ({
   }),
 }));
 
-vi.mock('../src/utils/sleep.js', () => ({
+vi.mock('@hybridclaw/shared/sleep', () => ({
   sleep: sleepMock,
 }));
 

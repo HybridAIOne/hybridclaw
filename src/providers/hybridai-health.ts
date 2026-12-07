@@ -1,7 +1,7 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { probeHybridAI } from '../doctor/provider-probes.js';
 import { logger } from '../logger.js';
 import { createOnDemandProbe } from './on-demand-probe.js';
-import { formatUnknownError } from './utils.js';
 
 const PROBE_TTL_MS = 30_000;
 
@@ -26,7 +26,7 @@ async function runProbe(): Promise<HybridAIHealthResult> {
     }
     return health;
   } catch (error) {
-    const message = formatUnknownError(error);
+    const message = errorMessage(error);
     logger.warn({ error: message }, 'HybridAI health probe failed');
     return {
       reachable: false,

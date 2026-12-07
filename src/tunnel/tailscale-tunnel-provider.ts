@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { recordAuditEvent as defaultRecordAuditEvent } from '../audit/audit-events.js';
 import { readStoredRuntimeSecret } from '../security/runtime-secrets.js';
 import { isRecord } from '../utils/type-guards.js';
@@ -17,7 +18,6 @@ import {
 } from './tunnel-provider.js';
 import {
   DEFAULT_TUNNEL_AUDIT_SESSION_ID,
-  errorMessage,
   makeTunnelRunId,
   normalizeDurationMs,
   recordTunnelAudit,

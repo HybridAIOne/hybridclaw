@@ -1,5 +1,5 @@
+import { sleep } from '@hybridclaw/shared/sleep';
 import { logger } from '../logger.js';
-import { sleep } from './sleep.js';
 
 export interface TransportRetryOptions {
   maxAttempts: number;

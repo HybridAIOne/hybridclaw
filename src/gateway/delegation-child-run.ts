@@ -11,6 +11,7 @@ import {
   remainingExecutionMs,
 } from '@hybridclaw/shared/execution-deadline';
 import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { runAgent } from '../agent/agent.js';
 import { buildToolsSummary } from '../agent/tool-summary.js';
 import {
@@ -46,7 +47,6 @@ import {
   readCacheTokenUsage,
 } from '../usage/token-usage-buffer.js';
 import { recordWorkerAuxiliaryUsage } from '../usage/worker-model-usage.js';
-import { sleep } from '../utils/sleep.js';
 import {
   getActiveDelegationChildContext,
   withDelegationChildContext,

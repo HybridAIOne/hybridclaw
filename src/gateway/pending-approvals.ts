@@ -7,12 +7,12 @@
  */
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import {
   listRuntimeAssetRevisionStates,
   syncRuntimeAssetRevisionState,
 } from '../config/runtime-config-revisions.js';
 import type { PendingApproval } from '../types/execution.js';
-import { parseJsonObject } from '../utils/json-object.js';
 import {
   type ApprovalPresentation,
   createApprovalPresentation,

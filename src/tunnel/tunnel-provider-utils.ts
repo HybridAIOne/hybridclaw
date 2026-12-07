@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   makeAuditRunId,
   type RecordAuditEventInput,
@@ -21,10 +22,6 @@ export type TunnelStatusUpdate = {
   reconnectAttempt?: number;
   state?: TunnelState;
 };
-
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 export function redactSecret(message: string, secret: string): string {
   const trimmed = secret.trim();

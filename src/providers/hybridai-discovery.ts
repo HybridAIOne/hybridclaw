@@ -5,6 +5,7 @@
  */
 
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   type HybridAIDestination,
   parseHybridAIDestination,
@@ -31,12 +32,7 @@ import {
   type DiscoveredModelPricingUsdPerToken,
   readDiscoveredModelPricingUsdPerToken,
 } from './pricing-discovery.js';
-import {
-  createDiscoveryStore,
-  formatUnknownError,
-  isRecord,
-  normalizeBaseUrl,
-} from './utils.js';
+import { createDiscoveryStore, isRecord, normalizeBaseUrl } from './utils.js';
 
 const HYBRIDAI_DISCOVERY_PATHS = ['/models', '/v1/models'] as const;
 const HYBRIDAI_ERROR_MESSAGE_MAX_CHARS = 200;
@@ -538,7 +534,7 @@ export function createHybridAIDiscoveryStore(): HybridAIDiscoveryStore {
       {
         force: opts?.force,
         onError: (err, staleState) => {
-          lastError = formatUnknownError(err);
+          lastError = errorMessage(err);
           logger.warn({ error: lastError }, 'HybridAI model discovery failed');
           return staleState;
         },

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-
+import { sleep } from '@hybridclaw/shared/sleep';
 import { DEFAULT_AGENT_ID } from '../../agents/agent-types.js';
 import {
   DATA_DIR,
@@ -10,7 +10,6 @@ import {
 } from '../../config/config.js';
 import { logger } from '../../logger.js';
 import type { MediaContextItem } from '../../types/container.js';
-import { sleep } from '../../utils/sleep.js';
 import { TELEGRAM_CAPABILITIES } from '../channel.js';
 import { createChannelRuntime } from '../channel-runtime-factory.js';
 import {
