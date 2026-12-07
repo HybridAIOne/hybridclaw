@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { SESSION_COOKIE_NAME } from '../src/gateway/auth-token.js';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
@@ -34,7 +35,7 @@ function sign(payload: Record<string, unknown>): string {
 
 function sessionCookie(claims: Record<string, unknown>, ttl = 3600): string {
   const exp = Math.floor(Date.now() / 1000) + ttl;
-  return `hybridclaw_session=${sign({ typ: 'session', exp, sub: 'user_a', ...claims })}`;
+  return `${SESSION_COOKIE_NAME}=${sign({ typ: 'session', exp, sub: 'user_a', ...claims })}`;
 }
 
 async function startGateway(): Promise<Handler> {
@@ -323,7 +324,7 @@ describe('M16: only a launch token is accepted at /auth/callback', () => {
 
     expect(response.status).toBe(302);
     expect(String(response.headers['set-cookie'])).toContain(
-      'hybridclaw_session=',
+      `${SESSION_COOKIE_NAME}=`,
     );
   });
 });
