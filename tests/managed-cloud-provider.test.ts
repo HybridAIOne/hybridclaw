@@ -4,6 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { afterEach, expect, test, vi } from 'vitest';
+
+vi.mock('node:dns/promises', () => import('./helpers/public-dns.ts'));
+
 type ManagedCloudPlaywrightModule = {
   chromium: {
     connectOverCDP(

@@ -4,6 +4,8 @@ import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
+vi.mock('node:dns/promises', () => import('./helpers/public-dns.ts'));
+
 const makeTempDir = useTempDir('hybridclaw-browser-evaluate-');
 useCleanMocks({
   restoreAllMocks: true,
