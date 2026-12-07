@@ -1,4 +1,6 @@
-const EMAIL_ADDRESS_RE = /^[^\s@<>:]+@[^\s@<>:]+$/;
+import { normalizeEmailAddress } from '@hybridclaw/shared/email-address';
+
+export { normalizeEmailAddress };
 
 function normalizeEmailDomain(raw: string): string | null {
   const trimmed = String(raw || '')
@@ -22,22 +24,6 @@ export function normalizeEmailAllowEntry(raw: string): string | null {
     return domain ? `*@${domain}` : null;
   }
   return normalizeEmailAddress(trimmed);
-}
-
-export function normalizeEmailAddress(raw: string): string | null {
-  const trimmed = String(raw || '')
-    .trim()
-    .toLowerCase();
-  if (!trimmed) return null;
-
-  const candidate = trimmed
-    .replace(/^mailto:/, '')
-    .replace(/^.*<([^>]+)>.*$/, '$1')
-    .trim();
-  if (!candidate || !EMAIL_ADDRESS_RE.test(candidate)) {
-    return null;
-  }
-  return candidate;
 }
 
 export function isEmailAddress(raw: string): boolean {

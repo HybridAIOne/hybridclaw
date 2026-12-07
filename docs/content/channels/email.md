@@ -105,6 +105,12 @@ settles it, such as a reply in an existing thread. The Hy app shows the
 question as a card with one button per account; other clients ask in
 words. A connected account shows as `Gmail` or `Outlook` when the platform
 does not report its address.
+
+When you ask Hy to send from its mailbox, the approval card shows the sending
+address, recipients, subject, body, and any attachments. Approving sends that
+email once. The `message` tool takes the subject in `subject` and the body in
+`content`.
+
 When HybridAI credentials are configured, **Fetch HybridAI mailbox** on an
 additional mailbox row loads the preconfigured HybridAI postbox for that row's
 agent, using the agent `chatbotId` when set and the agent id otherwise.

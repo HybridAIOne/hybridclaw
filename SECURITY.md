@@ -113,6 +113,11 @@ Tool actions are risk-tiered at runtime:
   files, and `approval.pinned_red` rules), shell writes outside the workspace
   fence, fetched code, and `full_auto.never_approve` entries
 
+Email sent through the agent mailbox requires one-time human approval, including
+in full-auto and learning modes. The worker binds consent to the sending address
+from its gateway input and the complete tool arguments. A subject or sender
+change requires fresh approval. Delivery checks the reviewed address against the selected SMTP account before sending.
+
 The built-in force-push pin treats `write` and `edit` payloads as file data.
 Protected file paths and custom `approval.pinned_red` rules still apply.
 

@@ -458,6 +458,7 @@ async function runEmailMessageSendAction(
     ? resolveAgentForRequest({ session }).agentId
     : undefined;
   const emailOptions = {
+    ...(request.from ? { expectedFrom: request.from } : {}),
     ...(agentId ? { agentId } : {}),
     ...(subject ? { subject } : {}),
     ...(cc ? { cc } : {}),

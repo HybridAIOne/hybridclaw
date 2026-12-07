@@ -32,6 +32,7 @@ import {
   isValidTimezone,
   readUserTimezoneFile,
 } from '@hybridclaw/shared/workspace-time';
+import { messageEmailReview } from './approval-review.js';
 import type { BashProcessResult } from './bash-process.js';
 import { guardCommand } from './bash-safety.js';
 import {
@@ -76,7 +77,11 @@ import {
 } from './gateway-json-post.js';
 import { resolveHttpArtifactReadPath } from './http-artifact-read-path.js';
 import type { McpClientManager } from './mcp/client-manager.js';
-import { normalizeMessageToolAction } from './message-tool-actions.js';
+import {
+  normalizeDiscordMessageTarget,
+  normalizeMessageToolAction,
+  resolveDiscordMessageExplicitChannelTarget,
+} from './message-tool-actions.js';
 import {
   type AuxiliaryRuntimeContext,
   captureAuxiliaryRuntimeContext,
@@ -797,36 +802,12 @@ function readPositiveNumberValue(value: unknown): number | null {
   return parsed;
 }
 
-function normalizeDiscordMessageTarget(value: unknown): string | undefined {
-  const raw = readStringValue(value);
-  if (!raw) return undefined;
-  const withoutProviderPrefix = raw.replace(/^(discord|user):/i, '').trim();
-  if (!withoutProviderPrefix) return undefined;
-  const userMention = withoutProviderPrefix.match(/^<@!?(\d{16,22})>$/);
-  if (userMention) return userMention[1];
-  const channelMention = withoutProviderPrefix.match(/^<#(\d{16,22})>$/);
-  if (channelMention) return channelMention[1];
-  return withoutProviderPrefix;
-}
-
 function resolveDiscordMessageChannelTarget(
   args: Record<string, unknown>,
 ): string {
   const resolved =
-    normalizeDiscordMessageTarget(args.channelId) ||
-    normalizeDiscordMessageTarget(args.to) ||
-    normalizeDiscordMessageTarget(args.target) ||
+    resolveDiscordMessageExplicitChannelTarget(args) ||
     resolveGatewayDiscordChannelFallback();
-  return resolved || '';
-}
-
-function resolveDiscordMessageExplicitChannelTarget(
-  args: Record<string, unknown>,
-): string {
-  const resolved =
-    normalizeDiscordMessageTarget(args.channelId) ||
-    normalizeDiscordMessageTarget(args.to) ||
-    normalizeDiscordMessageTarget(args.target);
   return resolved || '';
 }
 
@@ -3385,6 +3366,8 @@ async function executeToolInternal(
         if (userLookupTarget) payload.user = userLookupTarget;
         if (content) payload.content = content;
         if (subject) payload.subject = subject;
+        const reviewedFrom = messageEmailReview(args)?.from;
+        if (reviewedFrom) payload.from = reviewedFrom;
         if (cc) payload.cc = cc;
         if (bcc) payload.bcc = bcc;
         if (inReplyTo) payload.inReplyTo = inReplyTo;
@@ -4477,7 +4460,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
           subject: {
             type: 'string',
             description:
-              'Optional subject override for action="send" when supported by the active channel.',
+              'Email subject. Required when sending email. Put the body in content. For mailbox reads, filters by subject.',
           },
           cc: {
             type: ['string', 'array'],
