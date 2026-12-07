@@ -13,6 +13,7 @@
  */
 
 import type { ServerResponse } from 'node:http';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import { readSingleEmoji } from '@hybridclaw/shared/reactions';
 import {
   findAgentConfig,
@@ -27,7 +28,6 @@ import { callAuxiliaryModel } from '../providers/auxiliary.js';
 import { truncateHeadTailText } from '../session/token-efficiency.js';
 import { loadSkills } from '../skills/skills.js';
 import type { ChatMessage } from '../types/api.js';
-import { parseJsonObject } from '../utils/json-object.js';
 import {
   loadStaticBootstrapFiles,
   stripMarkdownSection,

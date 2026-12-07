@@ -1,7 +1,7 @@
+import { sleep } from '@hybridclaw/shared/sleep';
 import { getConfigSnapshot } from '../../config/config.js';
 import { classifyGatewayError } from '../../gateway/gateway-error-utils.js';
 import { chunkMessage } from '../../memory/chunk.js';
-import { sleep } from '../../utils/sleep.js';
 import { withTransportRetry } from '../../utils/transport-retry.js';
 import { callSignalRpc, SignalRpcError } from './api.js';
 import { parseSignalTarget } from './target.js';

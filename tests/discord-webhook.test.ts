@@ -12,7 +12,7 @@ async function importFreshDiscordWebhook(
 ) {
   vi.resetModules();
   if (options?.sleep) {
-    vi.doMock('../src/utils/sleep.js', () => ({
+    vi.doMock('@hybridclaw/shared/sleep', () => ({
       sleep: options.sleep,
     }));
   }
@@ -45,7 +45,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.doUnmock('../src/config/config.js');
-  vi.doUnmock('../src/utils/sleep.js');
+  vi.doUnmock('@hybridclaw/shared/sleep');
 });
 
 describe('Discord webhook channel', () => {

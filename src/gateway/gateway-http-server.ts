@@ -24,6 +24,7 @@ import {
 } from '@hybridclaw/shared/media-kind';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { EXTRACT_TWO_FACTOR_PAGE_STATE_FUNCTION_SOURCE } from '@hybridclaw/shared/two-factor-detection';
 import * as yazl from 'yazl';
 import {
@@ -217,7 +218,6 @@ import {
   normalizeOptionalTrimmedString as normalizeOptionalString,
   normalizeTrimmedUniqueStringArray,
 } from '../utils/normalized-strings.js';
-import { sleep } from '../utils/sleep.js';
 import { isRecord } from '../utils/type-guards.js';
 import { uuidV5 } from '../utils/uuid-v5.js';
 import { resolveRealtimeConnection } from '../voice/realtime-credentials.js';
@@ -300,7 +300,6 @@ import {
   DEVICE_TOKEN_PATH,
   handleAdminDeviceRoute,
   handleDeviceGrantRoute,
-  isOwnerDeviceToken,
   parseAdminDeviceUserCode,
 } from './device-grants.js';
 import {
@@ -325,6 +324,7 @@ import {
 import {
   createGatewayAdminToken,
   getGatewayAdminTokens,
+  isOwnerDeviceToken,
   revokeGatewayAdminToken,
 } from './gateway-admin-tokens.js';
 import {
@@ -2188,15 +2188,7 @@ function isMalformedCanonicalSessionId(value: string | undefined): boolean {
   );
 }
 
-function resolveQueryTokenAuthContext(url: URL): ResolvedAuthContext | null {
-  const token = (url.searchParams.get('token') || '').trim();
-  if (!token) return null;
-  if (WEB_API_TOKEN && safeEqualToken(token, WEB_API_TOKEN)) {
-    return { kind: 'master', payload: null };
-  }
-  if (GATEWAY_API_TOKEN && safeEqualToken(token, GATEWAY_API_TOKEN)) {
-    return { kind: 'master', payload: null };
-  }
+function resolveApiTokenAuthContext(token: string): ResolvedAuthContext | null {
   if (!isApiTokenString(token)) return null;
   const verified = verifyApiToken(token);
   if (!verified) return null;
@@ -2312,7 +2304,6 @@ interface ResolvedAuthContext {
 interface ResolveAuthContextOptions {
   allowApiTokens?: boolean;
   allowLocalWebSession?: boolean;
-  allowQueryToken?: boolean;
   allowSessionCookie?: boolean;
   requireSameOrigin?: boolean;
 }
@@ -2330,14 +2321,8 @@ function extractBearerToken(req: IncomingMessage): string {
 
 function resolveAuthContext(
   req: IncomingMessage,
-  url?: URL,
   opts?: ResolveAuthContextOptions,
 ): ResolvedAuthContext {
-  if (opts?.allowQueryToken && url) {
-    const queryTokenAuth = resolveQueryTokenAuthContext(url);
-    if (queryTokenAuth) return queryTokenAuth;
-  }
-
   const authHeader = req.headers.authorization || '';
   const bearer = extractBearerToken(req);
   const hasWebBearer = hasBearerToken(authHeader, WEB_API_TOKEN);
@@ -2359,16 +2344,9 @@ function resolveAuthContext(
       payload: { ...AGENT_RUNTIME_TOKEN_CLAIMS, runtimeScope },
     };
   }
-  if (opts?.allowApiTokens !== false && bearer && isApiTokenString(bearer)) {
-    const verified = verifyApiToken(bearer);
-    if (verified) {
-      return {
-        kind: 'apiToken',
-        payload: verified.claims,
-        tokenId: verified.id,
-        tokenLabel: verified.label,
-      };
-    }
+  if (opts?.allowApiTokens !== false && bearer) {
+    const apiTokenAuth = resolveApiTokenAuthContext(bearer);
+    if (apiTokenAuth) return apiTokenAuth;
   }
 
   if (
@@ -2507,11 +2485,6 @@ function isAdminPath(pathname: string): boolean {
   return pathname === '/api/admin' || pathname.startsWith('/api/admin/');
 }
 
-function hasFullApiTokenWildcard(context: ResolvedAuthContext): boolean {
-  if (context.kind !== 'apiToken') return false;
-  return collectAdminActionClaims(context.payload)?.has('*') === true;
-}
-
 /**
  * Agent ids an API token is restricted to, or `null` for any non-token caller
  * and for tokens without an `agentIds` claim.
@@ -2543,15 +2516,18 @@ function isAgentScopedTokenRouteAllowed(
   );
 }
 
-function isApiTokenAllowedForRoute(
+// A scoped session (one with RBAC claims) gets the API-token rule on every
+// /api route (invariants audit S5, 2026-12-04): an unmapped route needs `*`.
+function isScopedCallerAllowedForRoute(
   context: ResolvedAuthContext,
   pathname: string,
   method: string,
 ): boolean {
-  if (context.kind !== 'apiToken') return true;
+  const claims = collectAdminActionClaims(context.payload);
+  if (context.kind !== 'apiToken' && !claims) return true;
   const action = resolveAdminRbacAction(pathname, method);
   if (!isAgentScopedTokenRouteAllowed(context, pathname, action)) return false;
-  if (!action) return hasFullApiTokenWildcard(context);
+  if (!action) return claims?.has('*') === true;
   return isAdminActionAllowed(context.payload, action);
 }
 
@@ -2580,27 +2556,17 @@ function enforceAdminRouteRbac(
     sendJson(res, 404, { error: 'Not Found' });
     return false;
   }
-  if (authContext.kind === 'apiToken') {
-    if (!isAgentScopedTokenRouteAllowed(authContext, pathname, action)) {
-      sendJson(res, 403, { error: 'Forbidden for agent-scoped token.' });
-      return false;
-    }
-    if (!action && hasFullApiTokenWildcard(authContext)) return true;
-    if (!action) {
-      sendJson(res, 403, { error: 'Forbidden.' });
-      return false;
-    }
-    if (shouldDeferAdminRbacToHandler(pathname, action)) return true;
-    if (isAdminRouteActionAllowed(authContext, action)) return true;
-    sendJson(res, 403, { error: 'Forbidden.' });
+  if (!isAgentScopedTokenRouteAllowed(authContext, pathname, action)) {
+    sendJson(res, 403, { error: 'Forbidden for agent-scoped token.' });
     return false;
   }
-  if (!isAdminPath(pathname)) return true;
+  // Unscoped sessions are full admins by design. Scoped sessions and API
+  // tokens share one rule on every /api route (invariants audit S5,
+  // 2026-12-04, fail closed): a route the resolver does not map needs `*`.
+  const claims = collectAdminActionClaims(authContext.payload);
+  if (authContext.kind !== 'apiToken' && !claims) return true;
   if (!action) {
-    // Deny by default: an admin route the resolver does not map stays closed
-    // to scoped sessions; unscoped sessions are full admins by design.
-    const claims = collectAdminActionClaims(authContext.payload);
-    if (!claims || claims.has('*')) return true;
+    if (claims?.has('*')) return true;
     sendJson(res, 403, { error: 'Forbidden.' });
     return false;
   }
@@ -4413,7 +4379,7 @@ function handleApiAgentAvatar(
   res: ServerResponse,
   url: URL,
 ): void {
-  const authContext = resolveAuthContext(req, url, {
+  const authContext = resolveAuthContext(req, {
     allowLocalWebSession: true,
     allowSessionCookie: true,
   });
@@ -4424,7 +4390,11 @@ function handleApiAgentAvatar(
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'GET',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -5059,6 +5029,7 @@ async function handleApiAdminTokenCreate(
     createGatewayAdminToken({
       body,
       audit: resolveAdminTokenAuditContext(req, authContext),
+      minter: authContext.payload,
     }),
   );
 }
@@ -7657,20 +7628,22 @@ async function handleApiArtifact(
   res: ServerResponse,
   url: URL,
 ): Promise<void> {
-  const authContext = resolveAuthContext(req, url, {
+  const authContext = resolveAuthContext(req, {
     allowLocalWebSession: true,
-    allowQueryToken: true,
     allowSessionCookie: true,
   });
   if (authContext.kind === 'none') {
     sendJson(res, 401, {
-      error:
-        'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>` or pass `?token=<WEB_API_TOKEN>`.',
+      error: 'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>`.',
     });
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'GET',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -8542,8 +8515,7 @@ async function handleApiAppBridgeTool(
     return;
   }
 
-  const authContext = resolveAuthContext(req, url, {
-    allowQueryToken: true,
+  const authContext = resolveAuthContext(req, {
     allowLocalWebSession: true,
     allowSessionCookie: true,
     requireSameOrigin: true,
@@ -8553,7 +8525,11 @@ async function handleApiAppBridgeTool(
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'POST')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'POST',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -8614,21 +8590,34 @@ async function handleApiAppView(
   url: URL,
   id: string,
 ): Promise<void> {
-  const authContext = resolveAuthContext(req, url, {
-    allowLocalWebSession: true,
-    allowQueryToken: true,
-    allowSessionCookie: true,
-  });
-  if (authContext.kind === 'none') {
+  let authContext: ResolvedAuthContext | null;
+  if (req.method === 'POST') {
+    if (!hasSameGatewayOrigin(req)) {
+      sendJson(res, 403, { error: 'Forbidden.' });
+      return;
+    }
+    const mediaType = req.headers['content-type']?.split(';', 1)[0]?.trim();
+    if (mediaType !== 'application/x-www-form-urlencoded') {
+      sendJson(res, 415, { error: 'Expected a URL-encoded app view form.' });
+      return;
+    }
+    const form = new URLSearchParams(
+      (await readRequestBody(req, 4096)).toString(),
+    );
+    authContext = resolveApiTokenAuthContext(form.get('token') || '');
+  } else {
+    authContext = resolveAuthContext(req, {
+      allowLocalWebSession: true,
+      allowSessionCookie: true,
+    });
+  }
+  if (!authContext || authContext.kind === 'none') {
     sendJson(res, 401, {
-      error:
-        'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>` or pass a valid `?token=`.',
+      error: 'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>`.',
     });
     return;
   }
-  if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
-  ) {
+  if (!isScopedCallerAllowedForRoute(authContext, url.pathname, 'GET')) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
   }
@@ -8929,6 +8918,7 @@ function handlePublicationShell(
       "style-src 'self' 'unsafe-inline'",
       "connect-src 'self'",
       "frame-src 'self'",
+      "form-action 'self'",
       "base-uri 'none'",
       "object-src 'none'",
       `frame-ancestors ${frameAncestors}`,
@@ -9150,11 +9140,24 @@ function handlePublicationShellScript(res: ServerResponse): void {
       main.innerHTML = '';
       iframe = document.createElement('iframe');
       iframe.className = 'pub-frame';
+      iframe.name = 'hybridclaw-publication-view';
       iframe.title = app.title || 'HybridClaw App';
       iframe.sandbox = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads';
       main.appendChild(iframe);
     }
-    iframe.src = '/api/apps/' + encodeURIComponent(app.id) + '/view?token=' + encodeURIComponent(viewToken);
+    var form = document.createElement('form');
+    form.hidden = true;
+    form.method = 'POST';
+    form.action = '/api/apps/' + encodeURIComponent(app.id) + '/view';
+    form.target = iframe.name;
+    var tokenField = document.createElement('input');
+    tokenField.type = 'hidden';
+    tokenField.name = 'token';
+    tokenField.value = viewToken;
+    form.appendChild(tokenField);
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
     scheduleRenewal(data.expiresAt);
   }
   function exchange(options){
@@ -10480,11 +10483,8 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         return;
       }
       {
-        // App viewer renders generated HTML inline in a (sandboxed) browser
-        // frame, so — like /api/artifact — it accepts query-token / cookie auth
-        // instead of requiring an Authorization header.
         const appViewId = parseApiAppId(pathname, '/view');
-        if (appViewId !== null && method === 'GET') {
+        if (appViewId !== null && (method === 'GET' || method === 'POST')) {
           void handleApiAppView(req, res, url, appViewId).catch(
             (err: unknown) => {
               if (res.writableEnded) return;
@@ -10606,8 +10606,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         return;
       }
 
-      const authContext = resolveAuthContext(req, url, {
-        allowQueryToken: false,
+      const authContext = resolveAuthContext(req, {
         allowLocalWebSession: true,
         allowSessionCookie: true,
         requireSameOrigin: method !== 'GET',
@@ -11774,7 +11773,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     }
 
     if (pathname.startsWith('/v1/')) {
-      const authContext = resolveAuthContext(req, url);
+      const authContext = resolveAuthContext(req);
       if (authContext.kind === 'none') {
         sendJson(res, 401, {
           error: {
@@ -11954,9 +11953,8 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         return;
       }
       const voiceSessionPayload = getSessionAuthPayload(req);
-      const voiceRequestAuth = resolveAuthContext(req, url, {
+      const voiceRequestAuth = resolveAuthContext(req, {
         allowApiTokens: false,
-        allowQueryToken: false,
         allowLocalWebSession: true,
         requireSameOrigin: true,
       });
@@ -12023,13 +12021,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     const sessionPayload = getSessionAuthPayload(req);
     const sessionAuthenticated = sessionPayload !== null;
     const tokenAuthenticated =
-      resolveAuthContext(req, url, {
+      resolveAuthContext(req, {
         allowApiTokens: false,
-        allowQueryToken: false,
       }).kind !== 'none';
-    const requestAuthContext = resolveAuthContext(req, url, {
+    const requestAuthContext = resolveAuthContext(req, {
       allowApiTokens: false,
-      allowQueryToken: false,
       allowLocalWebSession: true,
       requireSameOrigin: true,
     });

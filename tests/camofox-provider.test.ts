@@ -13,6 +13,8 @@ import {
   createMockBrowserPage,
 } from './helpers/mock-browser.js';
 
+vi.mock('node:dns/promises', () => import('./helpers/public-dns.ts'));
+
 type CamofoxModule = {
   Camoufox(options: Record<string, unknown>): Promise<unknown>;
 };

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type {
   DiagResult,
   DoctorCategory,
@@ -170,10 +171,6 @@ export function makeResult(
   };
 }
 
-export function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 export async function runChecks(checks: DoctorCheck[]): Promise<DiagResult[]> {
   const settled = await Promise.allSettled(checks.map((check) => check.run()));
   const results: DiagResult[] = [];
@@ -190,7 +187,7 @@ export async function runChecks(checks: DoctorCheck[]): Promise<DiagResult[]> {
         check.category,
         check.label,
         'error',
-        `Diagnostic failed: ${toErrorMessage(result.reason)}`,
+        `Diagnostic failed: ${errorMessage(result.reason)}`,
       ),
     );
   });

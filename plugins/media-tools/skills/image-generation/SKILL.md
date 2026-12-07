@@ -1,6 +1,6 @@
 ---
 name: image-generation
-description: Generate or edit raster images with the image_generate tool.
+description: Generate or edit raster images with a local or hosted image tool.
 metadata:
   hybridclaw:
     category: media
@@ -14,30 +14,37 @@ user-invocable: true
 
 # Image Generation
 
-Use the `image_generate` tool when the user asks you to create, generate,
-render, edit, restyle, or make a deliverable raster image.
+Use an image tool when the user asks you to create, generate, render, edit,
+restyle, or make a deliverable raster image. Use `vision_analyze` to inspect
+or describe an existing image.
 
-If `image_generate` is not in your tool list, the `media-tools` plugin failed to
-load; tell the user to check `hybridclaw plugin list`.
+## Edits
 
-Do not use `image_generate` to inspect or describe an existing image. Use
-`vision_analyze` for image understanding.
+1. Use the source image's known file path. For uploads, check the current
+   turn's `ImageMediaPaths` or the available entries under Earlier Attachments.
+   Ask for the image again if its file is unavailable.
+2. With `hybridai__image_generate`, check that the tool advertises
+   `image_base64`. Set it to `<file-base64:/path/to/source.png>` using the
+   actual source path, and use `prompt` for the requested changes. The
+   runtime sends the original file bytes.
+3. With the local `image_generate` tool from `media-tools`, pass the source
+   path in `image`, or use `images` for multiple reference paths. It accepts
+   workspace paths, media cache paths, and safe current-turn Discord CDN URLs.
+4. Always supply the source to the editing tool. For precise markups that
+   must preserve the surrounding pixels, use an available local image editor
+   to draw on a copy of the source and verify the result. If no available
+   editing method accepts the source, report that limitation.
 
-## Workflow
+## New images
 
-1. Call `image_generate` with `action: "list"` if you need to check whether an
-   image provider is configured or explain missing auth/model setup.
-2. For generation, pass a clear `prompt` and optional `aspectRatio`, `size`,
-   `quality`, and `count`. The native provider layer supports GPT Image 2,
-   Nano Banana 2, Grok Imagine, and FLUX.2 when those providers are configured.
-3. For image-to-image edits, pass reference media paths in the
-   `image_generate` `image` or `images` arguments. Paths may come from
-   `/workspace`, `/discord-media-cache`, `/uploaded-media-cache`, or safe
-   current-turn Discord CDN URLs.
-4. Treat provider `warnings` as user-relevant when they change requested
-   options such as quality, size, aspect ratio, or count.
-5. Return the generated artifact directly in the final response. The tool owns
-   provider auth, provider quirks, file persistence, and media delivery paths.
+Use `hybridai__image_generate` with `prompt` and optional `shape`, or use local
+`image_generate` with `prompt` and optional `aspectRatio`, `size`, `quality`,
+and `count`. Local `image_generate` supports `action: "list"` to check
+provider readiness. If neither tool is available, the `media-tools` plugin
+failed to load; tell the user to check `hybridclaw plugin list`.
 
 Keep prompts concrete and visual. Include subject, composition, style, colors,
 format, and any text that must appear in the image.
+
+Return the image using the artifact or URL the tool returns. Mention provider
+warnings that affect requested options.

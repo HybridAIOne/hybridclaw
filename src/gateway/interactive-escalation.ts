@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import {
   detectTwoFactorChallenge as detectSharedTwoFactorChallenge,
   TWO_FACTOR_MODALITIES,
@@ -24,7 +25,6 @@ import {
   escalationTargetEquals,
   normalizeEscalationTarget,
 } from '../types/execution.js';
-import { parseJsonObject } from '../utils/json-object.js';
 import { isSupportedProactiveChannelId } from './proactive-delivery.js';
 
 export const INTERACTION_SESSION_DEFAULT_TTL_MS = 30 * 60_000;

@@ -12,6 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { sleep } from '@hybridclaw/shared/sleep';
 import type { Activity, Attachment } from '@microsoft/agents-activity';
 import type { TurnContext } from '@microsoft/agents-hosting';
 import {
@@ -1009,11 +1010,6 @@ function describeMediaError(error: unknown): string {
       : error.message || error.name;
   }
   return String(error || 'unknown error');
-}
-
-function sleep(ms: number): Promise<void> {
-  if (ms <= 0) return Promise.resolve();
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function extractAttachmentDownloadInfo(params: {

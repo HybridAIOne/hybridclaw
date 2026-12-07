@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import {
   getAnthropicAuthStatus,
   isAnthropicAuthReadyForMethod,
@@ -1652,7 +1653,7 @@ export async function ensureRuntimeCredentials(
 
   if (!interactive) {
     if (!securityAccepted) {
-      if (process.env.HYBRIDCLAW_ACCEPT_TRUST === 'true') {
+      if (parseBooleanWithDefault(process.env.HYBRIDCLAW_ACCEPT_TRUST, false)) {
         try {
           acceptSecurityTrustModel({
             acceptedBy: 'env:HYBRIDCLAW_ACCEPT_TRUST',

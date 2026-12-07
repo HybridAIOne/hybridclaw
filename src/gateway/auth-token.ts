@@ -238,9 +238,15 @@ export interface VerifiedDeviceHandoff extends VerifiedAuthTokenPayload {
   jti: string;
 }
 
+// Fail closed (2026-12-04, invariants audit M16): the session cookie is signed
+// with the same secret, so a launch token must say it is one; otherwise a
+// cookie traded in at /auth/callback renews itself forever. HybridAI signs
+// `"typ": "launch"`; untyped launch tokens from other issuers are refused.
+const LAUNCH_TOKEN_TYPE = 'launch';
+
 export function verifyLaunchToken(token: string): VerifiedAuthTokenPayload {
   const payload = requireVerifiedToken(token);
-  if (payload.typ === DEVICE_HANDOFF_TOKEN_TYPE) {
+  if (payload.typ !== LAUNCH_TOKEN_TYPE) {
     throw new Error('Invalid or expired auth token.');
   }
   return payload;

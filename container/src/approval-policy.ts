@@ -30,6 +30,7 @@ import {
   serializeApprovalTrustStore,
 } from '@hybridclaw/shared/approval-rules';
 import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import type { BoostAnswer } from '@hybridclaw/shared/boost-offer';
 import { isAllowedHostlessBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
 import {
@@ -39,6 +40,7 @@ import {
   readBrowserStealthPolicyStateFromDocument,
 } from '@hybridclaw/shared/browser-stealth-policy';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import type { ClassifierMiddlewareSkill } from '@hybridclaw/shared/middleware-contract';
 import { applyClassifierMiddlewareSync } from '@hybridclaw/shared/middleware-runner';
 import type {
@@ -605,27 +607,6 @@ function formatStakesReasoning(score: StakesScore): string {
   return `${score.level} stakes via ${score.classifier} (score ${score.score}, confidence ${score.confidence}): ${reasons}`;
 }
 
-function parseJsonObject(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    // ignore
-  }
-  return {};
-}
-
-function normalizeBooleanValue(raw: unknown, fallback: boolean): boolean {
-  if (typeof raw === 'boolean') return raw;
-  if (typeof raw !== 'string') return fallback;
-  const normalized = raw.trim().toLowerCase();
-  if (normalized === 'true') return true;
-  if (normalized === 'false') return false;
-  return fallback;
-}
-
 function normalizeIntegerValue(raw: unknown, fallback: number): number {
   if (typeof raw === 'number' && Number.isFinite(raw)) {
     return Math.trunc(raw);
@@ -856,7 +837,7 @@ export function parsePolicyYaml(raw: string): Partial<ApprovalPolicyConfig> {
     })),
     networkPresets: [...networkState.presets],
     browserStealthRules: browserStealthState.rules,
-    workspaceFence: normalizeBooleanValue(
+    workspaceFence: parseBooleanWithDefault(
       approval.workspace_fence,
       DEFAULT_POLICY.workspaceFence,
     ),
@@ -874,16 +855,16 @@ export function parsePolicyYaml(raw: string): Partial<ApprovalPolicyConfig> {
         DEFAULT_POLICY.approvalTimeoutSecs,
       ),
     ),
-    implicitDelayEnabled: normalizeBooleanValue(
+    implicitDelayEnabled: parseBooleanWithDefault(
       approval.implicit_delay_enabled,
       DEFAULT_POLICY.implicitDelayEnabled,
     ),
     audit: {
-      logAllRed: normalizeBooleanValue(
+      logAllRed: parseBooleanWithDefault(
         audit.log_all_red,
         DEFAULT_POLICY.audit.logAllRed,
       ),
-      logDenials: normalizeBooleanValue(
+      logDenials: parseBooleanWithDefault(
         audit.log_denials,
         DEFAULT_POLICY.audit.logDenials,
       ),
@@ -2602,7 +2583,7 @@ export class TrustedAgentApprovalRuntime {
     }
     const context: ToolCallContext = {
       params,
-      args: parseJsonObject(params.argsJson),
+      args: parseJsonObject(params.argsJson) ?? {},
       policy: this.loadedPolicy,
       outOfBoundByAutonomy: false,
       escalationTarget: normalizeEscalationTarget(params.escalationTarget),

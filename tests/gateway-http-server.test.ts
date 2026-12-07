@@ -2868,7 +2868,8 @@ async function importFreshHealth(options?: {
     revokePublicationsForApp,
     verifyPublicationToken,
   }));
-  vi.doMock('../src/gateway/gateway-admin-tokens.js', () => ({
+  vi.doMock('../src/gateway/gateway-admin-tokens.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     createGatewayAdminToken,
     getGatewayAdminTokens,
     revokeGatewayAdminToken,
@@ -3599,7 +3600,7 @@ describe('gateway HTTP server', () => {
         cookie: makeSessionCookie(authSecret, {
           sessionId: 'admin-session-1',
           actor: 'admin-user',
-          role: 'admin.viewer',
+          actions: ['status.read'],
         }),
         host: 'example.test',
       },
@@ -3830,7 +3831,8 @@ describe('gateway HTTP server', () => {
     });
 
     const liveReq = makeRequest({
-      url: `/api/apps/${liveApp.id}/view?token=web-token`,
+      url: `/api/apps/${liveApp.id}/view`,
+      headers: { authorization: 'Bearer web-token' },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -3854,7 +3856,8 @@ describe('gateway HTTP server', () => {
     expect(liveRes.body).toContain('<body>mail</body>');
 
     const staticReq = makeRequest({
-      url: `/api/apps/${staticApp.id}/view?token=web-token`,
+      url: `/api/apps/${staticApp.id}/view`,
+      headers: { authorization: 'Bearer web-token' },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -4128,7 +4131,8 @@ describe('gateway HTTP server', () => {
     );
 
     const viewReq = makeRequest({
-      url: `/api/apps/${app.id}/view?token=${payload.viewToken}`,
+      url: `/api/apps/${app.id}/view`,
+      headers: { authorization: `Bearer ${payload.viewToken}` },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -4723,7 +4727,7 @@ describe('gateway HTTP server', () => {
     expect(state.revokePublicationsForApp).toHaveBeenCalledWith(app.id);
   });
 
-  test('requires matching appIds on scoped app view query tokens', async () => {
+  test('requires matching appIds on scoped app view form tokens', async () => {
     const apiToken = 'hck_app_view';
     const apiTokens = {
       [apiToken]: {
@@ -4751,7 +4755,10 @@ describe('gateway HTTP server', () => {
     apiTokens[apiToken].claims.appIds = [allowedApp.id];
 
     const allowedReq = makeRequest({
-      url: `/api/apps/${allowedApp.id}/view?token=${apiToken}`,
+      url: `/api/apps/${allowedApp.id}/view`,
+      method: 'POST',
+      body: new URLSearchParams({ token: apiToken }).toString(),
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'http://127.0.0.1:9090' },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -4764,7 +4771,10 @@ describe('gateway HTTP server', () => {
     expect(allowedRes.body).toContain('<body>allowed</body>');
 
     const deniedReq = makeRequest({
-      url: `/api/apps/${deniedApp.id}/view?token=${apiToken}`,
+      url: `/api/apps/${deniedApp.id}/view`,
+      method: 'POST',
+      body: new URLSearchParams({ token: apiToken }).toString(),
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'http://127.0.0.1:9090' },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -4777,7 +4787,7 @@ describe('gateway HTTP server', () => {
     expect(deniedRes.body).not.toContain('denied');
   });
 
-  test('accepts scoped hck query tokens on the live app bridge path', async () => {
+  test('accepts scoped bearer tokens on the live app bridge path', async () => {
     const apiToken = 'hck_app_bridge';
     const apiTokens = {
       [apiToken]: {
@@ -4802,7 +4812,8 @@ describe('gateway HTTP server', () => {
     apiTokens[apiToken].claims.appIds = [liveApp.id];
     const req = makeRequest({
       method: 'POST',
-      url: `/api/apps/${liveApp.id}/bridge/tool?token=${apiToken}`,
+      url: `/api/apps/${liveApp.id}/bridge/tool`,
+      headers: { authorization: `Bearer ${apiToken}` },
       noAuth: true,
       body: {
         toolName: 'hybridai__microsoft_graph__send_message',
@@ -4851,7 +4862,8 @@ describe('gateway HTTP server', () => {
     });
     apiTokens[apiToken].claims.appIds = [liveApp.id];
     const req = makeRequest({
-      url: `/api/apps/${liveApp.id}/view?token=${apiToken}`,
+      url: `/api/apps/${liveApp.id}/view`,
+      headers: { authorization: `Bearer ${apiToken}` },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -4907,7 +4919,8 @@ describe('gateway HTTP server', () => {
 
     const req = makeRequest({
       method: 'POST',
-      url: `/api/apps/${liveApp.id}/bridge/tool?token=${apiToken}`,
+      url: `/api/apps/${liveApp.id}/bridge/tool`,
+      headers: { authorization: `Bearer ${apiToken}` },
       noAuth: true,
       body: {
         toolName: 'hybridai__microsoft_graph__get_message',
@@ -7071,6 +7084,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7127,6 +7141,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7159,6 +7174,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7186,6 +7202,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7213,6 +7230,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7234,6 +7252,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7255,6 +7274,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7280,6 +7300,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7301,6 +7322,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7322,6 +7344,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -18416,7 +18439,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18455,7 +18479,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(`/uploaded-media-cache/${relativePath.replace(/\\/g, '/')}`)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(`/uploaded-media-cache/${relativePath.replace(/\\/g, '/')}`)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18486,7 +18511,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18510,7 +18536,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent('/uploaded-media-cache/2026-03-24/1710000000000-abcd-upload.png')}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent('/uploaded-media-cache/2026-03-24/1710000000000-abcd-upload.png')}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18545,7 +18572,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18565,7 +18593,7 @@ describe('gateway HTTP server', () => {
     expect(res.body).toContain('window.pwned');
   });
 
-  test('mentions query-token auth in artifact auth failures', async () => {
+  test('identifies bearer auth in artifact auth failures', async () => {
     const dataDir = makeTempDataDir();
     const artifactPath = path.join(
       dataDir,
@@ -18594,7 +18622,7 @@ describe('gateway HTTP server', () => {
     expect(res.statusCode).toBe(401);
     expect(JSON.parse(res.body)).toEqual({
       error:
-        'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>` or pass `?token=<WEB_API_TOKEN>`.',
+        'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>`.',
     });
   });
 
@@ -18619,7 +18647,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(symlinkPath)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(symlinkPath)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();
@@ -18661,7 +18690,8 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const req = makeRequest({
-      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}&token=web-token`,
+      url: `/api/artifact?path=${encodeURIComponent(artifactPath)}`,
+      headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
     const res = makeResponse();

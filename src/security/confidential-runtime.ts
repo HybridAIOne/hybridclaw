@@ -6,6 +6,8 @@
  * stays parseable; `rehydrate(dehydrate(x))` is `x`; streamed deltas add up to
  * the rehydrated final text once `flushDeltas()` runs at the end of the turn.
  */
+
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import { recordAuditEvent } from '../audit/audit-events.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import {
@@ -44,7 +46,10 @@ export function setConfidentialRuleSetForTesting(
 }
 
 export function isConfidentialRedactionEnabled(): boolean {
-  if (process.env.HYBRIDCLAW_CONFIDENTIAL_DISABLE === '1') return false;
+  if (
+    parseBooleanWithDefault(process.env.HYBRIDCLAW_CONFIDENTIAL_DISABLE, false)
+  )
+    return false;
   if (!getRuntimeConfig().security.confidentialRedactionEnabled) return false;
   return getConfidentialRuleSet().rules.length > 0;
 }
@@ -419,7 +424,9 @@ export function createConfidentialRuntimeContext(
   ruleSetOverride?: ConfidentialRuleSet,
   options: ConfidentialRuntimeOptions = {},
 ): ConfidentialRuntimeContext {
-  if (process.env.HYBRIDCLAW_CONFIDENTIAL_DISABLE === '1') {
+  if (
+    parseBooleanWithDefault(process.env.HYBRIDCLAW_CONFIDENTIAL_DISABLE, false)
+  ) {
     return NOOP_CONTEXT;
   }
   if (

@@ -4,6 +4,8 @@
  * Unlike credential resolution, this only shapes settings and migrates known URLs;
  * it neither loads secrets nor decides whether data may leave the host.
  */
+
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import {
   OPENAI_COMPAT_REMOTE_PROVIDER_IDS,
   type OpenAICompatRemoteProviderId,
@@ -12,7 +14,6 @@ import { PROVIDER_META } from '../providers/provider-meta.js';
 import { isRecord } from '../utils/type-guards.js';
 import {
   normalizeBaseUrl,
-  normalizeBoolean,
   normalizeStringArray,
 } from './runtime-config-values.js';
 
@@ -50,7 +51,7 @@ export function normalizeRemoteProviderConfigs(
       return [
         id,
         {
-          enabled: normalizeBoolean(section.enabled, fallback.enabled),
+          enabled: parseBooleanWithDefault(section.enabled, fallback.enabled),
           baseUrl: migrate ? migrate(baseUrl) : baseUrl,
           models: normalizeStringArray(section.models, fallback.models),
         },
