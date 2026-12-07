@@ -36,6 +36,18 @@ test.each([
   // NAT64 well-known prefix.
   '64:ff9b::a9fe:a9fe',
   '64:ff9b::10.0.0.1',
+  // 6to4 relays to the embedded IPv4 host.
+  '2002:7f00:1::1',
+  '2002:a9fe:a9fe::1',
+  '2002:a00:1::',
+  // Ranges that are never a public unicast destination.
+  '64:ff9b:1::a9fe:a9fe', // NAT64 local-use
+  '::ffff:0:7f00:1', // SIIT IPv4-translated
+  '::ffff:0:808:808',
+  'fec0::1', // site-local
+  'ff02::1', // multicast
+  'ff05::2',
+  '100::1', // discard-only
 ])('classifies %s as private', (address) => {
   expect(isPrivateNetworkAddress(address)).toBe(true);
 });
@@ -54,6 +66,8 @@ test.each([
   '::ffff:8.8.8.8',
   '::ffff:808:808',
   '64:ff9b::808:808',
+  '2002:808:808::1',
+  '100:0:0:1::1',
 ])('classifies %s as public', (address) => {
   expect(isPrivateNetworkAddress(address)).toBe(false);
 });

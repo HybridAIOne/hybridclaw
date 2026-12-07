@@ -6,6 +6,7 @@
  * built-in policy. Actions are allow and deny only; NOT the secret or skill
  * policy, which also accept `block`.
  */
+import net from 'node:net';
 import {
   evaluatePolicyRules,
   type PolicyPredicateRegistry,
@@ -69,6 +70,10 @@ export const DEFAULT_NETWORK_RULES: NetworkRule[] = [
 ];
 
 const IPV4_HOST_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+// IPv4-mapped (`::ffff:`) and NAT64 well-known (`64:ff9b::`) addresses dial the
+// embedded IPv4 host; URL.hostname serializes them as two hex groups.
+const EMBEDDED_IPV4_RE =
+  /^(?:::ffff:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u;
 const IPV4_CIDR_RE = /^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/;
 const COMMON_SECOND_LEVEL_TLDS = new Set([
   'ac',
@@ -168,11 +173,36 @@ function parseIpv4Cidr(
   return { base: (base & mask) >>> 0, mask, prefixLength };
 }
 
-export function normalizeNetworkHostScope(host: unknown): string {
-  const normalized = String(host || '')
+// One spelling per connect target, so a rule matches every URL.hostname that
+// dials its host (fail-closed call, 2026-12-04, invariants audit M11): trailing
+// dots and whitespace go, IPv6 literals lose brackets and take URL-canonical
+// form, and IPv4-mapped or NAT64 addresses become their IPv4 address. Every
+// output is a fixed point, which keeps normalizeNetworkRule idempotent.
+function canonicalNetworkHost(raw: unknown): string {
+  const host = String(raw || '')
     .trim()
     .toLowerCase()
-    .replace(/\.$/, '');
+    .replace(/[.\s]+$/u, '');
+  const literal = /^\[(.*)\]$/u.exec(host)?.[1] ?? host;
+  const family = net.isIP(literal);
+  if (family === 0) return host;
+  let canonical: string;
+  try {
+    canonical = new URL(
+      `http://${family === 6 ? `[${literal}]` : literal}/`,
+    ).hostname.replace(/^\[(.*)\]$/u, '$1');
+  } catch {
+    return literal; // zone ids (`fe80::1%lo0`) are not URL hosts
+  }
+  const embedded = EMBEDDED_IPV4_RE.exec(canonical);
+  if (!embedded) return canonical;
+  const high = Number.parseInt(embedded[1], 16);
+  const low = Number.parseInt(embedded[2], 16);
+  return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
+}
+
+export function normalizeNetworkHostScope(host: unknown): string {
+  const normalized = canonicalNetworkHost(host);
   if (!normalized) return 'unknown-host';
   if (parseIpv4Cidr(normalized)) return normalized;
   if (IPV4_HOST_RE.test(normalized)) return normalized;
@@ -196,10 +226,7 @@ export function normalizeNetworkHostScope(host: unknown): string {
 export function doesNetworkHostPatternExpandToSubdomains(
   host: unknown,
 ): boolean {
-  const normalized = String(host || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, '');
+  const normalized = canonicalNetworkHost(host);
   if (!normalized || hasGlobWildcard(normalized)) return false;
   if (parseIpv4Cidr(normalized)) return false;
   if (IPV4_HOST_RE.test(normalized) || normalized.includes(':')) return false;
@@ -212,14 +239,8 @@ export function matchesNetworkHostPattern(
   pattern: unknown,
   candidateHost: unknown,
 ): boolean {
-  const normalizedPattern = String(pattern || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, '');
-  const normalizedCandidate = String(candidateHost || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, '');
+  const normalizedPattern = canonicalNetworkHost(pattern);
+  const normalizedCandidate = canonicalNetworkHost(candidateHost);
   if (!normalizedPattern || !normalizedCandidate) return false;
   if (normalizedPattern === normalizedCandidate) return true;
   const cidr = parseIpv4Cidr(normalizedPattern);
@@ -271,16 +292,9 @@ export function matchesNetworkAgentPattern(
   return ruleAgent === normalizeNetworkAgent(candidateAgent);
 }
 
-function normalizeNetworkRuleHost(raw: unknown): string {
-  return String(raw || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, '');
-}
-
 export function normalizeNetworkRule(raw: unknown): NetworkRule | null {
   const action = normalizeNetworkAction((raw as RawNetworkRule)?.action);
-  const host = normalizeNetworkRuleHost((raw as RawNetworkRule)?.host);
+  const host = canonicalNetworkHost((raw as RawNetworkRule)?.host);
   const port = normalizeNetworkPort((raw as RawNetworkRule)?.port);
   if (!action || !host || port == null) return null;
   const comment = String((raw as RawNetworkRule)?.comment || '').trim();
@@ -304,7 +318,7 @@ function readNetworkRule(
   return (
     normalizeNetworkRule(raw) ?? {
       action: 'deny',
-      host: normalizeNetworkRuleHost(raw.host) || '*',
+      host: canonicalNetworkHost(raw.host) || '*',
       port: normalizeNetworkPort(raw.port) ?? '*',
       methods: normalizeNetworkMethods(raw.methods),
       paths: normalizeNetworkPaths(raw.paths),
@@ -424,10 +438,7 @@ export function evaluateNetworkPolicyAccess(params: {
   agentId?: string;
 }): NetworkPolicyAccessEvaluation {
   const context = {
-    host: String(params.host || '')
-      .trim()
-      .toLowerCase()
-      .replace(/\.$/, ''),
+    host: canonicalNetworkHost(params.host),
     port: params.port,
     method:
       String(params.method || '')
