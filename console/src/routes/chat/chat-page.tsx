@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { appViewUrl } from '../../api/apps';
+import { submitAppView } from '../../api/apps';
 import {
   cleanupNoUserChatSessions,
   createChatBranch,
@@ -1693,14 +1693,15 @@ export function ChatPage() {
                   View in Apps
                 </button>
                 {previewApp && previewAppToken ? (
-                  <a
+                  <button
+                    type="button"
                     className={css.appPreviewLink}
-                    href={appViewUrl(previewApp.id, previewAppToken)}
-                    target="_blank"
-                    rel="noreferrer"
+                    onClick={() =>
+                      submitAppView(previewApp.id, previewAppToken, '_blank')
+                    }
                   >
                     Open in new tab ↗
-                  </a>
+                  </button>
                 ) : null}
                 <DialogClose className={css.appPreviewLink}>Close</DialogClose>
               </div>
