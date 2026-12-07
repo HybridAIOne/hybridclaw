@@ -66,7 +66,7 @@ import {
 } from './approval-prompt-rule.js';
 import { approvalReason } from './approval-reason.js';
 import {
-  messageEmailReview,
+  mailboxSendReview,
   messageToolOutsideTarget,
 } from './approval-review.js';
 import {
@@ -3104,31 +3104,31 @@ export class TrustedAgentApprovalRuntime {
       };
     }
 
+    const email = mailboxSendReview(lowerTool, args);
+    if (email) {
+      const recipient = email.to[0];
+      return {
+        tier: 'red',
+        actionKey: `${lowerTool}:send:${recipient}`,
+        intent: `send an email to ${recipient}`,
+        consequenceIfDenied: 'The email stays unsent.',
+        reason: !email.from
+          ? 'the sending mailbox address is unavailable for review'
+          : !email.subject
+            ? 'set a separate subject field for the email'
+            : `this sends an email from ${email.from}`,
+        commandPreview: normalizePreview(JSON.stringify(args)),
+        pathHints: [],
+        hostHints: [],
+        writeIntent: true,
+        promotableRed: false,
+        stickyYellow: true,
+        pinned: true,
+        mailboxFrom: email.from,
+        hardDeny: !email.from || !email.subject || !recipient,
+      };
+    }
     if (lowerTool === 'message') {
-      const email = messageEmailReview(args);
-      if (email) {
-        const recipient = email.to[0];
-        return {
-          tier: 'red',
-          actionKey: `message:send:${recipient}`,
-          intent: `send an email to ${recipient}`,
-          consequenceIfDenied: 'The email stays unsent.',
-          reason: !email.from
-            ? 'the sending mailbox address is unavailable for review'
-            : !email.subject
-              ? 'set the subject field and put only the email body in content'
-              : `this sends an email from ${email.from}`,
-          commandPreview: normalizePreview(JSON.stringify(args)),
-          pathHints: [],
-          hostHints: [],
-          writeIntent: true,
-          promotableRed: false,
-          stickyYellow: true,
-          pinned: true,
-          mailboxFrom: email.from,
-          hardDeny: !email.from || !email.subject,
-        };
-      }
       const action = normalizeText(args.action).toLowerCase();
       const readonlyAction =
         action === 'read' ||

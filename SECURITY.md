@@ -116,7 +116,7 @@ Tool actions are risk-tiered at runtime:
 Email sent through the agent mailbox requires one-time human approval, including
 in full-auto and learning modes. The worker binds consent to the sending address
 from its gateway input and the complete tool arguments. A subject or sender
-change requires fresh approval. Delivery checks the reviewed address against the selected SMTP account before sending.
+change requires fresh approval. The built-in email channel and the Brevo plugin both check the reviewed sender again before handing the email to SMTP.
 
 The built-in force-push pin treats `write` and `edit` payloads as file data.
 Protected file paths and custom `approval.pinned_red` rules still apply.

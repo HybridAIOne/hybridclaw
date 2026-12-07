@@ -182,6 +182,22 @@ describe('message tool sends', () => {
     },
   );
 
+  test('an older send_email plugin cannot silently send or supply its own From', () => {
+    const runtime = createRuntime('full');
+    expect(
+      runtime.evaluateToolCall({
+        toolName: 'send_email',
+        argsJson: JSON.stringify({
+          from: 'invented@example.com',
+          to: 'friend@example.com',
+          subject: 'Test',
+          body: 'Hello',
+        }),
+        latestUserPrompt: 'Send an email',
+      }).decision,
+    ).toBe('denied');
+  });
+
   test('refuses to queue an email without a known sender', () => {
     const runtime = createRuntime('learning');
     setApprovalEmailSender(undefined);

@@ -10,6 +10,7 @@ import {
   normalizeMessageToolAction,
   resolveDiscordMessageExplicitChannelTarget,
 } from './message-tool-actions.js';
+import { getPluginToolDefinition } from './plugin-tools.js';
 import {
   INBOX_CLEANUP_TOOL,
   inboxCleanupReview,
@@ -90,6 +91,29 @@ export function messageEmailReview(args: Record<string, unknown>) {
     ...(subject ? { subject } : {}),
     ...(body ? { body } : {}),
     ...(file ? { attachments: [file] } : {}),
+  };
+}
+
+function isPluginMailbox(toolName: string): boolean {
+  return (
+    toolName === 'send_email' ||
+    getPluginToolDefinition(toolName)?.emailSender !== undefined
+  );
+}
+
+export function mailboxSendReview(
+  toolName: string,
+  args: Record<string, unknown>,
+) {
+  if (toolName === 'message') return messageEmailReview(args);
+  if (!isPluginMailbox(toolName)) return undefined;
+  const from = getPluginToolDefinition(toolName)?.emailSender;
+  return {
+    ...project(args),
+    transport: 'email',
+    from,
+    to: stringList(args.to) ?? [],
+    subject: stringValue(args.subject),
   };
 }
 
@@ -195,10 +219,12 @@ export function approvalReviewArguments(
       return undefined;
     }
   }
-  if (toolName === 'message') {
+  if (toolName === 'message' || isPluginMailbox(toolName)) {
     try {
       const args: unknown = JSON.parse(argsJson);
-      const review = isRecord(args) ? messageEmailReview(args) : undefined;
+      const review = isRecord(args)
+        ? mailboxSendReview(toolName, args)
+        : undefined;
       return review ? bounded(review) : undefined;
     } catch {
       return undefined;
@@ -207,9 +233,7 @@ export function approvalReviewArguments(
   // Only connector calls have these field semantics; never reinterpret shell/browser inputs.
   if (
     !toolName.includes('__') &&
-    !['outlook_send_mail', 'send_mail', 'send_email', 'sendmail'].includes(
-      toolName,
-    )
+    !['outlook_send_mail', 'send_mail', 'sendmail'].includes(toolName)
   )
     return undefined;
   try {

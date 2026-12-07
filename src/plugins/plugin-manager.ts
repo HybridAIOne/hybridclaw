@@ -280,6 +280,7 @@ type PluginRegistrationSnapshot = {
 };
 
 export interface ExecutePluginToolParams {
+  reviewedEmailSender?: string;
   toolName: string;
   args: Record<string, unknown>;
   sessionId: string;
@@ -1785,12 +1786,15 @@ export class PluginManager {
       .map((entry) => entry.layer);
   }
 
-  getToolDefinitions(): PluginRuntimeToolDefinition[] {
+  getToolDefinitions(sessionId?: string): PluginRuntimeToolDefinition[] {
     return Array.from(this.tools.values())
       .map((entry) => ({
         name: entry.tool.name,
         description: entry.tool.description,
         parameters: structuredClone(entry.tool.parameters as PluginToolSchema),
+        ...(sessionId && entry.tool.resolveEmailSender
+          ? { emailSender: entry.tool.resolveEmailSender(sessionId) }
+          : {}),
       }))
       .sort((left, right) => left.name.localeCompare(right.name));
   }
@@ -2522,6 +2526,14 @@ export class PluginManager {
       media: params.media ?? [],
     };
     try {
+      if (entry.tool.resolveEmailSender || params.toolName === 'send_email') {
+        const sender = entry.tool.resolveEmailSender?.(params.sessionId);
+        if (!sender || params.reviewedEmailSender !== sender) {
+          throw new Error(
+            'The sending mailbox changed or is unavailable. Refresh the email approval before sending.',
+          );
+        }
+      }
       const result = normalizeToolResult(
         await entry.tool.handler(toolArgs, context),
       );
