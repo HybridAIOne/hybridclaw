@@ -23,6 +23,7 @@ import { resolveInstallPath } from '../infra/install-root.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import { logger } from '../logger.js';
 import { withSpanSync } from '../observability/otel.js';
+import { discoverEnabledPlugins } from '../plugins/plugin-discovery.js';
 import {
   evaluateSkillPolicyAccess,
   readWorkspaceSkillPolicyState,
@@ -69,6 +70,7 @@ export { SKILL_MANIFEST_CREDENTIAL_KINDS };
 export type SkillSource =
   | 'extra'
   | 'bundled'
+  | 'plugin'
   | 'codex'
   | 'claude'
   | 'agents-personal'
@@ -858,7 +860,7 @@ function shouldPreserveExistingSkill(
     return true;
   }
   return (
-    existing.source === 'bundled' &&
+    (existing.source === 'bundled' || existing.source === 'plugin') &&
     candidate.source === 'workspace' &&
     isMirroredAgentWorkspaceSkillDir(candidate.baseDir)
   );
@@ -1809,6 +1811,13 @@ function collectResolvedSkillCandidates(): SkillCandidate[] {
   const bundledSkills = bundledSkillsDir
     ? scanSkillsDir(bundledSkillsDir, 'bundled')
     : [];
+  // Discovery lists configured plugins first; merging is last-wins, so
+  // reverse it for a configured plugin to win a skill-name tie.
+  const pluginSkills = discoverEnabledPlugins()
+    .reverse()
+    .flatMap((plugin) =>
+      scanSkillsDir(path.join(plugin.dir, 'skills'), 'plugin'),
+    );
   const codexSkills = codexDirs.flatMap((dir) => scanSkillsDir(dir, 'codex'));
   const claudeSkills = scanSkillsDir(claudeSkillsDir, 'claude');
   const agentsPersonalSkills = scanSkillsDir(
@@ -1836,6 +1845,7 @@ function collectResolvedSkillCandidates(): SkillCandidate[] {
 
   mergeSkills(extraSkills);
   mergeSkills(bundledSkills);
+  mergeSkills(pluginSkills);
   mergeSkills(managedCommunitySkills);
   mergeSkills(codexSkills);
   mergeSkills(claudeSkills);
@@ -1893,6 +1903,11 @@ export function unblockGuardedSkill(
     );
   }
 
+  if (blockedSkill.source === 'plugin') {
+    throw new SkillGuardUnblockInputError(
+      `Skill "${blockedSkill.name}" ships with a plugin and cannot be unblocked. To review and use it, copy it without its .import-source.json into ${resolveManagedCommunitySkillsDir()}, which overrides plugin skills, and unblock that copy.`,
+    );
+  }
   const markerPath = path.join(blockedSkill.baseDir, IMPORT_SOURCE_MARKER);
   const marker = readImportSourceMarker(blockedSkill.baseDir);
   if (typeof marker.kind !== 'string') {
@@ -1933,7 +1948,9 @@ function partitionGuardedSkillCandidates(
   const blocked: BlockedSkillCatalogEntry[] = [];
 
   for (const skill of skills) {
-    if (wasGuardSkippedAtImport(skill.baseDir)) {
+    // A plugin ships its skill dirs, so a marker there is the plugin's claim,
+    // not an operator's unblock.
+    if (skill.source !== 'plugin' && wasGuardSkippedAtImport(skill.baseDir)) {
       allowed.push(skill);
       continue;
     }
@@ -2102,7 +2119,7 @@ export function loadSkillCatalogs(): {
 
 /**
  * Load all skills with precedence:
- * extra < bundled < community < codex < claude < agents-personal < agents-project < workspace.
+ * extra < bundled < plugin < community < codex < claude < agents-personal < agents-project < workspace.
  * Any non-workspace skill selected by precedence is mirrored into workspace so
  * the container can read it via /workspace/... paths.
  */

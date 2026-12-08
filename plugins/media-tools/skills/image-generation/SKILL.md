@@ -40,8 +40,8 @@ or describe an existing image.
 Use `hybridai__image_generate` with `prompt` and optional `shape`, or use local
 `image_generate` with `prompt` and optional `aspectRatio`, `size`, `quality`,
 and `count`. Local `image_generate` supports `action: "list"` to check
-provider readiness. If neither tool is available, tell the user how to enable
-the local tool with `hybridclaw plugin install media-tools`.
+provider readiness. If neither tool is available, the `media-tools` plugin
+failed to load; tell the user to check `hybridclaw plugin list`.
 
 Keep prompts concrete and visual. Include subject, composition, style, colors,
 format, and any text that must appear in the image.

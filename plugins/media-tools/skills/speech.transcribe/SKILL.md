@@ -69,8 +69,8 @@ metadata:
 Use the `audio_transcribe` tool when the user asks to transcribe,
 caption, diarize, timestamp, or identify speakers in an audio or video clip.
 
-The tool comes from the `media-tools` plugin. If it is not in your tool list,
-tell the user to enable it with `hybridclaw plugin install media-tools`.
+If `audio_transcribe` is not in your tool list, the `media-tools` plugin
+failed to load; tell the user to check `hybridclaw plugin list`.
 
 ## Workflow
 

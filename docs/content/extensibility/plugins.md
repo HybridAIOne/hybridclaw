@@ -155,6 +155,9 @@ in a hand-edited config are dropped when the plugin loads.
   contains no credentials, and does not change tool schemas or permissions.
   Configuration does not prove service health or model access. `action="list"`
   rechecks readiness after configuration changes and provides setup details.
+  The plugin ships the `image-generation`, `video-generation`,
+  `speech.transcribe`, and `speech.detect-language` skills, so installs
+  without it carry neither the tools nor the skills that call them.
 - `public-warnings` provides `public_warnings` for official German warnings
   (NINA: civil protection, KATWARN, BIWAPP, DWD weather, floods, police) by
   town or district. Places the agent watches are checked every 10 minutes,
@@ -334,6 +337,34 @@ The manifest supports:
   command that fixes it instead of answering `Unknown command`, and
   `hybridclaw voice` points at `hybridclaw gateway voice`. A manifest that
   declares `commands` cannot register a slash command missing from the list
+
+### Plugin skills
+
+A plugin can ship skills next to its code in `skills/<skill-name>/SKILL.md`.
+While the plugin is enabled, the skill loader picks them up with source
+`plugin`; disable or uninstall the plugin and they disappear with it. Use this
+for skills that only make sense with the plugin's tools, so the tool and the
+instructions for it are installed together.
+
+- Precedence: plugin skills override bundled skills of the same name and are
+  overridden by community, personal, and workspace skills. When two enabled
+  plugins ship the same skill name, the one listed earlier in `plugins.list`
+  wins.
+- Trust: plugin skills are scanned by the skill guard at the `personal` trust
+  level, like `skills.extraDirs`, even when the plugin itself is bundled. A
+  blocked plugin skill cannot be unblocked, and an `.import-source.json` the
+  plugin ships is ignored. To review and use one anyway, copy it into the
+  managed skills directory (`~/.hybridclaw/skills`), which overrides plugin
+  skills, leave out any `.import-source.json`, and unblock that copy.
+- Install refuses a symlink under `skills/` that points outside the plugin,
+  because the installed copy would contain the linked host file.
+- Discovery uses the same enabled-plugin selection as the plugin manager but
+  does not import the plugin: a plugin that is enabled but fails to load still
+  contributes its skills.
+- A home copy of a bundled plugin (`~/.hybridclaw/plugins/<id>`, left by
+  installs from before bundled plugins were enabled in place) shadows the
+  bundled plugin and misses the skills it ships. `hybridclaw doctor` flags it;
+  `hybridclaw plugin reinstall <id>` switches back to the bundled copy.
 
 `memoryProvider: true` is intentionally narrower than `kind: memory`. Use it
 only for plugins that should behave like a primary external memory system.

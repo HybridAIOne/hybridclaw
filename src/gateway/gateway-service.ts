@@ -6782,6 +6782,8 @@ function getGatewayAdminSkillDeveloper(source: string): string {
       return 'Workspace';
     case 'extra':
       return 'Extra skill directory';
+    case 'plugin':
+      return 'Plugin';
     default:
       return source;
   }
