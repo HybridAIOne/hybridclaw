@@ -4,6 +4,7 @@
 const DEFAULT_TIMEOUT_MS = 15_000;
 const LOCAL_HOST_ENV = 'HUE_BRIDGE_HOST';
 const LOCAL_KEY_SECRET = 'HUE_APPLICATION_KEY';
+const LOCAL_CERTIFICATE_PIN = 'HUE_BRIDGE_CERTIFICATE_SHA256';
 const REMOTE_CLIENT_ID_SECRET = 'HUE_REMOTE_CLIENT_ID';
 const REMOTE_CLIENT_SECRET_SECRET = 'HUE_REMOTE_CLIENT_SECRET';
 const REMOTE_REFRESH_TOKEN_SECRET = 'HUE_REMOTE_REFRESH_TOKEN';
@@ -239,7 +240,7 @@ function localRequest(operation, tier, options) {
       ...(options.maxResponseBytes ? { maxResponseBytes: options.maxResponseBytes } : {}),
       secretHeaders: localHeaders(),
       replaceSecretPlaceholders: true,
-      allowSelfSignedTls: true,
+      tlsCertificateSha256SecretName: LOCAL_CERTIFICATE_PIN,
     },
     options.target,
   );
@@ -367,7 +368,7 @@ function buildBridge(verb, args) {
         skillName: 'hue',
         stakesTier: 'green',
         replaceSecretPlaceholders: true,
-        allowSelfSignedTls: true,
+        tlsCertificateSha256SecretName: LOCAL_CERTIFICATE_PIN,
       },
       { resource: 'bridge-status', host },
     );
@@ -392,7 +393,7 @@ function buildBridge(verb, args) {
           { jsonPath: '0.success.username', secretName: LOCAL_KEY_SECRET },
         ],
         replaceSecretPlaceholders: true,
-        allowSelfSignedTls: true,
+        tlsCertificateSha256SecretName: LOCAL_CERTIFICATE_PIN,
       },
       { resource: 'link-button', host },
     );

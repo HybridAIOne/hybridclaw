@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import { recordAuditEvent } from '../audit/audit-events.js';
 import type { ToolExecution } from '../types/execution.js';
 import { normalizeTrimmedString } from '../utils/normalized-strings.js';
@@ -307,17 +308,6 @@ export function recordBootstrapHatchingTerminalAudit(params: {
     recordBootstrapOnboardingMail(params.audit, params.result.mail);
   }
   recordBootstrapOnboardingComplete(params.audit, params.result);
-}
-
-function parseJsonObject(value: string): Record<string, unknown> | null {
-  try {
-    const parsed = JSON.parse(value);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
 }
 
 function firstRecipientCandidate(...values: unknown[]): string {

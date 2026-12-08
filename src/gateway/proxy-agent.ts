@@ -1,3 +1,4 @@
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { readServerSentEvents } from '@hybridclaw/shared/provider-wire/server-sent-events';
 import type { AgentConfig, AgentProxyConfig } from '../agents/agent-types.js';
 import { logger } from '../logger.js';
@@ -33,10 +34,6 @@ class ProxyAgentError extends Error {
     this.status = options.status ?? 0;
     this.code = options.code ?? 'upstream';
   }
-}
-
-function normalizeBaseUrl(value: string): string {
-  return value.trim().replace(/\/+$/g, '');
 }
 
 function resolveProxyUrl(proxy: AgentProxyConfig): string {

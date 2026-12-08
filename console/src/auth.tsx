@@ -12,6 +12,7 @@ import {
   clearStoredToken,
   discardLegacyTokens,
   fetchHealth,
+  HttpResponseError,
   logoutHostedSession,
   validateToken,
 } from './api/client';
@@ -28,7 +29,8 @@ type AuthState =
   | {
       status: 'ready';
       token: string;
-      gatewayStatus: GatewayStatus;
+      // Null for a scoped credential that may not read `/api/status`.
+      gatewayStatus: GatewayStatus | null;
       error: null;
     }
   | {
@@ -52,6 +54,18 @@ export type AuthContextValue = AuthState & {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+// A 403 still proves the credential: a scoped session or token without
+// `status.read` is signed in but may not read gateway status (2026-12-04,
+// invariants audit S5). Only a 401 sends the console back to the prompt.
+async function checkCredential(token: string): Promise<GatewayStatus | null> {
+  try {
+    return await validateToken(token);
+  } catch (error) {
+    if (error instanceof HttpResponseError && error.status === 403) return null;
+    throw error;
+  }
+}
+
 export function AuthProvider(props: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({
     status: 'checking',
@@ -69,7 +83,7 @@ export function AuthProvider(props: { children: ReactNode }) {
         if (cancelled) return;
 
         try {
-          const gatewayStatus = await validateToken('');
+          const gatewayStatus = await checkCredential('');
           if (cancelled) return;
           setState({
             status: 'ready',
@@ -93,7 +107,7 @@ export function AuthProvider(props: { children: ReactNode }) {
           setState({
             status: 'error',
             token: '',
-            gatewayStatus: health,
+            gatewayStatus: null,
             error:
               'This admin console is localhost-only unless WEB_API_TOKEN is configured.',
           });
@@ -161,7 +175,7 @@ export function AuthProvider(props: { children: ReactNode }) {
     });
 
     try {
-      const gatewayStatus = await validateToken(trimmed);
+      const gatewayStatus = await checkCredential(trimmed);
       setState({
         status: 'ready',
         token: trimmed,

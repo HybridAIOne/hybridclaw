@@ -6,6 +6,7 @@ import path from 'node:path';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { resolveInstallPath } from '../infra/install-root.js';
 import { expandHomePath } from '../utils/path.js';
+import { parseClawHubSource } from './clawhub-source.js';
 import { SkillImportConflictError, SkillImportError } from './skill-errors.js';
 import { normalizeImportedSkillRelativePath } from './skill-import-commons.js';
 import { parseSkillManifestFromMarkdown } from './skill-manifest.js';
@@ -22,7 +23,6 @@ import {
 } from './skills-import-github.js';
 import {
   type ClaudeMarketplaceSkillImportSource,
-  type ClawHubSkillImportSource,
   type HubSkillImportSource,
   type LobeHubSkillImportSource,
   populateFromHubSource,
@@ -504,26 +504,6 @@ function parseWellKnownSource(
   };
 }
 
-function parseClawHubSource(input: string): ClawHubSkillImportSource | null {
-  const trimmed = input.trim();
-  if (!trimmed.startsWith('clawhub/')) {
-    return null;
-  }
-
-  const slug = normalizeRepoPath(trimmed.slice('clawhub/'.length));
-  if (!slug || slug.includes('/')) {
-    throw new SkillImportError(
-      'Invalid ClawHub source. Expected clawhub/<skill-slug>.',
-    );
-  }
-
-  return {
-    kind: 'clawhub',
-    displaySource: input,
-    slug,
-  };
-}
-
 function parseLobeHubSource(input: string): LobeHubSkillImportSource | null {
   const trimmed = input.trim();
   if (!trimmed.startsWith('lobehub/')) {
@@ -602,14 +582,14 @@ function parsePackagedCommunitySource(input: string): SkillImportSource | null {
 }
 
 function unsupportedSkillSourceMessage(input: string): string {
-  return `Unsupported skill source: ${input}. Use a local path (/path/to/skill, ./skill, ~/skill, or /path/to/skill.zip), official/<skill-name>, skills-sh/<owner>/<repo>/<skill>, clawhub/<skill-slug>, lobehub/<agent-id>, claude-marketplace/<skill>[@<marketplace>], well-known:https://example.com/docs, <owner>/<repo>/<path>, or https://github.com/<owner>/<repo>[/path].`;
+  return `Unsupported skill source: ${input}. Use a local path (/path/to/skill, ./skill, ~/skill, or /path/to/skill.zip), official/<skill-name>, skills-sh/<owner>/<repo>/<skill>, a ClawHub listing URL or clawhub/[@owner/]<skill-slug>, lobehub/<agent-id>, claude-marketplace/<skill>[@<marketplace>], well-known:https://example.com/docs, <owner>/<repo>/<path>, or https://github.com/<owner>/<repo>[/path].`;
 }
 
 function resolveSkillImportSource(input: string): SkillImportSource {
   const trimmed = String(input || '').trim();
   if (!trimmed) {
     throw new SkillImportError(
-      'Missing skill source. Use a local path (/path/to/skill, ./skill, ~/skill, or /path/to/skill.zip), official/<skill-name>, skills-sh/<owner>/<repo>/<skill>, clawhub/<skill-slug>, lobehub/<agent-id>, claude-marketplace/<skill>[@<marketplace>], well-known:https://example.com/docs, <owner>/<repo>/<path>, or https://github.com/<owner>/<repo>[/path].',
+      'Missing skill source. Use a local path (/path/to/skill, ./skill, ~/skill, or /path/to/skill.zip), official/<skill-name>, skills-sh/<owner>/<repo>/<skill>, a ClawHub listing URL or clawhub/[@owner/]<skill-slug>, lobehub/<agent-id>, claude-marketplace/<skill>[@<marketplace>], well-known:https://example.com/docs, <owner>/<repo>/<path>, or https://github.com/<owner>/<repo>[/path].',
     );
   }
 
@@ -852,6 +832,9 @@ export async function importSkill(
       path.join(targetDir, IMPORT_SOURCE_FILE),
       JSON.stringify({
         kind: resolvedSource.kind,
+        ...(resolvedSource.kind === 'clawhub'
+          ? { source: resolvedRemoteSource }
+          : {}),
         guardSkipped: guardSkipped || undefined,
       }),
     );

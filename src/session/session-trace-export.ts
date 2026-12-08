@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { escapeRegExp } from '@hybridclaw/shared/regex';
 import {
-  parseJsonObject,
+  readAuditPayload,
   readAuditBoolean as readBoolean,
   readAuditNumber as readNumber,
   readAuditString as readString,
@@ -30,6 +30,7 @@ import {
   selectAuditTurnGroups,
   type AuditTurnGroup as TurnGroup,
 } from './session-turn-trace.js';
+import { buildTraceOutcome } from './trace-outcome.js';
 
 const TRACE_EXPORTS_DIR_NAME = '.trace-exports';
 const OPENTRACES_SCHEMA_VERSION = '0.1.0';
@@ -876,7 +877,7 @@ function buildTraceSystemPrompts(turns: TurnGroup[]): {
   for (const turn of turns) {
     const agentStart = summarizeTurnRows(turn.rows).agentStart;
     if (!agentStart) continue;
-    const agentStartPayload = parseJsonObject(agentStart.payload);
+    const agentStartPayload = readAuditPayload(agentStart.payload);
     const systemPrompt = readString(agentStartPayload, 'systemPrompt');
     if (!systemPrompt) continue;
     const promptHash = traceSystemPromptHash(systemPrompt);
@@ -889,7 +890,7 @@ function buildTraceSystemPrompts(turns: TurnGroup[]): {
 function readTurnDynamicContext(summary: TurnRowSummary): string | null {
   const agentStart = summary.agentStart;
   if (!agentStart) return null;
-  const agentStartPayload = parseJsonObject(agentStart.payload);
+  const agentStartPayload = readAuditPayload(agentStart.payload);
   const content = agentStartPayload.dynamicContext;
   return typeof content === 'string' && content.trim() ? content : null;
 }
@@ -898,7 +899,7 @@ function buildUserTraceStep(
   turn: TurnGroup,
   stepIndex: number,
 ): Record<string, unknown> | null {
-  const turnStartPayload = parseJsonObject(turn.turnStart.payload);
+  const turnStartPayload = readAuditPayload(turn.turnStart.payload);
   const userInput =
     readString(turnStartPayload, 'userInput') ||
     readString(turnStartPayload, 'rawUserInput');
@@ -916,7 +917,7 @@ function buildToolResultByCallId(
 ): Map<string, ToolResultSummary> {
   const resultByToolCallId = new Map<string, ToolResultSummary>();
   for (const row of toolResultRows) {
-    const payload = parseJsonObject(row.payload);
+    const payload = readAuditPayload(row.payload);
     const toolCallId = readString(payload, 'toolCallId');
     if (!toolCallId) continue;
     resultByToolCallId.set(toolCallId, {
@@ -933,7 +934,7 @@ function buildToolCallTraceEntries(
   resultByToolCallId: Map<string, ToolResultSummary>,
 ): Array<Record<string, unknown>> {
   return toolCallRows.map((row) => {
-    const payload = parseJsonObject(row.payload);
+    const payload = readAuditPayload(row.payload);
     const toolCallId =
       readString(payload, 'toolCallId') || `${turn.runId}:tool`;
     const result = resultByToolCallId.get(toolCallId);
@@ -951,7 +952,7 @@ function buildObservationTraceEntries(
   toolResultRows: StructuredAuditEntry[],
 ): Array<Record<string, unknown>> {
   return toolResultRows.map((row) => {
-    const payload = parseJsonObject(row.payload);
+    const payload = readAuditPayload(row.payload);
     const resultSummary =
       readString(payload, 'resultFull') ||
       readString(payload, 'resultPreview') ||
@@ -971,7 +972,7 @@ function readTurnModelId(
   fallbackModel: string,
 ): string {
   const agentStartPayload = summary.agentStart
-    ? parseJsonObject(summary.agentStart.payload)
+    ? readAuditPayload(summary.agentStart.payload)
     : null;
   return (
     formatModelForDisplay(
@@ -984,14 +985,14 @@ function readTurnTokenUsage(
   summary: TurnRowSummary,
 ): Record<string, number> | undefined {
   const usagePayload = summary.usageRow
-    ? parseJsonObject(summary.usageRow.payload)
+    ? readAuditPayload(summary.usageRow.payload)
     : null;
   return buildStepTokenUsage(usagePayload);
 }
 
 function readTurnFinishReason(summary: TurnRowSummary): string | null {
   const turnEndPayload = summary.turnEnd
-    ? parseJsonObject(summary.turnEnd.payload)
+    ? readAuditPayload(summary.turnEnd.payload)
     : null;
   return turnEndPayload ? readString(turnEndPayload, 'finishReason') : null;
 }
@@ -1012,7 +1013,7 @@ function readTurnAssistantMessageReference(
   summary: TurnRowSummary,
 ): AssistantMessageReference {
   const turnEndPayload = summary.turnEnd
-    ? parseJsonObject(summary.turnEnd.payload)
+    ? readAuditPayload(summary.turnEnd.payload)
     : null;
   if (turnEndPayload) {
     const reference = readAssistantMessageReference(turnEndPayload);
@@ -1020,7 +1021,7 @@ function readTurnAssistantMessageReference(
   }
 
   const onboardingPayload = summary.onboardingAssistantMessage
-    ? parseJsonObject(summary.onboardingAssistantMessage.payload)
+    ? readAuditPayload(summary.onboardingAssistantMessage.payload)
     : null;
   return onboardingPayload
     ? readAssistantMessageReference(onboardingPayload)
@@ -1074,7 +1075,7 @@ function resolveTurnAgentContent(
   }
 
   const errorPayload = summary.errorRow
-    ? parseJsonObject(summary.errorRow.payload)
+    ? readAuditPayload(summary.errorRow.payload)
     : null;
   return {
     content: readString(errorPayload || {}, 'message') || '',
@@ -1263,6 +1264,13 @@ function buildTraceSteps(params: {
       agent_role: 'main',
       call_type: 'main',
       tool_calls: toolCalls,
+      ...(summary.turnEnd && {
+        skill_import:
+          readString(
+            readAuditPayload(summary.turnEnd.payload),
+            'skillImportOutcome',
+          ) ?? undefined,
+      }),
       observations,
       snippets: [],
       ...(stepTokenUsage ? { token_usage: stepTokenUsage } : {}),
@@ -1288,7 +1296,7 @@ function collectTraceAttributionPaths(turns: TurnGroup[]): string[] {
     const summary = summarizeTurnRows(turn.rows);
     const resultByToolCallId = buildToolResultByCallId(summary.toolResultRows);
     for (const row of summary.toolCallRows) {
-      const payload = parseJsonObject(row.payload);
+      const payload = readAuditPayload(row.payload);
       const toolCallId =
         readString(payload, 'toolCallId') || `${turn.runId}:tool`;
       const result = resultByToolCallId.get(toolCallId);
@@ -1360,7 +1368,7 @@ function buildTraceAttribution(params: {
     const summary = summarizeTurnRows(turn.rows);
     const resultByToolCallId = buildToolResultByCallId(summary.toolResultRows);
     for (const row of summary.toolCallRows) {
-      const payload = parseJsonObject(row.payload);
+      const payload = readAuditPayload(row.payload);
       const toolName = readString(payload, 'toolName') || '';
       if (!['edit', 'write'].includes(toolName)) continue;
       const toolCallId =
@@ -1416,7 +1424,7 @@ function buildTraceToolDefinitions(
   for (const turn of turns) {
     const summary = summarizeTurnRows(turn.rows);
     for (const row of summary.toolCallRows) {
-      const payload = parseJsonObject(row.payload);
+      const payload = readAuditPayload(row.payload);
       const toolName = readString(payload, 'toolName');
       if (toolName) toolNames.add(toolName);
     }
@@ -1424,44 +1432,6 @@ function buildTraceToolDefinitions(
   return [...toolNames]
     .sort((left, right) => left.localeCompare(right))
     .map((toolName) => ({ name: toolName }));
-}
-
-function detectCommittedOutcomeFromSteps(
-  steps: Array<Record<string, unknown>>,
-): Partial<Record<string, unknown>> {
-  for (const step of steps) {
-    if (step.role !== 'agent') continue;
-    const toolCalls = Array.isArray(step.tool_calls) ? step.tool_calls : [];
-    const observations = Array.isArray(step.observations)
-      ? step.observations
-      : [];
-    for (const toolCall of toolCalls) {
-      if (!isRecord(toolCall) || toolCall.tool_name !== 'bash') continue;
-      const input = isRecord(toolCall.input) ? toolCall.input : {};
-      const command = typeof input.command === 'string' ? input.command : '';
-      if (!command.includes('git commit')) continue;
-      const toolCallId =
-        typeof toolCall.tool_call_id === 'string' ? toolCall.tool_call_id : '';
-      const observation = observations.find((entry) => {
-        return isRecord(entry) && entry.source_call_id === toolCallId;
-      });
-      const content =
-        isRecord(observation) && typeof observation.content === 'string'
-          ? observation.content
-          : '';
-      const shaMatch =
-        /\[[\w/.-]+(?:\s+\(root-commit\))?\s+([a-f0-9]{7,40})\]/i.exec(content);
-      if (!shaMatch?.[1]) continue;
-      const messageMatch = /\[[^\]]+\]\s+(.+?)(?:\n|$)/.exec(content);
-      return {
-        success: true,
-        committed: true,
-        commit_sha: shaMatch[1],
-        description: messageMatch?.[1]?.trim() || undefined,
-      };
-    }
-  }
-  return {};
 }
 
 function buildTraceSecurityMetadata(
@@ -1604,7 +1574,6 @@ export async function exportSessionTraceAtifJsonl(params: {
     if (traceData.unresolvedAssistantMessageReferences > 0) {
       limitations.push(TRACE_EXPORT_ASSISTANT_MESSAGE_ID_LIMITATION);
     }
-    const committedOutcome = detectCommittedOutcomeFromSteps(steps);
     const focusedTurnTrace = params.selector
       ? buildAuditTurnTraceRecords({
           sessionId,
@@ -1654,21 +1623,7 @@ export async function exportSessionTraceAtifJsonl(params: {
       system_prompts: exportedSystemPrompts,
       tool_definitions: buildTraceToolDefinitions(turns),
       steps,
-      outcome: {
-        success:
-          steps.length > 0
-            ? traceData.errorTurns === 0 ||
-              (traceData.completedTurns > 0 &&
-                traceData.completedTurns >= traceData.errorTurns)
-            : false,
-        signal_source: 'deterministic',
-        signal_confidence: 'derived',
-        description:
-          traceData.errorTurns > 0
-            ? `Exported ${traceData.completedTurns} completed turns and ${traceData.errorTurns} failed turn(s).`
-            : `Exported ${traceData.completedTurns || Math.max(0, Math.floor(steps.length / 2))} completed turn(s).`,
-        ...committedOutcome,
-      },
+      outcome: buildTraceOutcome(steps, traceData),
       dependencies: projectContext.dependencies,
       metrics: {
         total_steps: steps.length,

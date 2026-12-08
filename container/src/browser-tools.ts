@@ -11,9 +11,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { OrderReviewSchema } from '@hybridclaw/contracts/agent-io';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
-import { assertBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
+import {
+  assertBrowserNavigationUrl,
+  browserPrivateNetworkAllowed,
+} from '@hybridclaw/shared/browser-navigation';
 import { BROWSER_PROFILE_CHROMIUM_ARGS } from '@hybridclaw/shared/browser-profile';
 import { asRecord } from '@hybridclaw/shared/primitive-values';
+import { sleep } from '@hybridclaw/shared/sleep';
 import {
   detectTwoFactorChallenge,
   EXTRACT_TEXT_PREVIEW_SCRIPT,
@@ -232,9 +236,7 @@ let gatewayApiToken = '';
 let gatewayBrowserProvider = '';
 let gatewayBrowserSessionId = '';
 let gatewayBrowserAgentId = '';
-let browserAllowPrivateNetwork =
-  String(process.env.BROWSER_ALLOW_PRIVATE_NETWORK || '').toLowerCase() ===
-  'true';
+let browserAllowPrivateNetwork = browserPrivateNetworkAllowed();
 const suspendedSessionByBrowserSession = new Map<string, string>();
 
 export function setBrowserGatewayContext(
@@ -981,10 +983,6 @@ function findChangedDownloadSnapshots(
     }
   }
   return changed.sort((a, b) => b.mtimeMs - a.mtimeMs);
-}
-
-async function sleep(ms: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function waitForNativeDownload(

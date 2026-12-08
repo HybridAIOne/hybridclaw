@@ -1,6 +1,7 @@
 /**
  * Prompt history shaping: drops whole older turns to fit a token budget and
- * truncates text without splitting a surrogate pair. It never estimates tokens
+ * can keep older dialogue without its detailed tool replay, and truncates
+ * text without splitting a surrogate pair. It never estimates tokens
  * itself; every count comes from `@hybridclaw/shared/token-estimate`, so the
  * gateway and the worker size the same history the same way.
  */
@@ -57,6 +58,10 @@ type PromptHistoryMessage = ChatMessage;
 
 export interface HistoryOptimizationOptions {
   maxTokens: number;
+  replay?: {
+    budgetTokens: number;
+    dialogue: ReadonlyMap<PromptHistoryMessage, PromptHistoryMessage>;
+  };
 }
 
 export interface HistoryOptimizationStats {
@@ -64,6 +69,8 @@ export interface HistoryOptimizationStats {
   includedCount: number;
   droppedCount: number;
   droppedTurns: number;
+  compactedTurns?: number;
+  compactedMessages?: number;
   originalTokens: number;
   includedTokens: number;
   droppedTokens: number;
@@ -147,19 +154,36 @@ export function optimizeHistoryMessagesForPrompt(
   const turnTokens = turns.map((turn) => estimateMessageTokens(turn));
   const originalTokens = turnTokens.reduce((total, value) => total + value, 0);
 
+  // For a resource supplied in this turn, keep earlier dialogue and spend the
+  // detailed replay budget on recent complete tool exchanges. The stored
+  // transcript is untouched and ordinary turns keep their cached prefix.
+  let compactedTurns = 0;
+  let compactedMessages = 0;
+  let replayTokens = 0;
   let firstIncludedTurn = turns.length;
   let includedTokens = 0;
-  // Keep the newest turn whole even when it exceeds the budget. Rewriting it
-  // here would change the cached prefix on the next turn.
-  for (let index = turns.length - 1; index >= 0; index -= 1) {
-    if (
-      firstIncludedTurn < turns.length &&
-      includedTokens + turnTokens[index] > budgetTokens
-    ) {
-      break;
+  for (let index = turns.length - 1; index >= 0; index--) {
+    const turn = turns[index];
+    const newest = index === turns.length - 1;
+    replayTokens += turnTokens[index];
+    const replay = options.replay;
+    const compact = replay && !newest && replayTokens > replay.budgetTokens;
+    // The map comes from stored dialogue rows; user-authored text can never
+    // be mistaken for injected context based on how its content looks.
+    const selected = compact
+      ? turn.flatMap((message) => replay.dialogue.get(message) ?? [])
+      : turn;
+    const tokens = compact
+      ? estimateMessageTokens(selected)
+      : turnTokens[index];
+    if (!newest && includedTokens + tokens > budgetTokens) break;
+    if (selected.length < turn.length) {
+      compactedTurns++;
+      compactedMessages += turn.length - selected.length;
     }
+    turns[index] = selected;
     firstIncludedTurn = index;
-    includedTokens += turnTokens[index];
+    includedTokens += tokens;
   }
   const included = turns.slice(firstIncludedTurn).flat();
 
@@ -170,6 +194,7 @@ export function optimizeHistoryMessagesForPrompt(
       includedCount: included.length,
       droppedCount: messages.length - included.length,
       droppedTurns: firstIncludedTurn,
+      ...(compactedTurns ? { compactedTurns, compactedMessages } : {}),
       originalTokens,
       includedTokens,
       droppedTokens: originalTokens - includedTokens,

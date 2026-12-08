@@ -305,6 +305,25 @@ describe('stakes classifier', () => {
     );
   });
 
+  test.each([
+    ['cat /etc/os-release', false],
+    ['head -3 /etc/lsb-release', false],
+    ['git tag release-2.0', true],
+  ])('production signal for %s: %s', (command, production) => {
+    const result = classifyWithTestDefaults(
+      makeInput({
+        toolName: 'bash',
+        actionKey: 'bash:other',
+        intent: `run shell command \`${command}\``,
+        target: command,
+        args: { command },
+      }),
+    );
+    expect(
+      result.signals.some((signal) => signal.name === 'production'),
+    ).toBe(production);
+  });
+
   test('large argument inspection does not JSON stringify full args', () => {
     const stringifySpy = vi.spyOn(JSON, 'stringify').mockImplementation(() => {
       throw new Error('JSON.stringify should not be called');

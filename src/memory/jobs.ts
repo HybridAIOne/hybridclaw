@@ -47,6 +47,7 @@ export interface CreateJobInput {
   ownerUserId?: string;
   eventParentId?: number;
   title?: string;
+  model?: string;
   trigger?: TaskTrigger;
   triggerEvent?: TriggerEvent;
 }
@@ -450,6 +451,7 @@ export function createJob(input: CreateJobInput): number {
             ? { eventParentId: input.eventParentId }
             : {}),
           ...(input.title ? { title: input.title } : {}),
+          ...(input.model ? { model: input.model } : {}),
           ...(input.trigger ? { trigger: input.trigger } : {}),
           ...(input.triggerEvent ? { triggerEvent: input.triggerEvent } : {}),
         }),

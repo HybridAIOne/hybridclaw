@@ -16,7 +16,10 @@ import {
   formatSkillObservationRun,
 } from '../skills/skill-formatters.js';
 import { parseSkillImportArgs } from '../skills/skill-import-args.js';
-import { buildGuardWarningLines } from '../skills/skill-import-warnings.js';
+import {
+  buildGuardWarningLines,
+  importedSkillCatalogLine,
+} from '../skills/skill-import-output.js';
 import { resolveSkillInstallMode } from '../skills/skill-install-mode.js';
 import { isThirdPartySkillSource } from '../skills/skills.js';
 import type {
@@ -564,6 +567,7 @@ export async function handleSkillCommand(
         ...buildGuardWarningLines(result),
         `${result.action === 'upgrade' ? 'Upgraded' : 'Installed'} ${result.manifest.name} v${result.manifest.version} from ${result.resolvedSource}`,
         `Installed to ${result.skillDir}`,
+        importedSkillCatalogLine(result),
       ];
       return context.infoCommand('Skill Package Installed', lines.join('\n'));
     }
@@ -768,6 +772,7 @@ export async function handleSkillCommand(
       ...buildGuardWarningLines(result),
       `${result.replacedExisting ? 'Replaced' : 'Imported'} ${result.skillName} from ${result.resolvedSource}`,
       `Installed to ${result.skillDir}`,
+      importedSkillCatalogLine(result),
     ];
     return context.infoCommand('Skill Import', lines.join('\n'));
   }

@@ -105,6 +105,7 @@ export function buildWorkerInput(
   const webSearchRuntime = resolveWebSearchRuntimeConfig(agentId);
   const input: ContainerInput = {
     sessionId,
+    ...(params.promptCacheKey ? { promptCacheKey: params.promptCacheKey } : {}),
     executionDeadlineAtMs,
     fileWriteGuardSessionId: params.fileWriteGuardSessionId,
     fileWriteGuardUserPrompt: params.fileWriteGuardUserPrompt,

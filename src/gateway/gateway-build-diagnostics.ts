@@ -4,8 +4,8 @@
  * Source-vs-build freshness and git metadata are only read in a source
  * checkout. A packaged install ships no sources to compare, and npm extraction
  * stamps files with install-time mtimes, so comparing them there reports
- * staleness that cannot exist. It also has no git metadata, and `/health`
- * builds this block on every request, so spawning git there only blocks the
+ * staleness that cannot exist. It also has no git metadata, and `/api/status`
+ * builds this block on demand, so spawning git there only blocks the
  * event loop to learn nothing.
  */
 

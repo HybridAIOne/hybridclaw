@@ -297,6 +297,40 @@ export function verifyDeviceHandoffToken(token: string): VerifiedDeviceHandoff {
   return { ...payload, sub, jti };
 }
 
+// An upload grant is the only credential a browser on another origin sends to
+// `/api/media/upload`. Whoever holds the shared secret signs it for one person
+// and says how large that person's file may be. Its key is derived from the
+// secret, so no claim makes a grant pass as a launch token or a session.
+const MEDIA_UPLOAD_GRANT_KEY_LABEL = 'hybridclaw-media-upload-grant';
+
+export interface VerifiedMediaUploadGrant {
+  sub: string;
+  maxBytes: number;
+}
+
+export function verifyMediaUploadGrant(
+  token: string,
+): VerifiedMediaUploadGrant | null {
+  const secret = readSharedSecret();
+  if (!secret) return null;
+  const key = createHmac('sha256', secret)
+    .update(MEDIA_UPLOAD_GRANT_KEY_LABEL)
+    .digest('hex');
+  const payload = verifySignedToken(token, key);
+  if (!payload) return null;
+  const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
+  const maxBytes = payload.maxBytes;
+  if (
+    !sub ||
+    typeof maxBytes !== 'number' ||
+    !Number.isSafeInteger(maxBytes) ||
+    maxBytes < 1
+  ) {
+    return null;
+  }
+  return { sub, maxBytes };
+}
+
 function readHostedSession(req: IncomingMessage): {
   id: string;
   payload: VerifiedAuthTokenPayload;

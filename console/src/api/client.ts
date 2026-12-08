@@ -1,3 +1,4 @@
+import type { GatewayHealthResponse } from '@hybridclaw/contracts/gateway-health';
 import type {
   A2ADeliveryStatusResponse,
   AdminA2AInboxResponse,
@@ -325,8 +326,8 @@ export function validateToken(token: string): Promise<GatewayStatus> {
   });
 }
 
-export function fetchHealth(): Promise<GatewayStatus> {
-  return requestJson<GatewayStatus>('/health', {
+export function fetchHealth(): Promise<GatewayHealthResponse> {
+  return requestJson<GatewayHealthResponse>('/health', {
     token: '',
     onAuthError: 'ignore',
   });

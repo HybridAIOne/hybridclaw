@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import { checkNodeVersion } from '@hybridclaw/shared/node-version';
 import * as wsModule from 'ws';
 import { parse as parseYaml } from 'yaml';
@@ -321,17 +322,6 @@ function normalizeStringArray(value: unknown): string[] {
     out.push(normalized);
   }
   return out;
-}
-
-function parseJsonObject(value: string): Record<string, unknown> | null {
-  const normalized = value.trim();
-  if (!normalized) return null;
-  try {
-    const parsed = JSON.parse(normalized) as unknown;
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 }
 
 function normalizeMemoryWriteAction(
@@ -2602,7 +2592,7 @@ export class PluginManager {
       }
       if (execution.isError || execution.blocked) continue;
 
-      const args = parseJsonObject(execution.arguments || '');
+      const args = parseJsonObject(execution.arguments);
       if (!args) continue;
 
       const action = normalizeMemoryWriteAction(args.action);

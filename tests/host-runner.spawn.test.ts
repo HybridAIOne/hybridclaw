@@ -52,6 +52,8 @@ test('hostRunner strips ambient credentials from the host agent process env', as
     BRAVE_API_KEY: 'brave-secret',
     PERPLEXITY_API_KEY: 'perplexity-secret',
     TAVILY_API_KEY: 'tavily-secret',
+    API_KEY: 'platform-secret',
+    BREVO_SMTP_KEY: 'smtp-secret',
   };
   for (const [name, value] of Object.entries(ambient)) vi.stubEnv(name, value);
   vi.stubEnv('GATEWAY_API_TOKEN', 'gateway-secret');
@@ -115,6 +117,26 @@ test('hostRunner strips ambient credentials from the host agent process env', as
     perplexityApiKey: 'perplexity-secret',
     tavilyApiKey: 'tavily-secret',
   });
+});
+
+test('hostRunner strips env vars named like a stored runtime secret', async () => {
+  vi.stubEnv('SERVICE_LOGIN', 'user_a');
+  vi.stubEnv('HYBRIDCLAW_TEST_VISIBLE', 'visible');
+  const { runner, workerCalls } = await startRunner(host);
+  const { saveNamedRuntimeSecrets } = await import(
+    '../src/security/runtime-secrets.js'
+  );
+  saveNamedRuntimeSecrets({ SERVICE_LOGIN: 'user_a' });
+
+  await runner.exec({
+    ...baseRequest,
+    sessionId: 'session-stored-secret-env',
+    channelId: 'web',
+  });
+
+  const env = spawnEnv(workerCalls[0]);
+  expect(env?.SERVICE_LOGIN).toBeUndefined();
+  expect(env?.HYBRIDCLAW_TEST_VISIBLE).toBe('visible');
 });
 
 test.each(['nested', 'hoisted'] as const)('hostRunner exposes the %s agent-browser binary to host agent processes', async (layout) => {

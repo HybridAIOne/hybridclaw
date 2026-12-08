@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
+import { readServerSentEvents } from '@hybridclaw/shared/provider-wire/server-sent-events';
 
 export interface SignalSourceInfo {
   number?: string;
@@ -73,19 +75,15 @@ export class SignalRpcError extends Error {
   }
 }
 
-function trimTrailingSlashes(value: string): string {
-  return value.replace(/\/+$/, '');
-}
-
 export function normalizeSignalDaemonUrl(value: string): string {
   const trimmed = String(value || '').trim();
   if (!trimmed) {
     throw new Error('Signal daemon URL is required');
   }
   if (/^https?:\/\//i.test(trimmed)) {
-    return trimTrailingSlashes(trimmed);
+    return normalizeBaseUrl(trimmed);
   }
-  return trimTrailingSlashes(`http://${trimmed}`);
+  return normalizeBaseUrl(`http://${trimmed}`);
 }
 
 export async function callSignalRpc<T>(
@@ -197,66 +195,27 @@ export function streamSignalEvents(params: {
     }
 
     const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let currentData = '';
-    let currentEvent = '';
-
-    const flushEvent = (): void => {
-      if (!currentData) {
-        currentEvent = '';
-        return;
-      }
-      const data = currentData;
-      currentData = '';
-      const eventName = currentEvent;
-      currentEvent = '';
-      if (eventName && eventName !== 'receive' && eventName !== 'message') {
-        return;
-      }
-      try {
-        const parsed = JSON.parse(data) as SignalReceiveEvent;
-        if (parsed?.envelope) {
-          params.onEvent(parsed);
-        }
-      } catch (error) {
-        params.onError?.(error);
-      }
-    };
-
     try {
-      while (true) {
-        const { value, done: streamDone } = await reader.read();
-        if (streamDone) break;
-        buffer += decoder.decode(value, { stream: true });
-        let newlineIndex = buffer.indexOf('\n');
-        while (newlineIndex !== -1) {
-          let line = buffer.slice(0, newlineIndex);
-          buffer = buffer.slice(newlineIndex + 1);
-          if (line.endsWith('\r')) line = line.slice(0, -1);
-
-          if (line === '') {
-            flushEvent();
-          } else if (!line.startsWith(':')) {
-            const colonIndex = line.indexOf(':');
-            const field =
-              colonIndex === -1 ? line : line.slice(0, colonIndex).trim();
-            let raw = colonIndex === -1 ? '' : line.slice(colonIndex + 1);
-            if (raw.startsWith(' ')) raw = raw.slice(1);
-            if (field === 'event') {
-              currentEvent = raw;
-            } else if (field === 'data') {
-              currentData = currentData ? `${currentData}\n${raw}` : raw;
-            }
+      for await (const sse of readServerSentEvents(() => reader.read())) {
+        if (!sse.data) continue;
+        if (sse.event && sse.event !== 'receive' && sse.event !== 'message') {
+          continue;
+        }
+        try {
+          const parsed = JSON.parse(sse.data) as SignalReceiveEvent;
+          if (parsed?.envelope) {
+            params.onEvent(parsed);
           }
-          newlineIndex = buffer.indexOf('\n');
+        } catch (error) {
+          params.onError?.(error);
         }
       }
-      flushEvent();
     } catch (error) {
       if (!controller.signal.aborted) {
         params.onError?.(error);
       }
+    } finally {
+      reader.releaseLock();
     }
   })();
 

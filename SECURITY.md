@@ -370,6 +370,9 @@ Implementation: [src/a2a/e2ee.ts](./src/a2a/e2ee.ts),
 [src/a2a/delegation-token.ts](./src/a2a/delegation-token.ts),
 [src/a2a/pairing.ts](./src/a2a/pairing.ts)
 
+Review the [A2A post-quantum migration plan](docs/content/internal/a2a-pqc-migration.md)
+before making changes to peer trust or envelope algorithms.
+
 ### 5) Audit & Tamper Evidence
 
 Security-relevant behavior is written to structured audit logs:
@@ -464,6 +467,11 @@ npm resolved. Update other standalone plugin or runtime-tool locks with
 registry signatures. Review lockfile diffs before merging; unexpected new
 maintainers, new install scripts, git/tarball URLs, or large transitive churn
 should be treated as security review triggers.
+
+## Cryptographic Inventory
+
+See the [cryptographic inventory](docs/content/developer-guide/cryptography.md)
+for key custody, permitted uses, and the post-quantum migration priorities.
 
 ## Incident Response
 

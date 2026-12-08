@@ -217,6 +217,47 @@ describe('expandFileReferences', () => {
   });
 });
 
+test('hosted image edits send the original attachment bytes or stop if the file is gone', async () => {
+  const uploadedRoot = makeTempDir();
+  vi.stubEnv('HYBRIDCLAW_AGENT_UPLOADED_MEDIA_ROOT', uploadedRoot);
+  const relativePath = '2026-03-24/icon.png';
+  const hostPath = path.join(uploadedRoot, relativePath);
+  fs.mkdirSync(path.dirname(hostPath));
+  fs.writeFileSync(hostPath, BINARY_BYTES);
+  const { executeToolWithMetadata, setMcpClientManager } = await loadTools();
+  const callToolDetailed = vi
+    .fn()
+    .mockResolvedValue({ output: 'ok', isError: false });
+  const toolName = 'hybridai__image_generate';
+  const prompt = 'Add a blue border to the icon.';
+  const args = JSON.stringify({
+    prompt,
+    image_base64: `<file-base64:/uploaded-media-cache/${relativePath}>`,
+  });
+  setMcpClientManager({
+    isKnownTool: (name: string) => name === toolName,
+    callToolDetailed,
+  } as never);
+
+  try {
+    const result = await executeToolWithMetadata(toolName, args);
+    expect(result.isError).toBe(false);
+    expect(callToolDetailed).toHaveBeenCalledWith(
+      toolName,
+      { prompt, image_base64: BINARY_BYTES.toString('base64') },
+      undefined,
+    );
+
+    fs.unlinkSync(hostPath);
+    const missing = await executeToolWithMetadata(toolName, args);
+    expect(missing.isError).toBe(true);
+    expect(missing.output).toContain('file reference not found');
+    expect(callToolDetailed).toHaveBeenCalledTimes(1);
+  } finally {
+    setMcpClientManager(null);
+  }
+});
+
 describe('assertNoPastedBinaryPayload', () => {
   test('rejects the abbreviated payload that reached production', async () => {
     // Verbatim content of snoller/psychoanalyse-akademie public/logo.png at

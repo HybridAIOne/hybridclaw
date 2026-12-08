@@ -35,10 +35,16 @@ test('Hue skill manifest declares env store host, SecretRefs, and guarded stakes
         'Find the bridge IP through the Hue app, router DHCP table, mDNS, or discovery.meethue.com, then store it in chat with `/env set HUE_BRIDGE_HOST "https://<bridge-ip>"`.',
     },
   ]);
-  expect(manifest.credentials?.[0]).toMatchObject({
-    id: 'hue-application-key',
-    secretRef: { source: 'store', id: 'HUE_APPLICATION_KEY' },
-  });
+  expect(manifest.credentials).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      id: 'hue-application-key',
+      secretRef: { source: 'store', id: 'HUE_APPLICATION_KEY' },
+    }),
+    expect.objectContaining({
+      id: 'hue-bridge-certificate',
+      secretRef: { source: 'store', id: 'HUE_BRIDGE_CERTIFICATE_SHA256' },
+    }),
+  ]));
   expect(skill).toContain('category: home-automation');
   expect(skill).toContain('local-bridge-status');
   expect(skill).toContain('local-light-list');
@@ -51,8 +57,6 @@ test('Hue skill manifest declares env store host, SecretRefs, and guarded stakes
   expect(skill).toContain('do not diagnose Hue runtime config by running');
   expect(skill).toContain('host Node version');
   expect(skill).toContain('Use gateway `http_request` errors');
-  expect(skill).toContain('self-signed TLS error');
-  expect(skill).toContain('Re-run the exact helper-emitted `httpRequest`');
   expect(skill).toContain(
     'If `HUE_BRIDGE_HOST` is configured and `HUE_APPLICATION_KEY` is missing',
   );
@@ -71,8 +75,6 @@ test('Hue skill manifest declares env store host, SecretRefs, and guarded stakes
   expect(skill).not.toContain('application-key-from-response');
   expect(skill).toContain('/env set HUE_BRIDGE_HOST "https://<bridge-ip>"');
   expect(skill).toContain('find the bridge IP again');
-  expect(skill).toContain('Do not ask whether the\n  bridge supports plain HTTP');
-  expect(skill).toContain('do not ask for the bridge host again');
   expect(skill).not.toContain('192.168.1.30');
   expect(skill).not.toContain('CLIP v1');
 });
@@ -120,7 +122,7 @@ test('Hue helper builds local CLIP v2 reads without exposing secrets', () => {
         },
       ],
       replaceSecretPlaceholders: true,
-      allowSelfSignedTls: true,
+      tlsCertificateSha256SecretName: 'HUE_BRIDGE_CERTIFICATE_SHA256',
       skillName: 'hue',
     },
   });
@@ -208,7 +210,7 @@ test('Hue helper builds link and remote request shapes without runtime side effe
       method: 'GET',
       url: '<env:HUE_BRIDGE_HOST>/api/config',
       replaceSecretPlaceholders: true,
-      allowSelfSignedTls: true,
+      tlsCertificateSha256SecretName: 'HUE_BRIDGE_CERTIFICATE_SHA256',
     },
   });
   expect(status.httpRequest).not.toHaveProperty('secretHeaders');

@@ -18,6 +18,7 @@ import { logger } from '../logger.js';
 import { resolveDiscordMediaCacheHostDir } from '../media/media-host-path.js';
 import { resolveUploadedMediaCacheHostDir } from '../media/uploaded-media-cache.js';
 import { resolveConfiguredAdditionalMounts } from '../security/mount-config.js';
+import { listStoredRuntimeSecretNames } from '../security/runtime-secrets.js';
 import { hostAgentNodePath } from '../skills/skill-node-modules.js';
 import { ensureWorkspaceNodeModulesLink } from '../workspace.js';
 import { ensureBehaviorAnomalyTrajectoryStoreDir } from './behavior-anomaly-runtime.js';
@@ -129,7 +130,8 @@ function spawnHostProcess(spawnRequest: WorkerSpawnRequest) {
   const agentBrowserBin = resolveHostAgentBrowserBinary();
   const storedRuntimeEnv = spawnRequest.runtimeEnv ?? {};
   const env: NodeJS.ProcessEnv = {
-    ...buildSanitizedEnv(process.env),
+    // Any name the secret store holds is a credential, whatever its suffix.
+    ...buildSanitizedEnv(process.env, listStoredRuntimeSecretNames()),
     ...storedRuntimeEnv,
     ...spawnRequest.workerEnv,
     NODE_PATH: hostAgentNodePath(

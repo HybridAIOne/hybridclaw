@@ -3,19 +3,16 @@
  * Reasoning is streamed separately and never becomes a completion claim;
  * the agent loop decides how to handle an empty or truncated answer.
  */
-import { chatContentText } from '@hybridclaw/shared/message-text';
 import { resolveModelBehavior } from '@hybridclaw/shared/model-behavior';
-import { stripProviderPrefix } from '@hybridclaw/shared/provider-wire/model-names';
+import {
+  buildOllamaChatRequestBody,
+  normalizeOllamaBaseUrl,
+} from '@hybridclaw/shared/provider-wire/ollama-chat';
 import {
   finalizeParsedToolCalls,
   INCOMPLETE_RESPONSE,
 } from '../model-response-completion.js';
-import type {
-  ChatCompletionResponse,
-  ChatMessage,
-  ToolCall,
-  ToolDefinition,
-} from '../types.js';
+import type { ChatCompletionResponse, ToolCall } from '../types.js';
 import {
   emitRawNdjsonLineDebug,
   logLastPrompt,
@@ -25,6 +22,7 @@ import {
   ProviderRequestError,
   readRetryAfterMs,
 } from './shared.js';
+import { emitResponseTextDeltas } from './stream-utils.js';
 import {
   createThinkingStreamEmitter,
   extractThinkingBlocks,
@@ -33,19 +31,6 @@ import {
   normalizeToolCalls,
   resolveToolCallTextParser,
 } from './tool-call-normalizer.js';
-
-interface OllamaChatMessage {
-  role: string;
-  content: string;
-  images?: string[];
-  tool_name?: string;
-  tool_calls?: Array<{
-    function: {
-      name: string;
-      arguments: Record<string, unknown>;
-    };
-  }>;
-}
 
 interface OllamaStreamPayload {
   model?: string;
@@ -61,108 +46,18 @@ interface OllamaStreamPayload {
   eval_count?: number;
 }
 
-function normalizeBaseUrl(baseUrl: string): string {
-  return String(baseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '')
-    .replace(/\/v1$/i, '');
-}
-
-function extractDataUriImagePayload(url: string): string | null {
-  const match = String(url || '').match(
-    /^data:[^;]+;base64,([A-Za-z0-9+/=]+)$/i,
-  );
-  return match?.[1] || null;
-}
-
-function convertToolCallArguments(
-  rawArguments: string,
-): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(rawArguments) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-function convertMessage(
-  message: ChatMessage,
-  names: ReadonlyMap<string, string>,
-): OllamaChatMessage {
-  const converted: OllamaChatMessage = {
-    role: message.role,
-    content: chatContentText(message.content),
-  };
-  if (message.role === 'tool' && message.tool_call_id)
-    converted.tool_name = names.get(message.tool_call_id);
-
-  if (Array.isArray(message.content)) {
-    const images = message.content
-      .filter((part) => part.type === 'image_url')
-      .map((part) => extractDataUriImagePayload(part.image_url.url))
-      .filter((value): value is string => Boolean(value));
-    if (images.length > 0) {
-      converted.images = images;
-    }
-  }
-
-  if (message.role === 'assistant' && Array.isArray(message.tool_calls)) {
-    converted.tool_calls = message.tool_calls.map((toolCall) => ({
-      function: {
-        name: toolCall.function.name,
-        arguments: convertToolCallArguments(toolCall.function.arguments),
-      },
-    }));
-  }
-
-  return converted;
-}
-
-function convertTools(tools: ToolDefinition[]): ToolDefinition[] {
-  return tools;
-}
-
 function buildRequestBody(
   args: NormalizedCallArgs,
   stream: boolean,
 ): Record<string, unknown> {
-  const names = new Map<string, string>();
-  const request: Record<string, unknown> = {
-    model: stripProviderPrefix(args.model, 'ollama'),
-    messages: args.messages.map((message) => {
-      if (message.role === 'assistant')
-        for (const call of message.tool_calls || [])
-          names.set(call.id, call.function.name);
-      return convertMessage(message, names);
-    }),
+  return buildOllamaChatRequestBody({
+    model: args.model,
+    messages: args.messages,
+    tools: args.tools,
     stream,
-  };
-  if (args.tools.length > 0) {
-    request.tools = convertTools(args.tools);
-  }
-  const options: Record<string, number> = {};
-  if (
-    typeof args.maxTokens === 'number' &&
-    Number.isFinite(args.maxTokens) &&
-    args.maxTokens > 0
-  ) {
-    options.num_predict = Math.floor(args.maxTokens);
-  }
-  // Without num_ctx Ollama runs at its server default of a few thousand tokens
-  // and silently drops the start of longer prompts. The gateway resolves the
-  // window once per model, so every request loads the model the same way.
-  if (
-    typeof args.contextWindow === 'number' &&
-    Number.isFinite(args.contextWindow) &&
-    args.contextWindow > 0
-  ) {
-    options.num_ctx = Math.floor(args.contextWindow);
-  }
-  if (Object.keys(options).length > 0) request.options = options;
-  return request;
+    maxTokens: args.maxTokens,
+    contextWindow: args.contextWindow,
+  });
 }
 
 function buildUsage(
@@ -233,18 +128,11 @@ function adaptOllamaPayload(
   };
 }
 
-function emitResponseTextDeltas(
-  response: ChatCompletionResponse,
-  onTextDelta: (delta: string) => void,
-): void {
-  const content = response.choices[0]?.message?.content;
-  if (typeof content === 'string' && content) onTextDelta(content);
-}
-
 export async function callOllamaProvider(
   args: NormalizedCallArgs,
 ): Promise<ChatCompletionResponse> {
   const body = buildRequestBody(args, false);
+  const endpointUrl = `${normalizeOllamaBaseUrl(args.baseUrl)}/api/chat`;
   if (args.debugModelResponses) {
     logLastPrompt({
       sessionId: args.sessionId,
@@ -253,12 +141,12 @@ export async function callOllamaProvider(
       kind: 'ollama_non_streaming_request',
       request: {
         method: 'POST',
-        url: `${normalizeBaseUrl(args.baseUrl)}/api/chat`,
+        url: endpointUrl,
         body,
       },
     });
   }
-  const response = await fetch(`${normalizeBaseUrl(args.baseUrl)}/api/chat`, {
+  const response = await fetch(endpointUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -296,6 +184,7 @@ export async function callOllamaProviderStream(
   args: NormalizedStreamCallArgs,
 ): Promise<ChatCompletionResponse> {
   const body = buildRequestBody(args, true);
+  const endpointUrl = `${normalizeOllamaBaseUrl(args.baseUrl)}/api/chat`;
   if (args.debugModelResponses) {
     logLastPrompt({
       sessionId: args.sessionId,
@@ -304,12 +193,12 @@ export async function callOllamaProviderStream(
       kind: 'ollama_streaming_request',
       request: {
         method: 'POST',
-        url: `${normalizeBaseUrl(args.baseUrl)}/api/chat`,
+        url: endpointUrl,
         body,
       },
     });
   }
-  const response = await fetch(`${normalizeBaseUrl(args.baseUrl)}/api/chat`, {
+  const response = await fetch(endpointUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

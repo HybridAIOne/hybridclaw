@@ -1,3 +1,4 @@
+import type { GatewayHealthResponse } from '@hybridclaw/contracts/gateway-health';
 /**
  * Gateway HTTP boundary — authenticates and validates every console/API route.
  *
@@ -23,6 +24,7 @@ import {
 } from '@hybridclaw/shared/media-kind';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { EXTRACT_TWO_FACTOR_PAGE_STATE_FUNCTION_SOURCE } from '@hybridclaw/shared/two-factor-detection';
 import * as yazl from 'yazl';
 import {
@@ -120,8 +122,9 @@ import { logger, syncLoggerLevelFromRuntimeConfig } from '../logger.js';
 import { summarizeMediaFilenames } from '../media/media-summary.js';
 import {
   resolveUploadedMediaCacheHostDir,
+  UPLOADED_MEDIA_CACHE_LIMIT_ERROR,
   UPLOADED_MEDIA_CACHE_ROOT_DISPLAY,
-  writeUploadedMediaCacheFile,
+  writeUploadedMediaCacheStream,
 } from '../media/uploaded-media-cache.js';
 import {
   createApp,
@@ -216,7 +219,6 @@ import {
   normalizeOptionalTrimmedString as normalizeOptionalString,
   normalizeTrimmedUniqueStringArray,
 } from '../utils/normalized-strings.js';
-import { sleep } from '../utils/sleep.js';
 import { isRecord } from '../utils/type-guards.js';
 import { uuidV5 } from '../utils/uuid-v5.js';
 import { resolveRealtimeConnection } from '../voice/realtime-credentials.js';
@@ -245,6 +247,7 @@ import {
   setSessionCookie,
   trackHostedSessionTransport,
   verifyLaunchToken,
+  verifyMediaUploadGrant,
 } from './auth-token.js';
 import {
   consumeTakeOverStreamToken,
@@ -300,7 +303,6 @@ import {
   DEVICE_TOKEN_PATH,
   handleAdminDeviceRoute,
   handleDeviceGrantRoute,
-  isOwnerDeviceToken,
   parseAdminDeviceUserCode,
 } from './device-grants.js';
 import {
@@ -325,6 +327,7 @@ import {
 import {
   createGatewayAdminToken,
   getGatewayAdminTokens,
+  isOwnerDeviceToken,
   revokeGatewayAdminToken,
 } from './gateway-admin-tokens.js';
 import {
@@ -491,7 +494,10 @@ import {
   SuspendedSessionConflictError,
 } from './interactive-escalation.js';
 import { handleLocalClassifierAdmin } from './local-classifier-admin.js';
-import { consumeGatewayMediaUploadQuota } from './media-upload-quota.js';
+import {
+  consumeGatewayMediaUploadQuota,
+  GATEWAY_MEDIA_UPLOAD_QUOTA_MAX_BYTES,
+} from './media-upload-quota.js';
 import { chatResultForClient } from './mobile-chat-result.js';
 import { chatPushApp } from './mobile-push.js';
 import {
@@ -607,7 +613,9 @@ const DISCORD_MEDIA_CACHE_ROOT_DISPLAY = '/discord-media-cache';
 const DISCORD_MEDIA_CACHE_DIR = path.resolve(
   path.join(DATA_DIR, 'discord-media-cache'),
 );
-const MAX_MEDIA_UPLOAD_BYTES = 20 * 1024 * 1024;
+// Streamed to disk, so a phone's video fits; only the disk bounds it.
+const MAX_MEDIA_UPLOAD_BYTES = 1024 * 1024 * 1024;
+const MAX_DICTATION_UPLOAD_BYTES = 20 * 1024 * 1024;
 const HYBRIDAI_SANDBOX_OPEN_PATH = '/hybridclaw/open';
 const LIVE_APP_BRIDGE_MAX_ARGS_BYTES = 64 * 1024;
 const LIVE_APP_BRIDGE_TIMEOUT_MS = 120_000;
@@ -690,6 +698,8 @@ const ALLOWED_MEDIA_UPLOAD_MIME_TYPES = new Set([
   'text/markdown',
   'text/plain',
   'text/xml',
+  // A phone sends a clip it recorded, for the agent to edit with ffmpeg.
+  'video/mp4',
 ]);
 
 type ApiChatRequestBody = GatewayChatRequestBody & { stream?: boolean };
@@ -2181,15 +2191,7 @@ function isMalformedCanonicalSessionId(value: string | undefined): boolean {
   );
 }
 
-function resolveQueryTokenAuthContext(url: URL): ResolvedAuthContext | null {
-  const token = (url.searchParams.get('token') || '').trim();
-  if (!token) return null;
-  if (WEB_API_TOKEN && safeEqualToken(token, WEB_API_TOKEN)) {
-    return { kind: 'master', payload: null };
-  }
-  if (GATEWAY_API_TOKEN && safeEqualToken(token, GATEWAY_API_TOKEN)) {
-    return { kind: 'master', payload: null };
-  }
+function resolveApiTokenAuthContext(token: string): ResolvedAuthContext | null {
   if (!isApiTokenString(token)) return null;
   const verified = verifyApiToken(token);
   if (!verified) return null;
@@ -2305,7 +2307,6 @@ interface ResolvedAuthContext {
 interface ResolveAuthContextOptions {
   allowApiTokens?: boolean;
   allowLocalWebSession?: boolean;
-  allowQueryToken?: boolean;
   allowSessionCookie?: boolean;
   requireSameOrigin?: boolean;
 }
@@ -2323,14 +2324,8 @@ function extractBearerToken(req: IncomingMessage): string {
 
 function resolveAuthContext(
   req: IncomingMessage,
-  url?: URL,
   opts?: ResolveAuthContextOptions,
 ): ResolvedAuthContext {
-  if (opts?.allowQueryToken && url) {
-    const queryTokenAuth = resolveQueryTokenAuthContext(url);
-    if (queryTokenAuth) return queryTokenAuth;
-  }
-
   const authHeader = req.headers.authorization || '';
   const bearer = extractBearerToken(req);
   const hasWebBearer = hasBearerToken(authHeader, WEB_API_TOKEN);
@@ -2352,16 +2347,9 @@ function resolveAuthContext(
       payload: { ...AGENT_RUNTIME_TOKEN_CLAIMS, runtimeScope },
     };
   }
-  if (opts?.allowApiTokens !== false && bearer && isApiTokenString(bearer)) {
-    const verified = verifyApiToken(bearer);
-    if (verified) {
-      return {
-        kind: 'apiToken',
-        payload: verified.claims,
-        tokenId: verified.id,
-        tokenLabel: verified.label,
-      };
-    }
+  if (opts?.allowApiTokens !== false && bearer) {
+    const apiTokenAuth = resolveApiTokenAuthContext(bearer);
+    if (apiTokenAuth) return apiTokenAuth;
   }
 
   if (
@@ -2500,11 +2488,6 @@ function isAdminPath(pathname: string): boolean {
   return pathname === '/api/admin' || pathname.startsWith('/api/admin/');
 }
 
-function hasFullApiTokenWildcard(context: ResolvedAuthContext): boolean {
-  if (context.kind !== 'apiToken') return false;
-  return collectAdminActionClaims(context.payload)?.has('*') === true;
-}
-
 /**
  * Agent ids an API token is restricted to, or `null` for any non-token caller
  * and for tokens without an `agentIds` claim.
@@ -2536,15 +2519,18 @@ function isAgentScopedTokenRouteAllowed(
   );
 }
 
-function isApiTokenAllowedForRoute(
+// A scoped session (one with RBAC claims) gets the API-token rule on every
+// /api route (invariants audit S5, 2026-12-04): an unmapped route needs `*`.
+function isScopedCallerAllowedForRoute(
   context: ResolvedAuthContext,
   pathname: string,
   method: string,
 ): boolean {
-  if (context.kind !== 'apiToken') return true;
+  const claims = collectAdminActionClaims(context.payload);
+  if (context.kind !== 'apiToken' && !claims) return true;
   const action = resolveAdminRbacAction(pathname, method);
   if (!isAgentScopedTokenRouteAllowed(context, pathname, action)) return false;
-  if (!action) return hasFullApiTokenWildcard(context);
+  if (!action) return claims?.has('*') === true;
   return isAdminActionAllowed(context.payload, action);
 }
 
@@ -2573,27 +2559,17 @@ function enforceAdminRouteRbac(
     sendJson(res, 404, { error: 'Not Found' });
     return false;
   }
-  if (authContext.kind === 'apiToken') {
-    if (!isAgentScopedTokenRouteAllowed(authContext, pathname, action)) {
-      sendJson(res, 403, { error: 'Forbidden for agent-scoped token.' });
-      return false;
-    }
-    if (!action && hasFullApiTokenWildcard(authContext)) return true;
-    if (!action) {
-      sendJson(res, 403, { error: 'Forbidden.' });
-      return false;
-    }
-    if (shouldDeferAdminRbacToHandler(pathname, action)) return true;
-    if (isAdminRouteActionAllowed(authContext, action)) return true;
-    sendJson(res, 403, { error: 'Forbidden.' });
+  if (!isAgentScopedTokenRouteAllowed(authContext, pathname, action)) {
+    sendJson(res, 403, { error: 'Forbidden for agent-scoped token.' });
     return false;
   }
-  if (!isAdminPath(pathname)) return true;
+  // Unscoped sessions are full admins by design. Scoped sessions and API
+  // tokens share one rule on every /api route (invariants audit S5,
+  // 2026-12-04, fail closed): a route the resolver does not map needs `*`.
+  const claims = collectAdminActionClaims(authContext.payload);
+  if (authContext.kind !== 'apiToken' && !claims) return true;
   if (!action) {
-    // Deny by default: an admin route the resolver does not map stays closed
-    // to scoped sessions; unscoped sessions are full admins by design.
-    const claims = collectAdminActionClaims(authContext.payload);
-    if (!claims || claims.has('*')) return true;
+    if (claims?.has('*')) return true;
     sendJson(res, 403, { error: 'Forbidden.' });
     return false;
   }
@@ -2878,6 +2854,24 @@ const VOICE_TOKEN_CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
   'Access-Control-Max-Age': '600',
 };
+
+const MEDIA_UPLOAD_PATH = '/api/media/upload';
+const MEDIA_UPLOAD_REQUEST_TIMEOUT_MS = 60 * 60 * 1_000;
+const MEDIA_UPLOAD_GRANT_HEADER = 'x-hybridclaw-upload-grant';
+// A page on another origin uploads with a grant and nothing else: the browser
+// lets it send neither a bearer token nor, with `*`, a cookie.
+const MEDIA_UPLOAD_CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers':
+    'Content-Type, X-Hybridclaw-Filename, X-Hybridclaw-Upload-Grant',
+  'Access-Control-Max-Age': '600',
+};
+
+interface MediaUploadLimits {
+  maxBytes: number;
+  quotaKey: string;
+}
 
 function setVoiceTokenCorsHeaders(res: ServerResponse): void {
   for (const [name, value] of Object.entries(VOICE_TOKEN_CORS_HEADERS)) {
@@ -3322,6 +3316,19 @@ function isAllowedMediaUploadMimeType(mimeType: string): boolean {
   );
 }
 
+// A sender that names no type, or only "some bytes", leaves it to the filename.
+// A type it does name is taken at its word, and refused if it is not allowed.
+function resolveMediaUploadMimeType(
+  declared: string | null,
+  filename: string,
+): string | null {
+  const mimeType =
+    !declared || declared === 'application/octet-stream'
+      ? extensionToMimeType(path.extname(filename), '')
+      : declared;
+  return mimeType && isAllowedMediaUploadMimeType(mimeType) ? mimeType : null;
+}
+
 function resolveSiteFile(pathname: string): string | null {
   return resolveStaticFile(
     SITE_DIR,
@@ -3377,15 +3384,10 @@ function serveConsoleFile(
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Cross-Origin-Opener-Policy': 'same-origin',
-    // Some browsers apply frame-ancestors to PDF blob previews created here.
-    // X-Frame-Options keeps the console unframeable without blocking its blobs.
     'X-Frame-Options': 'DENY',
-    ...(isIndex
-      ? {
-          'Content-Security-Policy':
-            "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:",
-        }
-      : {}),
+    'Content-Security-Policy': isIndex
+      ? "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:"
+      : "frame-ancestors 'none'",
   });
   if (isIndex && options?.title) {
     const html = fs
@@ -3746,6 +3748,7 @@ async function handleApiChatRating(
 async function handleApiMediaUpload(
   req: IncomingMessage,
   res: ServerResponse,
+  limits: MediaUploadLimits,
 ): Promise<void> {
   const encodedFilename = normalizeHeaderValue(
     req.headers['x-hybridclaw-filename'],
@@ -3767,27 +3770,60 @@ async function handleApiMediaUpload(
     return;
   }
 
-  const buffer = await readRequestBody(req, MAX_MEDIA_UPLOAD_BYTES);
-  if (buffer.length === 0) {
-    sendJson(res, 400, { error: 'Uploaded file is empty.' });
-    return;
-  }
-
-  const mimeType =
-    normalizeMimeType(normalizeHeaderValue(req.headers['content-type'])) ||
-    'application/octet-stream';
-  if (!isAllowedMediaUploadMimeType(mimeType)) {
+  const declaredMimeType = normalizeMimeType(
+    normalizeHeaderValue(req.headers['content-type']),
+  );
+  const mimeType = resolveMediaUploadMimeType(
+    declaredMimeType,
+    decodedFilename,
+  );
+  if (!mimeType) {
     sendJson(res, 415, {
-      error: `Unsupported media type: ${mimeType}.`,
+      error: `Unsupported media type: ${declaredMimeType || 'application/octet-stream'}.`,
     });
     return;
   }
 
+  if (Number(req.headers['content-length']) > limits.maxBytes) {
+    sendJson(res, 413, { error: 'Request body too large.' });
+    return;
+  }
+
+  let stored: Awaited<ReturnType<typeof writeUploadedMediaCacheStream>>;
+  try {
+    stored = await writeUploadedMediaCacheStream({
+      attachmentName: decodedFilename,
+      chunks: req,
+      maxBytes: limits.maxBytes,
+      mimeType,
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : '';
+    if (reason === 'uploaded_media_cache_dir_unavailable') {
+      sendJson(res, 503, { error: 'Uploaded media cache unavailable.' });
+      return;
+    }
+    if (reason === UPLOADED_MEDIA_CACHE_LIMIT_ERROR) {
+      sendJson(res, 413, { error: 'Request body too large.' });
+      return;
+    }
+    throw error;
+  }
+
+  if (stored.sizeBytes === 0) {
+    await fs.promises.rm(stored.hostPath, { force: true });
+    sendJson(res, 400, { error: 'Uploaded file is empty.' });
+    return;
+  }
+
+  // The window always has room for one file of the size this caller may send.
   const quotaDecision = consumeGatewayMediaUploadQuota({
-    key: resolveApiMediaUploadQuotaKey(req),
-    bytes: buffer.length,
+    key: limits.quotaKey,
+    bytes: stored.sizeBytes,
+    limitBytes: Math.max(GATEWAY_MEDIA_UPLOAD_QUOTA_MAX_BYTES, limits.maxBytes),
   });
   if (!quotaDecision.allowed) {
+    await fs.promises.rm(stored.hostPath, { force: true });
     res.setHeader(
       'Retry-After',
       String(Math.max(1, Math.ceil(quotaDecision.retryAfterMs / 1_000))),
@@ -3798,23 +3834,6 @@ async function handleApiMediaUpload(
     return;
   }
 
-  let stored: Awaited<ReturnType<typeof writeUploadedMediaCacheFile>>;
-  try {
-    stored = await writeUploadedMediaCacheFile({
-      attachmentName: decodedFilename,
-      buffer,
-      mimeType,
-    });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === 'uploaded_media_cache_dir_unavailable'
-    ) {
-      sendJson(res, 503, { error: 'Uploaded media cache unavailable.' });
-      return;
-    }
-    throw error;
-  }
   const artifactUrl = `/api/artifact?path=${encodeURIComponent(stored.runtimePath)}`;
 
   sendJson(res, 200, {
@@ -3823,7 +3842,7 @@ async function handleApiMediaUpload(
       url: artifactUrl,
       originalUrl: artifactUrl,
       mimeType,
-      sizeBytes: buffer.length,
+      sizeBytes: stored.sizeBytes,
       filename: stored.filename,
     },
   });
@@ -3848,7 +3867,7 @@ async function handleApiMediaTranscription(
     return;
   }
 
-  const buffer = await readRequestBody(req, MAX_MEDIA_UPLOAD_BYTES);
+  const buffer = await readRequestBody(req, MAX_DICTATION_UPLOAD_BYTES);
   if (buffer.length === 0) {
     sendJson(res, 400, { error: 'Dictation recording is empty.' });
     return;
@@ -4363,7 +4382,7 @@ function handleApiAgentAvatar(
   res: ServerResponse,
   url: URL,
 ): void {
-  const authContext = resolveAuthContext(req, url, {
+  const authContext = resolveAuthContext(req, {
     allowLocalWebSession: true,
     allowSessionCookie: true,
   });
@@ -4374,7 +4393,11 @@ function handleApiAgentAvatar(
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'GET',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -5009,6 +5032,7 @@ async function handleApiAdminTokenCreate(
     createGatewayAdminToken({
       body,
       audit: resolveAdminTokenAuditContext(req, authContext),
+      minter: authContext.payload,
     }),
   );
 }
@@ -7607,20 +7631,22 @@ async function handleApiArtifact(
   res: ServerResponse,
   url: URL,
 ): Promise<void> {
-  const authContext = resolveAuthContext(req, url, {
+  const authContext = resolveAuthContext(req, {
     allowLocalWebSession: true,
-    allowQueryToken: true,
     allowSessionCookie: true,
   });
   if (authContext.kind === 'none') {
     sendJson(res, 401, {
-      error:
-        'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>` or pass `?token=<WEB_API_TOKEN>`.',
+      error: 'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>`.',
     });
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'GET',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -8492,8 +8518,7 @@ async function handleApiAppBridgeTool(
     return;
   }
 
-  const authContext = resolveAuthContext(req, url, {
-    allowQueryToken: true,
+  const authContext = resolveAuthContext(req, {
     allowLocalWebSession: true,
     allowSessionCookie: true,
     requireSameOrigin: true,
@@ -8503,7 +8528,11 @@ async function handleApiAppBridgeTool(
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'POST')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'POST',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -8564,21 +8593,34 @@ async function handleApiAppView(
   url: URL,
   id: string,
 ): Promise<void> {
-  const authContext = resolveAuthContext(req, url, {
-    allowLocalWebSession: true,
-    allowQueryToken: true,
-    allowSessionCookie: true,
-  });
-  if (authContext.kind === 'none') {
+  let authContext: ResolvedAuthContext | null;
+  if (req.method === 'POST') {
+    if (!hasSameGatewayOrigin(req)) {
+      sendJson(res, 403, { error: 'Forbidden.' });
+      return;
+    }
+    const mediaType = req.headers['content-type']?.split(';', 1)[0]?.trim();
+    if (mediaType !== 'application/x-www-form-urlencoded') {
+      sendJson(res, 415, { error: 'Expected a URL-encoded app view form.' });
+      return;
+    }
+    const form = new URLSearchParams(
+      (await readRequestBody(req, 4096)).toString(),
+    );
+    authContext = resolveApiTokenAuthContext(form.get('token') || '');
+  } else {
+    authContext = resolveAuthContext(req, {
+      allowLocalWebSession: true,
+      allowSessionCookie: true,
+    });
+  }
+  if (!authContext || authContext.kind === 'none') {
     sendJson(res, 401, {
-      error:
-        'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>` or pass a valid `?token=`.',
+      error: 'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>`.',
     });
     return;
   }
-  if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
-  ) {
+  if (!isScopedCallerAllowedForRoute(authContext, url.pathname, 'GET')) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
   }
@@ -8879,6 +8921,7 @@ function handlePublicationShell(
       "style-src 'self' 'unsafe-inline'",
       "connect-src 'self'",
       "frame-src 'self'",
+      "form-action 'self'",
       "base-uri 'none'",
       "object-src 'none'",
       `frame-ancestors ${frameAncestors}`,
@@ -9100,11 +9143,24 @@ function handlePublicationShellScript(res: ServerResponse): void {
       main.innerHTML = '';
       iframe = document.createElement('iframe');
       iframe.className = 'pub-frame';
+      iframe.name = 'hybridclaw-publication-view';
       iframe.title = app.title || 'HybridClaw App';
       iframe.sandbox = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads';
       main.appendChild(iframe);
     }
-    iframe.src = '/api/apps/' + encodeURIComponent(app.id) + '/view?token=' + encodeURIComponent(viewToken);
+    var form = document.createElement('form');
+    form.hidden = true;
+    form.method = 'POST';
+    form.action = '/api/apps/' + encodeURIComponent(app.id) + '/view';
+    form.target = iframe.name;
+    var tokenField = document.createElement('input');
+    tokenField.type = 'hidden';
+    tokenField.name = 'token';
+    tokenField.value = viewToken;
+    form.appendChild(tokenField);
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
     scheduleRenewal(data.expiresAt);
   }
   function exchange(options){
@@ -10215,19 +10271,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     }
 
     if (pathname === '/health' && method === 'GET') {
-      void getGatewayStatus({
-        includeCoworkerLiveness: false,
-        refreshProviderHealth: false,
-      }).then(
-        (status) => sendJson(res, 200, status),
-        (err) => {
-          logger.error({ err }, 'Health check failed');
-          sendJson(res, 503, {
-            status: 'error',
-            error: err instanceof Error ? err.message : String(err),
-          });
-        },
-      );
+      res.setHeader('Cache-Control', 'no-store');
+      sendJson(res, 200, {
+        status: 'ok',
+        webAuthConfigured: Boolean(WEB_API_TOKEN),
+      } satisfies GatewayHealthResponse);
       return;
     }
 
@@ -10481,11 +10529,8 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         return;
       }
       {
-        // App viewer renders generated HTML inline in a (sandboxed) browser
-        // frame, so — like /api/artifact — it accepts query-token / cookie auth
-        // instead of requiring an Authorization header.
         const appViewId = parseApiAppId(pathname, '/view');
-        if (appViewId !== null && method === 'GET') {
+        if (appViewId !== null && (method === 'GET' || method === 'POST')) {
           void handleApiAppView(req, res, url, appViewId).catch(
             (err: unknown) => {
               if (res.writableEnded) return;
@@ -10562,6 +10607,37 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         }
       }
 
+      if (pathname === MEDIA_UPLOAD_PATH) {
+        for (const [name, value] of Object.entries(MEDIA_UPLOAD_CORS_HEADERS)) {
+          res.setHeader(name, value);
+        }
+        if (method === 'OPTIONS') {
+          res.writeHead(204);
+          res.end();
+          return;
+        }
+        const grantToken = normalizeHeaderValue(
+          req.headers[MEDIA_UPLOAD_GRANT_HEADER],
+        );
+        if (grantToken && method === 'POST') {
+          const grant = verifyMediaUploadGrant(grantToken);
+          if (!grant) {
+            sendJson(res, 401, { error: 'Invalid or expired upload grant.' });
+            return;
+          }
+          void handleApiMediaUpload(req, res, {
+            maxBytes: grant.maxBytes,
+            quotaKey: `grant:${grant.sub}`,
+          }).catch((err: unknown) => {
+            if (res.writableEnded) return;
+            sendJson(res, 500, {
+              error: err instanceof Error ? err.message : String(err),
+            });
+          });
+          return;
+        }
+      }
+
       if (
         pathname === DEVICE_CODE_PATH ||
         pathname === DEVICE_TOKEN_PATH ||
@@ -10576,8 +10652,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         return;
       }
 
-      const authContext = resolveAuthContext(req, url, {
-        allowQueryToken: false,
+      const authContext = resolveAuthContext(req, {
         allowLocalWebSession: true,
         allowSessionCookie: true,
         requireSameOrigin: method !== 'GET',
@@ -11530,8 +11605,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
             await handleApiChatRating(req, res);
             return;
           }
-          if (pathname === '/api/media/upload' && method === 'POST') {
-            await handleApiMediaUpload(req, res);
+          if (pathname === MEDIA_UPLOAD_PATH && method === 'POST') {
+            await handleApiMediaUpload(req, res, {
+              maxBytes: MAX_MEDIA_UPLOAD_BYTES,
+              quotaKey: resolveApiMediaUploadQuotaKey(req),
+            });
             return;
           }
           if (pathname === '/api/media/capabilities' && method === 'GET') {
@@ -11746,7 +11824,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     }
 
     if (pathname.startsWith('/v1/')) {
-      const authContext = resolveAuthContext(req, url);
+      const authContext = resolveAuthContext(req);
       if (authContext.kind === 'none') {
         sendJson(res, 401, {
           error: {
@@ -11926,9 +12004,8 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         return;
       }
       const voiceSessionPayload = getSessionAuthPayload(req);
-      const voiceRequestAuth = resolveAuthContext(req, url, {
+      const voiceRequestAuth = resolveAuthContext(req, {
         allowApiTokens: false,
-        allowQueryToken: false,
         allowLocalWebSession: true,
         requireSameOrigin: true,
       });
@@ -11997,13 +12074,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     const sessionPayload = getSessionAuthPayload(req);
     const sessionAuthenticated = sessionPayload !== null;
     const tokenAuthenticated =
-      resolveAuthContext(req, url, {
+      resolveAuthContext(req, {
         allowApiTokens: false,
-        allowQueryToken: false,
       }).kind !== 'none';
-    const requestAuthContext = resolveAuthContext(req, url, {
+    const requestAuthContext = resolveAuthContext(req, {
       allowApiTokens: false,
-      allowQueryToken: false,
       allowLocalWebSession: true,
       requireSameOrigin: true,
     });
@@ -12053,6 +12128,9 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     }
   });
 
+  // Node gives a whole request five minutes, which a large upload on a slow
+  // line does not meet. The headers keep their own, shorter limit.
+  server.requestTimeout = MEDIA_UPLOAD_REQUEST_TIMEOUT_MS;
   server.listen(HEALTH_PORT, HEALTH_HOST, () => {
     localModels.startMetrics();
     logger.info(
