@@ -1,3 +1,5 @@
+import { isClefModel } from '../routing/flavour-config.js';
+import { startRoutingTraceAttempt } from '../usage/routing-trace.js';
 /**
  * Classifies only the current eligible prompt, then feeds the shared tier policy.
  * Local disclosure denials precede transport; classifier failure preserves uncertainty.
@@ -9,7 +11,10 @@ import { getRuntimeConfig } from '../config/runtime-config.js';
 import { callAuxiliaryModel } from '../providers/auxiliary.js';
 import { getModelCatalogMetadata } from '../providers/model-catalog.js';
 import { modelRoutingZoneAllows } from '../providers/model-routing.js';
-import { evaluatorDisclosureReason } from '../routing/evaluator.js';
+import {
+  evaluateRouting,
+  evaluatorDisclosureReason,
+} from '../routing/evaluator.js';
 import type { TypedRoutingEvaluation } from '../routing/evaluator-contract.js';
 import { getLocalClassifier } from '../routing/local-classifiers.js';
 import {
@@ -20,19 +25,27 @@ import {
 } from '../routing/policy.js';
 import { estimateModelUsageCostUsd } from '../usage/model-cost.js';
 import { evaluateLocalClassifier } from './local-classifier-routing.js';
-import { evaluateConfiguredRouting } from './routing-evaluator.js';
+import {
+  accountTypedDecision,
+  evaluateConfiguredRouting,
+} from './routing-evaluator.js';
 
-export async function classifyRouting(input: {
-  text: string;
-  sessionId?: string;
-  hasPrivateContext?: boolean;
-  signal?: AbortSignal;
-  model?: string;
-  publicSample?: boolean;
-  comparison?: boolean;
-  configuredComparison?: boolean;
-}) {
+export async function classifyRouting(
+  input: {
+    text: string;
+    sessionId?: string;
+    agentId?: string;
+    hasPrivateContext?: boolean;
+    signal?: AbortSignal;
+    model?: string;
+    publicSample?: boolean;
+    comparison?: boolean;
+    configuredComparison?: boolean;
+  },
+  taskTiers?: { name: string }[],
+) {
   const routing = getRuntimeConfig().routing;
+  const tiers = taskTiers ?? routing.tiers;
   const model = input.model ?? routing.concierge.model;
   const localClassifier = getLocalClassifier(model);
   const comparisonApproved = Boolean(
@@ -88,9 +101,11 @@ export async function classifyRouting(input: {
       localOnly ? 'local' : routing.maximumZone,
       localClassifier
         ? 'local'
-        : model.startsWith('jev/')
-          ? 'cloud'
-          : getModelCatalogMetadata(model).zone,
+        : isClefModel(model)
+          ? 'eu-provider'
+          : model.startsWith('jev/')
+            ? 'cloud'
+            : getModelCatalogMetadata(model).zone,
     )
   )
     return {
@@ -110,6 +125,38 @@ export async function classifyRouting(input: {
       evaluation: { ...evaluation, reason: disclosure },
       localOnly,
     };
+  if (isClefModel(model)) {
+    if (tiers.length < 2 || tiers.length > 255)
+      return {
+        signals,
+        evaluation: { ...evaluation, reason: 'unsupported-tier-count' },
+        localOnly,
+      };
+    const { hybridAIDecisionClassifier } = await import(
+      '../routing/hybridai-decisions.js'
+    );
+    const attempt = startRoutingTraceAttempt(
+      model,
+      'auxiliary',
+      'typed-routing-evaluator',
+    );
+    const decision = await evaluateRouting({
+      ...input,
+      approved,
+      config: {
+        ...routing.evaluator,
+        mode: input.comparison ? 'shadow' : 'active',
+        model,
+      },
+      tiers,
+      classifier: hybridAIDecisionClassifier,
+    });
+    decision.provider = 'hybridai';
+    accountTypedDecision(model, attempt, decision);
+    if (decision.status === 'evaluated')
+      signals.tier = decision.recommendedTier;
+    return { signals, evaluation: decision, localOnly };
+  }
   if (model.startsWith('local-decision/')) {
     if (!localClassifier)
       return {
@@ -125,7 +172,7 @@ export async function classifyRouting(input: {
       input,
       localClassifier,
       routing.evaluator,
-      routing.tiers,
+      tiers,
     );
     if (local.status === 'evaluated') signals.tier = local.recommendedTier;
     return { signals, evaluation: local, localOnly };
@@ -141,7 +188,7 @@ export async function classifyRouting(input: {
     if (jev.status === 'evaluated') signals.tier = jev.recommendedTier;
     return { signals, evaluation: jev, localOnly };
   }
-  if (!routing.tiers.length)
+  if (!tiers.length)
     return {
       signals,
       evaluation: { ...evaluation, reason: 'no-tiers' },
@@ -153,6 +200,7 @@ export async function classifyRouting(input: {
       task: 'routing_classifier',
       traceReason: 'routing-classifier',
       sessionId: input.sessionId,
+      agentId: input.agentId,
       model,
       provider: 'auto',
       allowFallback: false,
@@ -163,7 +211,7 @@ export async function classifyRouting(input: {
       messages: [
         {
           role: 'system',
-          content: `${TIER_SELECTION_RULE} Return JSON only: {"tier":"<configured tier name>"}. Available tiers: ${JSON.stringify(routingTierCriteria(routing.tiers))}`,
+          content: `${TIER_SELECTION_RULE} Return JSON only: {"tier":"<configured tier name>"}. Available tiers: ${JSON.stringify(routingTierCriteria(tiers))}`,
         },
         {
           role: 'user',
@@ -189,7 +237,7 @@ export async function classifyRouting(input: {
     const parsed = JSON.parse(fenced ? fenced[1] : content) as RoutingSignals;
     if (
       !parsed ||
-      !routing.tiers.some((tier) => tier.name === parsed.tier) ||
+      !tiers.some((tier) => tier.name === parsed.tier) ||
       Object.keys(parsed).length !== 1
     )
       throw new Error('invalid-response');

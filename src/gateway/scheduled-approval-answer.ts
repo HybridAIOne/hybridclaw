@@ -77,6 +77,7 @@ async function resumeScheduledRun(
     channelId: 'web',
     chatbotId,
     model: task?.model || model,
+    modelPinned: Boolean(task?.model || origin?.model),
     reasoningEffort: task?.effort ?? undefined,
     agentId,
     sessionId: work.runSessionId,
