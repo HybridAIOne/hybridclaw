@@ -17,6 +17,11 @@ import {
 } from './chat-completions.ts';
 import { stripHybridAIModelPrefix } from './model-names.ts';
 
+// The gateway owns escalation for routed calls. The service still applies account limits.
+export const HYBRIDAI_ROUTED_MODEL_HEADERS = {
+  'X-HybridClaw-Model-Selection': 'routed',
+};
+
 export interface HybridAIRequestParams extends ChatCompletionsRequestParams {
   chatbotId?: string;
   enableRag?: boolean;
@@ -25,6 +30,9 @@ export interface HybridAIRequestParams extends ChatCompletionsRequestParams {
   // `anthropic_content` thinking blocks and forward forced tool_choice and
   // small max_tokens, so they stay thinking-free as they were before.
   adaptiveThinking?: boolean;
+  // Asks for a summary of the model's reasoning, as on OpenAI's own API; for a
+  // caller that shows it, since writing one takes the model extra time.
+  reasoningSummary?: boolean;
 }
 
 export function buildHybridAIRequestBody(
@@ -43,5 +51,6 @@ export function buildHybridAIRequestBody(
   } else if (params.adaptiveThinking) {
     body.thinking = { type: 'adaptive', display: 'summarized' };
   }
+  if (params.reasoningSummary) body.reasoning = { summary: 'auto' };
   return body;
 }

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { isRecord } from '@hybridclaw/shared/primitive-values';
 import type Database from 'better-sqlite3';
 import { withMemoryDatabase } from '../memory/database.js';
+import { isStoredExpiryPast, normalizeStoredExpiry } from './stored-expiry.js';
 import {
   createScryptVerifier,
   isScryptVerifierMatch,
@@ -102,15 +103,6 @@ function parseStoredClaims(value: string): Record<string, unknown> {
   }
 }
 
-function normalizeOptionalTimestamp(value: string | Date | null | undefined) {
-  if (value === null || value === undefined) return null;
-  const candidate = value instanceof Date ? value : new Date(value.trim());
-  if (Number.isNaN(candidate.getTime())) {
-    throw new Error('API token expiry must be a valid date.');
-  }
-  return candidate.toISOString();
-}
-
 function normalizeCreatedBy(value: string | null | undefined): string | null {
   const normalized = String(value || '').trim();
   return normalized || null;
@@ -175,7 +167,7 @@ export function createApiToken(
 ): CreateApiTokenResult {
   const label = normalizeApiTokenLabel(input.label);
   const claims = normalizeApiTokenClaims(input.claims);
-  const expiresAt = normalizeOptionalTimestamp(input.expiresAt);
+  const expiresAt = normalizeStoredExpiry(input.expiresAt, 'API token expiry');
   const createdBy = normalizeCreatedBy(input.createdBy);
   const id = generateApiTokenId();
   const token = buildApiToken(id);
@@ -247,13 +239,6 @@ function shouldTouchLastUsed(row: ApiTokenRow, now: Date): boolean {
   return now.getTime() - previous >= API_TOKEN_LAST_USED_UPDATE_MS;
 }
 
-function isExpired(row: ApiTokenRow, now: Date): boolean {
-  if (!row.expires_at) return false;
-  const expiresAt = Date.parse(row.expires_at);
-  if (!Number.isFinite(expiresAt)) return true;
-  return expiresAt <= now.getTime();
-}
-
 export function verifyApiToken(
   bearer: string,
   options: { now?: Date } = {},
@@ -267,7 +252,7 @@ export function verifyApiToken(
       .get(parsed.id);
     if (!row) return null;
     if (row.revoked_at) return null;
-    if (isExpired(row, now)) return null;
+    if (isStoredExpiryPast(row.expires_at, now)) return null;
     if (!isScryptVerifierMatch(parsed.token, row.token_hash)) return null;
 
     if (shouldTouchLastUsed(row, now)) {

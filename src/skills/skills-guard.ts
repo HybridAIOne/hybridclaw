@@ -855,7 +855,8 @@ export function resolveSkillTrustLevel(
     normalized === 'codex' ||
     normalized === 'claude' ||
     normalized === 'agents-personal' ||
-    normalized === 'extra'
+    normalized === 'extra' ||
+    normalized === 'plugin'
   ) {
     return 'personal';
   }

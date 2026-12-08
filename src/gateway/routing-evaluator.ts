@@ -68,9 +68,24 @@ export async function evaluateConfiguredRouting(input: {
     tiers: routing.tiers,
     classifier: key ? createJevClassifier(key) : undefined,
   });
+  accountTypedDecision(model, attempt, result);
+  return result;
+}
+
+export function isJevAvailable(): boolean {
+  return Boolean(
+    readStoredRuntimeSecret('JEV_API_KEY') || process.env.JEV_API_KEY?.trim(),
+  );
+}
+
+export function accountTypedDecision(
+  model: string,
+  attempt: ReturnType<typeof startRoutingTraceAttempt> | undefined,
+  result: Awaited<ReturnType<typeof evaluateRouting>>,
+) {
   if (result.inputTokens !== null && result.outputTokens !== null) {
     result.costUsd = estimateModelUsageCostUsd({
-      model: `jev/${result.model}`,
+      model,
       promptTokens: result.inputTokens,
       completionTokens: result.outputTokens,
     });
@@ -91,11 +106,4 @@ export async function evaluateConfiguredRouting(input: {
           ? result.inputTokens + result.outputTokens
           : undefined,
     });
-  return result;
-}
-
-export function isJevAvailable(): boolean {
-  return Boolean(
-    readStoredRuntimeSecret('JEV_API_KEY') || process.env.JEV_API_KEY?.trim(),
-  );
 }

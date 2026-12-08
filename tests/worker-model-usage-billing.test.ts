@@ -17,7 +17,7 @@ import {
   finishRoutingTraceAttempt,
   startRoutingTraceAttempt,
 } from '../src/usage/routing-trace.js';
-import { taskCostFromUsage } from '../src/usage/task-cost.js';
+import { taskCostFromCalls } from '../src/usage/task-cost.js';
 import {
   buildTokenUsageAuditPayload,
   recordWorkerAuxiliaryUsage,
@@ -225,22 +225,28 @@ test('unreported helper and primary usage keep task cost unknown', async () => {
   });
   expect(mocks.enqueue.mock.calls[0][0]).not.toHaveProperty('costUsd');
   expect(
-    taskCostFromUsage({
-      model: 'openrouter/example/primary',
-      costUsd: 0,
-      requests: 1,
-      additionalCalls: records,
-    }),
+    taskCostFromCalls([
+      {
+        model: 'openrouter/example/primary',
+        zone: 'cloud',
+        costUsd: 0,
+        modelCalls: 1,
+      },
+      ...records,
+    ]),
   ).toEqual({ eur: null, free: false, requests: 2 });
   expect(
     explicitUsageCostSource(stats([{ ...pending, task: undefined }])),
   ).toBe('unknown');
   expect(
-    taskCostFromUsage({
-      model: 'openrouter/example/primary',
-      costUsd: null,
-      requests: 1,
-    }),
+    taskCostFromCalls([
+      {
+        model: 'openrouter/example/primary',
+        zone: 'cloud',
+        costUsd: null,
+        modelCalls: 1,
+      },
+    ]),
   ).toEqual({ eur: null, free: false, requests: 1 });
 });
 
@@ -251,13 +257,13 @@ test('a paid helper makes a free primary task paid and adds its model request', 
     auditRunId: 'run-a',
     usages: [stats([call('vision', 0.03)])],
   });
-  const cost = taskCostFromUsage({
-    model: 'free-model',
-    costUsd: 0,
-    requests: 1,
-    additionalCalls: records,
-    isFree: (model) => model === 'free-model',
-  });
+  const cost = taskCostFromCalls(
+    [
+      { model: 'free-model', zone: 'cloud', costUsd: 0, modelCalls: 1 },
+      ...records,
+    ],
+    (model) => model === 'free-model',
+  );
   expect(cost).toMatchObject({ free: false, requests: 2 });
   expect(cost.eur).toBeGreaterThan(0);
 });

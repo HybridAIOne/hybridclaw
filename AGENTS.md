@@ -21,7 +21,7 @@ HybridClaw is a personal AI assistant bot for Discord, powered by HybridAI.
 Enterprise-grade Node.js >=22.23.4 <23 application with gateway service, TUI client, and
 Docker-sandboxed container runtime.
 
-**Version:** 0.46.1 &ensp;|&ensp; **Package:** `@hybridaione/hybridclaw`
+**Version:** 0.47.0 &ensp;|&ensp; **Package:** `@hybridaione/hybridclaw`
 &ensp;|&ensp; **License:** see `LICENSE`
 
 Architecture: gateway (core runtime, SQLite persistence, REST API, Discord
@@ -446,12 +446,16 @@ hybridclaw gateway status             # gateway liveness, PID, build/version dia
 4. Bundled script paths are mirrored into `/workspace/skills/<name>` at runtime.
 5. Test: `hybridclaw skill list` should show the new skill.
 
-Skill resolution order (first match wins):
+Skill resolution order (lowest to highest precedence; a later source wins on
+the same name):
 1. `config.skills.extraDirs[]`
 2. Bundled: `skills/<name>`
-3. `$CODEX_HOME/skills`
-4. `~/.codex/skills`, `~/.claude/skills`, `~/.agents/skills`
-5. Project/workspace: `./.agents/skills`, `./skills`
+3. Enabled plugins: `plugins/<id>/skills/<name>` (ship a skill there when it
+   only works with that plugin's tools)
+4. Community (managed): `~/.hybridclaw/skills`
+5. `$CODEX_HOME/skills`, `~/.codex/skills`, `~/.claude/skills`,
+   `~/.agents/skills`
+6. Project/workspace: `./.agents/skills`, `./skills`
 
 ### 7.2 Adding a Provider
 

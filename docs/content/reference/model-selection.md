@@ -144,6 +144,23 @@ The admin Models page combines the same metadata with daily and monthly usage
 rollups, so operators can sort by context window or monthly usage and compare
 spend across active models.
 
+## Flavour routing
+
+With an empty routing ladder, an agent using a HybridAI flavour routes each unpinned chat or scheduled task within its model pair. Use `/flavour set openai|anthropic|mistral|eu` to choose a family. Hy also recognizes its previously saved Luna and Haiku presets.
+
+| Flavour | Classifier and routine work | Difficult work |
+| --- | --- | --- |
+| OpenAI | GPT-6 Luna | GPT-6.1 Sol |
+| Anthropic | Claude Haiku 5.5 | Claude Opus 5.5 |
+| Mistral | Mistral Small | Mistral Large |
+| EU Open Weights | GLM 5.3 Flash (Melious) | Qwen 3.8 27B (Melious) |
+
+In **Models → Routing → Hy flavours**, select the routine and difficult models and the decision model for each family. The routine model classifies by default. Choose Melious Clef Flash or Clef to use the HybridAI Decisions endpoint. This requires an endpoint with Clef support. Selecting the same execution model for both tiers skips classification.
+
+For file-based configuration, set `routing.flavours.<flavour>` with `small` and `large` HybridAI model IDs and `classifier` set to `small`, `melious/clef-flash` or `melious/clef`. Omitted fields use the defaults above. OpenAI, Anthropic and Mistral use their own families. The EU preset accepts hosted Melious chat models and the existing EU Mistral Small 2603 route. Routine retrieval, summaries and suggestions can start small. Tasks requiring difficult reasoning, conflicting evidence or missing context should start on the full model. The full model also handles unavailable or invalid decisions and inputs withheld by the classifier's disclosure checks. Retry-safe failures can escalate within the pair. A reported tool action or a pending approval ends retries.
+
+Model pins and configured routing ladders take precedence. An explicit reasoning effort keeps the chosen execution model. Hosted model access and free allowances still apply. When the catalog says Hy has only the free model for a preset, Hy skips the classifier. The routing trace counts the classifier as a model call.
+
 ## Routing Controls
 
 Configure automatic routing in **Models → Routing**. Tiers share capability

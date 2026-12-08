@@ -870,7 +870,7 @@ describe('email delivery helpers', () => {
     const { sendEmail } = await import('../src/channels/email/delivery.js');
 
     const transport = {
-      sendMail: vi.fn(async () => ({
+      sendMail: vi.fn(async (_mail: unknown) => ({
         messageId: '<sent-3@example.com>',
       })),
     };
@@ -883,9 +883,14 @@ describe('email delivery helpers', () => {
       cc: ['finance@example.com'],
       bcc: ['audit@example.com'],
       selfAddress: 'agent@example.com',
-      threadContext: null,
+      threadContext: {
+        subject: 'Previous conversation',
+        messageId: '<previous@example.com>',
+        references: [],
+      },
     });
 
+    expect(transport.sendMail.mock.calls[0]?.[0]).not.toHaveProperty('inReplyTo');
     expect(transport.sendMail).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'ops@example.com',
@@ -1032,11 +1037,18 @@ describe('email runtime', () => {
     );
     const runtime = createEmailRuntime();
 
+    const changedSender = { agentId: 'research', expectedFrom: 'other@example.com' };
+    await expect(runtime.sendToEmail('boss@example.com', 'Hello', changedSender)).rejects.toThrow();
+    await expect(runtime.sendEmailAttachmentTo({
+      ...changedSender, to: 'boss@example.com', filePath: 'report.pdf',
+    })).rejects.toThrow();
+    expect(createTransport).not.toHaveBeenCalled();
+
     // An agent without its own mailbox is told which address it used.
     const from = await runtime.sendToEmail(
       'boss@example.com',
       'hello from the bot',
-      { agentId: 'research', fromName: 'assist' },
+      { agentId: 'research', fromName: 'assist', expectedFrom: 'agent@example.com' },
     );
 
     expect(from).toBe('agent@example.com');

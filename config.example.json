@@ -689,6 +689,28 @@
     }
   },
   "routing": {
+    "flavours": {
+      "openai": {
+        "small": "hybridai/gpt-6-luna",
+        "large": "hybridai/gpt-6.1-sol",
+        "classifier": "small"
+      },
+      "anthropic": {
+        "small": "hybridai/anthropic/claude-haiku-5-5",
+        "large": "hybridai/anthropic/claude-opus-5-5",
+        "classifier": "small"
+      },
+      "mistral": {
+        "small": "hybridai/mistral/mistral-small-latest",
+        "large": "hybridai/mistral/mistral-large-latest",
+        "classifier": "small"
+      },
+      "eu": {
+        "small": "hybridai/melious/glm-5.3-flash",
+        "large": "hybridai/melious/qwen3.8-27b",
+        "classifier": "small"
+      }
+    },
     "maximumZone": "cloud",
     "evaluator": {
       "mode": "off",

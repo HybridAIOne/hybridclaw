@@ -1,6 +1,7 @@
 /**
  * Prompt creation and learning observations preserve the classifier's decision.
- * Learning suppresses prompts and implicit waits, never policy denials or trust
+ * Learning keeps human review for orders and agent mailbox sends. Other prompts
+ * and implicit waits may become observations, subject to policy denials and trust
  * boundaries. Unlike approval-policy, this module does not classify actions.
  * A full-auto collision recovery denies one call before creating a prompt;
  * it never executes that call or grants consent for a later retry.
@@ -22,6 +23,7 @@ export function observeLearningApproval(
   if (
     mode !== 'learning' ||
     evaluation.checkoutOrder ||
+    evaluation.mailboxFrom ||
     (evaluation.decision !== 'required' && evaluation.decision !== 'implicit')
   )
     return evaluation;

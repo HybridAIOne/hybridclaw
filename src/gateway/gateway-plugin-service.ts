@@ -1325,6 +1325,7 @@ export async function handleGatewayPluginWebsocketUpgrade(params: {
 }
 
 export async function runGatewayPluginTool(params: {
+  reviewedEmailSender?: string;
   toolName: string;
   args: Record<string, unknown>;
   sessionId?: string;
@@ -1333,6 +1334,7 @@ export async function runGatewayPluginTool(params: {
 }): Promise<string> {
   const pluginManager = await ensurePluginManagerInitialized();
   return pluginManager.executeTool({
+    reviewedEmailSender: params.reviewedEmailSender,
     toolName: params.toolName,
     args: params.args,
     sessionId: String(params.sessionId || '').trim(),

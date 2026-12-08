@@ -1,7 +1,18 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readString } from '@hybridclaw/shared/primitive-values';
+import {
+  isHostedWebSessionActive,
+  pruneHostedWebSessions,
+  revokeHostedWebSession,
+  touchHostedWebSession,
+} from '../memory/hosted-web-sessions.js';
 
 const AUTH_SECRET_FILE = '/run/secrets/hybridclaw_auth_secret';
 export const SESSION_COOKIE_NAME = '__Host-hybridclaw_session';
@@ -239,9 +250,15 @@ export interface VerifiedDeviceHandoff extends VerifiedAuthTokenPayload {
   jti: string;
 }
 
+// Fail closed (2026-12-04, invariants audit M16): the session cookie is signed
+// with the same secret, so a launch token must say it is one; otherwise a
+// cookie traded in at /auth/callback renews itself forever. HybridAI signs
+// `"typ": "launch"`; untyped launch tokens from other issuers are refused.
+const LAUNCH_TOKEN_TYPE = 'launch';
+
 export function verifyLaunchToken(token: string): VerifiedAuthTokenPayload {
   const payload = requireVerifiedToken(token);
-  if (payload.typ === DEVICE_HANDOFF_TOKEN_TYPE) {
+  if (payload.typ !== LAUNCH_TOKEN_TYPE) {
     throw new Error('Invalid or expired auth token.');
   }
   return payload;
@@ -291,18 +308,116 @@ export function verifyMediaUploadGrant(
   return { sub, maxBytes };
 }
 
-export function getSessionAuthPayload(
-  req: IncomingMessage,
-): VerifiedAuthTokenPayload | null {
+function readHostedSession(req: IncomingMessage): {
+  id: string;
+  payload: VerifiedAuthTokenPayload;
+} | null {
   const token = extractCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
   if (!token) return null;
 
   try {
     const payload = requireVerifiedToken(token);
-    return payload.typ === 'session' ? payload : null;
+    if (payload.typ !== 'session') return null;
+    const parsed = parseSignedToken(token);
+    if (!parsed) return null;
+    return {
+      id: createHash('sha256').update(parsed.signedPortion).digest('hex'),
+      payload,
+    };
   } catch {
     return null;
   }
+}
+
+export function getSessionAuthPayload(
+  req: IncomingMessage,
+): VerifiedAuthTokenPayload | null {
+  const session = readHostedSession(req);
+  const issuedAt = session?.payload.iat;
+  if (
+    !session ||
+    typeof issuedAt !== 'number' ||
+    !Number.isSafeInteger(issuedAt)
+  )
+    return null;
+  try {
+    const active = touchHostedWebSession({
+      id: session.id,
+      issuedAt,
+      expiresAt: session.payload.exp,
+      now: Math.floor(Date.now() / 1000),
+    });
+    return active ? session.payload : null;
+  } catch {
+    return null;
+  }
+}
+
+const hostedSessionTransports = new Map<string, Set<() => void>>();
+const HOSTED_SESSION_TRANSPORT_CHECK_MS = 15_000;
+
+export function trackHostedSessionTransport(
+  req: IncomingMessage,
+  transport: {
+    once(event: 'close', listener: () => void): unknown;
+    destroy(): unknown;
+  },
+): void {
+  const session = readHostedSession(req);
+  if (!session) return;
+  const current = hostedSessionTransports.get(session.id) ?? new Set();
+  hostedSessionTransports.set(session.id, current);
+  const disconnect = () => {
+    cleanup();
+    transport.destroy();
+  };
+  const timer = setInterval(() => {
+    try {
+      if (isHostedWebSessionActive(session.id, Math.floor(Date.now() / 1000)))
+        return;
+    } catch {
+      // A failure checking durable state expires the live authenticated handle.
+    }
+    disconnect();
+  }, HOSTED_SESSION_TRANSPORT_CHECK_MS);
+  timer.unref();
+  const cleanup = () => {
+    clearInterval(timer);
+    current.delete(disconnect);
+    if (!current.size) hostedSessionTransports.delete(session.id);
+  };
+  current.add(disconnect);
+  transport.once('close', cleanup);
+}
+
+export function revokeHostedSessionCookie(
+  req: IncomingMessage,
+  res: ServerResponse,
+): boolean {
+  const session = readHostedSession(req);
+  if (session) {
+    revokeHostedWebSession(
+      session.id,
+      session.payload.exp,
+      Math.floor(Date.now() / 1000),
+    );
+  }
+  if (session) {
+    for (const disconnect of hostedSessionTransports.get(session.id) ?? [])
+      disconnect();
+  }
+  appendSetCookie(
+    res,
+    buildSessionCookieValue({
+      name: SESSION_COOKIE_NAME,
+      token: '',
+      ttlSeconds: 0,
+      expiresAtSeconds: 0,
+      sameSite: 'Lax',
+      secure: true,
+    }),
+  );
+  return Boolean(session);
 }
 
 export function hasSessionAuth(req: IncomingMessage): boolean {
@@ -354,12 +469,14 @@ export function setSessionCookie(
   }
 
   const issuedAt = Math.floor(Date.now() / 1000);
+  pruneHostedWebSessions(issuedAt);
   const expiresAt = issuedAt + SESSION_TTL_SECONDS;
   const token = signPayload(
     {
       ...payload,
       exp: expiresAt,
       iat: issuedAt,
+      sid: randomBytes(32).toString('base64url'),
       typ: 'session',
     },
     secret,

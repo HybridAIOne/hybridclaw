@@ -2,6 +2,61 @@
 
 ## Unreleased
 
+## [0.47.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.47.0) - 2026-12-08
+
+### Added
+
+- Choose routine and difficult models for each Hy flavour under **Models →
+  Routing → Hy flavours**. Unpinned chats and scheduled tasks use the pair
+  when no custom ladder is configured. The routine model classifies tasks by
+  default, with Melious Clef Flash and Clef available on supported endpoints
+  (#2448).
+- Plugins can ship skills that load while the plugin is enabled. The
+  `media-tools` plugin includes image and video generation, speech transcription
+  and spoken-language detection (#2451).
+- Request Gmail sending permission when connecting or reconnecting Google
+  Workspace in the console (#2453). Clients that display thinking can also
+  show streamed reasoning summaries from OpenAI models through HybridAI (#2446).
+
+### Changed
+
+- Ask Hy to send from its own mailbox even with a personal account connected.
+  Each send requires one-time approval of the sender, recipients, subject,
+  body and any attachments. Brevo reports which recipients its SMTP relay
+  accepted (#2452).
+- Hosted browser sessions expire after 30 minutes of inactivity or 24 hours
+  from issuance. Signing out revokes the session and closes its live console
+  streams (#2420).
+- Boolean configuration and environment flags accept `yes/no`, `on/off`,
+  `y/n` and `1/0` (#2441).
+
+### Fixed
+
+- Scoped console sessions enforce API route permissions, including when
+  issuing tokens or approving devices. Sessions with limited permissions
+  stay signed in even when they cannot read gateway status (#2430).
+- Browser network checks reject unresolved and private destinations more
+  consistently, and network policy matches equivalent host spellings (#2425).
+- Hosted image edits use the original attachment when the tool supports image
+  inputs (#2435). Mobile history recovers the completed reply and its recorded
+  steps after a disconnect without showing an unfinished recovery entry (#2454).
+- Agent payment-card lookup works again (#2430). WooCommerce approvals
+  preserve the reviewed cart details when running the worker from source (#2449).
+
+### Upgrading
+
+- Install `media-tools` with `hybridclaw plugin install media-tools` to use
+  its four skills. If a copy installed before v0.39.3 shadows the bundled
+  plugin, run `hybridclaw plugin reinstall media-tools` (#2451). Refresh an
+  older Brevo installation with `hybridclaw plugin reinstall brevo-email` so
+  it supplies the sender for approval (#2452).
+- API clients must move credentials from artifact, app-view and app-bridge
+  URLs to the `Authorization` header. Same-origin app-view forms can submit
+  their scoped view grant in the request body (#2414).
+- Third-party launch-token issuers must include `"typ": "launch"` in the
+  signed payload for `/auth/callback`. Review the route actions granted to
+  scoped console sessions and grant the specific permissions they need (#2430).
+
 ## [0.46.1](https://github.com/HybridAIOne/hybridclaw/tree/v0.46.1) - 2026-12-05
 
 ### Added

@@ -46,9 +46,11 @@ repair source consume token budget.
 Generate or edit raster images through the hosted `hybridai__image_generate`
 tool or the local `image_generate` tool from the `media-tools` plugin.
 
-**Prerequisites** — A connected HybridAI account for the hosted tool. To use
-the local tool, run `hybridclaw plugin install media-tools` and configure an
-image provider as described in [Plugins](../../extensibility/plugins.md).
+**Prerequisites** — `hybridclaw plugin install media-tools`, which ships this
+skill with the local tool. The local tool needs at least one supported image
+provider key in the encrypted secret store, or a session model on OpenAI Codex,
+Gemini, or xAI (see [Plugins](../../extensibility/plugins.md)); the hosted tool
+needs a connected HybridAI account.
 
 > 💡 **Tips & Tricks**
 >
@@ -79,8 +81,8 @@ Generate short videos through the `video_generate` tool from the `media-tools`
 plugin. The plugin handles provider selection, output persistence, warnings,
 and artifact delivery.
 
-**Prerequisites** — `hybridclaw plugin install media-tools`, plus an OpenAI or
-Gemini key in the encrypted secret store, or a session model on OpenAI Codex or
+**Prerequisites** — `hybridclaw plugin install media-tools`, which ships this
+skill with the tool, plus an OpenAI or Gemini key in the encrypted secret store, or a session model on OpenAI Codex or
 Gemini.
 
 > 💡 **Tips & Tricks**

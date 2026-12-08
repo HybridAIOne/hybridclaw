@@ -473,6 +473,7 @@ function makeSessionCookie(
   return `__Host-hybridclaw_session=${signAuthPayload(
     {
       typ: 'session',
+      iat: Math.floor(Date.now() / 1000),
       exp: Math.floor(Date.now() / 1000) + 3600,
       ...payload,
     },
@@ -2557,6 +2558,7 @@ async function importFreshHealth(options?: {
   vi.doMock('../src/config/config.ts', () => ({
     CONTAINER_SANDBOX_MODE: 'container',
     DATA_DIR: dataDir,
+    DB_PATH: path.join(dataDir || makeTempDataDir(), 'hybridclaw.db'),
     GATEWAY_API_TOKEN:
       options?.gatewayApiToken ?? DEFAULT_TEST_GATEWAY_API_TOKEN,
     HEALTH_HOST: options?.healthHost || '127.0.0.1',
@@ -2868,7 +2870,8 @@ async function importFreshHealth(options?: {
     revokePublicationsForApp,
     verifyPublicationToken,
   }));
-  vi.doMock('../src/gateway/gateway-admin-tokens.js', () => ({
+  vi.doMock('../src/gateway/gateway-admin-tokens.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     createGatewayAdminToken,
     getGatewayAdminTokens,
     revokeGatewayAdminToken,
@@ -3186,6 +3189,8 @@ useCleanMocks({
     // Finish audit writes before resetting modules or removing their data home.
     await flushGatewayAudit?.();
     flushGatewayAudit = undefined;
+    const { closeDatabase } = await import('../src/memory/database.ts');
+    closeDatabase();
     if (ORIGINAL_HYBRIDCLAW_AUTH_SECRET === undefined) {
       delete process.env.HYBRIDCLAW_AUTH_SECRET;
     } else {
@@ -3599,7 +3604,7 @@ describe('gateway HTTP server', () => {
         cookie: makeSessionCookie(authSecret, {
           sessionId: 'admin-session-1',
           actor: 'admin-user',
-          role: 'admin.viewer',
+          actions: ['status.read'],
         }),
         host: 'example.test',
       },
@@ -7083,6 +7088,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7139,6 +7145,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7171,6 +7178,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7198,6 +7206,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7225,6 +7234,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7246,6 +7256,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7267,6 +7278,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7292,6 +7304,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7313,6 +7326,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -7334,6 +7348,7 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
+        typ: 'launch',
       },
       authSecret,
     );
@@ -11451,6 +11466,7 @@ describe('gateway HTTP server', () => {
     const socket = {
       write: vi.fn(),
       destroy: vi.fn(),
+      once: vi.fn(),
     };
 
     state.upgradeHandler?.(

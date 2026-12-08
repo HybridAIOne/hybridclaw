@@ -55,6 +55,7 @@ import {
   resolveTuiCommandLabel,
   shouldPrintTuiStartHint,
 } from './onboarding-tui-hint.js';
+import { discoverEnabledPlugins } from './plugins/plugin-discovery.js';
 import {
   isCodexModel,
   resolveModelProvider,
@@ -552,6 +553,10 @@ function resolveSpeechToTextOnboardingProvider(): SpeechToTextProvider | null {
     disabledSkills.has('speech.transcribe') &&
     disabledSkills.has('speech.detect-language')
   ) {
+    return null;
+  }
+  // The speech skills and `audio_transcribe` ship with media-tools.
+  if (!discoverEnabledPlugins(config).some((p) => p.id === 'media-tools')) {
     return null;
   }
   return provider;

@@ -4,6 +4,12 @@ vi.mock('@hybridaione/hybridclaw/plugin-sdk', () => ({}));
 
 import { createSendEmailToolHandler } from '../plugins/brevo-email/src/index.js';
 
+const relayReceipt = {
+  sent: true,
+  status: 'accepted_by_relay',
+  messageId: '<relay@example.com>',
+};
+
 test('send_email validates recipient fields before calling SMTP', async () => {
   const send = vi.fn();
   const handler = createSendEmailToolHandler(
@@ -52,7 +58,7 @@ test('send_email validates recipient fields before calling SMTP', async () => {
 });
 
 test('send_email trims and forwards validated recipients', async () => {
-  const send = vi.fn();
+  const send = vi.fn().mockResolvedValue(relayReceipt);
   const resolveSessionAgentId = vi.fn(() => 'writer');
   const handler = createSendEmailToolHandler(
     {
@@ -88,7 +94,7 @@ test('send_email trims and forwards validated recipients', async () => {
       },
     ),
   ).resolves.toEqual({
-    sent: true,
+    ...relayReceipt,
     from: '"Writer" <writer-handle@agent.hybridai.one>',
     to: 'friend@example.com',
     subject: 'Hello',
@@ -106,7 +112,7 @@ test('send_email trims and forwards validated recipients', async () => {
 });
 
 test('send_email forwards optional threading headers', async () => {
-  const send = vi.fn();
+  const send = vi.fn().mockResolvedValue(relayReceipt);
   const handler = createSendEmailToolHandler(
     {
       config: {
@@ -141,7 +147,7 @@ test('send_email forwards optional threading headers', async () => {
       },
     ),
   ).resolves.toEqual({
-    sent: true,
+    ...relayReceipt,
     from: 'writer-handle@agent.hybridai.one',
     to: 'friend@example.com',
     subject: 'Re: Hello',

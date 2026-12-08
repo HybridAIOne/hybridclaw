@@ -1185,3 +1185,48 @@ describe('plugin install', () => {
     ).rejects.toThrow('Invalid plugin id');
   });
 });
+
+test.each([
+  { target: 'outside', rejected: true },
+  { target: 'inside', rejected: false },
+])('install rejects a plugin skill symlink only when it leaves the plugin ($target)', async ({
+  target,
+  rejected,
+}) => {
+  const homeDir = makeTempDir('hybridclaw-plugin-home-');
+  const cwd = makeTempDir('hybridclaw-plugin-cwd-');
+  const sourceDir = path.join(cwd, 'demo-plugin');
+  writePluginDir(sourceDir);
+  const skillDir = path.join(sourceDir, 'skills', 'demo-skill');
+  fs.mkdirSync(skillDir, { recursive: true });
+  fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '---\nname: demo-skill\n---\n');
+  const outsideFile = path.join(cwd, 'host-secret.txt');
+  fs.writeFileSync(outsideFile, 'secret\n');
+  fs.symlinkSync(
+    target === 'outside' ? outsideFile : path.join(skillDir, 'SKILL.md'),
+    path.join(skillDir, 'linked.txt'),
+  );
+  const runtimeConfig = createRuntimeConfigState();
+
+  const { installPlugin } = await import('../src/plugins/plugin-install.js');
+  const install = installPlugin(sourceDir, {
+    homeDir,
+    cwd,
+    runCommand: vi.fn(),
+    approveDependencyInstall: true,
+    getRuntimeConfig: runtimeConfig.getRuntimeConfig,
+    updateRuntimeConfig: runtimeConfig.updateRuntimeConfig,
+  });
+
+  if (rejected) {
+    await expect(install).rejects.toThrow(/points outside the plugin/);
+  } else {
+    await install;
+    expect(
+      fs.readFileSync(
+        path.join(homeDir, 'plugins', 'demo-plugin', 'skills', 'demo-skill', 'linked.txt'),
+        'utf-8',
+      ),
+    ).toContain('demo-skill');
+  }
+});
