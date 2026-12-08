@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.46.1',
+  version: '0.47.0',
   highlights: [
-    'Upload MP4s for editing with ffmpeg',
-    'Send hosted uploads directly to the gateway',
-    'Open chat PDFs in a separate tab',
-    'More reliable Teams delivery reports',
+    'Choose a model pair for each Hy flavour',
+    'Load skills from enabled plugins',
+    'Enable Gmail sending from the console',
+    'Review agent email before sending',
   ],
 } as const;
 
