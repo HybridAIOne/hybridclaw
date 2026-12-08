@@ -283,8 +283,9 @@ export async function runScheduledTask(
 /**
  * A failed run tells its own delivery target in one line, so a quiet channel
  * never hides a broken job. A run refused for lack of credit says so once per
- * target instead (`out-of-credit.ts`). Best effort: the run's error is what
- * propagates.
+ * target instead (`out-of-credit.ts`). A stored task's run history tells its
+ * chat by name (`task-runs.ts`), so its run says nothing more. Best effort:
+ * the run's error is what propagates.
  */
 async function notifyRunFailure(
   error: Error,
@@ -305,6 +306,7 @@ async function notifyRunFailure(
     200,
   );
   const credit = outOfCredit(error);
+  if (!credit && request.taskRunId) return;
   const text = credit
     ? outOfCreditNotice(
         request.delivery.kind === 'webhook'
