@@ -36,6 +36,7 @@ import { normalizeNonNegativeInteger } from '../utils/number-normalization.js';
 import { readConversationHistoryRows } from './conversation-history-query.js';
 import { withMemoryDatabase } from './database.js';
 import { parseMessageApproval } from './message-approval.js';
+import { EXCLUDE_PENDING_REPLY_SQL } from './pending-turn.js';
 import { ensureSessionBranchesTable } from './schema/migrations.js';
 import { resolveSessionIdCompat } from './sessions.js';
 import { queryAll, queryOne } from './sqlite.js';
@@ -428,7 +429,7 @@ export function getLatestAssistantMessageId(sessionId: string): number | null {
   return row?.id ?? null;
 }
 
-/** One assistant reply, only when it belongs to the named session. */
+/** A stored reply in this session, visible after finalization or recovery. */
 export function getSessionAssistantMessage(
   sessionId: string,
   messageId: number,
@@ -458,13 +459,13 @@ export function getSessionAssistantMessage(
       routing_trace_json: string | null;
       created_at: string;
     },
-    [number, string]
+    [{ messageId: number; sessionId: string }]
   >(
     getMessageDatabase(),
     `SELECT id, session_id, agent_id, content, artifacts_json, source, email_draft_json, approval_json, routing_trace_json, created_at
-     FROM messages WHERE id = ? AND session_id = ? AND role = 'assistant'`,
-    messageId,
-    resolveSessionIdCompat(sessionId),
+     FROM messages WHERE id = @messageId AND session_id = @sessionId AND role = 'assistant'
+       AND ${EXCLUDE_PENDING_REPLY_SQL}`,
+    { messageId, sessionId: resolveSessionIdCompat(sessionId) },
   );
   if (!row) return null;
   return {
