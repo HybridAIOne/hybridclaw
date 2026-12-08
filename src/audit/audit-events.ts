@@ -4,6 +4,8 @@
  * consent. Unlike approval policy, this module records decisions, never grants
  * permission or controls whether an action executes.
  */
+
+import { truncateInline } from '@hybridclaw/shared/text';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { logger } from '../logger.js';
 import { logStructuredAuditEvent } from '../memory/audit.js';
@@ -12,13 +14,13 @@ import {
   redactSecretsDeep,
   URL_SECRET_QUERY_PARAM_RE,
 } from '../security/redact.js';
+import { skillImportOutcome } from '../skills/skill-import-outcome.js';
 import type { ToolExecution } from '../types/execution.js';
 import {
   type AuditEventPayload,
   appendAuditEvent,
   createAuditRunId,
-  parseJsonObject,
-  truncateAuditText,
+  readAuditPayload,
 } from './audit-trail.js';
 
 export interface RecordAuditEventInput {
@@ -56,7 +58,7 @@ export async function recordAuditEventStrict(
 }
 
 function summarizeToolResult(text: string): string {
-  return truncateAuditText(text, 280);
+  return truncateInline(text, 280);
 }
 
 function redactToolResult(text: string): string {
@@ -140,9 +142,24 @@ export function addressDomains(
 
 /** A turn's tool use for its `turn.end` event, so readers need not scan tool events. */
 export function turnToolSummary(
-  tools: readonly Pick<ToolExecution, 'name' | 'isError' | 'blocked'>[],
-): { toolCalls: number; failedToolCalls: number; toolNames: string[] } {
+  tools: readonly (Pick<ToolExecution, 'name' | 'isError' | 'blocked'> &
+    Partial<Pick<ToolExecution, 'arguments' | 'result'>>)[],
+) {
+  const skillOutcome = skillImportOutcome(
+    tools.flatMap((tool) =>
+      tool.name === 'bash' && tool.arguments
+        ? [
+            {
+              command: readAuditPayload(tool.arguments).command,
+              failed: tool.isError === true || tool.blocked === true,
+              result: tool.result || '',
+            },
+          ]
+        : [],
+    ),
+  );
   return {
+    ...(skillOutcome ? { skillImportOutcome: skillOutcome } : {}),
     toolCalls: tools.length,
     failedToolCalls: tools.filter(
       (tool) => tool.isError === true || tool.blocked === true,
@@ -177,7 +194,7 @@ export function emitToolExecutionAuditEvents(input: {
       (effectiveDecision === 'auto'
         ? 'allowed'
         : `approval:${effectiveDecision}`);
-    const argumentsObject = parseJsonObject(execution.arguments || '{}');
+    const argumentsObject = readAuditPayload(execution.arguments || '{}');
     const auditArguments = sanitizeAuditArguments(
       execution.name,
       argumentsObject,
@@ -419,8 +436,9 @@ export function emitToolExecutionAuditEvents(input: {
           ? { errorCode: execution.errorCode }
           : {}),
         blocked: Boolean(execution.blocked),
-        resultSummary: summarizeToolResult(execution.result || ''),
-        resultPreview: truncateAuditText(
+        // Same redacted text as the preview: the summary is hash-chained too.
+        resultSummary: summarizeToolResult(result),
+        resultPreview: truncateInline(
           result,
           toolResultsConfig?.maxChars ?? 4_000,
         ),

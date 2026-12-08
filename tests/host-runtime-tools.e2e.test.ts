@@ -609,7 +609,8 @@ describe.runIf(RUN)('host-sandbox runtime libraries outside the npm tarball', ()
       TURN_TIMEOUT_MS,
     );
 
-    test('web chat email uploads retain the media type and size limits', async () => {
+    // The 1 GiB size cap is the cache writer's (uploaded-media-cache.test.ts).
+    test('web chat email uploads retain the media type check', async () => {
       if (!gateway) throw new Error('gateway did not start');
       const unsupported = await upload(
         gateway,
@@ -619,15 +620,6 @@ describe.runIf(RUN)('host-sandbox runtime libraries outside the npm tarball', ()
       );
       expect(unsupported.status).toBe(415);
       await unsupported.arrayBuffer();
-
-      const oversized = await upload(
-        gateway,
-        'oversized.eml',
-        'message/rfc822',
-        Buffer.alloc(20 * 1024 * 1024 + 1),
-      );
-      expect(oversized.status).toBe(413);
-      await oversized.arrayBuffer();
     });
 
     test(

@@ -278,6 +278,8 @@ async function runAgentInner(
       'agent.approval_progress',
     ),
   });
+  // The turn is over: release text held back for a possible placeholder.
+  confidential.flushDeltas();
   if (workerOutput.tokenUsage !== undefined) {
     try {
       workerOutput.tokenUsage = validateTokenUsage(workerOutput.tokenUsage);

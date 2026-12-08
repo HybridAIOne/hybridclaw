@@ -249,9 +249,15 @@ export interface VerifiedDeviceHandoff extends VerifiedAuthTokenPayload {
   jti: string;
 }
 
+// Fail closed (2026-12-04, invariants audit M16): the session cookie is signed
+// with the same secret, so a launch token must say it is one; otherwise a
+// cookie traded in at /auth/callback renews itself forever. HybridAI signs
+// `"typ": "launch"`; untyped launch tokens from other issuers are refused.
+const LAUNCH_TOKEN_TYPE = 'launch';
+
 export function verifyLaunchToken(token: string): VerifiedAuthTokenPayload {
   const payload = requireVerifiedToken(token);
-  if (payload.typ === DEVICE_HANDOFF_TOKEN_TYPE) {
+  if (payload.typ !== LAUNCH_TOKEN_TYPE) {
     throw new Error('Invalid or expired auth token.');
   }
   return payload;
@@ -265,6 +271,40 @@ export function verifyDeviceHandoffToken(token: string): VerifiedDeviceHandoff {
     throw new Error('Invalid or expired auth token.');
   }
   return { ...payload, sub, jti };
+}
+
+// An upload grant is the only credential a browser on another origin sends to
+// `/api/media/upload`. Whoever holds the shared secret signs it for one person
+// and says how large that person's file may be. Its key is derived from the
+// secret, so no claim makes a grant pass as a launch token or a session.
+const MEDIA_UPLOAD_GRANT_KEY_LABEL = 'hybridclaw-media-upload-grant';
+
+export interface VerifiedMediaUploadGrant {
+  sub: string;
+  maxBytes: number;
+}
+
+export function verifyMediaUploadGrant(
+  token: string,
+): VerifiedMediaUploadGrant | null {
+  const secret = readSharedSecret();
+  if (!secret) return null;
+  const key = createHmac('sha256', secret)
+    .update(MEDIA_UPLOAD_GRANT_KEY_LABEL)
+    .digest('hex');
+  const payload = verifySignedToken(token, key);
+  if (!payload) return null;
+  const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
+  const maxBytes = payload.maxBytes;
+  if (
+    !sub ||
+    typeof maxBytes !== 'number' ||
+    !Number.isSafeInteger(maxBytes) ||
+    maxBytes < 1
+  ) {
+    return null;
+  }
+  return { sub, maxBytes };
 }
 
 function readHostedSession(req: IncomingMessage): {

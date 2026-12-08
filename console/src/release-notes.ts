@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.45.3',
+  version: '0.46.1',
   highlights: [
-    'Clearer browser takeover status',
-    'More reliable channel restarts',
-    'Cancel pending sign-ins',
-    'Recover unread chat turns',
+    'Upload MP4s for editing with ffmpeg',
+    'Send hosted uploads directly to the gateway',
+    'Open chat PDFs in a separate tab',
+    'More reliable Teams delivery reports',
   ],
 } as const;
 

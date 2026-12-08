@@ -16,6 +16,7 @@ import type {
 export interface ProcessRequestParams extends ExecutionDeadline {
   turnToolHistory: TurnToolHistory;
   sessionId: string;
+  promptCacheKey?: string;
   messages: ChatMessage[];
   apiKey: string;
   baseUrl: string;

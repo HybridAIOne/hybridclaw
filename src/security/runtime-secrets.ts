@@ -118,8 +118,10 @@ export function isRuntimeSecretKey(value: string): value is RuntimeSecretKey {
   return SECRET_KEYS.includes(value as RuntimeSecretKey);
 }
 
+// No trimming: " NAME " is not NAME, so it can neither be stored beside it
+// nor shadow it. Callers trim user input before they validate.
 export function isRuntimeSecretName(value: string): value is RuntimeSecretName {
-  return RUNTIME_SECRET_NAME_RE.test(String(value || '').trim());
+  return RUNTIME_SECRET_NAME_RE.test(String(value || ''));
 }
 
 export function isReservedNonSecretRuntimeName(value: string): boolean {
@@ -182,7 +184,9 @@ function isEncryptedSecretStore(value: unknown): value is EncryptedSecretStore {
   if (!isRecord(value.entries)) return false;
 
   for (const [secretKey, entry] of Object.entries(value.entries)) {
-    if (!isRuntimeSecretName(secretKey)) return false;
+    // Padded names from older stores keep the store readable; decryption
+    // skips them.
+    if (!isRuntimeSecretName(secretKey.trim())) return false;
     if (!isEncryptedSecretEntry(entry)) return false;
   }
 
@@ -424,6 +428,14 @@ function decryptEncryptedSecretStore(
   let lastDecryptError: Error | null = null;
   for (const [secretKey, entry] of Object.entries(store.entries)) {
     if (!entry) continue;
+    // A padded name could shadow its canonical twin; drop it (fail closed,
+    // owner call 2026-12-04), and the next write removes it from the file.
+    if (!isRuntimeSecretName(secretKey)) {
+      console.warn(
+        '[runtime-secrets] ignoring a stored secret whose name has surrounding whitespace',
+      );
+      continue;
+    }
     metadata[secretKey] = {
       createdAt:
         typeof entry.created_at === 'string' && entry.created_at.trim()

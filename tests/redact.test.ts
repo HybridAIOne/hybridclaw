@@ -320,3 +320,50 @@ test('redacts high-entropy random-looking strings without touching stable ids', 
     ),
   ).toBe('hash a3f5b9c7d1e2f4a6b8c0d2e4f6a8c0e2 should stay');
 });
+
+function encodeJsonDepth(doc: unknown, depth: number): string {
+  let text = JSON.stringify(doc);
+  for (let index = 0; index < depth; index += 1) {
+    text = JSON.stringify({ body: text });
+  }
+  return text;
+}
+
+test.each([
+  1, 2, 3,
+])('masks secret keys in JSON string-encoded %i times', (depth) => {
+  for (const key of ['password', 'api_key', 'apiKey', 'client_secret']) {
+    const value = 'correct horse "battery" staple placeholder';
+    const text = encodeJsonDepth({ id: 1, [key]: value, after: 'kept' }, depth);
+    const out = redactSecrets(text);
+    expect(out, key).not.toContain('battery');
+    expect(out, key).not.toContain('staple');
+    expect(out, key).toContain('kept');
+  }
+});
+
+test('keeps string-encoded JSON parseable after masking a secret value', () => {
+  const text = encodeJsonDepth({ password: 'test-placeholder-value-long' }, 1);
+  const inner = JSON.parse(JSON.parse(redactSecrets(text)).body);
+  expect(inner.password).not.toContain('placeholder');
+});
+
+test('masks an unterminated string-encoded secret value to the end of text', () => {
+  const text = '{"body":"{\\"token\\":\\"test-placeholder-tail-value';
+  expect(redactSecrets(text)).not.toContain('placeholder-tail');
+});
+
+test('masks an unquoted string-encoded secret value', () => {
+  expect(redactSecrets('{"body":"{\\"password\\":12345678}"}')).not.toContain(
+    '12345678',
+  );
+});
+
+test.each([
+  ['tab', '555\t123\t4567'],
+  ['newline', '555\n123\n4567'],
+  ['no-break space', '555\u00a0123\u00a04567'],
+])('redacts phone numbers separated by %s', (_label, phone) => {
+  // No other separator in the text, so only the phone guard decides.
+  expect(redactSecrets(`call:${phone}`)).toBe('call:***PHONE_REDACTED***');
+});

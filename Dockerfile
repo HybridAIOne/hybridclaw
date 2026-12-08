@@ -82,6 +82,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python-is-python3 \
       unzip \
       file \
+      ffmpeg \
       build-essential \
       procps \
       xauth \

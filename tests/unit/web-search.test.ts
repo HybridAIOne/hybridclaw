@@ -1,5 +1,5 @@
+import { buildSearxngSearchUrl } from '@hybridclaw/shared/provider-wire/web-search-parsers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildSearxngSearchUrl } from '../../container/src/searxng-client.js';
 import {
   buildProviderChain,
   clearWebSearchCache,

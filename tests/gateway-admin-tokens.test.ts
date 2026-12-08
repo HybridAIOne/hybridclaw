@@ -39,6 +39,7 @@ describe('gateway admin API tokens', () => {
     const { recordAuditEvent, registry, service } = await importAdminTokens();
 
     const response = service.createGatewayAdminToken({
+      minter: null,
       body: {
         label: 'OpenAI SDK',
         actions: ['openai.api'],
@@ -91,6 +92,7 @@ describe('gateway admin API tokens', () => {
     ).toEqual(['admin.tokens.read']);
     expect(() =>
       service.createGatewayAdminToken({
+        minter: null,
         body: { label: 'No claims' },
         audit: { actor: 'admin-user' },
       }),
@@ -141,6 +143,7 @@ describe('gateway admin API tokens', () => {
     const { service } = await importAdminTokens();
 
     const response = service.createGatewayAdminToken({
+      minter: null,
       body: { label: 'Main widget', agentIds: ['main', 'main'] },
       audit: { actor: 'admin-user' },
     });
@@ -155,6 +158,7 @@ describe('gateway admin API tokens', () => {
     const { service } = await importAdminTokens();
 
     const response = service.createGatewayAdminToken({
+      minter: null,
       body: { label: 'Nested', claims: { agentIds: ['main'] } },
       audit: {},
     });
@@ -169,6 +173,7 @@ describe('gateway admin API tokens', () => {
     const { service } = await importAdminTokens();
     const create = (body: Record<string, unknown>) => () =>
       service.createGatewayAdminToken({
+        minter: null,
         body: { label: 'scoped', ...body },
         audit: {},
       });

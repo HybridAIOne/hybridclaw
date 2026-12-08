@@ -12,7 +12,10 @@ import {
   formatSkillObservationRun,
 } from '../skills/skill-formatters.js';
 import { parseSkillImportArgs } from '../skills/skill-import-args.js';
-import { buildGuardWarningLines } from '../skills/skill-import-warnings.js';
+import {
+  buildGuardWarningLines,
+  importedSkillCatalogLine,
+} from '../skills/skill-import-output.js';
 import { resolveSkillInstallMode } from '../skills/skill-install-mode.js';
 import {
   loadAgentRegistry,
@@ -370,6 +373,7 @@ export async function handleSkillCommand(args: string[]): Promise<void> {
         `${result.action === 'upgrade' ? 'Upgraded' : 'Installed'} ${result.manifest.name} v${result.manifest.version} from ${result.resolvedSource}`,
       );
       console.log(`Installed to ${result.skillDir}`);
+      console.log(importedSkillCatalogLine(result));
       return;
     }
 
@@ -537,6 +541,7 @@ export async function handleSkillCommand(args: string[]): Promise<void> {
       `${result.replacedExisting ? 'Replaced' : 'Imported'} ${result.skillName} from ${result.resolvedSource}`,
     );
     console.log(`Installed to ${result.skillDir}`);
+    console.log(importedSkillCatalogLine(result));
     return;
   }
 

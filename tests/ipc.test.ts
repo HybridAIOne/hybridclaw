@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { decodeAuthenticatedInput } from '@hybridclaw/shared/ipc-input-auth';
+import { decodeAuthenticatedInput, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
 
 import { mockIpcWatcher } from './helpers/ipc-watcher.js';
@@ -120,6 +120,7 @@ test('writeInput omits auth material from IPC files', async () => {
   const decoded = decodeAuthenticatedInput(
     authSecret,
     fs.readFileSync(filePath, 'utf-8'),
+    IPC_MAC_PURPOSES.input,
   );
   expect(decoded.status).toBe('ok');
   if (decoded.status !== 'ok') throw new Error('expected authentic input');
@@ -223,6 +224,7 @@ test.each([
   const decoded = decodeAuthenticatedInput(
     'worker-secret',
     fs.readFileSync(filePath, 'utf-8'),
+    IPC_MAC_PURPOSES.input,
   );
   if (decoded.status !== 'ok') throw new Error('expected authentic input');
   const written = JSON.parse(decoded.body);

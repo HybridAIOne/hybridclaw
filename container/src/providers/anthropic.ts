@@ -5,6 +5,7 @@ import {
   stripAnthropicModelPrefix,
 } from '@hybridclaw/shared/anthropic-utils';
 import { isDynamicContextMessageText } from '@hybridclaw/shared/dynamic-context';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import { chatContentText } from '@hybridclaw/shared/message-text';
 import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { readServerSentEvents } from '@hybridclaw/shared/provider-wire/server-sent-events';
@@ -742,17 +743,6 @@ function adaptAnthropicResponse(
   };
 }
 
-function parseJsonObject(value: string): Record<string, unknown> {
-  const trimmed = String(value || '').trim();
-  if (!trimmed) return {};
-  try {
-    const parsed = JSON.parse(trimmed) as unknown;
-    return isRecord(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
 function buildStreamResponse(params: {
   id: string;
   model: string;
@@ -787,7 +777,7 @@ function buildStreamResponse(params: {
             type: 'tool_use',
             id: block.id,
             name: block.name,
-            input: parseJsonObject(block.inputJson),
+            input: parseJsonObject(block.inputJson) ?? {},
           };
         }),
     },

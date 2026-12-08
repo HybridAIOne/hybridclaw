@@ -2,7 +2,12 @@
  * Confidential placeholders cover replayed tool arguments and provider-native
  * text/input copies as well as chat text. Signed reasoning stays opaque;
  * this filter does not authorize tool execution or alter approval policy.
+ * Invariants: structured tool input is masked through its decoded values and
+ * stays parseable; `rehydrate(dehydrate(x))` is `x`; streamed deltas add up to
+ * the rehydrated final text once `flushDeltas()` runs at the end of the turn.
  */
+
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import { recordAuditEvent } from '../audit/audit-events.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import {
@@ -10,6 +15,8 @@ import {
   type ConfidentialPlaceholderMap,
   createPlaceholderMap,
   dehydrateConfidential,
+  dehydrateConfidentialJson,
+  dehydrateConfidentialValue,
   rehydrateConfidentialWithStats,
 } from './confidential-redact.js';
 import {
@@ -39,7 +46,10 @@ export function setConfidentialRuleSetForTesting(
 }
 
 export function isConfidentialRedactionEnabled(): boolean {
-  if (process.env.HYBRIDCLAW_CONFIDENTIAL_DISABLE === '1') return false;
+  if (
+    parseBooleanWithDefault(process.env.HYBRIDCLAW_CONFIDENTIAL_DISABLE, false)
+  )
+    return false;
   if (!getRuntimeConfig().security.confidentialRedactionEnabled) return false;
   return getConfidentialRuleSet().rules.length > 0;
 }
@@ -187,11 +197,10 @@ function dehydrateContentField(
 }
 
 /**
- * Tool call arguments are stored as a JSON string. We dehydrate that
- * string directly — confidential placeholders use Unicode brackets
- * (`«CONF:…»`) that are valid inside JSON strings, so the result stays
- * parseable. `tool_calls[].function.arguments` would otherwise leak the
- * original term back to the model on every subsequent turn.
+ * Tool call arguments are a JSON string: they are masked through their
+ * decoded values, since a raw-text match misses `CORP\\jdoe` or `\u00fc`
+ * spellings and a pattern can cut through JSON syntax. Unmasked, they would
+ * leak the original term back to the model on every subsequent turn.
  */
 function dehydrateToolCalls(
   toolCalls: DehydrateMessageToolCall[],
@@ -207,7 +216,7 @@ function dehydrateToolCalls(
   const next = toolCalls.map((call) => {
     const args = call.function?.arguments;
     if (typeof args !== 'string' || args.length === 0) return call;
-    const dehydrated = dehydrateConfidential(args, ruleSet, mappings);
+    const dehydrated = dehydrateConfidentialJson(args, ruleSet, mappings);
     addConfidentialResult(stats, dehydrated);
     if (dehydrated.text === args) return call;
     mutated = true;
@@ -250,20 +259,19 @@ function dehydrateContent<T extends DehydrateMessageContent>(
 
   let nativeContentMutated = false;
   const nativeContent = message.anthropic_content?.map((block) => {
-    const raw =
-      block.type === 'text' && typeof block.text === 'string'
-        ? block.text
-        : block.type === 'tool_use'
-          ? JSON.stringify(block.input)
-          : undefined;
-    if (raw === undefined) return block;
-    const result = dehydrateConfidential(raw, ruleSet, mappings);
+    if (block.type === 'tool_use') {
+      const result = dehydrateConfidentialValue(block.input, ruleSet, mappings);
+      addConfidentialResult(stats, result);
+      if (!result.changed) return block;
+      nativeContentMutated = true;
+      return { ...block, input: result.value };
+    }
+    if (block.type !== 'text' || typeof block.text !== 'string') return block;
+    const result = dehydrateConfidential(block.text, ruleSet, mappings);
     addConfidentialResult(stats, result);
-    if (result.text === raw) return block;
+    if (result.text === block.text) return block;
     nativeContentMutated = true;
-    return block.type === 'text'
-      ? { ...block, text: result.text }
-      : { ...block, input: JSON.parse(result.text) };
+    return { ...block, text: result.text };
   });
   if (
     !contentResult.mutated &&
@@ -297,6 +305,8 @@ export interface ConfidentialRuntimeContext {
     callback: ((delta: string) => void) | undefined,
     surface?: string,
   ): ((delta: string) => void) | undefined;
+  /** Emit text every wrapped stream still holds back; call when the turn ends. */
+  flushDeltas(): void;
   /** Rehydrate every listed string field on an object (shallow). */
   rehydrateFields<T extends object>(
     value: T | null | undefined,
@@ -318,6 +328,7 @@ const NOOP_CONTEXT: ConfidentialRuntimeContext = {
   dehydrate: (messages) => messages,
   rehydrate: (text) => text || '',
   wrapDelta: (callback) => callback,
+  flushDeltas: () => {},
   rehydrateFields: (value) => value,
   wrapEvent: (callback) => callback,
 };
@@ -357,14 +368,33 @@ function makeStreamingDeltaWrapper(
   audit: ConfidentialRuntimeAuditOptions | undefined,
   rulesSource: string | null,
   surface: string,
-): (delta: string) => void {
+): { push: (delta: string) => void; flush: () => void } {
   // A placeholder may straddle two delta chunks — e.g. one delta ends
   // with `«CONF:CLIENT_` and the next begins with `001»`. If we
   // rehydrated each delta independently the user would see broken
   // halves. We hold back any characters from the latest unmatched `«`
   // so the placeholder is only emitted once it is whole.
   let pending = '';
-  return (delta: string) => {
+  const emit = (ready: string) => {
+    const result = rehydrateConfidentialWithStats(ready, mappings);
+    const stats = createRuntimeStats();
+    addConfidentialResult(stats, result);
+    emitConfidentialAuditEvent({
+      audit,
+      type: 'secret.rehydrated',
+      surface,
+      stats,
+      rulesSource,
+    });
+    callback(result.text);
+  };
+  const flush = () => {
+    if (!pending) return;
+    const ready = pending;
+    pending = '';
+    emit(ready);
+  };
+  const push = (delta: string) => {
     pending += delta;
     const lastOpen = pending.lastIndexOf('«');
     let flushUpTo: number;
@@ -385,25 +415,18 @@ function makeStreamingDeltaWrapper(
     if (flushUpTo === 0) return;
     const ready = pending.slice(0, flushUpTo);
     pending = pending.slice(flushUpTo);
-    const result = rehydrateConfidentialWithStats(ready, mappings);
-    const stats = createRuntimeStats();
-    addConfidentialResult(stats, result);
-    emitConfidentialAuditEvent({
-      audit,
-      type: 'secret.rehydrated',
-      surface,
-      stats,
-      rulesSource,
-    });
-    callback(result.text);
+    emit(ready);
   };
+  return { push, flush };
 }
 
 export function createConfidentialRuntimeContext(
   ruleSetOverride?: ConfidentialRuleSet,
   options: ConfidentialRuntimeOptions = {},
 ): ConfidentialRuntimeContext {
-  if (process.env.HYBRIDCLAW_CONFIDENTIAL_DISABLE === '1') {
+  if (
+    parseBooleanWithDefault(process.env.HYBRIDCLAW_CONFIDENTIAL_DISABLE, false)
+  ) {
     return NOOP_CONTEXT;
   }
   if (
@@ -419,6 +442,7 @@ export function createConfidentialRuntimeContext(
   const mappings = createPlaceholderMap();
   const audit = options.audit;
   const rulesSource = ruleSet.sourcePath;
+  const streamFlushes: Array<() => void> = [];
 
   function rehydrateFields<T extends object>(
     value: T | null | undefined,
@@ -483,13 +507,18 @@ export function createConfidentialRuntimeContext(
     },
     wrapDelta(callback, surface = DEFAULT_DELTA_SURFACE) {
       if (!callback) return callback;
-      return makeStreamingDeltaWrapper(
+      const stream = makeStreamingDeltaWrapper(
         callback,
         mappings,
         audit,
         rulesSource,
         surface,
       );
+      streamFlushes.push(stream.flush);
+      return stream.push;
+    },
+    flushDeltas() {
+      for (const flush of streamFlushes) flush();
     },
     rehydrateFields,
     wrapEvent(callback, fields, surface = DEFAULT_EVENT_SURFACE) {

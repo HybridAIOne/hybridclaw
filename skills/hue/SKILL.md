@@ -12,6 +12,14 @@ config_variables:
     scope: "Local Hue Bridge HTTPS base URL used in gateway http_request URLs"
     how_to_obtain: "Find the bridge IP through the Hue app, router DHCP table, mDNS, or discovery.meethue.com, then store it in chat with `/env set HUE_BRIDGE_HOST \"https://<bridge-ip>\"`."
 credentials:
+  - id: hue-bridge-certificate
+    kind: api_key
+    required: false
+    secret_ref:
+      source: store
+      id: HUE_BRIDGE_CERTIFICATE_SHA256
+    scope: "SHA-256 certificate fingerprint required by the local Hue Bridge connection"
+    how_to_obtain: "Verify the bridge certificate on a trusted local setup, then store its SHA-256 fingerprint in browser admin at /admin/credentials?tab=secrets, with `/secret set HUE_BRIDGE_CERTIFICATE_SHA256 <fingerprint>` in chat, or `hybridclaw secret set HUE_BRIDGE_CERTIFICATE_SHA256 <fingerprint>` in a local terminal."
   - id: hue-application-key
     kind: api_key
     required: true
@@ -122,9 +130,9 @@ bridge access is unavailable.
 6. Never paste the Hue application key, OAuth client secret, or remote token
    into chat. The helper emits `secretHeaders` or `<secret:...>` placeholders
    for gateway-side resolution.
-7. Hue Bridge certificates are self-signed by default. The helper marks local
-   bridge HTTPS requests with a scoped `allowSelfSignedTls` flag for the
-   gateway `http_request` proxy. Do not use a blanket insecure TLS bypass.
+7. Local Hue requests use the fingerprint in `HUE_BRIDGE_CERTIFICATE_SHA256`
+   to verify the bridge certificate. Enroll that fingerprint from a trusted
+   local setup before running `bridge status` or `bridge link`.
 8. If a live call returns `401` or `unauthorized_user`, stop after that first
    failed call and re-link the bridge with the link-button flow.
 9. In chat sessions, do not diagnose Hue runtime config by running
@@ -171,12 +179,9 @@ bridge access is unavailable.
    bug instead of adding another rule. Do not edit policy by hand, do not add
    broad bridge rules, and do not tell the operator a gateway restart is
    required; workspace network policy is read per request.
-17. If a local Hue request fails with a certificate verification or
-   self-signed TLS error, do not ask for `HUE_BRIDGE_HOST` again, do not suggest
-   plain HTTP on port 80, and do not invent a URL auth route or workspace
-   policy setting for TLS. Re-run the exact helper-emitted `httpRequest` with
-   `allowSelfSignedTls: true`; if that field is absent, rebuild the request with
-   `skills/hue/hue.cjs`.
+17. On a certificate mismatch, ask the operator to verify the bridge and
+   update `HUE_BRIDGE_CERTIFICATE_SHA256` through a trusted local setup. Keep
+   the previous pin until they independently confirm the replacement.
 
 ## Command Contract
 
@@ -268,6 +273,7 @@ In chat:
 
 ```text
 /env set HUE_BRIDGE_HOST "https://<bridge-ip>"
+/secret set HUE_BRIDGE_CERTIFICATE_SHA256 <verified-fingerprint>
 node skills/hue/hue.cjs --format json bridge status
 node skills/hue/hue.cjs --format json bridge link --app-name hybridclaw --instance-name lab
 ```
@@ -276,6 +282,7 @@ From a local terminal:
 
 ```bash
 hybridclaw env set HUE_BRIDGE_HOST "https://<bridge-ip>"
+hybridclaw secret set HUE_BRIDGE_CERTIFICATE_SHA256 <verified-fingerprint>
 node skills/hue/hue.cjs --format json bridge status
 node skills/hue/hue.cjs --format json bridge link --app-name hybridclaw --instance-name lab
 ```
@@ -334,11 +341,9 @@ is rejected.
 - If policy denial persists despite a matching managed LAN setting, report the
   helper-emitted host, method, and path. Do not substitute Remote API results
   unless the operator asks for off-LAN fallback.
-- On certificate verification or self-signed TLS failures for local Hue HTTPS,
-  explain that the request must include the helper's `allowSelfSignedTls: true`
-  field and retry once with the helper-emitted request. Do not ask whether the
-  bridge supports plain HTTP, do not ask for the bridge host again, and do not
-  claim a gateway TLS route or workspace policy is required.
+- On a missing or mismatched certificate pin, report
+  `HUE_BRIDGE_CERTIFICATE_SHA256` and ask the operator to confirm the bridge
+  certificate on their trusted local network before changing the pin.
 - On missing Hue configuration, report exactly which configured names are
   present and which are missing. If the gateway says `Stored secret
   HUE_APPLICATION_KEY is not set`, do not say `HUE_BRIDGE_HOST` is unknown or

@@ -18,6 +18,7 @@ import {
   isAudioMediaItem,
   isImageMediaItem,
 } from '@hybridclaw/shared/media-kind';
+import { truncateInline } from '@hybridclaw/shared/text';
 import {
   currentDateStampInTimezone,
   extractUserTimezone,
@@ -530,7 +531,6 @@ import {
   plainCommand,
 } from './gateway-command-results.js';
 import {
-  abbreviateForUser,
   formatCompactNumber,
   formatPercent,
   formatPerformanceTokensPerSecond,
@@ -2864,7 +2864,7 @@ function readInspectionFilePreview(filePath: string): {
       exists: true,
       chars: content.length,
       preview: content
-        ? abbreviateForUser(content, MEMORY_INSPECT_FILE_PREVIEW_MAX_CHARS)
+        ? truncateInline(content, MEMORY_INSPECT_FILE_PREVIEW_MAX_CHARS)
         : '(empty)',
     };
   } catch {
@@ -2882,7 +2882,7 @@ function formatMemoryInspectMessage(message: {
 }): string {
   return `- ${String(message.role || 'unknown')
     .trim()
-    .toLowerCase()}: ${abbreviateForUser(
+    .toLowerCase()}: ${truncateInline(
     String(message.content || ''),
     MEMORY_INSPECT_MESSAGE_PREVIEW_MAX_CHARS,
   )}`;
@@ -2897,7 +2897,7 @@ function formatMemoryInspectSemanticEntry(entry: {
 }): string {
   return `- [${entry.id}] ${entry.source}/${entry.scope} ${Math.round(
     Math.max(0, Math.min(1, entry.confidence)) * 100,
-  )}%: ${abbreviateForUser(
+  )}%: ${truncateInline(
     entry.content,
     MEMORY_INSPECT_SEMANTIC_PREVIEW_MAX_CHARS,
   )}`;
@@ -2910,7 +2910,7 @@ function formatMemoryInspectCanonicalEntry(entry: {
 }): string {
   return `- ${String(entry.role || 'unknown')
     .trim()
-    .toLowerCase()} [${entry.session_id}]: ${abbreviateForUser(
+    .toLowerCase()} [${entry.session_id}]: ${truncateInline(
     entry.content,
     MEMORY_INSPECT_MESSAGE_PREVIEW_MAX_CHARS,
   )}`;
@@ -3010,7 +3010,7 @@ function buildMemoryInspectReport(params: { session: Session }): string {
     `Last memory flush: ${formatInspectionTimestamp(targetSession.memory_flush_at)}`,
     `Preview: ${
       summaryText
-        ? abbreviateForUser(summaryText, MEMORY_INSPECT_FILE_PREVIEW_MAX_CHARS)
+        ? truncateInline(summaryText, MEMORY_INSPECT_FILE_PREVIEW_MAX_CHARS)
         : '(none)'
     }`,
     '',
@@ -3026,7 +3026,7 @@ function buildMemoryInspectReport(params: { session: Session }): string {
     `Prompt-time summary present: ${canonicalContext.summary ? 'yes' : 'no'}`,
     `Summary preview: ${
       canonicalContext.summary
-        ? abbreviateForUser(
+        ? truncateInline(
             canonicalContext.summary,
             MEMORY_INSPECT_FILE_PREVIEW_MAX_CHARS,
           )
@@ -3047,7 +3047,7 @@ function formatMemoryQueryCitation(
 ): string {
   return `- ${citation.ref} -> memory ${citation.memoryId} (${Math.round(
     Math.max(0, Math.min(1, citation.confidence)) * 100,
-  )}%): ${abbreviateForUser(
+  )}%): ${truncateInline(
     memory?.content || citation.content,
     MEMORY_INSPECT_SEMANTIC_PREVIEW_MAX_CHARS,
   )}`;
@@ -12166,6 +12166,9 @@ export async function handleGatewayCommand(
       }
 
       case 'schedule':
+        // `add --model` checks the model against the catalog, which a fresh gateway has not read yet.
+        if (req.args.includes('--model'))
+          await refreshAvailableModelCatalogs({ includeHybridAI: true });
         return handleScheduleCommand(req, session);
 
       case 'todo':

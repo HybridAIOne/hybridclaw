@@ -7,8 +7,7 @@ import { afterEach, expect, test } from 'vitest';
 
 import {
   encodeAuthenticatedInput,
-  generateIpcAuthSecret,
-} from '@hybridclaw/shared/ipc-input-auth';
+  generateIpcAuthSecret, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
 import type {
   ChatMessage,
@@ -124,6 +123,7 @@ async function startAgent(reply: ModelReply) {
       encodeAuthenticatedInput(
         ipcAuthSecret,
         JSON.stringify(input(requestId, content)),
+        IPC_MAC_PURPOSES.input,
       ),
     );
   const startFirst = (requestId: string, content: string) =>

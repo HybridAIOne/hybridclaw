@@ -200,3 +200,64 @@ test('buildConversationContext reports a truncated history fetch', async () => {
     'beyond the loaded history window',
   );
 });
+
+test('a supplied ClawHub listing retains dialogue and recent tool context on a large model', async () => {
+  const agentId = 'import-test';
+  await createWorkspace(agentId);
+  const { buildConversationContext } = await import(
+    '../src/agent/conversation.js'
+  );
+  const { getModelCatalogMetadata } = await import(
+    '../src/providers/model-catalog.js'
+  );
+  const metadata = getModelCatalogMetadata('test');
+  vi.mocked(getModelCatalogMetadata).mockReturnValue({
+    ...metadata,
+    contextWindow: 1_000_000,
+  });
+  try {
+    const history = Array.from({ length: 24 }, (_, index) => {
+      const [answer, question] = makeTurn(index, 20);
+      return [
+        answer,
+        {
+          ...question,
+          dynamic_context: `<context>\nDate (UTC): example\n</context>\n\n${'old context '.repeat(1200)}`,
+        },
+      ];
+    }).flat();
+    const params = {
+      agentId,
+      history,
+      runtimeInfo: { model: 'test', workspacePath: '/workspace/example' },
+    };
+    const ordinary = buildConversationContext({
+      ...params,
+      currentUserContent: 'Continue our work',
+    });
+    const linked = buildConversationContext({
+      ...params,
+      currentUserContent:
+        'installiere diesen skill https://clawhub.ai/example/skills/weather',
+    });
+    expect(ordinary.historyStats.droppedCount).toBe(0);
+    expect(linked.historyStats.compactedTurns).toBeGreaterThan(0);
+    expect(linked.historyStats.includedTokens).toBeLessThan(
+      ordinary.historyStats.includedTokens / 2,
+    );
+    expect(linked.historyStats.droppedTurns).toBe(0);
+    for (const { content } of history)
+      expect(
+        linked.messages.some((message) => message.content === content),
+      ).toBe(true);
+    expect(
+      linked.messages.some(
+        (message) =>
+          typeof message.content === 'string' &&
+          message.content.includes('old context '.repeat(1200)),
+      ),
+    ).toBe(true);
+  } finally {
+    vi.mocked(getModelCatalogMetadata).mockReturnValue(metadata);
+  }
+});

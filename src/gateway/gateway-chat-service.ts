@@ -8,6 +8,7 @@
  */
 
 import path from 'node:path';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import { createA2AEnvelope } from '../a2a/envelope.js';
 import {
@@ -160,7 +161,6 @@ import {
   readCacheTokenUsage,
 } from '../usage/token-usage-buffer.js';
 import { recordWorkerAuxiliaryUsage } from '../usage/worker-model-usage.js';
-import { parseJsonObject } from '../utils/json-object.js';
 import {
   ensureBootstrapFiles,
   readUserTimezone,
@@ -2023,6 +2023,9 @@ async function handleGatewayMessageInner(
       historyMessagesIncluded: historyStats.includedCount,
       historyMessagesDropped: historyStats.droppedCount,
       historyTurnsDropped: historyStats.droppedTurns,
+      ...(historyStats.compactedTurns
+        ? { historyTurnsWithReducedReplay: historyStats.compactedTurns }
+        : {}),
       historyTokensOriginal: historyStats.originalTokens,
       historyTokensIncluded: historyStats.includedTokens,
       historyTokensDropped: historyStats.droppedTokens,
@@ -2311,6 +2314,7 @@ async function handleGatewayMessageInner(
     }) =>
       runAgent({
         sessionId: req.executionSessionId || req.sessionId,
+        ...(req.promptCacheKey ? { promptCacheKey: req.promptCacheKey } : {}),
         runId,
         messages,
         chatbotId: params.chatbotId,

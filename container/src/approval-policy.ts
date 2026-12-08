@@ -30,6 +30,7 @@ import {
   serializeApprovalTrustStore,
 } from '@hybridclaw/shared/approval-rules';
 import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import type { BoostAnswer } from '@hybridclaw/shared/boost-offer';
 import { isAllowedHostlessBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
 import {
@@ -39,6 +40,7 @@ import {
   readBrowserStealthPolicyStateFromDocument,
 } from '@hybridclaw/shared/browser-stealth-policy';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import type { ClassifierMiddlewareSkill } from '@hybridclaw/shared/middleware-contract';
 import { applyClassifierMiddlewareSync } from '@hybridclaw/shared/middleware-runner';
 import type {
@@ -105,7 +107,7 @@ import {
 } from './bash-read-only.js';
 import { findFetchedCode } from './bash-remote-code.js';
 import { runsScript } from './bash-script-run.js';
-import { hasBashWriteIntent } from './bash-write-intent.js';
+import { hasBashWriteIntent, writesSkillState } from './bash-write-intent.js';
 import {
   type BehaviorAnomalyInput,
   BehaviorAnomalyReranker,
@@ -532,6 +534,14 @@ export const DEFAULT_POLICY: ApprovalPolicyConfig = {
   },
 };
 
+// Every workspace is seeded with a policy.yaml that repeats the default path
+// rule, so the OS-file exemption matches that rule by value, not identity.
+const DEFAULT_PINNED_PATH_RULES = new Set(
+  DEFAULT_POLICY.pinnedRed.flatMap((rule) =>
+    rule.paths ? [rule.paths.join('\0')] : [],
+  ),
+);
+
 const CRITICAL_BASH_RE =
   /\b(sudo|mkfs(?:\.[a-z0-9_+-]+)?|shutdown|reboot|poweroff)\b|:\(\)\s*\{.*\};\s*:|\bchmod\s+777\b/i;
 const FORCE_PUSH_RE = /\bgit\s+push\s+--force(?:-with-lease)?\b/i;
@@ -595,27 +605,6 @@ function formatStakesReasoning(score: StakesScore): string {
       ? score.reasons.join('; ')
       : 'no classifier reasons reported';
   return `${score.level} stakes via ${score.classifier} (score ${score.score}, confidence ${score.confidence}): ${reasons}`;
-}
-
-function parseJsonObject(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    // ignore
-  }
-  return {};
-}
-
-function normalizeBooleanValue(raw: unknown, fallback: boolean): boolean {
-  if (typeof raw === 'boolean') return raw;
-  if (typeof raw !== 'string') return fallback;
-  const normalized = raw.trim().toLowerCase();
-  if (normalized === 'true') return true;
-  if (normalized === 'false') return false;
-  return fallback;
 }
 
 function normalizeIntegerValue(raw: unknown, fallback: number): number {
@@ -848,7 +837,7 @@ export function parsePolicyYaml(raw: string): Partial<ApprovalPolicyConfig> {
     })),
     networkPresets: [...networkState.presets],
     browserStealthRules: browserStealthState.rules,
-    workspaceFence: normalizeBooleanValue(
+    workspaceFence: parseBooleanWithDefault(
       approval.workspace_fence,
       DEFAULT_POLICY.workspaceFence,
     ),
@@ -866,16 +855,16 @@ export function parsePolicyYaml(raw: string): Partial<ApprovalPolicyConfig> {
         DEFAULT_POLICY.approvalTimeoutSecs,
       ),
     ),
-    implicitDelayEnabled: normalizeBooleanValue(
+    implicitDelayEnabled: parseBooleanWithDefault(
       approval.implicit_delay_enabled,
       DEFAULT_POLICY.implicitDelayEnabled,
     ),
     audit: {
-      logAllRed: normalizeBooleanValue(
+      logAllRed: parseBooleanWithDefault(
         audit.log_all_red,
         DEFAULT_POLICY.audit.logAllRed,
       ),
-      logDenials: normalizeBooleanValue(
+      logDenials: parseBooleanWithDefault(
         audit.log_denials,
         DEFAULT_POLICY.audit.logDenials,
       ),
@@ -2594,7 +2583,7 @@ export class TrustedAgentApprovalRuntime {
     }
     const context: ToolCallContext = {
       params,
-      args: parseJsonObject(params.argsJson),
+      args: parseJsonObject(params.argsJson) ?? {},
       policy: this.loadedPolicy,
       outOfBoundByAutonomy: false,
       escalationTarget: normalizeEscalationTarget(params.escalationTarget),
@@ -3773,6 +3762,7 @@ export class TrustedAgentApprovalRuntime {
       DELETE_RE.test(inspectionSurface) || commandsRun.some(deletesFiles);
     const writeIntent =
       opaqueWriteIntent ||
+      commandsRun.some(writesSkillState) ||
       deletes ||
       parsedWrites.length > 0 ||
       fetchedCode.writeIntent ||
@@ -4166,8 +4156,9 @@ export class TrustedAgentApprovalRuntime {
         }
       }
       if (Array.isArray(rule.paths) && rule.paths.length > 0) {
-        for (const pathHint of this.loadedPolicy.pinnedRed ===
-        DEFAULT_POLICY.pinnedRed
+        for (const pathHint of DEFAULT_PINNED_PATH_RULES.has(
+          rule.paths.join('\0'),
+        )
           ? defaultPathHints
           : input.pathHints) {
           if (

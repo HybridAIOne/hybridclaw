@@ -1,4 +1,5 @@
 import readline from 'node:readline/promises';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import {
   getPluginChannelName,
@@ -63,7 +64,6 @@ import {
 } from '../security/runtime-secrets.js';
 import { normalizePhoneNumber } from '../utils/phone-number.js';
 import { promptForSecretInput } from '../utils/secret-prompt.js';
-import { sleep } from '../utils/sleep.js';
 import { asRecord } from '../utils/type-guards.js';
 import { loadAgentRegistry, normalizeArgs, parseValueFlag } from './common.js';
 import { isHelpRequest, printChannelsUsage } from './help.js';

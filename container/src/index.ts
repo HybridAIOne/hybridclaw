@@ -20,6 +20,7 @@ import { normalizeLocalContextMode } from '@hybridclaw/shared/local-tool-config'
 import { chatContentText } from '@hybridclaw/shared/message-text';
 import { shouldOfferMessageTool } from '@hybridclaw/shared/message-tool-channels';
 import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
+import { sleep } from '@hybridclaw/shared/sleep';
 import {
   collapseSystemMessages,
   mergeSystemMessage,
@@ -444,10 +445,6 @@ function injectSkillCacheHint(messages: ChatMessage[]): ChatMessage[] {
     ].join('\n'),
     'last',
   );
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function emitStreamDelta(delta: string): void {
@@ -942,6 +939,7 @@ async function callModelWithRetry(
 ): Promise<ChatCompletionResponse> {
   const {
     sessionId,
+    promptCacheKey,
     provider,
     providerMethod,
     baseUrl,
@@ -996,6 +994,7 @@ async function callModelWithRetry(
               executionDeadlineAtMs: params.executionDeadlineAtMs,
               providerMethod,
               sessionId,
+              promptCacheKey,
               baseUrl,
               apiKey,
               model,
@@ -1037,6 +1036,7 @@ async function callModelWithRetry(
               executionDeadlineAtMs: params.executionDeadlineAtMs,
               providerMethod,
               sessionId,
+              promptCacheKey,
               baseUrl,
               apiKey,
               model,
@@ -1062,6 +1062,7 @@ async function callModelWithRetry(
             executionDeadlineAtMs: params.executionDeadlineAtMs,
             providerMethod,
             sessionId,
+            promptCacheKey,
             baseUrl,
             apiKey,
             model,
@@ -1181,6 +1182,7 @@ async function processRequestInner(
 ): Promise<ContainerOutput> {
   const {
     sessionId,
+    promptCacheKey,
     messages,
     apiKey,
     baseUrl,
@@ -1643,6 +1645,7 @@ async function processRequestInner(
     try {
       response = await callHybridAIWithRetry({
         sessionId,
+        promptCacheKey,
         executionDeadlineAtMs: params.executionDeadlineAtMs,
         provider,
         providerMethod,
@@ -2594,6 +2597,7 @@ async function main(): Promise<void> {
     firstOutput = await processRequestWithMediaFallback(firstInput.messages, {
       turnToolHistory: firstTurnHistory,
       sessionId: firstInput.sessionId,
+      promptCacheKey: firstInput.promptCacheKey,
       messages: firstMessagesForRequest,
       apiKey: storedApiKey,
       baseUrl: firstInput.baseUrl,
@@ -2796,6 +2800,7 @@ async function main(): Promise<void> {
     const output = await processRequestWithMediaFallback(input.messages, {
       turnToolHistory: requestTurnHistory,
       sessionId: input.sessionId,
+      promptCacheKey: input.promptCacheKey,
       messages: messagesForRequestWithSkillCache,
       apiKey,
       baseUrl: input.baseUrl,

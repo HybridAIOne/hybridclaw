@@ -541,6 +541,7 @@ describe.skipIf(!RUN)('admin console against a live gateway', () => {
         sub: 'operator@example.com',
         actions,
         exp: Math.floor(Date.now() / 1000) + 600,
+        typ: 'launch',
       })}`;
       const signature = createHmac('sha256', AUTH_SECRET)
         .update(unsigned)

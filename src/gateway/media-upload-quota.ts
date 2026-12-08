@@ -74,7 +74,8 @@ export class SlidingWindowByteQuota {
 }
 
 export const GATEWAY_MEDIA_UPLOAD_QUOTA_WINDOW_MS = 5 * 60 * 1_000;
-export const GATEWAY_MEDIA_UPLOAD_QUOTA_MAX_BYTES = 100 * 1024 * 1024;
+// One full-size upload per window.
+export const GATEWAY_MEDIA_UPLOAD_QUOTA_MAX_BYTES = 1024 * 1024 * 1024;
 
 const gatewayMediaUploadQuota = new SlidingWindowByteQuota(
   GATEWAY_MEDIA_UPLOAD_QUOTA_WINDOW_MS,

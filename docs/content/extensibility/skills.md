@@ -508,12 +508,14 @@ Operator surfaces:
 
 ## Community Skill Imports
 
+Use the listing URL as supplied to select its publisher. The importer pins the download to the registry release and fills a missing manifest version from that release in the installed copy. The install and import commands report whether that copy is enabled in the runtime catalog.
+
 Community skills install into `~/.hybridclaw/skills`. Supported import sources
 are:
 
 - `official/<skill-name>` for packaged community skills shipped with HybridClaw
 - `skills-sh/<owner>/<repo>/<skill>`
-- `clawhub/<skill-slug>`
+- A ClawHub listing URL (`https://clawhub.ai/<owner>/skills/<slug>`), `clawhub/@<owner>/<slug>`, or an unambiguous `clawhub/<slug>`
 - `lobehub/<agent-id>`
 - `claude-marketplace/<skill>[@<marketplace>]`
 - `claude-marketplace/<plugin>/<skill>[@<marketplace>]`
@@ -528,7 +530,7 @@ Examples:
 
 - `hybridclaw skill import official/himalaya`
 - `hybridclaw skill import skills-sh/anthropics/skills/brand-guidelines`
-- `hybridclaw skill import clawhub/brand-voice`
+- `hybridclaw skill import https://clawhub.ai/steipete/skills/weather`
 - `hybridclaw skill import lobehub/github-issue-helper`
 - `hybridclaw skill import claude-marketplace/brand-guidelines@anthropic-agent-skills`
 - `hybridclaw skill import well-known:https://mintlify.com/docs`

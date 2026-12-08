@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { safeExtractZip } from '../agents/claw-security.js';
 import { logger } from '../logger.js';
-import { sleep } from '../utils/sleep.js';
+import { isRecord } from '../utils/type-guards.js';
+import type { ClawHubSkillImportSource } from './clawhub-source.js';
 import { SkillImportError } from './skill-errors.js';
 import {
   assertSafeRelativePath,
@@ -14,6 +16,7 @@ import {
   readResponseBytesWithinImportBudget,
   writeImportedFile,
 } from './skill-import-commons.js';
+import { applyRegistrySkillVersion } from './skill-manifest.js';
 import {
   type GitHubSkillImportSource,
   populateFromGitHubSource,
@@ -102,12 +105,6 @@ export interface WellKnownSkillImportSource {
   displaySource: string;
   baseUrl: string;
   explicitSkillName: string | null;
-}
-
-export interface ClawHubSkillImportSource {
-  kind: 'clawhub';
-  displaySource: string;
-  slug: string;
 }
 
 export interface LobeHubSkillImportSource {
@@ -423,15 +420,34 @@ async function populateFromClawHubSource(
   source: ClawHubSkillImportSource,
   targetDir: string,
 ): Promise<string> {
-  const detail = await fetchJson<unknown>(
-    fetchImpl,
+  const lookup = new URL(
     `${CLAWHUB_API_BASE_URL}/skills/${encodeURIComponent(source.slug)}`,
   );
-  const version = getClawHubLatestVersion(detail);
-  const archiveBytes = await downloadBytes(
+  if (source.owner) lookup.searchParams.set('ownerHandle', source.owner);
+  const detail = await fetchJson<ClawHubSkillMetadata & { owner?: unknown }>(
     fetchImpl,
-    `${CLAWHUB_API_BASE_URL}/download?slug=${encodeURIComponent(source.slug)}&version=${encodeURIComponent(version)}`,
+    lookup.href,
   );
+  const owner = isRecord(detail.owner) ? ensureText(detail.owner.handle) : '';
+  if (
+    source.owner &&
+    (owner.toLowerCase() !== source.owner.toLowerCase() ||
+      !isRecord(detail.skill) ||
+      detail.skill.slug !== source.slug)
+  ) {
+    throw new SkillImportError(
+      'ClawHub metadata does not match the requested publisher and skill.',
+    );
+  }
+  const version = getClawHubLatestVersion(detail);
+  const download = new URL(`${CLAWHUB_API_BASE_URL}/download`);
+  download.searchParams.set('slug', source.slug);
+  download.searchParams.set('version', version);
+  if (owner) download.searchParams.set('ownerHandle', owner);
+  const archiveBytes = await downloadBytes(fetchImpl, download.href, {
+    fileCount: 0,
+    totalBytes: 0,
+  });
 
   const tempRoot = fs.mkdtempSync(
     path.join(os.tmpdir(), 'hybridclaw-clawhub-import-'),
@@ -442,11 +458,13 @@ async function populateFromClawHubSource(
     fs.writeFileSync(archivePath, Buffer.from(archiveBytes));
     await safeExtractZip(archivePath, targetDir);
     flattenSingleSkillRoot(targetDir);
+    const manifest = resolveSkillManifestPath(targetDir);
+    if (manifest) applyRegistrySkillVersion(manifest, version);
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
 
-  return `https://clawhub.ai/skills/${source.slug}`;
+  return `https://clawhub.ai/${owner ? `${encodeURIComponent(owner)}/` : ''}skills/${source.slug}`;
 }
 
 function convertLobeHubAgentToSkillMarkdown(

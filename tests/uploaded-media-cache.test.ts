@@ -226,3 +226,61 @@ test('createUploadedMediaContextItemFromStream removes partial files that exceed
     .flatMap((entry) => fs.readdirSync(path.join(cacheDir, entry.name)));
   expect(cachedFiles).toEqual([]);
 });
+
+test('past its size limit the cache drops its oldest files, never the one just written', async () => {
+  vi.resetModules();
+  const dataDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'hybridclaw-uploaded-media-size-'),
+  );
+  dataDirs.push(dataDir);
+
+  vi.doMock('../src/config/config.ts', () => ({
+    get CONTAINER_SANDBOX_MODE() {
+      return 'host';
+    },
+    get DATA_DIR() {
+      return dataDir;
+    },
+  }));
+
+  const { createUploadedMediaContextItem, resolveUploadedMediaCacheHostDir } =
+    await import('../src/media/uploaded-media-cache.js');
+  // Sparse files: 2 GiB each by size, no disk behind them.
+  const dayDir = path.join(resolveUploadedMediaCacheHostDir(), '2026-01-01');
+  fs.mkdirSync(dayDir, { recursive: true });
+  const gib = 1024 * 1024 * 1024;
+  const aged = (name: string, ageSeconds: number): string => {
+    const filePath = path.join(dayDir, name);
+    fs.writeFileSync(filePath, '');
+    fs.truncateSync(filePath, 2 * gib);
+    const at = new Date(Date.now() - ageSeconds * 1_000);
+    fs.utimesSync(filePath, at, at);
+    return filePath;
+  };
+  const oldest = aged('oldest.zip', 300);
+  const older = aged('older.zip', 200);
+  const arriving = aged('arriving.zip.part-1a2b3c4d', 400);
+
+  const first = await createUploadedMediaContextItem({
+    attachmentName: 'first.txt',
+    buffer: Buffer.from('first'),
+    mimeType: 'text/plain',
+  });
+  // 4 GiB and a few bytes: under the limit, nothing goes.
+  expect(fs.existsSync(oldest)).toBe(true);
+
+  const recent = aged('recent.zip', 100);
+  const last = await createUploadedMediaContextItem({
+    attachmentName: 'last.txt',
+    buffer: Buffer.from('last'),
+    mimeType: 'text/plain',
+  });
+
+  // 6 GiB: the oldest goes, which brings it back under 5 GiB.
+  expect(fs.existsSync(oldest)).toBe(false);
+  expect(fs.existsSync(older)).toBe(true);
+  expect(fs.existsSync(recent)).toBe(true);
+  expect(fs.existsSync(arriving)).toBe(true);
+  expect(fs.existsSync(first.path || '')).toBe(true);
+  expect(fs.readFileSync(last.path || '', 'utf8')).toBe('last');
+});

@@ -1,6 +1,7 @@
 import type { FileHandle } from 'node:fs/promises';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { getLoggerRuntimeState } from '../logger.js';
 import { stripAnsi } from '../utils/ansi.js';
@@ -135,10 +136,6 @@ async function describeLogFile(
       error: code === 'ENOENT' ? null : errorMessage(error),
     };
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 async function readLogTail(

@@ -1,3 +1,4 @@
+import { parseClawHubSource } from './clawhub-source.js';
 import {
   type ParsedSkillImportArgs,
   parseSkillImportArgs,
@@ -49,7 +50,11 @@ export function resolveSkillInstallMode(
     };
   }
 
-  if (!hasPackageInstallFlag && findSkillCatalogEntry(skillName)) {
+  if (
+    !hasPackageInstallFlag &&
+    !parseClawHubSource(skillName) &&
+    findSkillCatalogEntry(skillName)
+  ) {
     return { ok: false, error: 'missing-dependency' };
   }
 

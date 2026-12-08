@@ -6,6 +6,7 @@
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import { buildSanitizedEnv } from '@hybridclaw/shared/sensitive-env';
 import {
   BASH_DOCKER_CONTAINER,
@@ -121,7 +122,10 @@ export async function runBashProcess(
   // its memory events to this task.
   const initialOomKills =
     !TASK_SANDBOX_FS_ENABLED &&
-    process.env.HYBRIDCLAW_AGENT_DEDICATED_CGROUP === '1'
+    parseBooleanWithDefault(
+      process.env.HYBRIDCLAW_AGENT_DEDICATED_CGROUP,
+      false,
+    )
       ? readOomKillCount()
       : undefined;
   const oomKillRecorded = () => {

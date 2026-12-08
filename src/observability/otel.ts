@@ -5,20 +5,20 @@
  * When inactive, all tracing calls are no-ops via the default @opentelemetry/api.
  */
 
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import {
   type Context,
   context,
   SpanStatusCode,
   trace,
 } from '@opentelemetry/api';
-
 import { captureSentryException } from './sentry.js';
 
 let sdkInstance: { shutdown(): Promise<void> } | null = null;
 
 function isOtelRequested(): boolean {
   return (
-    process.env.OTEL_ENABLED === 'true' ||
+    parseBooleanWithDefault(process.env.OTEL_ENABLED, false) ||
     Boolean(process.env.OTEL_EXPORTER_OTLP_ENDPOINT)
   );
 }

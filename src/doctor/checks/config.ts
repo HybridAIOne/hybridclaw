@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { buildMcpServerNamespaces } from '@hybridclaw/shared/mcp-tool-namespaces';
 import { listKnownToolNames } from '../../agent/tool-summary.js';
 import {
@@ -25,7 +26,6 @@ import {
   makeResult,
   readUnixMode,
   shortenHomePath,
-  toErrorMessage,
 } from '../utils.js';
 
 type UnusedEntry = {
@@ -381,7 +381,7 @@ export async function checkConfigFile(): Promise<DiagResult[]> {
         'config',
         'Config',
         'error',
-        `${displayPath} is not valid JSON (${toErrorMessage(error)})`,
+        `${displayPath} is not valid JSON (${errorMessage(error)})`,
       ),
     ];
   }

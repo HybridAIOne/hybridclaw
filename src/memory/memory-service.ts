@@ -5,6 +5,8 @@
  * Access notifications precede retrieval and assembly of the returned context.
  * A stored turn commits its messages, counters, and semantic memory atomically.
  */
+
+import { truncateInline } from '@hybridclaw/shared/text';
 import { resolveAgentForRequest } from '../agents/agent-registry.js';
 import { SESSION_COMPACTION_SUMMARY_MAX_CHARS } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
@@ -383,12 +385,6 @@ export function computeDecayedConfidence(params: {
   const minConfidence = Math.max(0, Math.min(0.95, params.minConfidence));
   const decayed = (1 - decayRate) ** ageDays;
   return Math.max(minConfidence, Math.min(1, decayed));
-}
-
-function truncateInline(content: string, maxChars: number): string {
-  const compact = content.replace(/\s+/g, ' ').trim();
-  if (compact.length <= maxChars) return compact;
-  return `${compact.slice(0, maxChars)}...`;
 }
 
 const CITATION_CONTENT_MAX_CHARS = 220;

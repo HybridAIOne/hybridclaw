@@ -709,3 +709,78 @@ test('runGatewayScheduledTask keeps the origin web chat bound to web so other we
     listManageableScheduledTasks(otherWebChat).tasks.map((t) => t.id),
   ).toEqual([taskId]);
 });
+
+test('a task added with --model runs on that model, not the agent’s', async () => {
+  const homeDir = makeTempHome();
+  process.env.HOME = homeDir;
+  vi.resetModules();
+  vi.doMock('../src/providers/hybridai-bots.js', () => ({
+    fetchHybridAIBots: vi.fn(async () => []),
+    HybridAIBotFetchError: class extends Error {},
+  }));
+  vi.doMock('../src/providers/hybridai-discovery.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    getDiscoveredHybridAIModelNames: () => [
+      'hybridai/gpt-6-luna',
+      'hybridai/gpt-6.1-sol',
+    ],
+  }));
+  vi.doMock('../src/providers/model-catalog.js', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    refreshAvailableModelCatalogs: async () => ({}),
+  }));
+  runAgentMock.mockResolvedValue({
+    status: 'success',
+    result: '__MESSAGE_SEND_HANDLED__',
+    toolExecutions: [],
+    artifacts: [],
+  });
+
+  const { initDatabase } = await import('../src/memory/db.ts');
+  const { memoryService } = await import('../src/memory/memory-service.ts');
+  const { handleGatewayCommand } = await import(
+    '../src/gateway/gateway-service.ts'
+  );
+  const { runGatewayScheduledTask } = await import(
+    '../src/gateway/gateway-scheduled-task-service.ts'
+  );
+  initDatabase({ quiet: true });
+  const chat = memoryService.getOrCreateSession('app-check', null, 'web', 'main');
+  const add = (...args: string[]) =>
+    handleGatewayCommand({
+      sessionId: chat.id,
+      guildId: null,
+      channelId: 'web',
+      args: ['schedule', 'add', '--json', ...args],
+    });
+
+  const refused = await add('--model', 'hybridai/nope', '"*/30 * * * *"', 'Check.');
+  expect(refused.kind).toBe('error');
+  expect(
+    (await add('--on', 'mail', '--model', 'hybridai/gpt-6-luna', 'Check.')).kind,
+  ).toBe('error');
+
+  const added = await add(
+    '--reply-only',
+    '--model',
+    'hybridai/gpt-6-luna',
+    '"*/30 * * * *"',
+    'Check what needs my attention.',
+  );
+  const task = JSON.parse(added.text).task as { id: number; model: string };
+  expect(task.model).toBe('hybridai/gpt-6-luna');
+
+  await runGatewayScheduledTask(
+    chat.id,
+    'web',
+    'Check what needs my attention.',
+    task.id,
+    vi.fn(async () => {}),
+    vi.fn(),
+    undefined,
+    'main',
+  );
+  expect(runAgentMock).toHaveBeenCalledWith(
+    expect.objectContaining({ model: 'hybridai/gpt-6-luna' }),
+  );
+});

@@ -1,3 +1,4 @@
+import { truncateInline } from '@hybridclaw/shared/text';
 import type {
   ArtifactMetadata,
   ToolProgressEvent,
@@ -8,7 +9,6 @@ import type {
   DelegationMode,
   DelegationStatusEntry,
 } from './delegation-plan.js';
-import { abbreviateForUser } from './gateway-formatting.js';
 
 const MAX_DELEGATION_USER_CHARS = 500;
 
@@ -69,10 +69,10 @@ export function formatDelegationToolDetail(event: ToolProgressEvent): string {
         toolName.includes('browser') ||
         toolName.includes('http'))
     ) {
-      return abbreviateForUser(url, 96);
+      return truncateInline(url, 96);
     }
     const query = firstStringToolArg(args, ['query', 'q', 'search_query']);
-    if (query) return abbreviateForUser(query, 96);
+    if (query) return truncateInline(query, 96);
     const pathValue = firstStringToolArg(args, [
       'path',
       'file',
@@ -80,19 +80,19 @@ export function formatDelegationToolDetail(event: ToolProgressEvent): string {
       'cwd',
       'workdir',
     ]);
-    if (pathValue) return abbreviateForUser(pathValue, 96);
+    if (pathValue) return truncateInline(pathValue, 96);
     const command = firstStringToolArg(args, ['cmd', 'command']);
-    if (command) return abbreviateForUser(command, 96);
+    if (command) return truncateInline(command, 96);
     const selector = firstStringToolArg(args, ['selector', 'ref_id', 'id']);
-    if (selector) return abbreviateForUser(selector, 96);
+    if (selector) return truncateInline(selector, 96);
   }
 
   for (const key of ['url', 'href', 'uri', 'query', 'q', 'path', 'cmd']) {
     const value = extractToolProgressPreviewValue(preview, key);
-    if (value) return abbreviateForUser(value, 96);
+    if (value) return truncateInline(value, 96);
   }
 
-  return abbreviateForUser(preview, 96);
+  return truncateInline(preview, 96);
 }
 
 export function formatDelegationCompletion(params: {
@@ -122,11 +122,11 @@ export function formatDelegationCompletion(params: {
   for (const entry of entries) {
     if (entry.run.status === 'completed') {
       userLines.push(
-        `- ${entry.title}: ${abbreviateForUser(entry.run.result || '', MAX_DELEGATION_USER_CHARS)}`,
+        `- ${entry.title}: ${truncateInline(entry.run.result || '', MAX_DELEGATION_USER_CHARS)}`,
       );
     } else {
       userLines.push(
-        `- ${entry.title}: ${entry.run.status} (${abbreviateForUser(entry.run.error || 'Unknown error', MAX_DELEGATION_USER_CHARS)})`,
+        `- ${entry.title}: ${entry.run.status} (${truncateInline(entry.run.error || 'Unknown error', MAX_DELEGATION_USER_CHARS)})`,
       );
     }
   }
@@ -170,7 +170,7 @@ export function formatDelegationCompletion(params: {
   }
 
   return {
-    forUser: abbreviateForUser(userLines.join('\n'), MAX_DELEGATION_USER_CHARS),
+    forUser: truncateInline(userLines.join('\n'), MAX_DELEGATION_USER_CHARS),
     forLLM: llmLines.join('\n').trimEnd(),
     ...(artifacts.length > 0 ? { artifacts } : {}),
   };

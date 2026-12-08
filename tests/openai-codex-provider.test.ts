@@ -105,6 +105,37 @@ describe('OpenAI Codex provider', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  test('prefers explicit promptCacheKey over sessionId when both are set', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body || '{}')) as Record<
+        string,
+        unknown
+      >;
+      expect(body.prompt_cache_key).toBe('hybridclaw-0123456789abcdef');
+      return new Response(
+        JSON.stringify({
+          id: 'resp_5b',
+          model: 'gpt-5.4',
+          output: [],
+          output_text: 'ok',
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await callOpenAICodexProvider({
+      ...baseArgs,
+      sessionId: 'random-per-request-session',
+      promptCacheKey: 'hybridclaw-0123456789abcdef',
+    });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   test('omits prompt_cache_key when no session id is set', async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body || '{}')) as Record<
