@@ -91,7 +91,7 @@ export function buildMessageToolPromptLines(
   }
   if (activeChannels.includes('email')) {
     examples.push(
-      'Example: "Email ops@example.com that the deployment is complete" -> `message` {"action":"send","to":"ops@example.com","content":"[Subject: Deployment complete]\\n\\nDeployment is complete."}',
+      'Example: "Email ops@example.com from your mailbox that the deployment is complete" -> `message` {"action":"send","channelId":"ops@example.com","subject":"Deployment complete","content":"Deployment is complete."}',
     );
   }
   if (activeChannels.includes('imessage')) {

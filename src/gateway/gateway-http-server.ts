@@ -1810,6 +1810,7 @@ function parseEmailRecipientList(
 }
 
 type ApiPluginToolRequestBody = {
+  reviewedEmailSender?: unknown;
   toolName?: unknown;
   args?: unknown;
   sessionId?: unknown;
@@ -4359,6 +4360,10 @@ async function handleApiPluginTool(
       : {};
   try {
     const result = await runGatewayPluginTool({
+      reviewedEmailSender:
+        typeof body.reviewedEmailSender === 'string'
+          ? body.reviewedEmailSender
+          : undefined,
       toolName,
       args,
       sessionId:

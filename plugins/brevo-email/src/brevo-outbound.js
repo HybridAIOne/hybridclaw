@@ -6,7 +6,7 @@ import nodemailer from 'nodemailer';
  * @param {import('./types.js').BrevoEmailConfig} config
  * @param {import('@hybridaione/hybridclaw/plugin-sdk').PluginLogger} logger
  * @param {(options: import('nodemailer').TransportOptions) => import('nodemailer').Transporter} [createTransportImpl]
- * @returns {{ service: import('@hybridaione/hybridclaw/plugin-sdk').PluginService; send: (opts: SendOptions) => Promise<void> }}
+ * @returns {{ service: import('@hybridaione/hybridclaw/plugin-sdk').PluginService; send: (opts: SendOptions) => Promise<{sent: boolean, status: string, messageId: string, accepted: string[], rejected: string[]}> }}
  */
 export function createBrevoSmtpService(
   config,
@@ -116,7 +116,7 @@ export function createBrevoSmtpService(
   async function send(opts) {
     const t = ensureTransport();
     const threadHeaders = resolveThreadHeaders(opts);
-    await t.sendMail({
+    const { messageId, accepted, rejected } = await t.sendMail({
       from: opts.from,
       to: opts.to,
       subject: opts.subject,
@@ -125,10 +125,14 @@ export function createBrevoSmtpService(
       ...(opts.bcc ? { bcc: opts.bcc } : {}),
       ...threadHeaders,
     });
-    logger.info(
-      { from: opts.from, to: opts.to, subject: opts.subject },
-      'Email sent',
-    );
+    logger.info({ messageId }, 'Email accepted by SMTP relay');
+    return {
+      sent: accepted.includes(opts.to),
+      status: 'accepted_by_relay',
+      messageId,
+      accepted,
+      rejected,
+    };
   }
 
   return { service, send };

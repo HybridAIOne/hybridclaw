@@ -133,6 +133,8 @@ export interface ToolSchemaProperty {
 }
 
 export interface PluginRuntimeToolDefinition {
+  /** Session-specific From for agent-mailbox tools. Empty means unavailable. */
+  emailSender?: string;
   name: string;
   description: string;
   parameters: ToolSchema;

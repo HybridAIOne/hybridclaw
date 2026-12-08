@@ -2386,7 +2386,10 @@ async function handleGatewayMessageInner(
           (item) => item.path,
         ),
         audioTranscriptsPrepended: audioPrelude.transcripts.length > 0,
-        pluginTools: pluginManager?.getToolDefinitions() ?? [],
+        pluginTools:
+          pluginManager?.getToolDefinitions(
+            req.executionSessionId || req.sessionId,
+          ) ?? [],
         escalationTarget: resolveAgentEscalationTarget(resolvedAgent.id),
         steerInbox,
       });

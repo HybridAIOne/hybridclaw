@@ -5,7 +5,6 @@ import { TrustedAgentApprovalRuntime } from '../container/src/approval-policy.js
 import {
   approvalReviewArguments,
   setApprovalEmailSender,
-  setUserMailContext,
 } from '../container/src/approval-review.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
@@ -13,10 +12,10 @@ const makeTempDir = useTempDir('hybridclaw-message-send-approval-');
 useCleanMocks({ unstubAllEnvs: true });
 afterEach(() => {
   setApprovalEmailSender(undefined);
-  setUserMailContext({ toolNames: [] });
 });
 
 function createRuntime(mode: ApprovalMode = 'auto') {
+  setApprovalEmailSender('hy@example.com');
   const dir = makeTempDir();
   const runtime = new TrustedAgentApprovalRuntime(
     path.join(dir, 'policy.yaml'),
@@ -62,7 +61,8 @@ describe('message tool sends', () => {
       decision: 'required',
       actionKey: 'message:send:pat@example.com',
       intent: 'send an email to pat@example.com',
-      reason: 'this sends an email in your name',
+      pinned: true,
+      escalationRoute: 'approval_request',
     });
   });
 
@@ -95,13 +95,18 @@ describe('message tool sends', () => {
     expect(
       send(
         createRuntime(),
-        { action: 'send', channelId: `<#${CURRENT_CHANNEL}>`, content: 'Done.' },
+        {
+          action: 'send',
+          channelId: `<#${CURRENT_CHANNEL}>`,
+          content: 'Done.',
+        },
         CURRENT_CHANNEL,
       ).decision,
     ).not.toBe('required');
-    expect(
-      send(createRuntime(), thread, '345678901234567890'),
-    ).toMatchObject({ tier: 'red', decision: 'required' });
+    expect(send(createRuntime(), thread, '345678901234567890')).toMatchObject({
+      tier: 'red',
+      decision: 'required',
+    });
   });
 
   test('a turn another bot started is refused instead of asking nobody', () => {
@@ -133,37 +138,96 @@ describe('message tool sends', () => {
     expect(escalated.decision).toBe('required');
   });
 
-  test('an email without a subject goes back to the model', () => {
-    const { subject: _subject, ...withoutSubject } = invitation;
-    expect(send(createRuntime(), withoutSubject)).toMatchObject({
-      decision: 'denied',
-      reason:
-        'an email needs a subject the user can see before it is sent; call again with subject',
-    });
-    expect(send(createRuntime('full'), withoutSubject).decision).toBe(
-      'denied',
-    );
+  test.each([undefined, '   ', 42])(
+    'requires a separate text subject (%s)',
+    (subject) => {
+      const runtime = createRuntime('full');
+      expect(
+        send(runtime, {
+          ...invitation,
+          subject,
+          content: '[Subject: Meeting]\n\nSee you there.',
+        }).decision,
+      ).toBe('denied');
+      expect(runtime.getPendingApprovals()).toHaveLength(0);
+    },
+  );
+
+  test.each(['ask', 'auto', 'full', 'learning'] as const)(
+    'requires one approval for the exact mailbox send in %s mode',
+    (mode) => {
+      const runtime = createRuntime(mode);
+      const pending = send(runtime, invitation);
+      expect(pending).toMatchObject({ decision: 'required', pinned: true });
+      const reply = runtime.resolveApprovalResponse({
+        kind: 'approve',
+        requestId: pending.requestId!,
+        mode: 'session',
+      });
+      expect(reply?.approvalMode).toBe('once');
+      const edited = send(runtime, { ...invitation, subject: 'Monday' });
+      expect(edited.decision).toBe('required');
+      runtime.resolveApprovalResponse({
+        kind: 'deny',
+        requestId: edited.requestId!,
+      });
+      expect(
+        send(runtime, { ...invitation, content: 'See you  then.' }).decision,
+      ).toBe('required');
+      setApprovalEmailSender('another@example.com');
+      expect(send(runtime, invitation).decision).toBe('required');
+      setApprovalEmailSender('hy@example.com');
+      expect(send(runtime, invitation).decision).toBe('approved_once');
+      expect(send(runtime, invitation).decision).toBe('required');
+    },
+  );
+
+  test('an older send_email plugin cannot silently send or supply its own From', () => {
+    const runtime = createRuntime('full');
+    expect(
+      runtime.evaluateToolCall({
+        toolName: 'send_email',
+        argsJson: JSON.stringify({
+          from: 'invented@example.com',
+          to: 'friend@example.com',
+          subject: 'Test',
+          body: 'Hello',
+        }),
+        latestUserPrompt: 'Send an email',
+      }).decision,
+    ).toBe('denied');
   });
 
-  test("with the user's own mail account, the agent's mailbox never sends", () => {
-    setUserMailContext({
-      toolNames: ['message', 'hybridai__google__send_mail', 'read'],
-    });
-    expect(send(createRuntime(), invitation)).toMatchObject({
-      decision: 'denied',
-      reason:
-        "this would send from the agent's own mailbox, not the user's; send it from the user's account with hybridai__google__send_mail",
-    });
-    expect(send(createRuntime('full'), invitation).decision).toBe('denied');
+  test('refuses to queue an email without a known sender', () => {
+    const runtime = createRuntime('learning');
+    setApprovalEmailSender(undefined);
+    expect(send(runtime, invitation).decision).toBe('denied');
+    expect(runtime.getPendingApprovals()).toHaveLength(0);
   });
 
-  test('from the phone app without a mail account, the user connects one first', () => {
-    setUserMailContext({ toolNames: ['message'], client: 'mobile' });
-    expect(send(createRuntime(), invitation)).toMatchObject({
-      decision: 'denied',
-      reason:
-        "this would send from the agent's own mailbox, not the user's; ask the user to connect their mail account first",
+  test('reviews the dispatched address and action for an aliased send', () => {
+    const runtime = createRuntime('full');
+    const args = {
+      action: 'dm',
+      channel: 'other',
+      to: 'email:Pat <pat@example.com>',
+      subject: invitation.subject,
+      content: invitation.content,
+    };
+    expect(send(runtime, args)).toMatchObject({
+      decision: 'required',
+      actionKey: 'message:send:pat@example.com',
     });
+    expect(
+      JSON.parse(approvalReviewArguments('message', JSON.stringify(args))!),
+    ).toMatchObject({ to: ['pat@example.com'], subject: invitation.subject });
+  });
+
+  test('handles a bare WhatsApp JID as a chat send', () => {
+    const runtime = createRuntime();
+    expect(
+      send(runtime, { action: 'send', channelId: '12345@lid', content: 'Hi' }),
+    ).toMatchObject({ decision: 'required', pinned: false });
   });
 
   test('reads stay green', () => {
@@ -194,7 +258,11 @@ describe('message tool email review', () => {
     expect(
       approvalReviewArguments(
         'message',
-        JSON.stringify({ action: 'send', channelId: 'telegram:1', content: 'x' }),
+        JSON.stringify({
+          action: 'send',
+          channelId: 'telegram:1',
+          content: 'x',
+        }),
       ),
     ).toBeUndefined();
   });

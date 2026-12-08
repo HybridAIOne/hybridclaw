@@ -8121,7 +8121,7 @@ export async function ensureGatewayBootstrapAutostart(params: {
       ],
       blockedTools: ['delegate'],
       skillCatalog: buildEligibleSkillCatalog(skills),
-      pluginTools: pluginManager?.getToolDefinitions() ?? [],
+      pluginTools: pluginManager?.getToolDefinitions(session.id) ?? [],
     });
     hatchingCompletion = recordBootstrapHatchingTurnResult({
       agentId: resolved.agentId,

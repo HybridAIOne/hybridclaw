@@ -1,7 +1,10 @@
 import path from 'node:path';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 import { TrustedAgentApprovalRuntime } from '../container/src/approval-policy.js';
+import { setApprovalEmailSender } from '../container/src/approval-review.js';
 import { useTempDir } from './test-utils.js';
+
+afterEach(() => setApprovalEmailSender(undefined));
 
 const temporary = useTempDir('approval-replay-context-');
 const request = `Review the settings.\n\n${'Background information.\n'.repeat(90)}\nKeep report.md unchanged.`;
@@ -46,6 +49,7 @@ test('a restarted worker keeps the complete original request on approval replay'
 test('keeping a long email as a draft preserves proposed data, user changes and original constraints', () => {
   const dir = temporary();
   const runtime = worker(dir);
+  setApprovalEmailSender('hy@example.com');
   const argsJson = JSON.stringify({
     action: 'send',
     channelId: 'pat@example.com',

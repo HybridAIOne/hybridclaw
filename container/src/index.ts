@@ -30,10 +30,7 @@ import { compileToolPatterns } from '@hybridclaw/shared/tool-patterns';
 import { appendActionPrerequisiteCheckpoint } from './action-prerequisite-checkpoint.js';
 import { resolveApprovalPrelude } from './approval-prelude.js';
 import { withApprovalReplyUsage } from './approval-reply.js';
-import {
-  setApprovalEmailSender,
-  setUserMailContext,
-} from './approval-review.js';
+import { setApprovalEmailSender } from './approval-review.js';
 import { prepareApprovalToolCalls } from './approval-tool-call.js';
 import { discoverArtifactsSince, inferArtifactMimeType } from './artifacts.js';
 import { cancelBashProcesses } from './bash-process.js';
@@ -2403,10 +2400,6 @@ function resolveTools(input: ContainerInput): ToolDefinition[] {
       shouldOfferMessageTool(input.activeMessageChannels),
   );
   tools = adjustInboxCleanupTools(tools);
-  setUserMailContext({
-    toolNames: tools.map((tool) => tool.function.name),
-    client: input.client,
-  });
   tools = tools.map((tool) => {
     if (tool.function.name !== 'message') return tool;
     return {

@@ -34,6 +34,11 @@ import {
   isValidTimezone,
   readUserTimezoneFile,
 } from '@hybridclaw/shared/workspace-time';
+import { getPluginToolDefinition } from './plugin-tools.js';
+
+export { getPluginToolDefinitions, setPluginTools } from './plugin-tools.js';
+
+import { messageEmailReview } from './approval-review.js';
 import type { BashProcessResult } from './bash-process.js';
 import { guardCommand } from './bash-safety.js';
 import {
@@ -78,7 +83,11 @@ import {
 } from './gateway-json-post.js';
 import { resolveHttpArtifactReadPath } from './http-artifact-read-path.js';
 import type { McpClientManager } from './mcp/client-manager.js';
-import { normalizeMessageToolAction } from './message-tool-actions.js';
+import {
+  normalizeDiscordMessageTarget,
+  normalizeMessageToolAction,
+  resolveDiscordMessageExplicitChannelTarget,
+} from './message-tool-actions.js';
 import {
   type AuxiliaryRuntimeContext,
   captureAuxiliaryRuntimeContext,
@@ -187,7 +196,6 @@ import type {
   DelegationSideEffect,
   DelegationTaskSpec,
   MediaContextItem,
-  PluginRuntimeToolDefinition,
   TaskModelKey,
   ToolDefinition,
   ToolRunResult,
@@ -388,7 +396,7 @@ let gatewayChannelId = '';
 let currentMediaContext: MediaContextItem[] = [];
 let currentWebSearchConfig: WebSearchRuntimeConfig | undefined;
 let mcpClientManager: McpClientManager | null = null;
-let pluginTools: PluginRuntimeToolDefinition[] = [];
+
 const MAX_DELEGATE_CALLS_PER_TURN = 3;
 let memoryTimezoneCache: {
   userPath: string;
@@ -733,42 +741,6 @@ export function setMcpClientManager(manager: McpClientManager | null): void {
   mcpClientManager = manager;
 }
 
-export function setPluginTools(tools?: PluginRuntimeToolDefinition[]): void {
-  pluginTools = Array.isArray(tools)
-    ? tools.map((tool) => ({
-        ...tool,
-        parameters: {
-          type: 'object',
-          properties: { ...(tool.parameters?.properties || {}) },
-          required: Array.isArray(tool.parameters?.required)
-            ? [...tool.parameters.required]
-            : [],
-        },
-      }))
-    : [];
-}
-
-export function getPluginToolDefinitions(): ToolDefinition[] {
-  return pluginTools.map((tool) => ({
-    type: 'function',
-    function: {
-      name: tool.name,
-      description: tool.description,
-      parameters: {
-        type: 'object',
-        properties: { ...(tool.parameters.properties || {}) },
-        required: [...tool.parameters.required],
-      },
-    },
-  }));
-}
-
-function getPluginToolDefinition(
-  name: string,
-): PluginRuntimeToolDefinition | undefined {
-  return pluginTools.find((tool) => tool.name === name);
-}
-
 function readStringValue(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
@@ -799,36 +771,12 @@ function readPositiveNumberValue(value: unknown): number | null {
   return parsed;
 }
 
-function normalizeDiscordMessageTarget(value: unknown): string | undefined {
-  const raw = readStringValue(value);
-  if (!raw) return undefined;
-  const withoutProviderPrefix = raw.replace(/^(discord|user):/i, '').trim();
-  if (!withoutProviderPrefix) return undefined;
-  const userMention = withoutProviderPrefix.match(/^<@!?(\d{16,22})>$/);
-  if (userMention) return userMention[1];
-  const channelMention = withoutProviderPrefix.match(/^<#(\d{16,22})>$/);
-  if (channelMention) return channelMention[1];
-  return withoutProviderPrefix;
-}
-
 function resolveDiscordMessageChannelTarget(
   args: Record<string, unknown>,
 ): string {
   const resolved =
-    normalizeDiscordMessageTarget(args.channelId) ||
-    normalizeDiscordMessageTarget(args.to) ||
-    normalizeDiscordMessageTarget(args.target) ||
+    resolveDiscordMessageExplicitChannelTarget(args) ||
     resolveGatewayDiscordChannelFallback();
-  return resolved || '';
-}
-
-function resolveDiscordMessageExplicitChannelTarget(
-  args: Record<string, unknown>,
-): string {
-  const resolved =
-    normalizeDiscordMessageTarget(args.channelId) ||
-    normalizeDiscordMessageTarget(args.to) ||
-    normalizeDiscordMessageTarget(args.target);
   return resolved || '';
 }
 
@@ -1143,6 +1091,7 @@ const PLUGIN_TOOL_TIMEOUT_MS = 20 * 60_000;
 async function callGatewayPluginTool(
   name: string,
   args: Record<string, unknown>,
+  reviewedEmailSender?: string,
 ): Promise<string> {
   const url = resolveGatewayPluginToolUrl();
   if (!url) {
@@ -1166,6 +1115,7 @@ async function callGatewayPluginTool(
       {
         toolName: name,
         args,
+        reviewedEmailSender,
         sessionId: currentSessionId,
         channelId: gatewayChannelId,
         media: currentMediaContext,
@@ -2843,11 +2793,12 @@ async function executeToolInternal(
       : {};
   const auxiliaryRuntimeContext = captureAuxiliaryRuntimeContext();
 
+  const plugin = getPluginToolDefinition(name);
   const prepared = prepareToolArguments(name, parsedToolArgs, {
     acceptsFileReferences:
       name === 'http_request' ||
       Boolean(mcpClientManager?.isKnownTool(name)) ||
-      Boolean(getPluginToolDefinition(name)),
+      Boolean(plugin && plugin.emailSender === undefined),
   });
   if ('error' in prepared) return failTool(`Error: ${prepared.error}`);
   const args = prepared.args;
@@ -2864,11 +2815,11 @@ async function executeToolInternal(
     );
   }
 
-  if (getPluginToolDefinition(name)) {
+  if (plugin) {
     if (!args || typeof args !== 'object' || Array.isArray(args)) {
       return failTool('Error: plugin tool arguments must be a JSON object');
     }
-    return callGatewayPluginTool(name, args as Record<string, unknown>);
+    return callGatewayPluginTool(name, args, plugin.emailSender);
   }
 
   if (BROWSER_TOOL_NAMES.has(name)) {
@@ -3373,6 +3324,8 @@ async function executeToolInternal(
         if (userLookupTarget) payload.user = userLookupTarget;
         if (content) payload.content = content;
         if (subject) payload.subject = subject;
+        const reviewedFrom = messageEmailReview(args)?.from;
+        if (reviewedFrom) payload.from = reviewedFrom;
         if (cc) payload.cc = cc;
         if (bcc) payload.bcc = bcc;
         if (inReplyTo) payload.inReplyTo = inReplyTo;
@@ -4465,7 +4418,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
           subject: {
             type: 'string',
             description:
-              'Optional subject override for action="send" when supported by the active channel.',
+              'Email subject. Required when sending email. Put the body in content. For mailbox reads, filters by subject.',
           },
           cc: {
             type: ['string', 'array'],

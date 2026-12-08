@@ -908,6 +908,7 @@ test('send action routes email targets through email transport', async () => {
     action: 'send',
     channelId: 'ops@example.com',
     content: '[Subject: Deploy complete]\n\nDeployment is complete.',
+    from: 'agent@example.com',
     subject: 'Quarterly update',
     cc: ['finance@example.com'],
     bcc: ['audit@example.com'],
@@ -919,6 +920,7 @@ test('send action routes email targets through email transport', async () => {
     'ops@example.com',
     '[Subject: Deploy complete]\n\nDeployment is complete.',
     {
+      expectedFrom: 'agent@example.com',
       subject: 'Quarterly update',
       cc: ['finance@example.com'],
       bcc: ['audit@example.com'],

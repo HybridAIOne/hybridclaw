@@ -41,7 +41,12 @@ test('createBrevoSmtpService fails startup when SMTP verification fails', async 
 });
 
 test('createBrevoSmtpService forwards optional threading headers', async () => {
-  const sendMailMock = vi.fn();
+  const receipt = {
+    messageId: '<msg-2@example.com>',
+    accepted: ['friend@example.com'],
+    rejected: [],
+  };
+  const sendMailMock = vi.fn().mockResolvedValue(receipt);
   const logger = {
     debug: vi.fn(),
     error: vi.fn(),
@@ -65,7 +70,7 @@ test('createBrevoSmtpService forwards optional threading headers', async () => {
     createTransportMock as never,
   );
 
-  await send({
+  const result = await send({
     from: 'writer@example.com',
     to: 'friend@example.com',
     subject: 'Re: Hello',
@@ -74,6 +79,11 @@ test('createBrevoSmtpService forwards optional threading headers', async () => {
     references: ['<msg-0@example.com>', '<msg-1@example.com>'],
   });
 
+  expect(result).toEqual({
+    sent: true,
+    status: 'accepted_by_relay',
+    ...receipt,
+  });
   expect(sendMailMock).toHaveBeenCalledWith({
     from: 'writer@example.com',
     to: 'friend@example.com',
@@ -85,7 +95,12 @@ test('createBrevoSmtpService forwards optional threading headers', async () => {
 });
 
 test('createBrevoSmtpService defaults references from inReplyTo when omitted', async () => {
-  const sendMailMock = vi.fn();
+  const receipt = {
+    messageId: '<msg-2@example.com>',
+    accepted: ['friend@example.com'],
+    rejected: [],
+  };
+  const sendMailMock = vi.fn().mockResolvedValue(receipt);
   const logger = {
     debug: vi.fn(),
     error: vi.fn(),
@@ -128,7 +143,12 @@ test('createBrevoSmtpService defaults references from inReplyTo when omitted', a
 });
 
 test('createBrevoSmtpService normalizes explicit threading headers', async () => {
-  const sendMailMock = vi.fn();
+  const receipt = {
+    messageId: '<msg-2@example.com>',
+    accepted: ['friend@example.com'],
+    rejected: [],
+  };
+  const sendMailMock = vi.fn().mockResolvedValue(receipt);
   const logger = {
     debug: vi.fn(),
     error: vi.fn(),

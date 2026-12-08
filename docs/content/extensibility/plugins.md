@@ -180,7 +180,11 @@ in a hand-edited config are dropped when the plugin loads.
   webhook plus SMTP relay; configure `BREVO_SMTP_LOGIN`, `BREVO_SMTP_KEY`,
   `BREVO_WEBHOOK_SECRET`, and optional config keys such as `domain`,
   `fromName`, `fromAddress`, and `agentHandles`. The bundled `send_email` tool
-  also accepts optional `inReplyTo` and `references` Message-ID headers when
+  requests one-time approval for the sender, recipients, subject, and body. Its
+  receipt identifies the SMTP message and the recipients accepted or rejected by
+  the relay. Inbox delivery is reported separately by the mail provider. Older
+  installed copies need `hybridclaw plugin reinstall brevo-email` to supply the
+  sender for review. The tool also accepts optional `inReplyTo` and `references` Message-ID headers when
   you need to continue an existing email thread.
 - `vonage-voice` provides signed inbound and outbound phone calls through
   Vonage Voice without adding Vonage configuration to the core voice channel —
