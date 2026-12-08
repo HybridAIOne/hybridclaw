@@ -169,7 +169,10 @@ export interface PluginToolHandlerContext {
   media: MediaContextItem[];
 }
 
-export interface PluginToolDefinition extends PluginRuntimeToolDefinition {
+export interface PluginToolDefinition
+  extends Omit<PluginRuntimeToolDefinition, 'emailSender'> {
+  /** Resolve the exact From header that the tool will use for this session. */
+  resolveEmailSender?: (sessionId: string) => string;
   handler: (
     args: Record<string, unknown>,
     context: PluginToolHandlerContext,

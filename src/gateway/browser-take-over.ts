@@ -37,7 +37,7 @@ import { logger } from '../logger.js';
 import { isAdminActionAllowed } from '../security/admin-rbac.js';
 import { listApiTokens } from '../security/api-tokens.js';
 import { asRecord } from '../utils/type-guards.js';
-import { isOwnerDeviceToken } from './device-grants.js';
+import { isOwnerDeviceToken } from './gateway-admin-tokens.js';
 import { readJsonBody, sendJson } from './gateway-http-utils.js';
 
 export const TAKE_OVER_OPEN_PATH = '/api/browser/take-over';

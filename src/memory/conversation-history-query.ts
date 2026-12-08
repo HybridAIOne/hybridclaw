@@ -1,9 +1,11 @@
 /**
  * History pages use an exclusive stored-message ID within one resolved session.
- * The cursor advances across raw rows, including messages hidden by the gateway;
- * unlike prompt history, this query never changes model context or retention.
+ * Recovery placeholders are excluded before paging. The cursor advances across
+ * the remaining rows, including messages hidden by the gateway.
+ * This query leaves prompt history and retention unchanged.
  */
 import { withMemoryDatabase } from './database.js';
+import { EXCLUDE_PENDING_REPLY_SQL } from './pending-turn.js';
 
 interface ConversationHistoryPageRow {
   session_agent_id: string | null;
@@ -58,6 +60,7 @@ export function readConversationHistoryRows(
          SELECT *
          FROM messages
          WHERE session_id = @sessionId ${beforeMessageId === undefined ? '' : 'AND id < @before'}
+           AND ${EXCLUDE_PENDING_REPLY_SQL}
          ORDER BY id DESC
          LIMIT @limit
        ) m ON m.session_id = s.id

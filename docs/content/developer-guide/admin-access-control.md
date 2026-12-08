@@ -13,12 +13,21 @@ HybridClaw admin access has two compatibility modes:
 - HybridAI-launched sessions without RBAC claims are treated as full admin
   sessions for compatibility.
 - Scoped admin sessions are restricted only when the signed session payload
-  includes `actions`, `scope`, `role`, or `roles` claims.
+  includes `actions`, `scope`, `role`, or `roles` claims. A scoped session is
+  then held to the same rule as a scoped API token on every `/api` route,
+  not only under `/api/admin`.
+
+`/auth/callback` exchanges only a launch token (`"typ": "launch"` in the signed
+payload) for a session cookie; a session cookie or any other signed token is
+refused there.
 
 Scoped gateway API tokens use the same action and role vocabulary. Operators
 can create them from `hybridclaw token create` or `/admin/credentials?tab=api-tokens`; HybridClaw
 shows the token value only once, stores a salted verifier, and keeps later
-lists metadata-only.
+lists metadata-only. A scoped session can mint only a token whose claims it
+holds itself: no action it lacks, no `*` unless it has `*`, and no `owner`
+claim. The same applies to approving a device. Token expiry must fall between
+the years 0000 and 9999.
 
 Agent runtimes (host workers, agent containers, and the shells and skill
 helpers they start) never receive `WEB_API_TOKEN` or `GATEWAY_API_TOKEN`. They
@@ -125,10 +134,9 @@ browser tab only and deletes any legacy `localStorage` copy. Live admin event
 streams do not put bearer tokens in query strings.
 
 The route-level action catalog and role bundle source of truth is
-[`src/security/admin-rbac.ts`](../../../src/security/admin-rbac.ts). An admin
+[`src/security/admin-rbac.ts`](../../../src/security/admin-rbac.ts). An `/api`
 route with no action mapping there is denied to scoped sessions and scoped API
-tokens unless they hold the `*` wildcard, so every new admin route needs an
-entry. Plugin admin routes (`api.registerAdminRoute`) carry their action in
+tokens unless they hold the `*` wildcard, so every new route needs an entry. Plugin admin routes (`api.registerAdminRoute`) carry their action in
 the registration instead and must name one from this catalog; the
 `admin.distill.*` actions belong to the `distill` plugin's routes under
 `/api/admin/distill`.

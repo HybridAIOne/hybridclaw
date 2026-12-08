@@ -43,77 +43,37 @@ export function taskCostFromRoutingTrace(
 ): TaskCost | null {
   const attempts = trace?.attempts ?? [];
   if (!attempts.length) return null;
-  return costFromCalls(
-    attempts.map((attempt) => ({
-      model: attempt.model,
-      costUsd: attempt.costUsd,
-      requests: attempt.modelCalls ?? null,
-      local: attempt.zone === 'local',
-    })),
-    isFree,
-  );
+  return taskCostFromCalls(attempts, isFree);
 }
 
-function costFromCalls(
-  calls: Array<{
-    model: string;
-    costUsd: number | null;
-    requests: number | null;
-    local: boolean;
-  }>,
-  isFree: FreeTierCheck,
+export type CostedModelCall = Pick<
+  RoutingTraceAttempt,
+  'model' | 'costUsd' | 'modelCalls' | 'zone'
+>;
+
+export function taskCostFromCalls(
+  calls: readonly CostedModelCall[],
+  isFree: FreeTierCheck = isDiscoveredHybridAIFreeTierModel,
 ): TaskCost {
   let usd: number | null = 0;
   let requests: number | null = 0;
   let free = true;
   for (const call of calls) {
     requests =
-      requests === null || call.requests === null
+      requests === null || call.modelCalls == null
         ? null
-        : requests + call.requests;
+        : requests + call.modelCalls;
     if (isFree(call.model)) continue;
     free = false;
     if (call.costUsd !== null) {
       if (usd !== null) usd += call.costUsd;
-    } else if (!call.local) usd = null;
+    } else if (call.zone !== 'local') usd = null;
   }
   return {
     eur: usd === null ? null : Math.round(toEur(usd) * 10_000) / 10_000,
     free,
     requests,
   };
-}
-
-/**
- * What one scheduled run cost. Such a run keeps no routing trace; it has its
- * model, what that model's usage cost and how many requests it made.
- */
-export function taskCostFromUsage(params: {
-  model: string;
-  costUsd: number | null;
-  requests: number | null;
-  isFree?: FreeTierCheck;
-  additionalCalls?: Array<
-    Pick<RoutingTraceAttempt, 'model' | 'costUsd' | 'modelCalls' | 'zone'>
-  >;
-}): TaskCost {
-  return costFromCalls(
-    [
-      {
-        model: params.model,
-        costUsd: params.costUsd,
-        requests: params.requests,
-        local: getModelCatalogMetadata(params.model).zone === 'local',
-      },
-      ...(params.additionalCalls ?? []).map((call) => ({
-        model: call.model,
-        costUsd: call.costUsd,
-        requests: call.modelCalls ?? null,
-        local: call.zone === 'local',
-      })),
-    ],
-    params.isFree ?? isDiscoveredHybridAIFreeTierModel,
-  );
 }
 
 // 2026-10-09: what one step of a tool loop adds to the context, what the model

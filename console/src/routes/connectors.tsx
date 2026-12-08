@@ -100,6 +100,14 @@ function ConnectorLogo({ connector }: { connector: AdminConnector }) {
   return <MicrosoftLogo width={24} height={24} />;
 }
 
+const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+const GMAIL_SENDING_SCOPES = new Set([
+  GMAIL_SEND_SCOPE,
+  'https://www.googleapis.com/auth/gmail.compose',
+  'https://www.googleapis.com/auth/gmail.modify',
+  'https://mail.google.com/',
+]);
+
 function oauthDraftFromConnector(connector: AdminConnector): OAuthDraft {
   return {
     account: connector.account || '',
@@ -315,13 +323,14 @@ export function ConnectorsPage() {
     window.open(url.toString(), '_self');
   };
 
-  const openOAuthDialog = (connector: AdminConnector) => {
+  const openOAuthDialog = (connector: AdminConnector, scopes?: string) => {
     if (!isOAuthConnectorId(connector.id)) return;
     if (canUseStoredGoogleOAuth(connector)) {
-      void startOAuth({ provider: 'google' });
+      void startOAuth({ provider: 'google', scopes });
       return;
     }
-    setOauthDraft(oauthDraftFromConnector(connector));
+    const draft = oauthDraftFromConnector(connector);
+    setOauthDraft({ ...draft, scopes: scopes ?? draft.scopes });
     setOauthTargetId(connector.id);
   };
 
@@ -349,6 +358,9 @@ export function ConnectorsPage() {
         {connectors.map((connector) => {
           const isPlatform = connectorIsPlatform(connector);
           const isConnected = stateIsConnected(connector);
+          const offersGmailSending = connector.scopes.some((scope) =>
+            GMAIL_SENDING_SCOPES.has(scope),
+          );
           // Manage only opens the HybridAI connector page, which enforces its
           // own permissions; Connect starts a gateway OAuth flow.
           const showPlatformButton = isConnected || canOverwrite;
@@ -378,6 +390,9 @@ export function ConnectorsPage() {
                     </div>
                     <p className={styles.connectorDescription}>
                       {connector.description}
+                      {connector.id === 'google' && offersGmailSending
+                        ? " To allow sending mail, select the Gmail permission that includes sending on Google's consent screen."
+                        : null}
                     </p>
                   </div>
                 </div>
@@ -452,6 +467,24 @@ export function ConnectorsPage() {
                         {connector.state === 'connected'
                           ? 'Reconnect'
                           : 'Connect'}
+                      </Button>
+                    ) : null}
+                    {canOverwrite &&
+                    !offersGmailSending &&
+                    connector.scopes.length > 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={oauthPendingProvider !== null}
+                        onClick={() =>
+                          openOAuthDialog(
+                            connector,
+                            [...connector.scopes, GMAIL_SEND_SCOPE].join(' '),
+                          )
+                        }
+                      >
+                        Connect with Gmail sending
                       </Button>
                     ) : null}
                     {canUnset && connector.state === 'connected' ? (

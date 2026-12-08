@@ -34,10 +34,11 @@ import {
 import type { CanonicalSessionMessage, Session } from '../../types/session.js';
 import { createWorkSchema } from '../../work/work-schema.js';
 import { createChannelUsersSchema } from '../channel-users-schema.js';
+import { createHostedWebSessionSchema } from '../hosted-web-sessions.js';
 import { createProactiveClaimSchema } from '../proactive-queue-schema.js';
 import { createSemanticMemoryIndexes } from '../semantic-memory-index.js';
 
-export const DATABASE_SCHEMA_VERSION = 82;
+export const DATABASE_SCHEMA_VERSION = 83;
 const AGENT_CANONICAL_ID_COLLISION_LIMIT = 20;
 const AUDIT_ACTOR_MIGRATION_BATCH_SIZE = 500;
 const ACTOR_ID_MAX_LENGTH =
@@ -4092,6 +4093,14 @@ export function runMigrations(
       quiet,
     });
     recordMigration(database, 82, 'Remember when task results were last read');
+  }
+  if (currentVersion < 83) {
+    createHostedWebSessionSchema(database);
+    recordMigration(
+      database,
+      83,
+      'Track hosted browser session inactivity and revocation',
+    );
   }
   setSchemaVersion(database, DATABASE_SCHEMA_VERSION);
   if (!quiet && currentVersion < DATABASE_SCHEMA_VERSION) {

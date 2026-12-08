@@ -44,6 +44,7 @@ export function isA2ALocalModeAdminRequest(
 ): boolean {
   if (method === 'GET' && pathname === '/') return true;
   if (method === 'GET' && pathname === '/auth/callback') return true;
+  if (method === 'POST' && pathname === '/api/auth/logout') return true;
   if (method === 'GET' && pathname === '/health') return true;
   if (method === 'GET' && pathname === '/api/status') return true;
   if (method === 'GET' && pathname === '/api/events') return true;

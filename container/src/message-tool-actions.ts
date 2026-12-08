@@ -9,6 +9,8 @@
  */
 import type { MessageToolAction } from '@hybridclaw/contracts/message-action';
 
+import { readString } from '@hybridclaw/shared/primitive-values';
+
 const MESSAGE_TOOL_ACTION_ALIASES: Readonly<Record<string, MessageToolAction>> =
   Object.freeze({
     read: 'read',
@@ -54,4 +56,28 @@ export function normalizeMessageToolAction(
   return Object.hasOwn(MESSAGE_TOOL_ACTION_ALIASES, compact)
     ? MESSAGE_TOOL_ACTION_ALIASES[compact]
     : null;
+}
+
+export function normalizeDiscordMessageTarget(
+  value: unknown,
+): string | undefined {
+  const raw = readString(value);
+  if (!raw) return undefined;
+  const withoutProviderPrefix = raw.replace(/^(discord|user):/i, '').trim();
+  if (!withoutProviderPrefix) return undefined;
+  const userMention = withoutProviderPrefix.match(/^<@!?(\d{16,22})>$/);
+  if (userMention) return userMention[1];
+  const channelMention = withoutProviderPrefix.match(/^<#(\d{16,22})>$/);
+  if (channelMention) return channelMention[1];
+  return withoutProviderPrefix;
+}
+
+export function resolveDiscordMessageExplicitChannelTarget(
+  args: Record<string, unknown>,
+): string {
+  const resolved =
+    normalizeDiscordMessageTarget(args.channelId) ||
+    normalizeDiscordMessageTarget(args.to) ||
+    normalizeDiscordMessageTarget(args.target);
+  return resolved || '';
 }

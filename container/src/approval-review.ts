@@ -1,53 +1,29 @@
 /**
  * Human-readable facts from the exact pending call, independent of the short
- * command preview. This projection never changes approval scope or execution.
+ * command preview. Mailbox classification and the review card use the same fields.
  * Credentials and attachment bytes are not part of the review transport.
  */
+import { normalizeEmailAddress } from '@hybridclaw/shared/email-address';
 import {
   isRecord,
   readOptionalString,
 } from '@hybridclaw/shared/primitive-values';
+import { isWhatsAppJid } from '@hybridclaw/shared/whatsapp-jid';
+import {
+  normalizeMessageToolAction,
+  resolveDiscordMessageExplicitChannelTarget,
+} from './message-tool-actions.js';
+import { getPluginToolDefinition } from './plugin-tools.js';
 import {
   INBOX_CLEANUP_TOOL,
   inboxCleanupReview,
 } from './tools/inbox-cleanup.js';
 
 let emailSender: string | undefined;
-let userMailSendTools: string[] = [];
-let phoneApp = false;
 
 /** The address the gateway's email channel sends from for this agent. */
 export function setApprovalEmailSender(address: string | undefined): void {
   emailSender = address?.trim() || undefined;
-}
-
-/**
- * The user's own mail: the connector tools that send from their account, and
- * whether this turn comes from the phone app, where mail is always theirs.
- */
-export function setUserMailContext(params: {
-  toolNames: string[];
-  client?: string;
-}): void {
-  userMailSendTools = params.toolNames.filter((name) =>
-    /__(?:send_mail|send_email)$/i.test(name),
-  );
-  phoneApp = params.client === 'mobile';
-}
-
-/**
- * Why a message-tool email may not go out from the agent's own mailbox, or
- * undefined when it may. Once the user has a mail account of their own here,
- * mail to other people is in their name and goes from that account.
- */
-export function ownMailboxRefusal(): string | undefined {
-  if (userMailSendTools.length > 0) {
-    return `this would send from the agent's own mailbox, not the user's; send it from the user's account with ${userMailSendTools.join(' or ')}`;
-  }
-  if (phoneApp) {
-    return "this would send from the agent's own mailbox, not the user's; ask the user to connect their mail account first";
-  }
-  return undefined;
 }
 
 const MESSAGE_TARGET_KEYS = [
@@ -60,18 +36,6 @@ const MESSAGE_TARGET_KEYS = [
   'userId',
   'memberId',
 ] as const;
-const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
-
-/** Who a message-tool call names; none means the current conversation. */
-export function messageToolTarget(
-  args: Record<string, unknown>,
-): string | undefined {
-  for (const key of MESSAGE_TARGET_KEYS) {
-    const value = readOptionalString(args[key]);
-    if (value) return value;
-  }
-  return undefined;
-}
 
 // A Discord channel is also spelled `<#id>`, `channel:id` or `discord:id`.
 function channelKey(value: string): string {
@@ -93,14 +57,6 @@ export function messageToolOutsideTarget(
   return undefined;
 }
 
-/** The address a message-tool send mails to, when its target is one. */
-export function messageToolEmailTarget(
-  args: Record<string, unknown>,
-): string | undefined {
-  const target = messageToolTarget(args)?.replace(/^email:/i, '');
-  return target && EMAIL_RE.test(target) ? target : undefined;
-}
-
 function stringList(value: unknown): string[] | undefined {
   const list = (Array.isArray(value) ? value : [value])
     .map(readOptionalString)
@@ -110,12 +66,11 @@ function stringList(value: unknown): string[] | undefined {
 
 // The same fields the message tool reads for an email send, in the shape the
 // phone's email card reads for connector sends.
-function messageEmailReview(
-  args: Record<string, unknown>,
-): Record<string, unknown> | undefined {
-  if (readOptionalString(args.action)?.toLowerCase() !== 'send')
-    return undefined;
-  const to = messageToolEmailTarget(args);
+export function messageEmailReview(args: Record<string, unknown>) {
+  if (normalizeMessageToolAction(args.action) !== 'send') return undefined;
+  const target = resolveDiscordMessageExplicitChannelTarget(args);
+  if (isWhatsAppJid(target)) return undefined;
+  const to = normalizeEmailAddress(target.replace(/^email:/i, ''));
   if (!to) return undefined;
   const subject =
     readOptionalString(args.subject) ?? readOptionalString(args.title);
@@ -137,6 +92,29 @@ function messageEmailReview(
     ...(subject ? { subject } : {}),
     ...(body ? { body } : {}),
     ...(file ? { attachments: [file] } : {}),
+  };
+}
+
+function isPluginMailbox(toolName: string): boolean {
+  return (
+    toolName === 'send_email' ||
+    getPluginToolDefinition(toolName)?.emailSender !== undefined
+  );
+}
+
+export function mailboxSendReview(
+  toolName: string,
+  args: Record<string, unknown>,
+) {
+  if (toolName === 'message') return messageEmailReview(args);
+  if (!isPluginMailbox(toolName)) return undefined;
+  const from = getPluginToolDefinition(toolName)?.emailSender;
+  return {
+    ...project(args),
+    transport: 'email',
+    from,
+    to: stringList(args.to) ?? [],
+    subject: readOptionalString(args.subject),
   };
 }
 
@@ -244,10 +222,12 @@ export function approvalReviewArguments(
       return undefined;
     }
   }
-  if (toolName === 'message') {
+  if (toolName === 'message' || isPluginMailbox(toolName)) {
     try {
       const args: unknown = JSON.parse(argsJson);
-      const review = isRecord(args) ? messageEmailReview(args) : undefined;
+      const review = isRecord(args)
+        ? mailboxSendReview(toolName, args)
+        : undefined;
       return review ? bounded(review) : undefined;
     } catch {
       return undefined;
@@ -256,9 +236,7 @@ export function approvalReviewArguments(
   // Only connector calls have these field semantics; never reinterpret shell/browser inputs.
   if (
     !toolName.includes('__') &&
-    !['outlook_send_mail', 'send_mail', 'send_email', 'sendmail'].includes(
-      toolName,
-    )
+    !['outlook_send_mail', 'send_mail', 'sendmail'].includes(toolName)
   )
     return undefined;
   try {

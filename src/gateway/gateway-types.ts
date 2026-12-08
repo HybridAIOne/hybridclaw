@@ -10,6 +10,7 @@ import type {
   ApprovalReplyInterpretation,
   ExecutionDeadline,
 } from '@hybridclaw/contracts/agent-io';
+import type { GatewayConsoleAuth } from '@hybridclaw/contracts/gateway-console-auth';
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
 import type { ToolCallLimits } from '@hybridclaw/contracts/tool-call-limits';
 import type { MessageEmailDraft } from '@hybridclaw/shared/email-draft';
@@ -587,7 +588,8 @@ export interface GatewayChannelPluginStatus {
 
 /** `whatsapp`, `line`, …: one entry per catalog plugin channel. */
 export interface GatewayStatus
-  extends Partial<Record<PluginChannelKind, PluginChannelGatewayStatus>> {
+  extends GatewayConsoleAuth,
+    Partial<Record<PluginChannelKind, PluginChannelGatewayStatus>> {
   status: 'ok';
   localModelsSupported?: boolean;
   webAuthConfigured: boolean;

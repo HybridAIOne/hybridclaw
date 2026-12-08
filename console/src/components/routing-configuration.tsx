@@ -6,6 +6,16 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
+import {
+  CLEF_MODELS,
+  FLAVOURS,
+  type Flavour,
+  type FlavourConfig,
+  type FlavourModels,
+  isClefModel,
+  isFlavourExecutionModel,
+  normalizeFlavourConfig,
+} from '../../../src/routing/flavour-config';
 import type { LocalClassifierInfo } from '../../../src/routing/local-classifiers';
 import { fetchConfig, requestJson, saveConfig } from '../api/client';
 import type { AdminConfig, AdminModelsResponse, ChatModel } from '../api/types';
@@ -32,6 +42,7 @@ interface Tier {
   modelsByMode?: Partial<Record<Ladder['mode'], string[]>>;
 }
 interface Ladder {
+  flavours: FlavourConfig;
   maximumZone: NonNullable<ChatModel['zone']>;
   mode: 'privacy' | 'speed' | 'cost' | 'auto';
   concierge: { model: string; comparisonModel: string };
@@ -68,6 +79,7 @@ function readLadder(config: AdminConfig, catalog: ChatModel[]): Ladder {
       catalog.find((m) => m.id === id)?.zone ?? 'cloud',
     );
   return {
+    flavours: normalizeFlavourConfig(settingValue(config, 'routing.flavours')),
     maximumZone:
       (settingValue(config, 'routing.maximumZone') as Ladder['maximumZone']) ??
       'cloud',
@@ -141,6 +153,7 @@ export function RoutingConfiguration({
         token,
       }),
   });
+  const [flavour, setFlavour] = useState<Flavour>('openai');
   const [draft, setDraft] = useState<Ladder | null>(null);
   const saved = useMemo(
     () => (query.data ? readLadder(query.data.config, models) : null),
@@ -151,6 +164,16 @@ export function RoutingConfiguration({
     mutationFn: async (ladder: Ladder) => {
       const latest = await fetchConfig(token);
       let config = latest.config;
+      for (const name of FLAVOURS) {
+        for (const field of ['small', 'large', 'classifier'] as const) {
+          if (ladder.flavours[name][field] !== saved?.flavours[name][field])
+            config = withSettingValue(
+              config,
+              `routing.flavours.${name}.${field}`,
+              ladder.flavours[name][field],
+            );
+        }
+      }
       for (const key of [
         'enabled',
         'maximumZone',
@@ -161,12 +184,7 @@ export function RoutingConfiguration({
         'showRoutingInfo',
         'evaluator',
       ] as const) {
-        if (
-          saved &&
-          key !== 'tiers' &&
-          key !== 'maximumZone' &&
-          JSON.stringify(ladder[key]) === JSON.stringify(saved[key])
-        )
+        if (saved && JSON.stringify(ladder[key]) === JSON.stringify(saved[key]))
           continue;
         config = withSettingValue(
           config,
@@ -213,6 +231,16 @@ export function RoutingConfiguration({
     mutation.reset();
     setDraft(next);
   }
+  function changeFlavour(fields: Partial<FlavourModels>) {
+    if (value)
+      edit({
+        ...value,
+        flavours: {
+          ...value.flavours,
+          [flavour]: { ...value.flavours[flavour], ...fields },
+        },
+      });
+  }
   function changeTier(index: number, tier: Tier) {
     if (!value) return;
     edit({
@@ -256,7 +284,9 @@ export function RoutingConfiguration({
       (model) => model.model === id,
     )
       ? 'local'
-      : (models.find((model) => model.id === id)?.zone ?? 'cloud');
+      : isClefModel(id)
+        ? 'eu-provider'
+        : (models.find((model) => model.id === id)?.zone ?? 'cloud');
     return (
       privacyLevels.findIndex(([key]) => key === zone) <=
       privacyLevels.findIndex(([key]) => key === maximumZone)
@@ -331,6 +361,31 @@ export function RoutingConfiguration({
     }
   }
 
+  const configuredModels = query.data?.config.hybridai?.models;
+  const flavourModels = [
+    ...new Set(
+      [
+        ...Object.values(value?.flavours ?? {}).flatMap(({ small, large }) => [
+          small,
+          large,
+        ]),
+        ...(Array.isArray(configuredModels)
+          ? configuredModels.filter(
+              (id): id is string => typeof id === 'string',
+            )
+          : []),
+        ...models
+          .filter(
+            (m) =>
+              isRoutingLanguageModel(m) &&
+              (m.provider === 'hybridai' || m.id.startsWith('hybridai/')),
+          )
+          .map((m) => m.id),
+      ].map((id) => (id.startsWith('hybridai/') ? id : `hybridai/${id}`)),
+    ),
+  ]
+    .filter((id) => isFlavourExecutionModel(flavour, id))
+    .sort();
   const names =
     value?.tiers.map((tier) => tier.name.trim().toLowerCase()) ?? [];
   const error =
@@ -385,6 +440,75 @@ export function RoutingConfiguration({
           </p>
         ) : (
           <fieldset className={styles.editor} disabled={mutation.isPending}>
+            <section aria-label="Hy flavours" className={styles.flavours}>
+              <h3>Hy flavours</h3>
+              <p className={styles.help}>
+                Hy uses the difficult model when a decision is uncertain. A
+                custom tier ladder takes precedence.
+              </p>
+              <div className="two-column-grid">
+                <label className={styles.field}>
+                  Flavour
+                  <NativeSelect
+                    value={flavour}
+                    onChange={(event) =>
+                      setFlavour(event.target.value as Flavour)
+                    }
+                  >
+                    {FLAVOURS.map((name) => (
+                      <option key={name} value={name}>
+                        {
+                          {
+                            openai: 'OpenAI',
+                            anthropic: 'Anthropic',
+                            mistral: 'Mistral',
+                            eu: 'EU',
+                          }[name]
+                        }
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </label>
+                <label className={styles.field}>
+                  Decision model
+                  <NativeSelect
+                    value={value.flavours[flavour].classifier}
+                    onChange={(event) =>
+                      changeFlavour({
+                        classifier: event.target
+                          .value as FlavourModels['classifier'],
+                      })
+                    }
+                  >
+                    <option value="small">Use routine model</option>
+                    {CLEF_MODELS.map((id) => (
+                      <option key={id} value={id}>
+                        {id.endsWith('flash')
+                          ? 'Melious Clef Flash'
+                          : 'Melious Clef'}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </label>
+                {(['small', 'large'] as const).map((field) => (
+                  <label key={field} className={styles.field}>
+                    {field === 'small' ? 'Routine model' : 'Difficult model'}
+                    <NativeSelect
+                      value={value.flavours[flavour][field]}
+                      onChange={(event) =>
+                        changeFlavour({ [field]: event.target.value })
+                      }
+                    >
+                      {flavourModels.map((id) => (
+                        <option key={id} value={id}>
+                          {id.slice(9)}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </label>
+                ))}
+              </div>
+            </section>
             <label className={styles.toggle}>
               <Switch
                 checked={value.enabled}
@@ -394,8 +518,8 @@ export function RoutingConfiguration({
             </label>
             {!value.enabled ? (
               <p className={styles.help}>
-                Routing is off. Enable automatic model routing to edit these
-                settings.
+                Enable automatic model routing to configure a custom tier
+                ladder.
               </p>
             ) : null}
             <fieldset className={styles.editor} disabled={!value.enabled}>
@@ -561,6 +685,13 @@ export function RoutingConfiguration({
                           ? 'Configured tier · no classifier'
                           : 'Unset'}
                       </option>
+                      {CLEF_MODELS.filter((id) => isAllowed(id)).map((id) => (
+                        <option key={id} value={id}>
+                          {id === 'melious/clef'
+                            ? 'Melious Clef'
+                            : 'Melious Clef Flash'}
+                        </option>
+                      ))}
                       {localClassifiers.data?.classifiers?.map((model) => (
                         <option
                           key={model.model}
@@ -584,6 +715,7 @@ export function RoutingConfiguration({
                       )}
                       {!(value.maximumZone !== 'cloud') &&
                       value.concierge[field] &&
+                      !isClefModel(value.concierge[field]) &&
                       !value.concierge[field].startsWith('jev/') &&
                       !localClassifiers.data?.classifiers?.some(
                         (model) => model.model === value.concierge[field],

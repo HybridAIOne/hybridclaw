@@ -339,9 +339,12 @@ file tools in these chats. Existing `daily/written.md` files can still be read.
 ### Interrupted Turns
 
 Before worker dispatch, the gateway commits the user message and an unfinished
-assistant placeholder to SQLite. Normal completion replaces those provisional
-rows and removes the pending marker in one transaction. After a gateway restart,
-the next turn recovers that session's checkpoint before building model context.
+assistant placeholder to SQLite. Chat history exposes the pending user message.
+History and device reply lookups exclude the placeholder by its checkpoint ID,
+so a reconnect can keep waiting for the answer. Normal completion replaces the
+provisional rows and removes the pending marker in one transaction. After a
+gateway restart, the next turn recovers that session's checkpoint before
+building model context. Polling history cannot trigger recovery or replay tools.
 
 Workers write `turn-checkpoint.json` in the protected session state directory
 under `.hybridclaw-runtime/sessions/<session-key>/`. The checkpoint records model
@@ -1115,7 +1118,9 @@ access stays open without a browser login prompt.
 The hosted `/auth/callback` flow issues an `HttpOnly`, `Secure`, host-only
 session cookie named `__Host-hybridclaw_session`. Serve hosted login over HTTPS.
 After upgrading from a version that issued `hybridclaw_session`, sign in again
-to obtain the new cookie. The loopback console uses a separate session cookie.
+to obtain the new cookie. The loopback console uses a separate session cookie. Hosted browser sessions
+expire after 30 minutes of inactivity or 24 hours from issuance. Signing out
+revokes the hosted browser session on the gateway and expires its cookie.
 
 Session behavior matches the routing rules above:
 

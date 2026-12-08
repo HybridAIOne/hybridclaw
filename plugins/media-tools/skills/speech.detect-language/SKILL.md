@@ -50,8 +50,8 @@ Use the `audio_transcribe` tool with `action: "detect-language"` when
 the user asks what language is spoken in an audio clip or when a later
 transcription workflow needs a routing decision.
 
-The tool comes from the `media-tools` plugin. If it is not in your tool list,
-tell the user to enable it with `hybridclaw plugin install media-tools`.
+If `audio_transcribe` is not in your tool list, the `media-tools` plugin
+failed to load; tell the user to check `hybridclaw plugin list`.
 
 Pass `audio` as a current attachment filename/ref, `/workspace` path,
 `/discord-media-cache` path, `/uploaded-media-cache` path, or HTTPS media URL.

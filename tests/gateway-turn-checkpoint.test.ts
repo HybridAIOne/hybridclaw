@@ -40,6 +40,40 @@ async function setup() {
   return { root, db, dbPath, memory, checkpoint, opts };
 }
 
+test('a reconnect sees the pending prompt, then the completed reply and its activity', async () => {
+  const { db, memory, checkpoint, opts } = await setup();
+  const { getGatewayHistory } = await import(
+    '../src/gateway/gateway-service.js'
+  );
+  const { storeTurnMessages } = await import('../src/gateway/turn-storage.js');
+  const { readDeviceActivity } = await import(
+    '../src/gateway/device-activity.js'
+  );
+  checkpoint.beginTurnCheckpoint(opts);
+  const [placeholder] = memory.getConversationHistory(opts.sessionId, 1);
+  const latest = () => getGatewayHistory(opts.sessionId, 1).history;
+  expect(latest()).toMatchObject([{ role: 'user', content: opts.userContent }]);
+  expect(
+    db.getSessionAssistantMessage(opts.sessionId, placeholder.id),
+  ).toBeNull();
+
+  const { assistantMessageId } = storeTurnMessages({
+    ...opts,
+    channelId: 'web',
+    canonicalScopeId: '',
+    assistantContent: 'Report ready.',
+  });
+  db.setMessageActivityTrace(assistantMessageId, {
+    steps: [{ kind: 'tool', toolName: 'read', status: 'done' }],
+  });
+  expect(latest()).toMatchObject([
+    { id: assistantMessageId, content: 'Report ready.' },
+  ]);
+  expect(
+    readDeviceActivity(opts.sessionId, assistantMessageId, 0).steps,
+  ).toMatchObject([{ kind: 'tool', toolName: 'read' }]);
+});
+
 test('conversation exists before dispatch and recovers completed tools after reopening SQLite', async () => {
   const { root, db, dbPath, memory, checkpoint, opts } = await setup();
   checkpoint.beginTurnCheckpoint(opts);
@@ -72,10 +106,19 @@ test('conversation exists before dispatch and recovers completed tools after reo
   });
   db.closeDatabase();
   db.initDatabase({ dbPath, quiet: true });
+  expect(db.getConversationHistoryPage(opts.sessionId, 1).history[0].role).toBe(
+    'user',
+  );
   checkpoint.recoverTurnCheckpoint(opts.sessionId);
   checkpoint.recoverTurnCheckpoint(opts.sessionId);
   const rows = memory.getConversationHistory(opts.sessionId, 10).reverse();
   expect(rows).toHaveLength(2);
+  expect(
+    db.getSessionAssistantMessage(opts.sessionId, rows[1].id)?.content,
+  ).toBe(rows[1].content);
+  expect(db.getConversationHistoryPage(opts.sessionId, 1).history[0].id).toBe(
+    rows[1].id,
+  );
   expect(JSON.parse(rows[1].tool_history_json!)[1].content).toBe(
     'Report saved.',
   );
@@ -93,6 +136,9 @@ test('finalization replaces provisional rows once and rolls back if storage fail
   expect(
     memory.getConversationHistory(opts.sessionId, 10).reverse(),
   ).toHaveLength(2);
+  expect(memory.getConversationHistoryPage(opts.sessionId, 1).history[0].role).toBe(
+    'user',
+  );
   checkpoint.finishTurnCheckpoint(opts.sessionId, opts.runId, () => {
     const userMessageId = memory.storeMessage({
       sessionId: opts.sessionId,

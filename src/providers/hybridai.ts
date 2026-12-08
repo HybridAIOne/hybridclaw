@@ -2,7 +2,10 @@ import {
   fetchHybridAIDestination,
   hybridAIDestinationHeaders,
 } from '@hybridclaw/shared/hybridai-destination';
-import { buildHybridAIRequestBody } from '@hybridclaw/shared/provider-wire/hybridai-body';
+import {
+  buildHybridAIRequestBody,
+  HYBRIDAI_ROUTED_MODEL_HEADERS,
+} from '@hybridclaw/shared/provider-wire/hybridai-body';
 import { extractResponseTextContent } from '@hybridclaw/shared/response-text';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import { getHybridAIApiKey } from '../auth/hybridai-auth.js';
@@ -24,6 +27,7 @@ import {
   getDiscoveredHybridAIModelContextWindow,
   getDiscoveredHybridAIModelDestination,
   getDiscoveredHybridAIModelMaxTokens,
+  getDiscoveredHybridAIModelReasoningEfforts,
 } from './hybridai-discovery.js';
 import type {
   AIProvider,
@@ -85,6 +89,13 @@ export async function callHybridAITextModel(
       chatbotId: context.chatbotId,
       enableRag: context.enableRag,
       tools: options.tools,
+      reasoningEffort:
+        options.task === 'routing_classifier' &&
+        getDiscoveredHybridAIModelReasoningEfforts(context.model).includes(
+          'none',
+        )
+          ? 'none'
+          : undefined,
       maxTokens: context.maxTokens,
     }),
     options,
@@ -96,7 +107,10 @@ export async function callHybridAITextModel(
       method: 'POST',
       headers: buildAuxiliaryJsonHeaders({
         apiKey: context.apiKey,
-        requestHeaders: context.requestHeaders,
+        requestHeaders:
+          options.task === 'routing_classifier'
+            ? { ...context.requestHeaders, ...HYBRIDAI_ROUTED_MODEL_HEADERS }
+            : context.requestHeaders,
       }),
       body: JSON.stringify(body),
       signal: createAuxiliaryTimeoutSignal(options.timeoutMs),

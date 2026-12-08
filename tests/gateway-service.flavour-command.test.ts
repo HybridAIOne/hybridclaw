@@ -66,7 +66,7 @@ test('an app switches the agent between model flavours', async () => {
     'hybridai/gpt-6.1-sol',
     'hybridai/anthropic/claude-opus-5-5',
     'hybridai/mistral/mistral-large-latest',
-    'hybridai/melious/glm-5.3-flash',
+    'hybridai/melious/qwen3.8-27b',
   ];
 
   // The runtime's default model is no flavour: a flavour names the model it runs.
@@ -87,7 +87,7 @@ test('an app switches the agent between model flavours', async () => {
   updateSessionModel(sessionId, 'hybridai/gpt-5.6-sol');
   expect((await send('/flavour set eu --json')).json).toMatchObject({
     flavour: 'eu',
-    model: 'hybridai/melious/glm-5.3-flash',
+    model: 'hybridai/melious/qwen3.8-27b',
   });
   expect(effectiveModel()).toBe('hybridai/melious/glm-5.3-flash');
 

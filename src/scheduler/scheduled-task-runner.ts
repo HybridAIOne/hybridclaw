@@ -19,18 +19,22 @@ import {
   SHOW_WIDGET_TOOL,
 } from '../gateway/app-widgets.js';
 import { rememberApproval } from '../gateway/chat-approval-review.js';
+import { recordGatewayRoutingUsage } from '../gateway/chat-routing-trace.js';
 import {
   beginDeviceDataTurn,
   blockDeviceDataToolUnlessShared,
 } from '../gateway/device-data.js';
 import { replyWithEmailDraft, turnEmailDraft } from '../gateway/email-draft.js';
+import { resolveScheduledRoute } from '../gateway/flavour-routing.js';
 import type { ProactiveMessagePayload } from '../gateway/fullauto-runtime.js';
+import { executeModelRouting } from '../gateway/model-routing-execution.js';
 import { webNotificationSessionOperator } from '../gateway/web-notification-store.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import { getSessionById, setMessageEmailDraft } from '../memory/db.js';
 import { getJob } from '../memory/jobs.js';
 import { memoryService } from '../memory/memory-service.js';
 import { resolveModelProvider } from '../providers/factory.js';
+import { getModelCatalogMetadata } from '../providers/model-catalog.js';
 import {
   isScopeRunError,
   resolveScopeRun,
@@ -51,7 +55,8 @@ import {
   explicitUsageCostSource,
   resolveUsageCostUsdAfterMetadataRefresh,
 } from '../usage/model-cost.js';
-import { taskCostFromUsage } from '../usage/task-cost.js';
+import { captureRoutingTrace } from '../usage/routing-trace.js';
+import { type CostedModelCall, taskCostFromCalls } from '../usage/task-cost.js';
 import {
   enqueueTokenUsage,
   readCacheTokenUsage,
@@ -82,6 +87,7 @@ export async function runIsolatedScheduledTask(params: {
   channelId: string;
   chatbotId: string;
   model: string;
+  modelPinned?: boolean;
   reasoningEffort?: import('@hybridclaw/contracts/reasoning-effort').ReasoningEffort;
   agentId: string;
   sessionId?: string;
@@ -104,7 +110,6 @@ export async function runIsolatedScheduledTask(params: {
     prompt: storedPrompt,
     channelId,
     chatbotId,
-    model,
     agentId,
     sessionId,
     sessionKey,
@@ -118,7 +123,7 @@ export async function runIsolatedScheduledTask(params: {
     memoryService.getOrCreateSession(activeSessionId, null, channelId, agentId);
   const runId = makeAuditRunId('cron');
   const startedAt = Date.now();
-  const provider = resolveModelProvider(model);
+
   const workspacePath = agentWorkspaceDir(agentId);
   const sessionContext = buildSessionContext({
     source: {
@@ -191,6 +196,35 @@ export async function runIsolatedScheduledTask(params: {
     onError(new Error(scopeRun.error));
     return;
   }
+  const selection = await captureRoutingTrace(() =>
+    resolveScheduledRoute({
+      agentId,
+      model: params.model,
+      sessionId: activeSessionId,
+      sessionKey: taskSession?.session_key ?? '',
+      text:
+        task &&
+        storedPrompt.startsWith(
+          cronPromptHead(dbTaskLabel(task.id), task.prompt),
+        )
+          ? task.prompt
+          : storedPrompt,
+      pinned: Boolean(
+        params.approver || params.modelPinned || params.reasoningEffort,
+      ),
+    }),
+  ).catch((error: unknown) => {
+    onError(error);
+    return null;
+  });
+  if (!selection) return;
+  const { result: ladder, trace } = selection;
+  recordGatewayRoutingUsage(trace, activeSessionId, agentId, runId);
+  if (ladder?.exhausted) {
+    onError(new Error('No eligible model in the routing tiers.'));
+    return;
+  }
+  const model = ladder?.tiers[ladder.startIndex]?.models[0] ?? params.model;
   const feed = feedEditionInput(
     taskSession,
     agentId,
@@ -269,24 +303,37 @@ export async function runIsolatedScheduledTask(params: {
   const endWork = beginWork(activeSessionId, runId);
   let toolExecutions: ToolExecution[] = [];
   try {
-    const output = await runAgent({
-      sessionId: activeSessionId,
-      runId,
-      messages,
-      chatbotId,
-      enableRag: false,
-      reasoningEffort: params.reasoningEffort,
-      model,
-      agentId,
-      channelId,
-      blockedTools,
-      ...scopeRunAgentParams(scopeRun),
-      skillCatalog: buildEligibleSkillCatalog(skills),
-      background: true,
-      ...(params.approver
-        ? { approvalUserId: params.approver, approvalUserText: storedPrompt }
-        : {}),
-    });
+    const invoke = (model: string, markToolStarted?: () => void) =>
+      runAgent({
+        sessionId: activeSessionId,
+        runId,
+        messages,
+        chatbotId,
+        enableRag: false,
+        reasoningEffort: params.reasoningEffort,
+        model,
+        routedModel: Boolean(ladder || params.modelPinned),
+        onToolProgress: markToolStarted,
+        agentId,
+        channelId,
+        blockedTools,
+        ...scopeRunAgentParams(scopeRun),
+        skillCatalog: buildEligibleSkillCatalog(skills),
+        background: true,
+        ...(params.approver
+          ? { approvalUserId: params.approver, approvalUserText: storedPrompt }
+          : {}),
+      });
+    const routed = ladder
+      ? await executeModelRouting({
+          ladder,
+          agentId,
+          chatbotId,
+          invoke: (_runtime, selected, markToolStarted) =>
+            invoke(selected, markToolStarted),
+        })
+      : null;
+    const output = routed?.output ?? (await invoke(model));
     toolExecutions = output.toolExecutions || [];
     emitToolExecutionAuditEvents({
       sessionId: activeSessionId,
@@ -306,54 +353,60 @@ export async function runIsolatedScheduledTask(params: {
             ],
       );
     });
-    const usage = buildModelUsageAuditStats({
-      messages,
-      resultText: output.result,
-      toolCallCount: (output.toolExecutions || []).length,
-      tokenUsage: output.tokenUsage,
-    });
-    recordModelUsageAuditEvent({
-      sessionId: activeSessionId,
-      runId,
-      provider,
-      model,
-      startedAt,
-      usage,
-    });
-    const costUsd = await resolveUsageCostUsdAfterMetadataRefresh({
-      model,
-      tokenUsage: output.tokenUsage,
-      usage,
-    });
-    enqueueTokenUsage({
-      sessionId: activeSessionId,
-      agentId,
-      model,
-      inputTokens: usage.promptTokens,
-      outputTokens: usage.completionTokens,
-      totalTokens: usage.totalTokens,
-      ...readCacheTokenUsage(usage),
-      toolCalls: usage.toolCallCount,
-      costUsd,
-      auditRunId: runId,
-    });
-    const auxiliaryUsage = await recordWorkerAuxiliaryUsage({
-      sessionId: activeSessionId,
-      agentId,
-      auditRunId: runId,
-      usages: [output.tokenUsage],
-    });
+    const calls: CostedModelCall[] = [...trace.attempts];
+    for (const attempt of routed?.attempts ?? [{ model, output }]) {
+      const { model, output } = attempt;
+      const usage = buildModelUsageAuditStats({
+        messages,
+        resultText: output.result,
+        toolCallCount: (output.toolExecutions || []).length,
+        tokenUsage: output.tokenUsage,
+      });
+      recordModelUsageAuditEvent({
+        sessionId: activeSessionId,
+        runId,
+        provider: resolveModelProvider(model),
+        model,
+        startedAt,
+        usage,
+      });
+      const costUsd = await resolveUsageCostUsdAfterMetadataRefresh({
+        model,
+        tokenUsage: output.tokenUsage,
+        usage,
+      });
+      enqueueTokenUsage({
+        sessionId: activeSessionId,
+        agentId,
+        model,
+        inputTokens: usage.promptTokens,
+        outputTokens: usage.completionTokens,
+        totalTokens: usage.totalTokens,
+        ...readCacheTokenUsage(usage),
+        toolCalls: usage.toolCallCount,
+        costUsd,
+        auditRunId: runId,
+      });
+      const auxiliaryUsage = await recordWorkerAuxiliaryUsage({
+        sessionId: activeSessionId,
+        agentId,
+        auditRunId: runId,
+        usages: [output.tokenUsage],
+      });
+      const billedCost =
+        explicitUsageCostSource(output.tokenUsage) === 'unknown'
+          ? null
+          : costUsd;
+      calls.push(...auxiliaryUsage, {
+        model,
+        zone: getModelCatalogMetadata(model).zone,
+        costUsd: billedCost,
+        modelCalls: usage.modelCalls,
+      });
+    }
     noteTaskRun(params.taskRunId, {
       workId: runId,
-      cost: taskCostFromUsage({
-        model,
-        costUsd:
-          explicitUsageCostSource(output.tokenUsage) === 'unknown'
-            ? null
-            : costUsd,
-        requests: usage.modelCalls,
-        additionalCalls: auxiliaryUsage,
-      }),
+      cost: taskCostFromCalls(calls),
     });
     for (const event of buildMediaGenerationUsageEvents({
       sessionId: activeSessionId,

@@ -395,3 +395,26 @@ test('bundled skills produce no critical findings', () => {
 
   expect(critical).toEqual([]);
 });
+
+test('skills shipped by bundled plugins pass the guard at plugin trust', () => {
+  const pluginsRoot = path.resolve('plugins');
+  const skillDirs = fs
+    .readdirSync(pluginsRoot)
+    .map((plugin) => path.join(pluginsRoot, plugin, 'skills'))
+    .filter((dir) => fs.existsSync(dir))
+    .flatMap((dir) =>
+      fs.readdirSync(dir).map((name) => path.join(dir, name)),
+    )
+    .filter((dir) => fs.existsSync(path.join(dir, 'SKILL.md')));
+
+  expect(skillDirs.length).toBeGreaterThan(0);
+  const blocked = skillDirs.filter(
+    (skillPath) =>
+      !guardSkillDirectory({
+        skillName: path.basename(skillPath),
+        skillPath,
+        sourceTag: 'plugin',
+      }).allowed,
+  );
+  expect(blocked).toEqual([]);
+});
