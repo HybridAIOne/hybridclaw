@@ -34,8 +34,8 @@ function sign(payload: Record<string, unknown>): string {
 }
 
 function sessionCookie(claims: Record<string, unknown>, ttl = 3600): string {
-  const exp = Math.floor(Date.now() / 1000) + ttl;
-  return `${SESSION_COOKIE_NAME}=${sign({ typ: 'session', exp, sub: 'user_a', ...claims })}`;
+  const iat = Math.floor(Date.now() / 1000);
+  return `${SESSION_COOKIE_NAME}=${sign({ typ: 'session', iat, exp: iat + ttl, sub: 'user_a', ...claims })}`;
 }
 
 async function startGateway(): Promise<Handler> {

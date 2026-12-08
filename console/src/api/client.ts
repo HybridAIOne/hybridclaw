@@ -311,6 +311,14 @@ export function clearStoredToken(): void {
   window.localStorage.removeItem(TOKEN_STORAGE_KEY);
 }
 
+export function logoutHostedSession(): Promise<{ signedOut: boolean }> {
+  return requestJson('/api/auth/logout', {
+    token: '',
+    method: 'POST',
+    onAuthError: 'ignore',
+  });
+}
+
 export function validateToken(token: string): Promise<GatewayStatus> {
   return requestJson<GatewayStatus>('/api/status', {
     token,

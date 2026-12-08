@@ -240,9 +240,11 @@ import {
   hasLocalWebSessionAuth,
   hasSessionAuth,
   hasSharedAuthSecret,
+  revokeHostedSessionCookie,
   safeEqualToken,
   setLocalWebSessionCookie,
   setSessionCookie,
+  trackHostedSessionTransport,
   verifyLaunchToken,
   verifyMediaUploadGrant,
 } from './auth-token.js';
@@ -10303,6 +10305,21 @@ export function startGatewayHttpServer(): GatewayHttpServer {
       return;
     }
 
+    if (pathname === '/api/auth/logout' && method === 'POST') {
+      res.setHeader('Cache-Control', 'no-store');
+      if (!hasSameGatewayOrigin(req)) {
+        sendJson(res, 403, { error: 'Forbidden.' });
+        return;
+      }
+      try {
+        sendJson(res, 200, { signedOut: revokeHostedSessionCookie(req, res) });
+      } catch (error) {
+        logger.error({ err: error }, 'Hosted session logout failed');
+        sendJson(res, 503, { error: 'Unable to end the gateway session.' });
+      }
+      return;
+    }
+
     if (pathname === '/auth/callback') {
       if (method !== 'GET') {
         sendJson(res, 405, { error: 'Method Not Allowed' });
@@ -10697,11 +10714,16 @@ export function startGatewayHttpServer(): GatewayHttpServer {
             return;
           }
           if (pathname === '/api/events' && method === 'GET') {
+            if (authContext.kind === 'session')
+              trackHostedSessionTransport(req, res);
             handleApiEvents(req, res, activeSseResponses);
             return;
           }
           if (pathname === '/api/status' && method === 'GET') {
-            sendJson(res, 200, await getGatewayStatus());
+            sendJson(res, 200, {
+              ...(await getGatewayStatus()),
+              hostedSession: authContext.kind === 'session',
+            });
             return;
           }
           if (
@@ -11969,6 +11991,8 @@ export function startGatewayHttpServer(): GatewayHttpServer {
       const voiceAuth: ResolvedAuthContext = voiceSessionPayload
         ? { kind: 'session', payload: voiceSessionPayload }
         : voiceRequestAuth;
+      if (voiceAuth.kind === 'session')
+        trackHostedSessionTransport(req, socket);
       webchatVoiceManager.handleUpgrade(req, socket, head, {
         userId: resolveGatewayRequestUserId({ req, channelId: 'web' }) || null,
         username: null,
@@ -12070,6 +12094,8 @@ export function startGatewayHttpServer(): GatewayHttpServer {
       })
     ) {
       writeUpgradeError(socket, 404, 'Not Found');
+    } else if (sessionAuthenticated) {
+      trackHostedSessionTransport(req, socket);
     }
   });
 

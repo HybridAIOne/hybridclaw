@@ -70,7 +70,7 @@ export function AppShell(props: { children: ReactNode }) {
         <AppSidebar
           groups={sidebarGroups}
           version={auth.gatewayStatus?.version}
-          showLogout={Boolean(auth.token)}
+          showLogout={Boolean(auth.token || auth.gatewayStatus?.hostedSession)}
           onLogout={auth.logout}
         />
         <SidebarInset className="main-panel">

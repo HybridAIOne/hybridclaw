@@ -13,6 +13,7 @@ import {
   discardLegacyTokens,
   fetchHealth,
   HttpResponseError,
+  logoutHostedSession,
   validateToken,
 } from './api/client';
 import type { GatewayStatus } from './api/types';
@@ -194,34 +195,56 @@ export function AuthProvider(props: { children: ReactNode }) {
 
   const logout = useCallback((): void => {
     void disableWebPush(state.token).catch(() => {});
-    try {
-      localStorage.removeItem('hybridclaw.notifications.enabled');
-    } catch {}
-    clearStoredToken();
-    setState((prev) => {
-      if (prev.gatewayStatus?.webAuthConfigured) {
-        return {
-          status: 'prompt',
+    const endSession = state.token
+      ? Promise.resolve({ signedOut: false })
+      : logoutHostedSession();
+    void endSession
+      .then(({ signedOut }) => {
+        try {
+          localStorage.removeItem('hybridclaw.notifications.enabled');
+        } catch {}
+        clearStoredToken();
+        setState((prev) => {
+          if (signedOut) {
+            return {
+              status: 'error',
+              token: '',
+              gatewayStatus: null,
+              error: 'Signed out. Refresh to sign in again.',
+            };
+          }
+          if (prev.gatewayStatus?.webAuthConfigured) {
+            return {
+              status: 'prompt',
+              token: '',
+              gatewayStatus: null,
+              error: null,
+            };
+          }
+          if (prev.gatewayStatus) {
+            return {
+              status: 'ready',
+              token: '',
+              gatewayStatus: prev.gatewayStatus,
+              error: null,
+            };
+          }
+          return {
+            status: 'checking',
+            token: '',
+            gatewayStatus: null,
+            error: null,
+          };
+        });
+      })
+      .catch((error: unknown) => {
+        setState({
+          status: 'error',
           token: '',
           gatewayStatus: null,
-          error: null,
-        };
-      }
-      if (prev.gatewayStatus) {
-        return {
-          status: 'ready',
-          token: '',
-          gatewayStatus: prev.gatewayStatus,
-          error: null,
-        };
-      }
-      return {
-        status: 'checking',
-        token: '',
-        gatewayStatus: null,
-        error: null,
-      };
-    });
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
   }, [state.token]);
 
   const retry = useCallback(async (): Promise<void> => {
