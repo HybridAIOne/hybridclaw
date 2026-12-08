@@ -156,7 +156,7 @@ function claimNotice(work: WorkRecord, agentId: string): boolean {
 
 export function deliverWebScheduledMessage(
   sessionId: string,
-  text: string,
+  message: string | { text: string; errorDetails: string },
   source: string,
   artifacts?: ArtifactMetadata[],
   storedMessage?: StoredProactiveMessage,
@@ -164,6 +164,7 @@ export function deliverWebScheduledMessage(
 ):
   | { status: 'delivered'; messageId: number }
   | { status: 'suppressed'; messageId?: never } {
+  const text = typeof message === 'string' ? message : message.text;
   const session = memoryService.getSessionById(sessionId);
   if (session?.channel_id !== 'web')
     throw new Error('Scheduled web delivery requires an existing web session.');
@@ -194,6 +195,11 @@ export function deliverWebScheduledMessage(
               artifacts,
               source,
             }));
+      if (typeof message !== 'string')
+        db.prepare('UPDATE messages SET error_details = ? WHERE id = ?').run(
+          message.errorDetails,
+          messageId,
+        );
       // A run kept apart from this chat stored its reply elsewhere; the copy here
       // shows the same email or approval card.
       if (storedMessage && storedMessage.sessionId !== session.id) {

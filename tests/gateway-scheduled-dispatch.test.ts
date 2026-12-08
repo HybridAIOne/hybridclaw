@@ -69,7 +69,14 @@ test('a failed run tells its delivery target in one line and still fails', async
   const deps = dependencies();
   const job = { ...request(), source: 'scheduler-job' as const, jobId: 'daily-report', delivery: { kind: 'channel' as const, channelId: 'discord_webhook:default' } };
   await expect(runScheduledTask(job, deps)).rejects.toThrow('Rate limit exceeded');
-  expect(deps.deliverProactiveMessage).toHaveBeenCalledWith('discord_webhook:default', '⚠️ Scheduled run daily-report failed: Provider API error 429: Rate limit exceeded.', 'schedule-job:daily-report:failure');
+  expect(deps.deliverProactiveMessage).toHaveBeenCalledWith('discord_webhook:default', 'Your scheduled run couldn’t finish because a service reached its usage limit.', 'schedule-job:daily-report:failure');
+});
+
+test('a recorded task leaves its notice to run history and still propagates the full error', async () => {
+  const error = new Error('Provider API error 504: Service unavailable.');
+  mocks.run.mockImplementation(async (_session, _channel, _prompt, _task, _onResult, onError) => onError(error));
+  await expect(runScheduledTask({ ...request(), taskRunId: 7 }, dependencies())).rejects.toBe(error);
+  expect(mocks.deliverWeb).not.toHaveBeenCalled();
 });
 
 test('runs refused for lack of credit tell each chat once, with the plans that keep them going', async () => {

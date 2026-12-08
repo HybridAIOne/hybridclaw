@@ -689,6 +689,15 @@ export const MessageBlock = memo(function MessageBlock(props: {
         </div>
       ) : null}
 
+      {isAssistant && msg.errorDetails ? (
+        <details>
+          <summary>Details</summary>
+          <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            {msg.errorDetails}
+          </p>
+        </details>
+      ) : null}
+
       {(isAssistant || isApproval || msg.role === 'system') &&
       props.showRoutingInfo !== false &&
       msg.routingTrace ? (

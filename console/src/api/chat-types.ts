@@ -89,6 +89,7 @@ export interface ChatActivityTrace
 }
 
 export interface ChatHistoryMessage extends StructuredReply {
+  errorDetails?: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   id?: number | string | null;
@@ -318,6 +319,7 @@ export interface RateResponseResponse {
 }
 
 export interface ChatMessage extends StructuredReply {
+  errorDetails?: string;
   id: string;
   // `command` is slash-command/console output (rendered as a distinct terminal
   // block); `system` is reserved for plain notices such as error messages.

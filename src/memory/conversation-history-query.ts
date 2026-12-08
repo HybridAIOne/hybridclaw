@@ -23,6 +23,7 @@ interface ConversationHistoryPageRow {
   routing_trace_json: string | null;
   reaction: string | null;
   email_draft_json: string | null;
+  error_details: string | null;
   approval_json: string | null;
   source: string | null;
   created_at: string | null;
@@ -52,6 +53,7 @@ export function readConversationHistoryRows(
          m.routing_trace_json,
          m.reaction,
          m.email_draft_json,
+         m.error_details,
          m.approval_json,
          m.source,
          m.created_at

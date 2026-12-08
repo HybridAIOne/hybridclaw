@@ -79,6 +79,32 @@ describe('MessageBlock artifacts', () => {
     vi.unstubAllGlobals();
   });
 
+  it('opens the diagnostic separately from the routine notice', () => {
+    const diagnostic = 'Service returned 503.';
+    render(
+      <MessageBlock
+        message={makeMessage([], {
+          content: 'Your routine couldn’t finish.',
+          errorDetails: diagnostic,
+        })}
+        token="test-token"
+        isStreaming={false}
+        onCopy={vi.fn()}
+        onEdit={vi.fn()}
+        onRegenerate={vi.fn()}
+        onApprovalAction={vi.fn()}
+        approvalBusy={false}
+        branchInfo={null}
+        onBranchNav={vi.fn()}
+      />,
+    );
+    const summary = screen.getByText('Details');
+    const details = screen.getByText(diagnostic).closest('details');
+    expect(details?.open).toBe(false);
+    fireEvent.click(summary);
+    expect(details?.open).toBe(true);
+  });
+
   it('renders multiline user message bubbles with newline-preserving styling', () => {
     const content = 'first line\nsecond line\nthird line';
     render(
