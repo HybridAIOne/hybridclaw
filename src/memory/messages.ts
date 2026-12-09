@@ -442,6 +442,7 @@ export function getSessionAssistantMessage(
   | 'artifacts'
   | 'source'
   | 'emailDraft'
+  | 'errorDetails'
   | 'approval'
   | 'routingTrace'
   | 'created_at'
@@ -455,6 +456,7 @@ export function getSessionAssistantMessage(
       artifacts_json: string | null;
       source: string | null;
       email_draft_json: string | null;
+      error_details: string | null;
       approval_json: string | null;
       routing_trace_json: string | null;
       created_at: string;
@@ -462,7 +464,7 @@ export function getSessionAssistantMessage(
     [{ messageId: number; sessionId: string }]
   >(
     getMessageDatabase(),
-    `SELECT id, session_id, agent_id, content, artifacts_json, source, email_draft_json, approval_json, routing_trace_json, created_at
+    `SELECT id, session_id, agent_id, content, artifacts_json, source, error_details, email_draft_json, approval_json, routing_trace_json, created_at
      FROM messages WHERE id = @messageId AND session_id = @sessionId AND role = 'assistant'
        AND ${EXCLUDE_PENDING_REPLY_SQL}`,
     { messageId, sessionId: resolveSessionIdCompat(sessionId) },
@@ -475,6 +477,7 @@ export function getSessionAssistantMessage(
     content: row.content,
     artifacts: parseMessageArtifacts(row.artifacts_json),
     source: row.source,
+    ...(row.error_details ? { errorDetails: row.error_details } : {}),
     emailDraft: parseEmailDraft(row.email_draft_json) ?? undefined,
     approval: parseMessageApproval(row.approval_json),
     routingTrace: parseRoutingTrace(row.routing_trace_json) ?? undefined,
@@ -855,6 +858,7 @@ export function getConversationHistoryPage(
       ...(activityTrace ? { activityTrace } : {}),
       ...(routingTrace ? { routingTrace } : {}),
       ...(row.reaction ? { reaction: row.reaction } : {}),
+      ...(row.error_details ? { errorDetails: row.error_details } : {}),
       ...(emailDraft ? { emailDraft } : {}),
       ...(row.approval_json
         ? { approval: parseMessageApproval(row.approval_json) }

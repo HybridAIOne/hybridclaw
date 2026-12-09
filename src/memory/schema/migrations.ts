@@ -35,7 +35,7 @@ import { createHostedWebSessionSchema } from '../hosted-web-sessions.js';
 import { createProactiveClaimSchema } from '../proactive-queue-schema.js';
 import { createSemanticMemoryIndexes } from '../semantic-memory-index.js';
 
-export const DATABASE_SCHEMA_VERSION = 83;
+export const DATABASE_SCHEMA_VERSION = 84;
 const AGENT_CANONICAL_ID_COLLISION_LIMIT = 20;
 const AUDIT_ACTOR_MIGRATION_BATCH_SIZE = 500;
 const ACTOR_ID_MAX_LENGTH =
@@ -4098,6 +4098,20 @@ export function runMigrations(
       database,
       83,
       'Track hosted browser session inactivity and revocation',
+    );
+  }
+  if (currentVersion < 84) {
+    addColumnIfMissing({
+      database,
+      table: 'messages',
+      column: 'error_details',
+      ddl: 'error_details TEXT',
+      quiet,
+    });
+    recordMigration(
+      database,
+      84,
+      'Keep scheduled failure details apart from chat text',
     );
   }
   setSchemaVersion(database, DATABASE_SCHEMA_VERSION);

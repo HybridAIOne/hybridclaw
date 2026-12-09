@@ -10,6 +10,7 @@
  * due. The apps' hidden data chats never get one; their routines answer JSON.
  */
 import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
+import { classifyProviderError } from '@hybridclaw/shared/provider-fallback';
 import { logger } from '../logger.js';
 import { memoryService } from '../memory/memory-service.js';
 import type { RoutineProblem } from '../scheduler/task-runs.js';
@@ -45,22 +46,33 @@ function targetOf(task: ScheduledTask): Target | null {
     return task.channel_id ? { channel: task.channel_id } : null;
   const origin = memoryService.getSessionById(task.session_id);
   if (!origin || isAppDataChat(origin.session_key)) return null;
-  return { web: mainChatForWebTask(task.session_id)?.id ?? origin.id };
+  return {
+    web:
+      mainChatForWebTask(task.session_id, task.owner_user_id ?? undefined)
+        ?.id ?? origin.id,
+  };
 }
 
-/**
- * How the routine is named: its title, else the first line of its
- * instruction without the bracketed tags apps and tools put in front.
- */
-export function routineName(task: ScheduledTask): string {
-  const firstLine = task.prompt.split('\n')[0] ?? '';
+/** Chat only names a routine by its explicit title. Its prompt may be private. */
+function routineLabel(task: ScheduledTask): string {
+  const title = task.title?.trim();
+  if (!title) return 'Your routine';
   const name =
-    task.title?.trim() ||
-    firstLine.replace(/^(?:\s*\[[^\]\n]*\])+/, '').trim() ||
-    `#${task.id}`;
-  return name.length > NAME_MAX_LENGTH
-    ? `${name.slice(0, NAME_MAX_LENGTH - 1)}…`
-    : name;
+    title.length > NAME_MAX_LENGTH
+      ? `${title.slice(0, NAME_MAX_LENGTH - 1)}…`
+      : title;
+  return `Your routine “${name}”`;
+}
+
+export function routineFailureReason(error: unknown): string {
+  switch (classifyProviderError(error)) {
+    case 'server_error':
+      return ' because a service was temporarily unavailable';
+    case 'rate_limit':
+      return ' because a service reached its usage limit';
+    default:
+      return '';
+  }
 }
 
 function when(ms: number, task: ScheduledTask): string {
@@ -79,7 +91,7 @@ export function describeRoutineProblem(
   task: ScheduledTask,
   problem: RoutineProblem,
 ): string {
-  const name = `“${routineName(task)}”`;
+  const name = routineLabel(task);
   if (problem.kind === 'missed') {
     const last = problem.dueTimes[problem.dueTimes.length - 1] ?? Date.now();
     return problem.dueTimes.length === 1
@@ -87,9 +99,9 @@ export function describeRoutineProblem(
       : `${name} missed ${problem.dueTimes.length} runs, the last one due ${when(last, task)}.`;
   }
   const paused = problem.pausedAfter
-    ? ` I paused it after ${problem.pausedAfter} failed runs in a row; resume it when it should run again.`
+    ? ` I paused it after ${problem.pausedAfter} failed runs in a row. You can resume it when you’re ready.`
     : '';
-  return `${name} failed (due ${when(problem.dueAt, task)}): ${problem.error.replace(/[.\s]+$/, '')}.${paused}`;
+  return `${name} scheduled for ${when(problem.dueAt, task)} couldn’t finish${routineFailureReason(problem.error)}.${paused}`;
 }
 
 export function flushRoutineNotices(): void {
@@ -115,7 +127,7 @@ export function flushRoutineNotices(): void {
   for (const { target, items } of byTarget.values()) {
     const text =
       items.length === 1
-        ? `Your routine ${describeRoutineProblem(items[0].task, items[0].problem)}`
+        ? describeRoutineProblem(items[0].task, items[0].problem)
         : `Some routines didn't run as planned:\n${items
             .map(
               (item) => `- ${describeRoutineProblem(item.task, item.problem)}`,
@@ -126,8 +138,22 @@ export function flushRoutineNotices(): void {
         ? `schedule-notice:${items[0].task.id}`
         : 'schedule-notice';
     try {
-      if ('web' in target) deliverWebScheduledMessage(target.web, text, source);
-      else
+      if ('web' in target) {
+        const details = items
+          .flatMap(({ task, problem }) =>
+            problem.kind === 'failed'
+              ? [
+                  `${routineLabel(task)} · ${when(problem.dueAt, task)}\n${problem.error}`,
+                ]
+              : [],
+          )
+          .join('\n\n');
+        deliverWebScheduledMessage(
+          target.web,
+          details ? { text, errorDetails: details } : text,
+          source,
+        );
+      } else
         void deliverProactiveMessage(target.channel, text, source).catch(
           (error) => logger.warn({ error }, 'Routine notice not delivered'),
         );

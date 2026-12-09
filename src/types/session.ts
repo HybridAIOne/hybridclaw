@@ -72,6 +72,7 @@ export interface StoredMessage {
   reaction?: string | null;
   /** The email draft the reply showed as a card; its text is in `content` too. */
   emailDraft?: MessageEmailDraft;
+  errorDetails?: string;
   approval?: MessageApproval;
   created_at: string;
 }
