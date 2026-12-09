@@ -6,6 +6,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { reloadKeepingBrowserSessions } from '../browser/session-registry.js';
 import {
   getChannelPluginCatalogEntryByPluginId,
@@ -465,7 +466,7 @@ export async function reloadPluginRuntime(mode?: 'close-browsers'): Promise<{
   } catch (error) {
     return {
       ok: false,
-      message: `Plugin runtime reload failed: ${error instanceof Error ? error.message : String(error)}.`,
+      message: `Plugin runtime reload failed: ${errorMessage(error)}.`,
     };
   }
   await notifyChannelPluginAvailabilityChanges(availabilityBefore);
@@ -697,10 +698,7 @@ export async function handlePluginGatewayCommand(params: {
       );
     } catch (error) {
       saveRuntimeConfig(previousConfig);
-      return badCommand(
-        'Plugin Config Failed',
-        error instanceof Error ? error.message : String(error),
-      );
+      return badCommand('Plugin Config Failed', errorMessage(error));
     }
   }
 
@@ -785,10 +783,7 @@ export async function handlePluginGatewayCommand(params: {
               });
               return infoCommand('Pending Approval', step.prompt);
             }
-            return badCommand(
-              'Plugin Enable Failed',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Plugin Enable Failed', errorMessage(error));
           }
         }
       }
@@ -841,7 +836,7 @@ export async function handlePluginGatewayCommand(params: {
       saveRuntimeConfig(previousConfig);
       return badCommand(
         `Plugin ${enabled ? 'Enable' : 'Disable'} Failed`,
-        error instanceof Error ? error.message : String(error),
+        errorMessage(error),
       );
     }
   }
@@ -1034,10 +1029,7 @@ export async function handlePluginGatewayCommand(params: {
         });
         return infoCommand('Pending Approval', step.prompt);
       }
-      return badCommand(
-        `Plugin ${verbTitle} Failed`,
-        error instanceof Error ? error.message : String(error),
-      );
+      return badCommand(`Plugin ${verbTitle} Failed`, errorMessage(error));
     }
   }
 
@@ -1059,10 +1051,7 @@ export async function handlePluginGatewayCommand(params: {
         buildPluginCheckLines(result).join('\n'),
       );
     } catch (error) {
-      return badCommand(
-        'Plugin Check Failed',
-        error instanceof Error ? error.message : String(error),
-      );
+      return badCommand('Plugin Check Failed', errorMessage(error));
     }
   }
 
@@ -1087,10 +1076,7 @@ export async function handlePluginGatewayCommand(params: {
       ];
       return infoCommand('Plugin Uninstalled', lines.join('\n'));
     } catch (error) {
-      return badCommand(
-        'Plugin Uninstall Failed',
-        error instanceof Error ? error.message : String(error),
-      );
+      return badCommand('Plugin Uninstall Failed', errorMessage(error));
     }
   }
 
@@ -1198,10 +1184,7 @@ export async function tryHandlePluginDefinedGatewayCommand(params: {
       }),
     );
   } catch (error) {
-    return badCommand(
-      'Plugin Command Failed',
-      error instanceof Error ? error.message : String(error),
-    );
+    return badCommand('Plugin Command Failed', errorMessage(error));
   }
 }
 

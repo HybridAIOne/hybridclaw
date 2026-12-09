@@ -1,5 +1,6 @@
 import path from 'node:path';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import type { RuntimeConfig } from '../config/runtime-config.js';
 import type { AdditionalMount } from '../types/security.js';
 import { expandHomePath } from '../utils/path.js';
@@ -124,7 +125,7 @@ function toBindSpec(mount: AdditionalMount): string {
 export function parseLegacyAdditionalMountBinds(
   raw: unknown,
 ): LegacyMountBindSpecResult {
-  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  const trimmed = readString(raw);
   if (!trimmed) return { binds: [], warnings: [] };
 
   try {
@@ -176,7 +177,7 @@ export function parseLegacyAdditionalMountBinds(
     return {
       binds: [],
       warnings: [
-        `Failed to parse container.additionalMounts JSON: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to parse container.additionalMounts JSON: ${errorMessage(err)}`,
       ],
     };
   }

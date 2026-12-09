@@ -4,7 +4,11 @@
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { asRecord } from '@hybridclaw/shared/primitive-values';
+import {
+  asRecord,
+  isRecord,
+  readString,
+} from '@hybridclaw/shared/primitive-values';
 
 const execFileAsync = promisify(execFile);
 
@@ -69,7 +73,7 @@ export async function runAgentBrowserCommand(params: {
       return { success: true, data: { raw: output } };
     }
 
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    if (isRecord(parsed)) {
       const parsedRecord = parsed as Record<string, unknown>;
       if (parsedRecord.success === false) {
         return {
@@ -95,10 +99,8 @@ export async function runAgentBrowserCommand(params: {
       code?: unknown;
       message?: unknown;
     };
-    const stderr =
-      typeof errorRecord.stderr === 'string' ? errorRecord.stderr.trim() : '';
-    const stdout =
-      typeof errorRecord.stdout === 'string' ? errorRecord.stdout.trim() : '';
+    const stderr = readString(errorRecord.stderr);
+    const stdout = readString(errorRecord.stdout);
     const timeoutHint =
       errorRecord.code === 'ETIMEDOUT' ||
       /timed out/i.test(String(errorRecord.message || ''))

@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
 import { buildSanitizedEnv } from '@hybridclaw/shared/sensitive-env';
+import { sleep } from '@hybridclaw/shared/sleep';
 import {
   BASH_DOCKER_CONTAINER,
   TASK_SANDBOX_FS_ENABLED,
@@ -215,7 +216,7 @@ export async function runBashProcess(
           if (pid !== null) await cancelDockerGroup(pid);
         } else if (child.pid) {
           killGroup(child.pid, 'SIGTERM');
-          await new Promise((resolve) => setTimeout(resolve, KILL_GRACE_MS));
+          await sleep(KILL_GRACE_MS);
           killGroup(child.pid, 'SIGKILL');
         }
       } catch (cause) {

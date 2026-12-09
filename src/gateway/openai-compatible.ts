@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { isDynamicContextMessageText } from '@hybridclaw/shared/dynamic-context';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { buildConversationContext } from '../agent/conversation.js';
 import { stopSessionExecution } from '../agent/executor.js';
 import { createSilentReplyStreamFilter } from '../agent/silent-reply-stream.js';
@@ -330,11 +331,9 @@ async function buildToolAwareMessages(params: {
 
 function toRequestError(error: unknown): OpenAICompatibleRequestError {
   if (error instanceof OpenAICompatibleRequestError) return error;
-  return new OpenAICompatibleRequestError(
-    500,
-    error instanceof Error ? error.message : String(error),
-    { type: 'server_error' },
-  );
+  return new OpenAICompatibleRequestError(500, errorMessage(error), {
+    type: 'server_error',
+  });
 }
 
 function assertGatewaySuccess(

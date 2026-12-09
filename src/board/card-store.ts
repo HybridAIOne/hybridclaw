@@ -5,8 +5,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import type Database from 'better-sqlite3';
-
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import type { AuditEventPayload } from '../audit/audit-trail.js';
 import {
@@ -151,7 +151,7 @@ function boardEdgeAssetPath(id: string): string {
 }
 
 function normalizeNonEmptyString(value: unknown, field: string): string {
-  const normalized = typeof value === 'string' ? value.trim() : '';
+  const normalized = readString(value);
   if (!normalized) throw new Error(`${field} is required.`);
   return normalized;
 }
@@ -197,8 +197,8 @@ function normalizeOwner(owner: BoardCardOwner): {
   ownerId: string;
   ownerJson: string;
 } {
-  const userId = typeof owner.userId === 'string' ? owner.userId.trim() : '';
-  const agentId = typeof owner.agentId === 'string' ? owner.agentId.trim() : '';
+  const userId = readString(owner.userId);
+  const agentId = readString(owner.agentId);
   if (userId && agentId) {
     throw new Error('Board card owner must reference one user or one agent.');
   }

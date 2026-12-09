@@ -21,6 +21,7 @@ import type { ArtifactMetadata } from '../types/execution.js';
 import type { ProactiveMessagePayload } from './fullauto-runtime.js';
 import { runGatewayScheduledTask } from './gateway-scheduled-task-service.js';
 import { isHeartbeatOkText } from './proactive-delivery.js';
+import { routineFailureReason } from './routine-notices.js';
 import {
   agentMainChatForWebTarget,
   deliverWebScheduledMessage,
@@ -281,11 +282,10 @@ export async function runScheduledTask(
 }
 
 /**
- * A failed run tells its own delivery target in one line, so a quiet channel
- * never hides a broken job. A run refused for lack of credit says so once per
- * target instead (`out-of-credit.ts`). A stored task's run history tells its
- * chat by name (`task-runs.ts`), so its run says nothing more. Best effort:
- * the run's error is what propagates.
+ * Run history announces stored task failures. Other jobs notify their delivery
+ * target directly. A run refused for lack of credit says so once per
+ * target instead (`out-of-credit.ts`). Best effort: the run's error is what
+ * propagates.
  */
 async function notifyRunFailure(
   error: Error,
@@ -300,13 +300,10 @@ async function notifyRunFailure(
   >,
 ): Promise<void> {
   const { request, channelId, sessionId, source } = target;
-  const name = request.jobId ?? `task ${request.taskId ?? 'unknown'}`;
-  const reason = (error.message.split('\n')[0] || 'unknown error').slice(
-    0,
-    200,
-  );
   const credit = outOfCredit(error);
-  if (!credit && request.taskRunId) return;
+  // Stored tasks report the failure from run history, including any auto-pause.
+  if (!credit && request.source === 'scheduled-task' && request.taskRunId)
+    return;
   const text = credit
     ? outOfCreditNotice(
         request.delivery.kind === 'webhook'
@@ -319,7 +316,7 @@ async function notifyRunFailure(
           ? getJob(request.taskId, { kind: 'scheduled_task' })?.tz
           : null,
       )
-    : `⚠️ Scheduled run ${name} failed: ${reason}`;
+    : `Your scheduled run couldn’t finish${routineFailureReason(error)}.`;
   if (!text) return;
   try {
     if (request.delivery.kind === 'webhook') {
@@ -329,7 +326,11 @@ async function notifyRunFailure(
         source,
       );
     } else if (channelId === 'web') {
-      deliverWebScheduledMessage(sessionId, text, source);
+      deliverWebScheduledMessage(
+        sessionId,
+        credit ? text : { text, errorDetails: error.message },
+        source,
+      );
     } else if (channelId) {
       await target.deliverProactiveMessage(channelId, text, source);
     }

@@ -4,6 +4,7 @@
  * inferred from shared chat membership. This module does not select agents.
  */
 import { randomUUID } from 'node:crypto';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type Database from 'better-sqlite3';
 import type { AgentBudgetUnit } from '../agents/agent-types.js';
 import { logger } from '../logger.js';
@@ -59,10 +60,6 @@ function usageWindowWhereClause(window: UsageWindow): string | null {
     return "timestamp >= datetime('now', 'start of month')";
   }
   return null;
-}
-
-export function normalizeUsageNumber(value: unknown): number {
-  return normalizeNonNegativeInteger(value);
 }
 
 export function normalizeUsageCost(value: unknown): number {
@@ -168,9 +165,9 @@ function normalizeUsageEntry(
   const sessionId = resolveSessionIdCompat(entry.sessionId.trim());
   const agentId = entry.agentId.trim();
   if (!sessionId || !agentId) return null;
-  const inputTokens = normalizeUsageNumber(entry.inputTokens);
-  const outputTokens = normalizeUsageNumber(entry.outputTokens);
-  const totalTokens = normalizeUsageNumber(
+  const inputTokens = normalizeNonNegativeInteger(entry.inputTokens);
+  const outputTokens = normalizeNonNegativeInteger(entry.outputTokens);
+  const totalTokens = normalizeNonNegativeInteger(
     entry.totalTokens ?? inputTokens + outputTokens,
   );
   return {
@@ -190,11 +187,11 @@ function normalizeUsageEntry(
     model: entry.model.trim() || 'unknown',
     inputTokens,
     outputTokens,
-    cacheReadTokens: normalizeUsageNumber(entry.cacheReadTokens),
-    cacheWriteTokens: normalizeUsageNumber(entry.cacheWriteTokens),
+    cacheReadTokens: normalizeNonNegativeInteger(entry.cacheReadTokens),
+    cacheWriteTokens: normalizeNonNegativeInteger(entry.cacheWriteTokens),
     totalTokens,
     costUsd: normalizeUsageCost(entry.costUsd),
-    toolCalls: normalizeUsageNumber(entry.toolCalls),
+    toolCalls: normalizeNonNegativeInteger(entry.toolCalls),
     billableUnit: normalizeBillableUnit(entry.billableUnit),
     billableQuantity: normalizeUsageCost(entry.billableQuantity),
     batchId:
@@ -243,7 +240,7 @@ function notifyUsageRecordSubscribers(agentIds: string[]): void {
       logger.warn(
         {
           subscriberIndex,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
         },
         'Usage record subscriber failed',
       );
@@ -282,11 +279,11 @@ export function recordBudgetSoftWarnMarker(
   if (!agentId || !billingWindow) return false;
   const used =
     entry.unit === 'tokens'
-      ? normalizeUsageNumber(entry.used)
+      ? normalizeNonNegativeInteger(entry.used)
       : normalizeUsageCost(entry.used);
   const cap =
     entry.unit === 'tokens'
-      ? normalizeUsageNumber(entry.cap)
+      ? normalizeNonNegativeInteger(entry.cap)
       : normalizeUsageCost(entry.cap);
   const result = getUsageDatabase()
     .prepare(
@@ -567,24 +564,26 @@ export function getUsageTotals(params?: {
     total_tool_calls: 0,
   };
 
-  const callCount = normalizeUsageNumber(row.call_count);
+  const callCount = normalizeNonNegativeInteger(row.call_count);
   const totalCostUsd = normalizeUsageCost(row.total_cost_usd);
   const billableUnits = getUsageBillableUnitTotals({
     agentId: params?.agentId,
     window: params?.window,
   });
   return {
-    total_input_tokens: normalizeUsageNumber(row.total_input_tokens),
-    total_output_tokens: normalizeUsageNumber(row.total_output_tokens),
-    total_cache_read_tokens: normalizeUsageNumber(row.total_cache_read_tokens),
-    total_cache_write_tokens: normalizeUsageNumber(
+    total_input_tokens: normalizeNonNegativeInteger(row.total_input_tokens),
+    total_output_tokens: normalizeNonNegativeInteger(row.total_output_tokens),
+    total_cache_read_tokens: normalizeNonNegativeInteger(
+      row.total_cache_read_tokens,
+    ),
+    total_cache_write_tokens: normalizeNonNegativeInteger(
       row.total_cache_write_tokens,
     ),
-    total_tokens: normalizeUsageNumber(row.total_tokens),
+    total_tokens: normalizeNonNegativeInteger(row.total_tokens),
     total_cost_usd: totalCostUsd,
     cost_per_call_usd: normalizeUsageCost(row.cost_per_call_usd),
     call_count: callCount,
-    total_tool_calls: normalizeUsageNumber(row.total_tool_calls),
+    total_tool_calls: normalizeNonNegativeInteger(row.total_tool_calls),
     ...(billableUnits.length > 0 ? { billable_units: billableUnits } : {}),
   };
 }
@@ -674,7 +673,7 @@ export function monthlyUsageByAgent(
   for (const row of rows) {
     usageByAgent.set(row.agent_id, {
       totalCostUsd: normalizeUsageCost(row.total_cost_usd),
-      totalTokens: normalizeUsageNumber(row.total_tokens),
+      totalTokens: normalizeNonNegativeInteger(row.total_tokens),
     });
   }
   return usageByAgent;
@@ -725,7 +724,7 @@ export function getRecentSessionUsageEvents(
     sessionId: String(row.session_id || '').trim(),
     agentId: String(row.agent_id || '').trim(),
     model: String(row.model || '').trim(),
-    totalTokens: normalizeUsageNumber(row.total_tokens),
+    totalTokens: normalizeNonNegativeInteger(row.total_tokens),
     timestamp: String(row.timestamp || '').trim(),
   }));
 }
@@ -769,20 +768,22 @@ export function getSessionUsageTotalsSince(
     total_tool_calls: 0,
   };
 
-  const callCount = normalizeUsageNumber(row.call_count);
+  const callCount = normalizeNonNegativeInteger(row.call_count);
   const totalCostUsd = normalizeUsageCost(row.total_cost_usd);
   return {
-    total_input_tokens: normalizeUsageNumber(row.total_input_tokens),
-    total_output_tokens: normalizeUsageNumber(row.total_output_tokens),
-    total_cache_read_tokens: normalizeUsageNumber(row.total_cache_read_tokens),
-    total_cache_write_tokens: normalizeUsageNumber(
+    total_input_tokens: normalizeNonNegativeInteger(row.total_input_tokens),
+    total_output_tokens: normalizeNonNegativeInteger(row.total_output_tokens),
+    total_cache_read_tokens: normalizeNonNegativeInteger(
+      row.total_cache_read_tokens,
+    ),
+    total_cache_write_tokens: normalizeNonNegativeInteger(
       row.total_cache_write_tokens,
     ),
-    total_tokens: normalizeUsageNumber(row.total_tokens),
+    total_tokens: normalizeNonNegativeInteger(row.total_tokens),
     total_cost_usd: totalCostUsd,
     cost_per_call_usd: normalizeUsageCost(row.cost_per_call_usd),
     call_count: callCount,
-    total_tool_calls: normalizeUsageNumber(row.total_tool_calls),
+    total_tool_calls: normalizeNonNegativeInteger(row.total_tool_calls),
   };
 }
 
@@ -1011,16 +1012,18 @@ export function listUsageByModel(params?: {
 
   return rows.map((row) => ({
     model: row.model,
-    total_input_tokens: normalizeUsageNumber(row.total_input_tokens),
-    total_output_tokens: normalizeUsageNumber(row.total_output_tokens),
-    total_cache_read_tokens: normalizeUsageNumber(row.total_cache_read_tokens),
-    total_cache_write_tokens: normalizeUsageNumber(
+    total_input_tokens: normalizeNonNegativeInteger(row.total_input_tokens),
+    total_output_tokens: normalizeNonNegativeInteger(row.total_output_tokens),
+    total_cache_read_tokens: normalizeNonNegativeInteger(
+      row.total_cache_read_tokens,
+    ),
+    total_cache_write_tokens: normalizeNonNegativeInteger(
       row.total_cache_write_tokens,
     ),
-    total_tokens: normalizeUsageNumber(row.total_tokens),
+    total_tokens: normalizeNonNegativeInteger(row.total_tokens),
     total_cost_usd: normalizeUsageCost(row.total_cost_usd),
-    call_count: normalizeUsageNumber(row.call_count),
-    total_tool_calls: normalizeUsageNumber(row.total_tool_calls),
+    call_count: normalizeNonNegativeInteger(row.call_count),
+    total_tool_calls: normalizeNonNegativeInteger(row.total_tool_calls),
   }));
 }
 
@@ -1057,16 +1060,18 @@ export function listUsageByAgent(params?: {
 
   return rows.map((row) => ({
     agent_id: row.agent_id,
-    total_input_tokens: normalizeUsageNumber(row.total_input_tokens),
-    total_output_tokens: normalizeUsageNumber(row.total_output_tokens),
-    total_cache_read_tokens: normalizeUsageNumber(row.total_cache_read_tokens),
-    total_cache_write_tokens: normalizeUsageNumber(
+    total_input_tokens: normalizeNonNegativeInteger(row.total_input_tokens),
+    total_output_tokens: normalizeNonNegativeInteger(row.total_output_tokens),
+    total_cache_read_tokens: normalizeNonNegativeInteger(
+      row.total_cache_read_tokens,
+    ),
+    total_cache_write_tokens: normalizeNonNegativeInteger(
       row.total_cache_write_tokens,
     ),
-    total_tokens: normalizeUsageNumber(row.total_tokens),
+    total_tokens: normalizeNonNegativeInteger(row.total_tokens),
     total_cost_usd: normalizeUsageCost(row.total_cost_usd),
-    call_count: normalizeUsageNumber(row.call_count),
-    total_tool_calls: normalizeUsageNumber(row.total_tool_calls),
+    call_count: normalizeNonNegativeInteger(row.call_count),
+    total_tool_calls: normalizeNonNegativeInteger(row.total_tool_calls),
   }));
 }
 
@@ -1096,17 +1101,19 @@ export function listUsageByAgentRollups(): UsageAgentRollup[] {
 
   return rows.map((row) => ({
     agent_id: row.agent_id,
-    total_input_tokens: normalizeUsageNumber(row.total_input_tokens),
-    total_output_tokens: normalizeUsageNumber(row.total_output_tokens),
-    total_cache_read_tokens: normalizeUsageNumber(row.total_cache_read_tokens),
-    total_cache_write_tokens: normalizeUsageNumber(
+    total_input_tokens: normalizeNonNegativeInteger(row.total_input_tokens),
+    total_output_tokens: normalizeNonNegativeInteger(row.total_output_tokens),
+    total_cache_read_tokens: normalizeNonNegativeInteger(
+      row.total_cache_read_tokens,
+    ),
+    total_cache_write_tokens: normalizeNonNegativeInteger(
       row.total_cache_write_tokens,
     ),
-    total_tokens: normalizeUsageNumber(row.total_tokens),
+    total_tokens: normalizeNonNegativeInteger(row.total_tokens),
     total_cost_usd: normalizeUsageCost(row.total_cost_usd),
     monthly_cost_usd: normalizeUsageCost(row.monthly_cost_usd),
-    call_count: normalizeUsageNumber(row.call_count),
-    total_tool_calls: normalizeUsageNumber(row.total_tool_calls),
+    call_count: normalizeNonNegativeInteger(row.call_count),
+    total_tool_calls: normalizeNonNegativeInteger(row.total_tool_calls),
   }));
 }
 
@@ -1143,16 +1150,18 @@ export function listUsageBySession(params?: {
 
   return rows.map((row) => ({
     session_id: row.session_id,
-    total_input_tokens: normalizeUsageNumber(row.total_input_tokens),
-    total_output_tokens: normalizeUsageNumber(row.total_output_tokens),
-    total_cache_read_tokens: normalizeUsageNumber(row.total_cache_read_tokens),
-    total_cache_write_tokens: normalizeUsageNumber(
+    total_input_tokens: normalizeNonNegativeInteger(row.total_input_tokens),
+    total_output_tokens: normalizeNonNegativeInteger(row.total_output_tokens),
+    total_cache_read_tokens: normalizeNonNegativeInteger(
+      row.total_cache_read_tokens,
+    ),
+    total_cache_write_tokens: normalizeNonNegativeInteger(
       row.total_cache_write_tokens,
     ),
-    total_tokens: normalizeUsageNumber(row.total_tokens),
+    total_tokens: normalizeNonNegativeInteger(row.total_tokens),
     total_cost_usd: normalizeUsageCost(row.total_cost_usd),
-    call_count: normalizeUsageNumber(row.call_count),
-    total_tool_calls: normalizeUsageNumber(row.total_tool_calls),
+    call_count: normalizeNonNegativeInteger(row.call_count),
+    total_tool_calls: normalizeNonNegativeInteger(row.total_tool_calls),
   }));
 }
 
@@ -1191,16 +1200,18 @@ export function listUsageDailyBreakdown(params?: {
 
   return rows.map((row) => ({
     day: row.day,
-    total_input_tokens: normalizeUsageNumber(row.total_input_tokens),
-    total_output_tokens: normalizeUsageNumber(row.total_output_tokens),
-    total_cache_read_tokens: normalizeUsageNumber(row.total_cache_read_tokens),
-    total_cache_write_tokens: normalizeUsageNumber(
+    total_input_tokens: normalizeNonNegativeInteger(row.total_input_tokens),
+    total_output_tokens: normalizeNonNegativeInteger(row.total_output_tokens),
+    total_cache_read_tokens: normalizeNonNegativeInteger(
+      row.total_cache_read_tokens,
+    ),
+    total_cache_write_tokens: normalizeNonNegativeInteger(
       row.total_cache_write_tokens,
     ),
-    total_tokens: normalizeUsageNumber(row.total_tokens),
+    total_tokens: normalizeNonNegativeInteger(row.total_tokens),
     total_cost_usd: normalizeUsageCost(row.total_cost_usd),
-    call_count: normalizeUsageNumber(row.call_count),
-    total_tool_calls: normalizeUsageNumber(row.total_tool_calls),
+    call_count: normalizeNonNegativeInteger(row.call_count),
+    total_tool_calls: normalizeNonNegativeInteger(row.total_tool_calls),
   }));
 }
 
@@ -1235,9 +1246,9 @@ export function listMessageTrendByDay(params?: {
   );
   return rows.map((row) => ({
     day: String(row.day || ''),
-    user_messages: normalizeUsageNumber(row.user_messages),
-    assistant_messages: normalizeUsageNumber(row.assistant_messages),
-    total_messages: normalizeUsageNumber(row.total_messages),
+    user_messages: normalizeNonNegativeInteger(row.user_messages),
+    assistant_messages: normalizeNonNegativeInteger(row.assistant_messages),
+    total_messages: normalizeNonNegativeInteger(row.total_messages),
   }));
 }
 
@@ -1272,7 +1283,7 @@ export function listSessionTrendByDay(params?: {
     if (!day) continue;
     byDay.set(day, {
       day,
-      new_sessions: normalizeUsageNumber(row.new_sessions),
+      new_sessions: normalizeNonNegativeInteger(row.new_sessions),
       active_sessions: 0,
     });
   }
@@ -1281,12 +1292,14 @@ export function listSessionTrendByDay(params?: {
     if (!day) continue;
     const existing = byDay.get(day);
     if (existing) {
-      existing.active_sessions = normalizeUsageNumber(row.active_sessions);
+      existing.active_sessions = normalizeNonNegativeInteger(
+        row.active_sessions,
+      );
     } else {
       byDay.set(day, {
         day,
         new_sessions: 0,
-        active_sessions: normalizeUsageNumber(row.active_sessions),
+        active_sessions: normalizeNonNegativeInteger(row.active_sessions),
       });
     }
   }
@@ -1337,7 +1350,7 @@ export function listStatsByChannel(params?: {
     const channelId = String(row.channel_id || '');
     byChannel.set(channelId, {
       channel_id: channelId,
-      session_count: normalizeUsageNumber(row.session_count),
+      session_count: normalizeNonNegativeInteger(row.session_count),
       user_messages: 0,
       assistant_messages: 0,
       total_messages: 0,
@@ -1352,9 +1365,11 @@ export function listStatsByChannel(params?: {
       assistant_messages: 0,
       total_messages: 0,
     };
-    existing.user_messages = normalizeUsageNumber(row.user_messages);
-    existing.assistant_messages = normalizeUsageNumber(row.assistant_messages);
-    existing.total_messages = normalizeUsageNumber(row.total_messages);
+    existing.user_messages = normalizeNonNegativeInteger(row.user_messages);
+    existing.assistant_messages = normalizeNonNegativeInteger(
+      row.assistant_messages,
+    );
+    existing.total_messages = normalizeNonNegativeInteger(row.total_messages);
     byChannel.set(channelId, existing);
   }
   return Array.from(byChannel.values()).sort(
@@ -1402,11 +1417,15 @@ export function getStatisticsTotals(params?: {
      WHERE created_at >= datetime('now', 'start of day', '-${dayOffset} days')`,
   );
   return {
-    new_sessions: normalizeUsageNumber(sessionRow?.new_sessions ?? 0),
-    active_sessions: normalizeUsageNumber(activeRow?.active_sessions ?? 0),
-    total_messages: normalizeUsageNumber(messageRow?.total_messages ?? 0),
-    user_messages: normalizeUsageNumber(messageRow?.user_messages ?? 0),
-    assistant_messages: normalizeUsageNumber(
+    new_sessions: normalizeNonNegativeInteger(sessionRow?.new_sessions ?? 0),
+    active_sessions: normalizeNonNegativeInteger(
+      activeRow?.active_sessions ?? 0,
+    ),
+    total_messages: normalizeNonNegativeInteger(
+      messageRow?.total_messages ?? 0,
+    ),
+    user_messages: normalizeNonNegativeInteger(messageRow?.user_messages ?? 0),
+    assistant_messages: normalizeNonNegativeInteger(
       messageRow?.assistant_messages ?? 0,
     ),
   };

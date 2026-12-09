@@ -1,4 +1,5 @@
 import type { MessageActionRequest } from '@hybridclaw/contracts/message-action';
+import { readString as normalizeValue } from '@hybridclaw/shared/primitive-values';
 import {
   getAllSessions,
   getRecentMessages,
@@ -6,7 +7,6 @@ import {
 } from '../../memory/db.js';
 import { parseSessionKey } from '../../session/session-key.js';
 import type { Session } from '../../types/session.js';
-import { normalizeTrimmedString as normalizeValue } from '../../utils/normalized-strings.js';
 import { slackRuntimeLoader } from '../channel-runtime-loaders.js';
 import { isSlackSessionId } from './inbound.js';
 import { normalizeSlackUserId, parseSlackChannelTarget } from './target.js';

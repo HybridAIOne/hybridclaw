@@ -6,6 +6,8 @@
  * (`scheduled-task-access.ts`); what triggers do lives in `event-triggers.ts`.
  */
 
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import { logger } from '../logger.js';
@@ -20,7 +22,6 @@ import {
 import { rearmScheduler } from '../scheduler/scheduler.js';
 import { currentTurnUser } from '../session/turn-user.js';
 import type { ScheduledTask } from '../types/scheduler.js';
-import { normalizeTrimmedString } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import { resolvePublicGatewayBaseUrl } from './gateway-url-utils.js';
 import {
@@ -50,8 +51,8 @@ export function runTriggerToolAction(body: unknown): {
   if (!isRecord(body)) {
     throw new GatewayRequestError(400, 'Request body must be a JSON object.');
   }
-  const action = normalizeTrimmedString(body.action);
-  const sessionId = normalizeTrimmedString(body.sessionId);
+  const action = readString(body.action);
+  const sessionId = readString(body.sessionId);
   const session = sessionId ? getSessionById(sessionId) : undefined;
   if (!session) throw new GatewayRequestError(404, 'Unknown session.');
 
@@ -93,8 +94,7 @@ export function runTriggerToolAction(body: unknown): {
       'Invalid `action`. Allowed: "add", "list", "remove".',
     );
   }
-  const channelId =
-    normalizeTrimmedString(body.channelId) || session.channel_id;
+  const channelId = readString(body.channelId) || session.channel_id;
   assertOwnTeamsTarget(channelId, session);
   let task: ScheduledTask;
   try {
@@ -102,19 +102,16 @@ export function runTriggerToolAction(body: unknown): {
       sessionId: session.id,
       channelId,
       ownerUserId: currentTurnUser(session.id)?.userId,
-      source: normalizeTrimmedString(body.on),
-      prompt: normalizeTrimmedString(body.prompt),
-      title: normalizeTrimmedString(body.title),
-      channel: normalizeTrimmedString(body.channel),
-      contains: normalizeTrimmedString(body.contains),
-      cronExpr: normalizeTrimmedString(body.cron),
-      tz: normalizeTrimmedString(body.tz),
+      source: readString(body.on),
+      prompt: readString(body.prompt),
+      title: readString(body.title),
+      channel: readString(body.channel),
+      contains: readString(body.contains),
+      cronExpr: readString(body.cron),
+      tz: readString(body.tz),
     });
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
   logger.info(
     { taskId: task.id, sessionId, source: task.trigger?.source },

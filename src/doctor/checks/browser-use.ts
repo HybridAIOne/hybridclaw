@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { resolveInstallRoot } from '../../infra/install-root.js';
 import type { DiagResult } from '../types.js';
 import { makeResult, shortenHomePath } from '../utils.js';
@@ -25,9 +26,9 @@ function runPlaywrightInstall(): Promise<void> {
     } catch (error) {
       reject(
         new Error(
-          `Playwright package is not installed; run npm install first. Cause: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
+          `Playwright package is not installed; run npm install first. Cause: ${errorMessage(
+            error,
+          )}`,
         ),
       );
       return;
@@ -95,9 +96,9 @@ export async function checkBrowserUse(): Promise<DiagResult[]> {
         'browser-use',
         'Browser use',
         'error',
-        `Playwright package unavailable; run npm install. Cause: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `Playwright package unavailable; run npm install. Cause: ${errorMessage(
+          error,
+        )}`,
       ),
     ];
   }

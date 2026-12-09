@@ -5,7 +5,7 @@
  * unlike workspace resolution, it authorizes no writes or directory searches.
  */
 import path from 'node:path';
-
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { resolveHttpArtifactReadPath } from './http-artifact-read-path.js';
 import {
   DISCORD_MEDIA_CACHE_ROOT,
@@ -44,7 +44,7 @@ function resolveSessionMediaPath(rawPath: string): string | null {
   if (sessionMediaPaths.has(requestedCanonical)) return requestedCanonical;
 
   for (const item of sessionMedia) {
-    const itemPath = typeof item.path === 'string' ? item.path.trim() : '';
+    const itemPath = readString(item.path);
     if (!itemPath) continue;
     const resolvedItemPath = resolveMediaPath(itemPath);
     if (!resolvedItemPath) continue;

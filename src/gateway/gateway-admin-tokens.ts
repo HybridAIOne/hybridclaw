@@ -1,3 +1,4 @@
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { getAgentById } from '../agents/agent-registry.js';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
@@ -151,7 +152,7 @@ function normalizeCreateBody(body: unknown): {
   if (!isRecord(body)) {
     throw new GatewayRequestError(400, 'Request body must be an object.');
   }
-  const label = typeof body.label === 'string' ? body.label.trim() : '';
+  const label = readString(body.label);
   if (!label) {
     throw new GatewayRequestError(400, '`label` is required.');
   }

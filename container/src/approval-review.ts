@@ -4,7 +4,10 @@
  * Credentials and attachment bytes are not part of the review transport.
  */
 import { normalizeEmailAddress } from '@hybridclaw/shared/email-address';
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import {
+  isRecord,
+  readOptionalString,
+} from '@hybridclaw/shared/primitive-values';
 import { isWhatsAppJid } from '@hybridclaw/shared/whatsapp-jid';
 import {
   normalizeMessageToolAction,
@@ -33,9 +36,6 @@ const MESSAGE_TARGET_KEYS = [
   'userId',
   'memberId',
 ] as const;
-function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-}
 
 // A Discord channel is also spelled `<#id>`, `channel:id` or `discord:id`.
 function channelKey(value: string): string {
@@ -51,7 +51,7 @@ export function messageToolOutsideTarget(
 ): string | undefined {
   const current = currentChannelId ? channelKey(currentChannelId) : undefined;
   for (const key of MESSAGE_TARGET_KEYS) {
-    const value = stringValue(args[key]);
+    const value = readOptionalString(args[key]);
     if (value && channelKey(value) !== current) return value;
   }
   return undefined;
@@ -59,7 +59,7 @@ export function messageToolOutsideTarget(
 
 function stringList(value: unknown): string[] | undefined {
   const list = (Array.isArray(value) ? value : [value])
-    .map(stringValue)
+    .map(readOptionalString)
     .filter((item): item is string => Boolean(item));
   return list.length ? list : undefined;
 }
@@ -72,13 +72,14 @@ export function messageEmailReview(args: Record<string, unknown>) {
   if (isWhatsAppJid(target)) return undefined;
   const to = normalizeEmailAddress(target.replace(/^email:/i, ''));
   if (!to) return undefined;
-  const subject = stringValue(args.subject) ?? stringValue(args.title);
+  const subject =
+    readOptionalString(args.subject) ?? readOptionalString(args.title);
   const body =
-    stringValue(args.content) ??
-    stringValue(args.text) ??
-    stringValue(args.message);
+    readOptionalString(args.content) ??
+    readOptionalString(args.text) ??
+    readOptionalString(args.message);
   const file = ['filePath', 'attachmentPath', 'mediaPath', 'imagePath', 'file']
-    .map((key) => stringValue(args[key]))
+    .map((key) => readOptionalString(args[key]))
     .find(Boolean);
   const cc = stringList(args.cc);
   const bcc = stringList(args.bcc);
@@ -113,7 +114,7 @@ export function mailboxSendReview(
     transport: 'email',
     from,
     to: stringList(args.to) ?? [],
-    subject: stringValue(args.subject),
+    subject: readOptionalString(args.subject),
   };
 }
 
@@ -211,7 +212,9 @@ export function approvalReviewArguments(
     // description travels beside it, labelled, so a card can word its own ask.
     try {
       const args: unknown = JSON.parse(argsJson);
-      const command = isRecord(args) ? stringValue(args.command) : undefined;
+      const command = isRecord(args)
+        ? readOptionalString(args.command)
+        : undefined;
       return command
         ? bounded({ command, ...(description ? { description } : {}) })
         : undefined;

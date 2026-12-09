@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { readStoredRuntimeEnv } from '../config/runtime-env.js';
 import { resolveInstallPath } from '../infra/install-root.js';
 import { redactSecretsDeep } from '../security/redact.js';
@@ -38,9 +38,7 @@ function readPackageVersion(packageJsonPath: string): string | null {
       fs.readFileSync(packageJsonPath, 'utf-8'),
     ) as unknown;
     if (
-      parsed &&
-      typeof parsed === 'object' &&
-      !Array.isArray(parsed) &&
+      isRecord(parsed) &&
       typeof (parsed as { version?: unknown }).version === 'string'
     ) {
       const version = (parsed as { version: string }).version.trim();

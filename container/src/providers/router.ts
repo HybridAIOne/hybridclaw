@@ -29,6 +29,7 @@ import {
 
 export { extractResponseTextContent } from '@hybridclaw/shared/response-text';
 
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import {
   callAnthropicProvider,
   callAnthropicProviderStream,
@@ -298,7 +299,7 @@ function normalizeVisionBaseUrl(
   provider: RuntimeProviderId | undefined,
   baseUrl: string,
 ): string {
-  const normalized = baseUrl.trim().replace(/\/+$/g, '');
+  const normalized = normalizeBaseUrl(baseUrl);
   if (provider === 'ollama') {
     return normalized.replace(/\/v1$/i, '');
   }

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString as normalizeString } from '@hybridclaw/shared/primitive-values';
 import * as yazl from 'yazl';
 import {
   getRuntimeConfig,
@@ -22,7 +24,6 @@ import {
   importSkill,
   type SkillImportResult,
 } from '../skills/skills-import.js';
-import { normalizeTrimmedString as normalizeString } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import {
   deleteRegisteredAgent,
@@ -765,9 +766,9 @@ export async function inspectClawArchive(
     parsedManifest = JSON.parse(manifestText);
   } catch (error) {
     throw new Error(
-      `Archive ${archivePath} has an invalid manifest.json: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      `Archive ${archivePath} has an invalid manifest.json: ${errorMessage(
+        error,
+      )}`,
     );
   }
 
@@ -1170,7 +1171,7 @@ export async function unpackAgent(
           }
           failedImportedSkills.push({
             source: entry.source,
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessage(error),
           });
         }
       }

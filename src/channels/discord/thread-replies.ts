@@ -5,6 +5,7 @@
  * public thread attached to the triggering message and safely falls back.
  */
 
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   type Message as DiscordMessage,
   PermissionFlagsBits,
@@ -106,7 +107,7 @@ export async function resolveDiscordReplyChannel(params: {
     });
     return { channel: thread as DiscordSendChannel };
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = errorMessage(error);
     return {
       channel: null,
       warning: `Failed to create Discord reply thread: ${detail}`,

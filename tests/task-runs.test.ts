@@ -118,7 +118,7 @@ test('due times the scheduler never ran are recorded as missed and told once', a
     source: `schedule-notice:${taskId}`,
   });
   expect(notices()[0]?.content).toContain(
-    'Your routine “Summarize my inbox” missed 2 runs',
+    'Your routine missed 2 runs',
   );
 });
 
@@ -192,8 +192,9 @@ test('failed runs keep their error and the chat hears of it once a day', async (
     prompt: 'Write my briefing',
   });
 
+  const diagnostic = 'Provider API error 504: Service unavailable.\n' + 'x'.repeat(600);
   const runner = vi.fn(async () => {
-    throw new Error('Model quota exceeded');
+    throw new Error(diagnostic);
   });
   scheduler.startScheduler(runner);
   await vi.advanceTimersByTimeAsync(30 * 60_000);
@@ -206,7 +207,7 @@ test('failed runs keep their error and the chat hears of it once a day', async (
   const task = { ...stored, last_run: at(0.5), updated_at: at(0.5) };
   const second = runs.startTaskRun(task, BASE + HOUR);
   runs.finishTaskRun(task, second, {
-    error: new Error('Model quota exceeded'),
+    error: new Error(diagnostic),
   });
   await vi.advanceTimersByTimeAsync(0);
 
@@ -217,12 +218,23 @@ test('failed runs keep their error and the chat hears of it once a day', async (
       run.error,
     ]),
   ).toEqual([
-    ['failed', 'Model quota exceeded'],
-    ['failed', 'Model quota exceeded'],
+    ['failed', diagnostic],
+    ['failed', diagnostic],
   ]);
   expect(notices()).toHaveLength(1);
   expect(notices()[0]?.content).toMatch(
-    /^Your routine “Morning briefing” failed \(due .+\): Model quota exceeded\.$/,
+    /^Your routine “Morning briefing” scheduled for .+ couldn’t finish because a service was temporarily unavailable\.$/,
+  );
+
+  const { getSessionAssistantMessage, getConversationHistoryPage } = await import(
+    '../src/memory/messages.ts'
+  );
+  const [notice] = notices();
+  const device = getSessionAssistantMessage(session.id, notice.id);
+  const history = getConversationHistoryPage(session.id).history;
+  expect(device?.errorDetails).toContain(diagnostic);
+  expect(history.find((message) => message.id === notice.id)?.errorDetails).toBe(
+    device?.errorDetails,
   );
 
   // A routine paused after repeated failures is told at once.
@@ -322,7 +334,9 @@ test('a failed run reaches its chat once, as the routine notice', async () => {
     (message) => message.user_id === 'scheduler',
   );
   expect(told.map((message) => message.content)).toEqual([
-    expect.stringMatching(/^Your routine “Morning briefing” failed \(due /),
+    expect.stringMatching(
+      /^Your routine “Morning briefing” scheduled for .+ couldn’t finish because a service was temporarily unavailable\.$/,
+    ),
   ]);
 });
 

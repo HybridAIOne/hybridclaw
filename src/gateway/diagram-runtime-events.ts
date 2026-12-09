@@ -1,3 +1,4 @@
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import {
   emitRuntimeEvent,
   type RuntimeEventPayload,
@@ -20,9 +21,7 @@ function parseRuntimeEvents(result: string): RuntimeEventPayload[] {
     if (!Array.isArray(events)) return [];
     return events.filter(
       (event): event is RuntimeEventPayload =>
-        Boolean(event) &&
-        typeof event === 'object' &&
-        !Array.isArray(event) &&
+        isRecord(event) &&
         ((event as { type?: unknown }).type === 'diagram.rendered' ||
           (event as { type?: unknown }).type === 'diagram.validation_failed'),
     );

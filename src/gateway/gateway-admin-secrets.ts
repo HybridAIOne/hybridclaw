@@ -1,3 +1,4 @@
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
@@ -50,9 +51,7 @@ function isStoreSecretRef(value: unknown): value is {
   id: string;
 } {
   return (
-    value !== null &&
-    typeof value === 'object' &&
-    !Array.isArray(value) &&
+    isRecord(value) &&
     (value as { source?: unknown }).source === 'store' &&
     typeof (value as { id?: unknown }).id === 'string'
   );

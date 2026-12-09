@@ -1,3 +1,4 @@
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import {
   type FetchMessageObject,
   ImapFlow,
@@ -771,12 +772,9 @@ function buildSyntheticSentMessagesFromAudit(params: {
         return null;
       }
 
-      const argumentsValue =
-        payload.arguments &&
-        typeof payload.arguments === 'object' &&
-        !Array.isArray(payload.arguments)
-          ? (payload.arguments as Record<string, unknown>)
-          : null;
+      const argumentsValue = isRecord(payload.arguments)
+        ? payload.arguments
+        : null;
       if (!argumentsValue) {
         return null;
       }
@@ -996,12 +994,9 @@ function resolveSyntheticContentFromAudit(params: {
       if (String(payload.toolName || '').trim() !== 'message') {
         return false;
       }
-      const argumentsValue =
-        payload.arguments &&
-        typeof payload.arguments === 'object' &&
-        !Array.isArray(payload.arguments)
-          ? (payload.arguments as Record<string, unknown>)
-          : null;
+      const argumentsValue = isRecord(payload.arguments)
+        ? payload.arguments
+        : null;
       if (!argumentsValue) {
         return false;
       }

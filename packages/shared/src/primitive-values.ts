@@ -19,6 +19,16 @@ export function readString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+/** `readString`, but `undefined` instead of `''`. */
+export function readOptionalString(value: unknown): string | undefined {
+  return readString(value) || undefined;
+}
+
+/** `readString`, but `null` instead of `''`. */
+export function readNullableString(value: unknown): string | null {
+  return readString(value) || null;
+}
+
 /** Like `readString`, but stringifies numbers and other truthy non-strings. */
 export function toTrimmedString(value: unknown): string {
   return String(value || '').trim();

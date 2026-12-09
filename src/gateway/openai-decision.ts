@@ -4,6 +4,7 @@
  * advance to the regular model. This module never chooses the resulting label.
  */
 import type { ServerResponse } from 'node:http';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { resolveAgentForRequest } from '../agents/agent-registry.js';
 import { HYBRIDAI_MODEL } from '../config/config.js';
 import { callAuxiliaryModel } from '../providers/auxiliary.js';
@@ -60,11 +61,10 @@ export async function handleDecisionCompletion(params: {
       temperature: 0,
       allowFallback: false,
     }).catch((error: unknown) => {
-      throw new OpenAICompatibleRequestError(
-        503,
-        error instanceof Error ? error.message : String(error),
-        { type: 'server_error', code: 'auxiliary_unavailable' },
-      );
+      throw new OpenAICompatibleRequestError(503, errorMessage(error), {
+        type: 'server_error',
+        code: 'auxiliary_unavailable',
+      });
     });
     ({ model, content, provider } = answer);
   } else {

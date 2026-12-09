@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { getAgentById } from '../agents/agent-registry.js';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
@@ -218,7 +218,7 @@ function extractErrorReason(error: unknown): string {
   if (error instanceof A2AEnvelopeValidationError) {
     return error.issues.join('; ');
   }
-  return error instanceof Error ? error.message : String(error);
+  return errorMessage(error);
 }
 
 function policyUpdateStatusCode(confirmation: {
@@ -356,7 +356,7 @@ export function acceptA2AWebhookInboundEnvelope(params: {
       downstreamDisposition: 'rejected',
       envelope: null,
       statusCode: 401,
-      reason: error instanceof Error ? error.message : String(error),
+      reason: errorMessage(error),
     });
     return { statusCode: 401, body: { error: 'Unauthorized' } };
   }
@@ -526,7 +526,7 @@ export async function handleA2AWebhookInbound(
       sendJson(res, error.statusCode, { error: error.message });
       return;
     }
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     recordA2AWebhookInboundPreflightAudit({
       peerId,
       signatureOutcome: 'failed',

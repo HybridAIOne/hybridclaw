@@ -1,6 +1,6 @@
 import fs from 'node:fs';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import YAML from 'yaml';
-
 import {
   type ChannelKind,
   NON_SYSTEM_CHANNEL_KINDS,
@@ -427,9 +427,7 @@ function parseFrontmatterBlockObject(block: string): Record<string, unknown> {
     try {
       parsed = YAML.parse(quoteTopLevelScalarsWithColons(block));
     } catch {
-      throw new Error(
-        `Invalid SKILL.md frontmatter: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      throw new Error(`Invalid SKILL.md frontmatter: ${errorMessage(error)}`);
     }
   }
   return isRecord(parsed) ? parsed : {};

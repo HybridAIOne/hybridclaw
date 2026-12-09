@@ -1,7 +1,6 @@
-import {
-  normalizeOptionalTrimmedUniqueStringArray,
-  normalizeTrimmedString,
-} from '../utils/normalized-strings.js';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
+import { normalizeOptionalTrimmedUniqueStringArray } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import type { AgentConfig } from './agent-types.js';
 import { validateAgentOrgChart } from './agent-types.js';
@@ -50,10 +49,10 @@ export interface AgentTeamStructureSnapshotOptions {
 
 function normalizeTeamEntry(value: unknown): AgentTeamStructureEntry | null {
   if (!isRecord(value)) return null;
-  const id = normalizeTrimmedString(value.id);
+  const id = readString(value.id);
   if (!id) return null;
-  const role = normalizeTrimmedString(value.role);
-  const reportsTo = normalizeTrimmedString(value.reportsTo);
+  const role = readString(value.role);
+  const reportsTo = readString(value.reportsTo);
   const delegatesTo = normalizeOptionalTrimmedUniqueStringArray(
     value.delegatesTo,
   );
@@ -78,8 +77,8 @@ function toAgentConfig(entry: AgentTeamStructureEntry): AgentConfig {
 }
 
 function snapshotEntry(agent: AgentConfig): AgentTeamStructureEntry {
-  const role = normalizeTrimmedString(agent.role);
-  const reportsTo = normalizeTrimmedString(agent.reportsTo);
+  const role = readString(agent.role);
+  const reportsTo = readString(agent.reportsTo);
   const delegatesTo = normalizeOptionalTrimmedUniqueStringArray(
     agent.delegatesTo,
   );
@@ -123,9 +122,7 @@ export function parseAgentTeamStructureSnapshot(
     parsed = JSON.parse(raw) as unknown;
   } catch (error) {
     throw new Error(
-      `Team structure revision is not valid JSON: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      `Team structure revision is not valid JSON: ${errorMessage(error)}`,
     );
   }
   if (!isRecord(parsed)) {

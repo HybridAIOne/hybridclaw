@@ -1,6 +1,6 @@
 import { X509Certificate } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { getAgentById } from '../agents/agent-registry.js';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
@@ -231,7 +231,7 @@ function extractErrorReason(error: unknown): string {
   if (error instanceof A2AEnvelopeValidationError) {
     return error.issues.join('; ');
   }
-  return error instanceof Error ? error.message : String(error);
+  return errorMessage(error);
 }
 
 function peerInstanceIdFromEnvelope(

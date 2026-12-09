@@ -6,6 +6,7 @@
  * consumer can deny or reject an unreadable user rule. NOT a section parser:
  * each consumer owns its actions and what an unreadable rule means.
  */
+import { isRecord, readString } from './primitive-values.ts';
 export type PolicyActionType =
   | 'allow'
   | 'block'
@@ -72,14 +73,10 @@ function asArray<T>(value: T[]): T[] {
   return Array.isArray(value) ? value : [];
 }
 
-function isMapping(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
 // Names a value in a problem without printing a nested (maybe circular) one.
 function describeValue(value: unknown): string {
   if (Array.isArray(value)) return 'a list';
-  return isMapping(value) ? 'a mapping' : JSON.stringify(value);
+  return isRecord(value) ? 'a mapping' : JSON.stringify(value);
 }
 
 export function evaluatePolicyExpression<Context>(
@@ -185,7 +182,7 @@ function describePredicateProblem(
   predicates: PolicyPredicateParameters,
   path: string,
 ): string {
-  const name = typeof node.predicate === 'string' ? node.predicate.trim() : '';
+  const name = readString(node.predicate);
   if (!Object.hasOwn(predicates, name)) {
     return `${path} predicate ${describeValue(node.predicate)} is unknown (known: ${Object.keys(predicates).join(', ')})`;
   }
@@ -241,7 +238,7 @@ function describeExpressionProblem(
     }
     return '';
   }
-  if (!isMapping(expression)) {
+  if (!isRecord(expression)) {
     return `${path} is ${describeValue(expression)}, not a mapping or a list`;
   }
   if (Object.hasOwn(expression, 'predicate')) {
@@ -276,7 +273,7 @@ export function describePolicyRuleProblem(
   rule: unknown,
   predicates: PolicyPredicateParameters,
 ): string {
-  if (!isMapping(rule)) return `is ${describeValue(rule)}, not a mapping`;
+  if (!isRecord(rule)) return `is ${describeValue(rule)}, not a mapping`;
   const unknownKey = Object.keys(rule).find(
     (key) => !POLICY_RULE_KEYS.includes(key) && !key.startsWith('managed_by_'),
   );

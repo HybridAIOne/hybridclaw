@@ -14,6 +14,7 @@
  * edits jobs on behalf of operators rather than the running agent turn.
  */
 
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { isValidTimezone } from '@hybridclaw/shared/workspace-time';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import { logger } from '../logger.js';
@@ -31,7 +32,6 @@ import { todoOwningTask } from '../todos/todo-store.js';
 import { trackedOwningTask } from '../tracking/track-store.js';
 import type { ScheduledTask } from '../types/scheduler.js';
 import type { Session } from '../types/session.js';
-import { normalizeTrimmedString } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import { isA2ADeliveryTarget } from './proactive-delivery.js';
 import {
@@ -200,7 +200,7 @@ export function runScheduledTaskToolAction(
   if (!isRecord(body)) {
     throw new GatewayRequestError(400, 'Request body must be a JSON object.');
   }
-  const action = normalizeTrimmedString(body.action);
+  const action = readString(body.action);
   if (
     action !== 'list' &&
     action !== 'add' &&
@@ -212,7 +212,7 @@ export function runScheduledTaskToolAction(
       'Invalid `action`. Allowed: "list", "add", "update", "remove".',
     );
   }
-  const sessionId = normalizeTrimmedString(body.sessionId);
+  const sessionId = readString(body.sessionId);
   if (!sessionId) throw new GatewayRequestError(400, 'Missing `sessionId`.');
   const session = getSessionById(sessionId);
   if (!session) {
@@ -266,8 +266,8 @@ export function runScheduledTaskToolAction(
     // schedule wholesale; everything else defaults to the stored job so an
     // omitted field is a no-op. Giving more than one schedule field at once
     // is caught by validateScheduledTaskFields below, same as "add".
-    const cronExprPatch = normalizeTrimmedString(body.cronExpr);
-    const runAtPatch = normalizeTrimmedString(body.runAt);
+    const cronExprPatch = readString(body.cronExpr);
+    const runAtPatch = readString(body.runAt);
     const everyMsPatch =
       typeof body.everyMs === 'number' && Number.isFinite(body.everyMs)
         ? Math.round(body.everyMs)
@@ -279,9 +279,9 @@ export function runScheduledTaskToolAction(
       cronExpr: patchHasSchedule ? cronExprPatch : job.cron_expr || '',
       runAt: patchHasSchedule ? runAtPatch : job.run_at || '',
       everyMs: patchHasSchedule ? everyMsPatch : job.every_ms || 0,
-      tz: normalizeTrimmedString(body.tz) || job.tz || '',
-      prompt: normalizeTrimmedString(body.prompt) || job.prompt,
-      channelId: normalizeTrimmedString(body.channelId) || job.channel_id,
+      tz: readString(body.tz) || job.tz || '',
+      prompt: readString(body.prompt) || job.prompt,
+      channelId: readString(body.channelId) || job.channel_id,
     };
     validateScheduledTaskFields(fields, session);
 
@@ -299,17 +299,15 @@ export function runScheduledTaskToolAction(
   }
 
   const fields: ScheduledTaskFields = {
-    cronExpr: normalizeTrimmedString(body.cronExpr),
-    tz: normalizeTrimmedString(body.tz),
-    runAt: normalizeTrimmedString(body.runAt),
+    cronExpr: readString(body.cronExpr),
+    tz: readString(body.tz),
+    runAt: readString(body.runAt),
     everyMs:
       typeof body.everyMs === 'number' && Number.isFinite(body.everyMs)
         ? Math.round(body.everyMs)
         : 0,
-    prompt: normalizeTrimmedString(body.prompt),
-    channelId:
-      normalizeTrimmedString(body.channelId) ||
-      normalizeTrimmedString(session.channel_id),
+    prompt: readString(body.prompt),
+    channelId: readString(body.channelId) || readString(session.channel_id),
   };
   validateScheduledTaskFields(fields, session);
 

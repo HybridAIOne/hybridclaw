@@ -3,7 +3,7 @@ import type {
   MiddlewareDecision,
   MiddlewarePhase,
 } from './middleware-contract.ts';
-import { isRecord } from './primitive-values.ts';
+import { isRecord, readString } from './primitive-values.ts';
 
 export interface MiddlewareRunnerEvent {
   skillId: string;
@@ -21,10 +21,6 @@ export interface MiddlewareRunnerOutcome<TContext> {
 
 export interface MiddlewareRunnerOptions {
   warn?: (meta: Record<string, unknown>, message: string) => void;
-}
-
-function safeText(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
 }
 
 function safeMetadata(value: unknown): Record<string, unknown> | undefined {
@@ -77,7 +73,7 @@ export function normalizeMiddlewareDecision(
           : {}),
       };
     case 'block': {
-      const reason = safeText(value.reason);
+      const reason = readString(value.reason);
       return reason
         ? {
             action: 'block',
@@ -89,7 +85,7 @@ export function normalizeMiddlewareDecision(
         : null;
     }
     case 'warn': {
-      const reason = safeText(value.reason);
+      const reason = readString(value.reason);
       return reason
         ? {
             action: 'warn',
@@ -101,8 +97,8 @@ export function normalizeMiddlewareDecision(
         : null;
     }
     case 'transform': {
-      const payload = safeText(value.payload);
-      const reason = safeText(value.reason);
+      const payload = readString(value.payload);
+      const reason = readString(value.reason);
       return reason
         ? {
             action: 'transform',
@@ -115,7 +111,7 @@ export function normalizeMiddlewareDecision(
         : null;
     }
     case 'escalate': {
-      const reason = safeText(value.reason);
+      const reason = readString(value.reason);
       if (
         reason &&
         (value.route === 'operator' ||

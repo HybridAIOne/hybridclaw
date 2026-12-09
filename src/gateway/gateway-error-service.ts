@@ -1,15 +1,12 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { formatError } from '../utils/text-format.js';
 import {
   DEFAULT_CHANNEL_INTERRUPTED_REPLY,
   formatChannelGatewayFailure,
 } from './channel-gateway-failure.js';
 
-export function gatewayErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 export function formatGatewayErrorReply(error: unknown): string {
-  return formatError('Gateway Error', gatewayErrorMessage(error));
+  return formatError('Gateway Error', errorMessage(error));
 }
 
 export function formatAgentErrorReply(
@@ -20,9 +17,7 @@ export function formatAgentErrorReply(
 
 export function formatChannelGatewayErrorReply(error: unknown): string {
   return formatChannelGatewayFailure(
-    error === null || error === undefined
-      ? undefined
-      : gatewayErrorMessage(error),
+    error === null || error === undefined ? undefined : errorMessage(error),
   );
 }
 

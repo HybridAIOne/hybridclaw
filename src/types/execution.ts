@@ -1,4 +1,5 @@
 import type { EscalationTarget } from '@hybridclaw/contracts/agent-io';
+import { readString } from '@hybridclaw/shared/primitive-values';
 
 export type {
   ArtifactMetadata,
@@ -18,9 +19,8 @@ export function normalizeEscalationTarget(
     return undefined;
   }
   const raw = value as { channel?: unknown; recipient?: unknown };
-  const channel = typeof raw.channel === 'string' ? raw.channel.trim() : '';
-  const recipient =
-    typeof raw.recipient === 'string' ? raw.recipient.trim() : '';
+  const channel = readString(raw.channel);
+  const recipient = readString(raw.recipient);
   return channel && recipient ? { channel, recipient } : undefined;
 }
 

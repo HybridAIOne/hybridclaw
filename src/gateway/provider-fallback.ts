@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   classifyProviderError,
   type FallbackReason,
@@ -44,7 +44,7 @@ export function loadFallbackChainFromEnv(
   const entries: FallbackChainEntry[] = [];
   for (const item of parsed) {
     if (!isRecord(item)) continue;
-    const model = typeof item.model === 'string' ? item.model.trim() : '';
+    const model = readString(item.model);
     if (!model) continue;
     const entry: FallbackChainEntry = { model };
     if (typeof item.baseUrl === 'string' && item.baseUrl.trim()) {

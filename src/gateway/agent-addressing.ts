@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { resolveLocalA2AAgentId } from '../a2a/identity.js';
 import { listAgents, peersOfAgent } from '../agents/agent-registry.js';
 import { type AgentConfig, DEFAULT_AGENT_ID } from '../agents/agent-types.js';
@@ -178,7 +179,7 @@ export function resolveAgentAddressing(params: {
         },
       };
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       return {
         kind: 'error',
         handle,
