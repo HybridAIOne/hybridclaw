@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
-import { readString } from '@hybridclaw/shared/primitive-values';
+import {
+  readFiniteNumber,
+  readString,
+} from '@hybridclaw/shared/primitive-values';
 import YAML from 'yaml';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import {
@@ -496,19 +499,6 @@ function parseAuthProfiles(
   ) as Record<string, Record<string, unknown>>;
 }
 
-function maybeReadNumber(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return null;
-}
-
-function maybeReadString(value: unknown): string {
-  return readString(value);
-}
-
 function clampInteger(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Math.round(value)));
 }
@@ -519,7 +509,7 @@ function normalizeOpenClawIdentityLinks(
   if (!isRecord(value)) return {};
   const normalized: RuntimeConfig['sessionRouting']['identityLinks'] = {};
   for (const [identity, rawAliases] of Object.entries(value)) {
-    const normalizedIdentity = maybeReadString(identity).toLowerCase();
+    const normalizedIdentity = readString(identity).toLowerCase();
     if (!normalizedIdentity || !Array.isArray(rawAliases)) continue;
     const aliases = normalizeStringArray(rawAliases).map((alias) =>
       alias.toLowerCase(),
@@ -573,7 +563,7 @@ function applyOpenClawProviderConfig(
   for (const [providerName, providerConfig] of Object.entries(providers)) {
     if (!isRecord(providerConfig)) continue;
     const name = providerName.toLowerCase();
-    const baseUrl = maybeReadString(providerConfig.baseUrl);
+    const baseUrl = readString(providerConfig.baseUrl);
     const providerModels = normalizeStringArray(providerConfig.models);
 
     const applyModels = (targetModels: string[]) =>
@@ -1249,7 +1239,7 @@ const openClawAdapter: SourceAdapter = {
       ? snapshot.config.gateway
       : {};
     const auth = isRecord(gateway.auth) ? gateway.auth : {};
-    const gatewayToken = maybeReadString(auth.token);
+    const gatewayToken = readString(auth.token);
     if (gatewayToken && !secrets.GATEWAY_API_TOKEN) {
       secrets.GATEWAY_API_TOKEN = gatewayToken;
     }
@@ -1257,7 +1247,7 @@ const openClawAdapter: SourceAdapter = {
     const authProfiles = parseAuthProfiles(sourceRoot);
     for (const [profileName, profileData] of Object.entries(authProfiles)) {
       const apiKey =
-        maybeReadString(profileData.key) || maybeReadString(profileData.apiKey);
+        readString(profileData.key) || readString(profileData.apiKey);
       if (!apiKey) continue;
       const name = profileName.toLowerCase();
       if (name.includes('openrouter') && !secrets.OPENROUTER_API_KEY) {
@@ -1432,15 +1422,15 @@ const openClawAdapter: SourceAdapter = {
     }
 
     const gatewayBaseUrl =
-      maybeReadString(gateway.baseUrl) ||
-      maybeReadString(gateway.url) ||
-      maybeReadString(gateway.origin);
+      readString(gateway.baseUrl) ||
+      readString(gateway.url) ||
+      readString(gateway.origin);
     const currentGatewayBaseUrl = draft.ops.gatewayBaseUrl;
     const currentWebApiToken = draft.ops.webApiToken;
     if (gatewayBaseUrl) {
       draft.ops.gatewayBaseUrl = gatewayBaseUrl;
     }
-    const webApiToken = maybeReadString(gatewayAuth.webApiToken);
+    const webApiToken = readString(gatewayAuth.webApiToken);
     if (webApiToken) {
       draft.ops.webApiToken = webApiToken;
     }
@@ -1476,7 +1466,7 @@ const openClawAdapter: SourceAdapter = {
       );
     }
 
-    const searchProvider = maybeReadString(search.provider).toLowerCase();
+    const searchProvider = readString(search.provider).toLowerCase();
     const currentSearchProvider = draft.web.search.provider;
     const currentSearchDefaultCount = draft.web.search.defaultCount;
     const currentSearchCacheTtlMinutes = draft.web.search.cacheTtlMinutes;
@@ -1485,12 +1475,12 @@ const openClawAdapter: SourceAdapter = {
       draft.web.search.provider = searchProvider;
       webSearchDetails.provider = searchProvider;
     }
-    const searchMaxResults = maybeReadNumber(search.maxResults);
+    const searchMaxResults = readFiniteNumber(search.maxResults);
     if (searchMaxResults !== null) {
       draft.web.search.defaultCount = clampInteger(searchMaxResults, 1, 10);
       webSearchDetails.defaultCount = draft.web.search.defaultCount;
     }
-    const searchCacheTtlMinutes = maybeReadNumber(search.cacheTtlMinutes);
+    const searchCacheTtlMinutes = readFiniteNumber(search.cacheTtlMinutes);
     if (searchCacheTtlMinutes !== null) {
       draft.web.search.cacheTtlMinutes = Math.max(
         0,
@@ -1533,7 +1523,7 @@ const openClawAdapter: SourceAdapter = {
       );
     }
 
-    const logLevel = maybeReadString(
+    const logLevel = readString(
       logging.level || logging.logLevel,
     ).toLowerCase();
     if (
@@ -1576,7 +1566,7 @@ const openClawAdapter: SourceAdapter = {
       draft.discord.prefix = prefix;
       discordChanges.prefix = prefix;
     }
-    const discordTextChunkLimit = maybeReadNumber(discord.textChunkLimit);
+    const discordTextChunkLimit = readFiniteNumber(discord.textChunkLimit);
     if (discordTextChunkLimit !== null) {
       draft.discord.textChunkLimit = Math.max(
         1,
@@ -1664,7 +1654,7 @@ const openClawAdapter: SourceAdapter = {
       dmScope: draft.sessionRouting.dmScope,
       identityLinks: cloneIdentityLinks(draft.sessionRouting.identityLinks),
     };
-    const sessionDmScope = maybeReadString(session.dmScope).toLowerCase();
+    const sessionDmScope = readString(session.dmScope).toLowerCase();
     if (
       sessionDmScope === 'per-channel-peer' &&
       draft.sessionRouting.dmScope !== 'per-channel-peer'

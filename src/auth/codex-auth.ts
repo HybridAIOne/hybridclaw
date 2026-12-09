@@ -4,11 +4,14 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline/promises';
-import { readString } from '@hybridclaw/shared/primitive-values';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
+import {
+  readString as normalizeString,
+  readString,
+} from '@hybridclaw/shared/primitive-values';
 import { sleep } from '@hybridclaw/shared/sleep';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { CODEX_DEFAULT_BASE_URL } from '../providers/codex-constants.js';
-import { normalizeTrimmedString as normalizeString } from '../utils/normalized-strings.js';
 import { tryOpenUrlInBrowser } from '../utils/open-url.js';
 import { isRecord } from '../utils/type-guards.js';
 
@@ -760,11 +763,9 @@ export async function resolveCodexCredentials(options?: {
   forceRefresh?: boolean;
 }): Promise<CodexResolvedCredentials> {
   const { credentials } = await ensureFreshCredentials(options);
-  const baseUrl = (
-    process.env.HYBRIDCLAW_CODEX_BASE_URL || CODEX_DEFAULT_BASE_URL
-  )
-    .trim()
-    .replace(/\/+$/g, '');
+  const baseUrl = normalizeBaseUrl(
+    process.env.HYBRIDCLAW_CODEX_BASE_URL || CODEX_DEFAULT_BASE_URL,
+  );
 
   return {
     provider: CODEX_AUTH_PROVIDER,

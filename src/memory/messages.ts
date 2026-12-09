@@ -82,10 +82,6 @@ function getMessageDatabase(): Database.Database {
   return withMemoryDatabase((database) => database);
 }
 
-function normalizeUsageNumber(value: unknown): number {
-  return normalizeNonNegativeInteger(value);
-}
-
 function normalizeMessageArtifacts(
   artifacts?: ArtifactMetadata[] | null,
 ): ArtifactMetadata[] {
@@ -1002,7 +998,7 @@ export function getSessionMessageCounts(sessionId: string): {
   };
 
   return {
-    totalMessages: normalizeUsageNumber(row.total_messages),
-    userMessages: normalizeUsageNumber(row.user_messages),
+    totalMessages: normalizeNonNegativeInteger(row.total_messages),
+    userMessages: normalizeNonNegativeInteger(row.user_messages),
   };
 }

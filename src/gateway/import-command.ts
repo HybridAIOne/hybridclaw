@@ -129,10 +129,6 @@ type ImportErrorCode =
   | 'nothing-found'
   | 'unknown-import';
 
-function text(value: unknown): string {
-  return readString(value);
-}
-
 function seconds(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.round(value * 1000)
@@ -168,7 +164,7 @@ function chatGptBranch(
 function chatGptText(content: Record<string, unknown>): string {
   const parts = Array.isArray(content.parts) ? content.parts : [];
   return parts
-    .map((part) => (typeof part === 'string' ? part : text(part)))
+    .map((part) => (typeof part === 'string' ? part : readString(part)))
     .filter(Boolean)
     .join('\n')
     .trim();
@@ -187,7 +183,7 @@ export function chatGptExport(data: unknown): ChatExport {
       const content = message.content;
       if (content.content_type === 'user_editable_context') {
         for (const field of [content.user_profile, content.user_instructions]) {
-          const entry = text(field);
+          const entry = readString(field);
           if (entry && !profile.includes(entry)) profile.push(entry);
         }
         continue;
@@ -205,7 +201,7 @@ export function chatGptExport(data: unknown): ChatExport {
     }
     if (messages.length === 0) continue;
     conversations.push({
-      title: text(raw.title),
+      title: readString(raw.title),
       time: seconds(raw.update_time) ?? seconds(raw.create_time),
       messages,
     });
@@ -214,12 +210,12 @@ export function chatGptExport(data: unknown): ChatExport {
 }
 
 function claudeText(message: Record<string, unknown>): string {
-  const direct = text(message.text);
+  const direct = readString(message.text);
   if (direct) return direct;
   const blocks = Array.isArray(message.content) ? message.content : [];
   return blocks
     .map((block) =>
-      isRecord(block) && block.type === 'text' ? text(block.text) : '',
+      isRecord(block) && block.type === 'text' ? readString(block.text) : '',
     )
     .filter(Boolean)
     .join('\n')
@@ -240,7 +236,7 @@ export function claudeExport(data: unknown): ChatExport {
       .filter(Boolean);
     if (messages.length === 0) continue;
     conversations.push({
-      title: text(raw.name),
+      title: readString(raw.name),
       time: isoTime(raw.updated_at) ?? isoTime(raw.created_at),
       messages,
     });
@@ -253,8 +249,8 @@ export function claudeProjects(data: unknown): string[] {
   const notes: string[] = [];
   for (const raw of Array.isArray(data) ? data : []) {
     if (!isRecord(raw)) continue;
-    const name = text(raw.name);
-    const about = [text(raw.description), text(raw.prompt_template)]
+    const name = readString(raw.name);
+    const about = [readString(raw.description), readString(raw.prompt_template)]
       .filter(Boolean)
       .join('\n');
     if (name && about) notes.push(`${name}: ${about}`);

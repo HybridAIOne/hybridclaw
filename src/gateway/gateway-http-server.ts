@@ -24,7 +24,10 @@ import {
   EML_MIME_TYPE,
   normalizeMimeType,
 } from '@hybridclaw/shared/media-kind';
-import { readString } from '@hybridclaw/shared/primitive-values';
+import {
+  readOptionalString as normalizeOptionalString,
+  readString,
+} from '@hybridclaw/shared/primitive-values';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
 import { sleep } from '@hybridclaw/shared/sleep';
@@ -217,10 +220,7 @@ import type {
   ToolProgressEvent,
 } from '../types/execution.js';
 import { RELATIONSHIP_MEMORY_PATH } from '../types/relationship-memory.js';
-import {
-  normalizeOptionalTrimmedString as normalizeOptionalString,
-  normalizeTrimmedUniqueStringArray,
-} from '../utils/normalized-strings.js';
+import { normalizeTrimmedUniqueStringArray } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import { uuidV5 } from '../utils/uuid-v5.js';
 import { resolveRealtimeConnection } from '../voice/realtime-credentials.js';

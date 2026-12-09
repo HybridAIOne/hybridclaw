@@ -11,6 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseJsonObject } from '@hybridclaw/shared/json';
 import { checkNodeVersion } from '@hybridclaw/shared/node-version';
+import { readOptionalString } from '@hybridclaw/shared/primitive-values';
 import * as wsModule from 'ws';
 import {
   type AgentTurnContext,
@@ -66,7 +67,6 @@ import type { ToolExecution } from '../types/execution.js';
 import type { McpServerConfig } from '../types/models.js';
 import type { StoredMessage } from '../types/session.js';
 import { hasExecutableCommand } from '../utils/executables.js';
-import { normalizeOptionalTrimmedString } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import {
   type PluginAdminRouteMatch,
@@ -383,9 +383,7 @@ function resolveRequiredBinaryCommand(
   config: Record<string, unknown>,
 ): string {
   if (requirement.configKey) {
-    const configured = normalizeOptionalTrimmedString(
-      config[requirement.configKey],
-    );
+    const configured = readOptionalString(config[requirement.configKey]);
     if (configured) return configured;
   }
   return requirement.name;

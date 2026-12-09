@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import {
   CONTEXT_GUARD_DEFAULTS,
   normalizeContextGuardConfig,
@@ -724,9 +725,7 @@ function normalizeConfiguredBaseUrl(
   raw: string | undefined,
   fallback: string,
 ): string {
-  const trimmed = String(raw || '')
-    .trim()
-    .replace(/\/+$/, '');
+  const trimmed = normalizeBaseUrl(String(raw || ''));
   return trimmed || fallback;
 }
 

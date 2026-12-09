@@ -11,6 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { readOptionalString } from '@hybridclaw/shared/primitive-values';
 import { parse as parseYaml } from 'yaml';
 import {
   getRuntimeConfig,
@@ -19,7 +20,6 @@ import {
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { resolveInstallPath } from '../infra/install-root.js';
 import { logger } from '../logger.js';
-import { normalizeOptionalTrimmedString } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import {
   normalizeManifestCliCommands,
@@ -106,8 +106,8 @@ function normalizePluginInstallSpecs(
   if (!Array.isArray(value)) return undefined;
   return value.filter(isRecord).map((entry) => ({
     kind: normalizePluginInstallKind(entry.kind),
-    package: normalizeOptionalTrimmedString(entry.package),
-    url: normalizeOptionalTrimmedString(entry.url),
+    package: readOptionalString(entry.package),
+    url: readOptionalString(entry.url),
   }));
 }
 
@@ -118,13 +118,13 @@ function normalizePluginPackageDependencies(
   const out: PluginPackageDependency[] = [];
   for (const entry of value) {
     if (typeof entry === 'string') {
-      const pkg = normalizeOptionalTrimmedString(entry);
+      const pkg = readOptionalString(entry);
       if (!pkg) continue;
       out.push({ package: pkg });
       continue;
     }
     if (!isRecord(entry)) continue;
-    const pkg = normalizeOptionalTrimmedString(entry.package);
+    const pkg = readOptionalString(entry.package);
     if (!pkg) continue;
     out.push({ package: pkg });
   }
@@ -138,13 +138,13 @@ function normalizePluginExternalDependencies(
   const out: PluginExternalDependency[] = [];
   for (const entry of value) {
     if (!isRecord(entry)) continue;
-    const name = normalizeOptionalTrimmedString(entry.name);
-    const check = normalizeOptionalTrimmedString(entry.check);
+    const name = readOptionalString(entry.name);
+    const check = readOptionalString(entry.check);
     if (!name || !check) continue;
     const installHint =
-      normalizeOptionalTrimmedString(entry.installHint) ||
-      normalizeOptionalTrimmedString(entry.install);
-    const installUrl = normalizeOptionalTrimmedString(entry.installUrl);
+      readOptionalString(entry.installHint) ||
+      readOptionalString(entry.install);
+    const installUrl = readOptionalString(entry.installUrl);
     out.push({
       name,
       check,
@@ -162,17 +162,17 @@ function normalizePluginBinaryRequirements(
   const out: PluginBinaryRequirement[] = [];
   for (const entry of value) {
     if (typeof entry === 'string') {
-      const name = normalizeOptionalTrimmedString(entry);
+      const name = readOptionalString(entry);
       if (!name) continue;
       out.push({ name });
       continue;
     }
     if (!isRecord(entry)) continue;
-    const name = normalizeOptionalTrimmedString(entry.name);
+    const name = readOptionalString(entry.name);
     if (!name) continue;
-    const configKey = normalizeOptionalTrimmedString(entry.configKey);
-    const installHint = normalizeOptionalTrimmedString(entry.installHint);
-    const installUrl = normalizeOptionalTrimmedString(entry.installUrl);
+    const configKey = readOptionalString(entry.configKey);
+    const installHint = readOptionalString(entry.installHint);
+    const installUrl = readOptionalString(entry.installUrl);
     out.push({
       name,
       ...(configKey ? { configKey } : {}),
@@ -195,9 +195,9 @@ function normalizePluginConfigUiHints(
         return [
           key,
           {
-            label: normalizeOptionalTrimmedString(hint.label),
-            placeholder: normalizeOptionalTrimmedString(hint.placeholder),
-            help: normalizeOptionalTrimmedString(hint.help),
+            label: readOptionalString(hint.label),
+            placeholder: readOptionalString(hint.placeholder),
+            help: readOptionalString(hint.help),
           },
         ];
       }),
@@ -221,7 +221,7 @@ function normalizeManifest(input: unknown): PluginManifest {
     throw new Error('Plugin manifest must be a YAML object.');
   }
 
-  const id = normalizeOptionalTrimmedString(input.id);
+  const id = readOptionalString(input.id);
   if (!id) {
     throw new Error('Plugin manifest is missing `id`.');
   }
@@ -229,18 +229,18 @@ function normalizeManifest(input: unknown): PluginManifest {
 
   return {
     id,
-    name: normalizeOptionalTrimmedString(input.name),
-    version: normalizeOptionalTrimmedString(input.version),
-    description: normalizeOptionalTrimmedString(input.description),
+    name: readOptionalString(input.name),
+    version: readOptionalString(input.version),
+    description: readOptionalString(input.description),
     kind: normalizePluginKind(input.kind),
     memoryProvider: input.memoryProvider === true ? true : undefined,
-    author: normalizeOptionalTrimmedString(input.author),
-    entrypoint: normalizeOptionalTrimmedString(input.entrypoint),
+    author: readOptionalString(input.author),
+    entrypoint: readOptionalString(input.entrypoint),
     requires: isRecord(input.requires)
       ? {
           bins: normalizePluginBinaryRequirements(input.requires.bins),
           env: normalizeStringArray(input.requires.env),
-          node: normalizeOptionalTrimmedString(input.requires.node),
+          node: readOptionalString(input.requires.node),
         }
       : undefined,
     credentials: credentials.length > 0 ? credentials : undefined,

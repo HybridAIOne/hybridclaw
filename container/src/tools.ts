@@ -32,6 +32,7 @@ import {
 import {
   asRecord,
   isRecord,
+  readOptionalString,
   readString,
 } from '@hybridclaw/shared/primitive-values';
 import { truncateInline } from '@hybridclaw/shared/text';
@@ -329,10 +330,10 @@ function parseCronScheduleArgs(
   const atSeconds = readPositiveNumberValue(args.at_seconds ?? args.atSeconds);
   const relativeDelayMs =
     atSeconds != null ? Math.round(atSeconds * 1000) : null;
-  const rawAt = readStringValue(args.at);
-  const rawCron = readStringValue(args.cron);
+  const rawAt = readOptionalString(args.at);
+  const rawCron = readOptionalString(args.cron);
   const hasEvery = args.every != null;
-  const explicitTz = readStringValue(args.tz ?? args.timezone);
+  const explicitTz = readOptionalString(args.tz ?? args.timezone);
 
   const given = [
     Boolean(rawAt || relativeDelayMs != null),
@@ -602,7 +603,7 @@ function resolveGatewayMSTeamsChannelFallback(): string {
   ) {
     return '';
   }
-  return readStringValue(gatewayChannelId) || '';
+  return readOptionalString(gatewayChannelId) || '';
 }
 
 function resolveGatewayMessageSendChannelFallback(): string {
@@ -747,12 +748,6 @@ export function setMcpClientManager(manager: McpClientManager | null): void {
   mcpClientManager = manager;
 }
 
-function readStringValue(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
 function readStringListValue(value: unknown): string[] | undefined {
   if (typeof value === 'string') {
     const trimmed = value.trim();
@@ -760,7 +755,7 @@ function readStringListValue(value: unknown): string[] | undefined {
   }
   if (!Array.isArray(value)) return undefined;
   const normalized = value
-    .map((entry) => readStringValue(entry))
+    .map((entry) => readOptionalString(entry))
     .filter((entry): entry is string => Boolean(entry));
   return normalized.length > 0 ? normalized : undefined;
 }
@@ -815,7 +810,7 @@ function resolveDiscordRequestingUserId(args: Record<string, unknown>): string {
 
 function resolveDiscordGuildId(value: unknown): string {
   const resolved =
-    normalizeDiscordMessageTarget(value) || readStringValue(value);
+    normalizeDiscordMessageTarget(value) || readOptionalString(value);
   return resolved || '';
 }
 
@@ -1945,7 +1940,7 @@ async function runVisionAnalyze(
     return failTool(
       'Error: Visual analysis is disabled by visual-data delivery policy.',
     );
-  const question = readStringValue(args.question);
+  const question = readOptionalString(args.question);
   if (!question) return failTool('Error: question is required');
 
   const { imageRef, fallbackUrl } = visionImageSources(args);
@@ -3030,7 +3025,7 @@ async function executeToolInternal(
     }
 
     case 'glob': {
-      const pattern = readStringValue(args.pattern);
+      const pattern = readOptionalString(args.pattern);
       if (!pattern) return failTool('Error: pattern is required');
       const result = runGlobSearch(pattern);
       if (result.isError) return failTool(result.output);
@@ -3155,7 +3150,7 @@ async function executeToolInternal(
       }
 
       const payload: MessageActionRequest = { action };
-      const resolveAmbiguousRaw = readStringValue(
+      const resolveAmbiguousRaw = readOptionalString(
         args.resolveAmbiguous,
       )?.toLowerCase();
       const resolveAmbiguous =
@@ -3163,8 +3158,8 @@ async function executeToolInternal(
           ? resolveAmbiguousRaw
           : undefined;
       const messageId = normalizeDiscordMessageTarget(args.messageId);
-      const emoji = readStringValue(args.emoji);
-      const threadName = readStringValue(args.name);
+      const emoji = readOptionalString(args.emoji);
+      const threadName = readOptionalString(args.name);
       const autoArchiveDuration =
         typeof args.autoArchiveDuration === 'number' &&
         Number.isFinite(args.autoArchiveDuration)
@@ -3179,21 +3174,21 @@ async function executeToolInternal(
           payload.limit = Math.max(1, Math.min(100, Math.floor(args.limit)));
         }
         const query =
-          readStringValue(args.query) ||
-          readStringValue(args.search) ||
-          readStringValue(args.text);
-        const folder = readStringValue(args.folder);
+          readOptionalString(args.query) ||
+          readOptionalString(args.search) ||
+          readOptionalString(args.text);
+        const folder = readOptionalString(args.folder);
         const folders = readStringListValue(args.folders);
         const uid = readPositiveNumberValue(args.uid);
-        const from = readStringValue(args.from);
+        const from = readOptionalString(args.from);
         const subject =
-          readStringValue(args.subject) || readStringValue(args.title);
-        const since = readStringValue(args.since);
+          readOptionalString(args.subject) || readOptionalString(args.title);
+        const since = readOptionalString(args.since);
         const beforeDate =
-          readStringValue(args.beforeDate) || readStringValue(args.until);
-        const before = readStringValue(args.before);
-        const after = readStringValue(args.after);
-        const around = readStringValue(args.around);
+          readOptionalString(args.beforeDate) || readOptionalString(args.until);
+        const before = readOptionalString(args.before);
+        const after = readOptionalString(args.after);
+        const around = readOptionalString(args.around);
         if (query) payload.query = query;
         if (folder) payload.folder = folder;
         if (folders) payload.folders = folders;
@@ -3256,21 +3251,21 @@ async function executeToolInternal(
           );
         }
         const content =
-          readStringValue(args.content) ||
-          readStringValue(args.text) ||
-          readStringValue(args.message);
+          readOptionalString(args.content) ||
+          readOptionalString(args.text) ||
+          readOptionalString(args.message);
         const subject =
-          readStringValue(args.subject) || readStringValue(args.title);
+          readOptionalString(args.subject) || readOptionalString(args.title);
         const cc = readStringListValue(args.cc);
         const bcc = readStringListValue(args.bcc);
-        const inReplyTo = readStringValue(args.inReplyTo);
+        const inReplyTo = readOptionalString(args.inReplyTo);
         const references = readStringListValue(args.references);
         const filePath =
-          readStringValue(args.filePath) ||
-          readStringValue(args.attachmentPath) ||
-          readStringValue(args.mediaPath) ||
-          readStringValue(args.imagePath) ||
-          readStringValue(args.file);
+          readOptionalString(args.filePath) ||
+          readOptionalString(args.attachmentPath) ||
+          readOptionalString(args.mediaPath) ||
+          readOptionalString(args.imagePath) ||
+          readOptionalString(args.file);
         const components =
           Array.isArray(args.components) || isRecord(args.components)
             ? args.components
@@ -3355,9 +3350,9 @@ async function executeToolInternal(
           );
         }
         const content =
-          readStringValue(args.content) ||
-          readStringValue(args.text) ||
-          readStringValue(args.message);
+          readOptionalString(args.content) ||
+          readOptionalString(args.text) ||
+          readOptionalString(args.message);
         if (!content) {
           return failTool(
             'Error: content is required for message action "quote-reply".',
@@ -3395,9 +3390,9 @@ async function executeToolInternal(
 
         if (action === 'edit') {
           const content =
-            readStringValue(args.content) ||
-            readStringValue(args.text) ||
-            readStringValue(args.message);
+            readOptionalString(args.content) ||
+            readOptionalString(args.text) ||
+            readOptionalString(args.message);
           if (!content) {
             return failTool(
               'Error: content is required for message action "edit".',
@@ -3427,9 +3422,9 @@ async function executeToolInternal(
           );
         }
         const content =
-          readStringValue(args.content) ||
-          readStringValue(args.text) ||
-          readStringValue(args.message);
+          readOptionalString(args.content) ||
+          readOptionalString(args.text) ||
+          readOptionalString(args.message);
         if (!content) {
           return failTool(
             'Error: content is required for message action "thread-reply".',
@@ -3858,13 +3853,14 @@ async function executeToolInternal(
           );
         }
         const promptInput =
-          readStringValue(args.prompt) ||
-          readStringValue(args.message) ||
-          readStringValue(args.text);
+          readOptionalString(args.prompt) ||
+          readOptionalString(args.message) ||
+          readOptionalString(args.text);
         if (!promptInput) return failTool('Error: prompt is required');
         const prompt = promptInput;
         const channelId =
-          readStringValue(args.channel) || readStringValue(args.channelId);
+          readOptionalString(args.channel) ||
+          readOptionalString(args.channelId);
         if (
           !channelId &&
           CHANNELS_WITHOUT_PROACTIVE_DELIVERY.has(gatewayChannelId)
@@ -3910,13 +3906,14 @@ async function executeToolInternal(
         const payload: Record<string, unknown> = { action: 'update', taskId };
 
         const promptInput =
-          readStringValue(args.prompt) ||
-          readStringValue(args.message) ||
-          readStringValue(args.text);
+          readOptionalString(args.prompt) ||
+          readOptionalString(args.message) ||
+          readOptionalString(args.text);
         if (promptInput) payload.prompt = promptInput;
 
         const channelId =
-          readStringValue(args.channel) || readStringValue(args.channelId);
+          readOptionalString(args.channel) ||
+          readOptionalString(args.channelId);
         if (channelId) payload.channelId = channelId;
 
         const parsed = parseCronScheduleArgs(args, { requireOne: false });

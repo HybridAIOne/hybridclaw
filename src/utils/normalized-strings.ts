@@ -1,23 +1,9 @@
-import { readString as normalizeTrimmedString } from '@hybridclaw/shared/primitive-values';
-
-export { normalizeTrimmedString };
-
-export function normalizeOptionalTrimmedString(
-  value: unknown,
-): string | undefined {
-  return normalizeTrimmedString(value) || undefined;
-}
-
-export function normalizeNullableTrimmedString(value: unknown): string | null {
-  return normalizeTrimmedString(value) || null;
-}
+import { readString } from '@hybridclaw/shared/primitive-values';
 
 export function normalizeTrimmedStringArray(
   values: readonly unknown[] | undefined,
 ): string[] {
-  return (values ?? [])
-    .map((value) => normalizeTrimmedString(value))
-    .filter(Boolean);
+  return (values ?? []).map((value) => readString(value)).filter(Boolean);
 }
 
 export function dedupeStrings(
@@ -40,7 +26,7 @@ export function normalizeTrimmedUniqueStringArray(
   const seen = new Set<string>();
   const normalized: string[] = [];
   for (const value of values ?? []) {
-    const entry = normalizeTrimmedString(value);
+    const entry = readString(value);
     if (!entry || seen.has(entry)) continue;
     seen.add(entry);
     normalized.push(entry);

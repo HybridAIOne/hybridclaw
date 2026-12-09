@@ -1,5 +1,5 @@
+import { readNullableString as trimString } from '@hybridclaw/shared/primitive-values';
 import type { TokenUsageStats } from '../../types/usage.js';
-import { normalizeNullableTrimmedString as trimString } from '../../utils/normalized-strings.js';
 
 export type EmailDeliveryTokenSource = 'api' | 'estimated';
 

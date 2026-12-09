@@ -1,5 +1,5 @@
 import { errorMessage } from '@hybridclaw/shared/errors';
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import {
   beginInstructionApprovalAudit,
   completeInstructionApprovalAudit,
@@ -34,23 +34,11 @@ function red(text: string): string {
   return `${ANSI_RED}${text}${ANSI_RESET}`;
 }
 
-function parsePayload(payloadRaw: string): Record<string, unknown> | null {
-  try {
-    const parsed = JSON.parse(payloadRaw) as unknown;
-    if (isRecord(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 function isDeniedStructuredEvent(
   eventType: string,
   payloadRaw: string,
 ): boolean {
-  const payload = parsePayload(payloadRaw);
+  const payload = parseJsonObject(payloadRaw);
   if (!payload) return false;
 
   if (eventType === 'approval.response') {

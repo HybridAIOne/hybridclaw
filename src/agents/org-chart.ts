@@ -1,4 +1,4 @@
-import { normalizeTrimmedString } from '../utils/normalized-strings.js';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { type AgentConfig, DEFAULT_AGENT_ID } from './agent-types.js';
 
 type AgentReference = AgentConfig | string | null | undefined;
@@ -6,8 +6,7 @@ type AgentReference = AgentConfig | string | null | undefined;
 function agentReferenceId(agent: AgentReference): string {
   if (!agent) return DEFAULT_AGENT_ID;
   return (
-    normalizeTrimmedString(typeof agent === 'string' ? agent : agent.id) ||
-    DEFAULT_AGENT_ID
+    readString(typeof agent === 'string' ? agent : agent.id) || DEFAULT_AGENT_ID
   );
 }
 
@@ -23,9 +22,7 @@ export function hasAgentReference(
   values: readonly string[] | undefined,
   agentId: string,
 ): boolean {
-  return (
-    values?.some((value) => normalizeTrimmedString(value) === agentId) ?? false
-  );
+  return values?.some((value) => readString(value) === agentId) ?? false;
 }
 
 function pushUniqueAgent(
@@ -44,7 +41,7 @@ export function managerOf(
 ): AgentConfig | null {
   const agent = agentById(agents, coworker);
   if (!agent) return null;
-  const managerId = normalizeTrimmedString(agent.reportsTo);
+  const managerId = readString(agent.reportsTo);
   if (!managerId) return null;
   return agents.find((entry) => entry.id === managerId) ?? null;
 }
@@ -63,8 +60,7 @@ export function peersOf(
     pushUniqueAgent(
       peers,
       seen,
-      agents.find((entry) => entry.id === normalizeTrimmedString(peerId)) ??
-        null,
+      agents.find((entry) => entry.id === readString(peerId)) ?? null,
     );
   }
 

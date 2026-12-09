@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { MAX_CONCURRENT_CONTAINERS } from '../../src/config/config.js';
 import { isContainerMaxConcurrentExplicit } from '../../src/config/runtime-config.js';
 import {
@@ -17,7 +18,6 @@ import { logger } from '../../src/logger.js';
 import { normalizeMemoryEmbeddingProviderKind } from '../../src/memory/embeddings.js';
 import { normalizeMemoryRecallBackend } from '../../src/memory/semantic-recall.js';
 import { REQUIRED_NODE_RANGE } from '../../src/node-version.js';
-import { normalizeTrimmedString } from '../../src/utils/normalized-strings.js';
 import {
   parseNonNegativeInteger,
   parsePositiveInteger,
@@ -4778,7 +4778,7 @@ export async function handleEvalCommand(
 }
 
 export function describeEvalProfile(profile: EvalProfile): string[] {
-  const normalizedAgentId = normalizeTrimmedString(profile.agentId);
+  const normalizedAgentId = readString(profile.agentId);
   const setup =
     profile.workspaceMode === 'fresh-agent'
       ? 'fresh temporary agent workspace'
