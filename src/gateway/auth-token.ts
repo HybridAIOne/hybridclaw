@@ -6,6 +6,7 @@ import {
 } from 'node:crypto';
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   isHostedWebSessionActive,
   pruneHostedWebSessions,
@@ -265,8 +266,8 @@ export function verifyLaunchToken(token: string): VerifiedAuthTokenPayload {
 
 export function verifyDeviceHandoffToken(token: string): VerifiedDeviceHandoff {
   const payload = requireVerifiedToken(token);
-  const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
-  const jti = typeof payload.jti === 'string' ? payload.jti.trim() : '';
+  const sub = readString(payload.sub);
+  const jti = readString(payload.jti);
   if (payload.typ !== DEVICE_HANDOFF_TOKEN_TYPE || !sub || !jti) {
     throw new Error('Invalid or expired auth token.');
   }
@@ -294,7 +295,7 @@ export function verifyMediaUploadGrant(
     .digest('hex');
   const payload = verifySignedToken(token, key);
   if (!payload) return null;
-  const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
+  const sub = readString(payload.sub);
   const maxBytes = payload.maxBytes;
   if (
     !sub ||

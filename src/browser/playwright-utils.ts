@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { assertBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import {
   assertSecretResolveAllowed,
@@ -290,7 +291,7 @@ function resolvePageUrl(page: PlaywrightFillPage, selector: string): URL {
     }
     return new URL(url);
   } catch (error) {
-    const cause = error instanceof Error ? error.message : String(error);
+    const cause = errorMessage(error);
     throw new Error(
       `browser.fill(${selector}) SecretRef requires a resolvable page URL for host-scoped secret policy evaluation: ${cause}`,
     );
@@ -528,13 +529,13 @@ export async function fillBrowserField(
 
 export async function loadPlaywrightModule<T>(
   injected: T | undefined,
-  errorMessage: (cause: string) => string,
+  formatLoadError: (cause: string) => string,
 ): Promise<T> {
   if (injected) return injected;
   try {
     return (await import('playwright')) as T;
   } catch (error) {
-    const cause = error instanceof Error ? error.message : String(error);
-    throw new Error(errorMessage(cause));
+    const cause = errorMessage(error);
+    throw new Error(formatLoadError(cause));
   }
 }

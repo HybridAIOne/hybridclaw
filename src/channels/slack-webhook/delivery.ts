@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { classifyGatewayError } from '../../gateway/gateway-error-utils.js';
 import { withTransportRetry } from '../../utils/transport-retry.js';
 import { chunkSlackText } from '../slack/delivery.js';
@@ -230,7 +231,7 @@ export async function sendSlackWebhookText(params: {
         ok: false,
         statusCode:
           error instanceof SlackWebhookApiError ? error.statusCode : null,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       });
       throw error;
     }
@@ -270,7 +271,7 @@ export async function pingSlackWebhookTarget(params: {
       at,
       statusCode:
         error instanceof SlackWebhookApiError ? error.statusCode : null,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     } satisfies SlackWebhookSendResult;
     slackWebhookLastReachabilityResults.set(target, result);
     return result;

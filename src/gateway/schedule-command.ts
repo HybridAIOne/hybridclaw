@@ -25,6 +25,7 @@
  * scheduler API, which edits every task on an operator's behalf.
  */
 
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import { isValidTimezone } from '@hybridclaw/shared/workspace-time';
 import { CronExpressionParser } from 'cron-parser';
@@ -270,10 +271,7 @@ function addTrigger(
       tz: options.tz,
     });
   } catch (error) {
-    return badCommand(
-      'Invalid Trigger',
-      error instanceof Error ? error.message : String(error),
-    );
+    return badCommand('Invalid Trigger', errorMessage(error));
   }
   if (options.json) {
     return plainCommand(chatSafeJson({ version: 1, task: taskJson(task) }));

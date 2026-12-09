@@ -8,7 +8,9 @@
  */
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   APP_VERSION,
   HYBRIDAI_API_KEY,
@@ -158,7 +160,7 @@ function clampInteger(value: number, min: number, max: number): number {
 function normalizeIngestUrl(baseUrl: string, ingestPath: string): string {
   const trimmedPath = ingestPath.trim();
   if (/^https?:\/\//i.test(trimmedPath)) return trimmedPath;
-  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  const normalizedBase = normalizeBaseUrl(baseUrl);
   const normalizedPath = trimmedPath.startsWith('/')
     ? trimmedPath
     : `/${trimmedPath}`;
@@ -360,7 +362,7 @@ async function requestIngestToken(
       }),
     });
   } catch (err) {
-    const text = err instanceof Error ? err.message : String(err);
+    const text = errorMessage(err);
     return {
       ok: false,
       statusCode: 0,
@@ -562,7 +564,7 @@ async function postBatch(
       body: payloadText,
     });
   } catch (err) {
-    const text = err instanceof Error ? err.message : String(err);
+    const text = errorMessage(err);
     return {
       ok: false,
       statusCode: 0,
@@ -827,7 +829,7 @@ async function flushObservability(reason: string): Promise<void> {
     }
   } catch (err) {
     if (generation !== flushGeneration) return;
-    const text = err instanceof Error ? err.message : String(err);
+    const text = errorMessage(err);
     ingestState.lastFailureAt = new Date().toISOString();
     ingestState.lastError = text;
     logger.warn({ reason, error: text }, 'Observability ingest flush crashed');

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { normalizeMimeType } from '@hybridclaw/shared/media-kind';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { readHybridAIApiKey } from '../auth/hybridai-auth.js';
 import { HYBRIDAI_BASE_URL } from '../config/config.js';
 import type {
@@ -553,7 +554,7 @@ async function transcribeOpenAiCompatibleAudio(params: {
   const contentType = String(response.headers.get('content-type') || '');
   if (contentType.includes('application/json')) {
     const payload = (await response.json()) as { text?: unknown };
-    const text = typeof payload.text === 'string' ? payload.text.trim() : '';
+    const text = readString(payload.text);
     if (!text) {
       throw new Error('Audio transcription response missing text');
     }

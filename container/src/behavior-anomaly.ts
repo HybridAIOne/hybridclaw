@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseJsonObject } from '@hybridclaw/shared/json';
-import { asRecord } from '@hybridclaw/shared/primitive-values';
+import { asRecord, isRecord } from '@hybridclaw/shared/primitive-values';
 
 export type BehaviorAnomalyStatus = 'scored' | 'abstained' | 'borderline';
 
@@ -256,9 +256,8 @@ function normalizeTrajectoryToolUses(
   record: TrajectoryRecord,
 ): TrajectoryToolUse[] {
   if (!Array.isArray(record.tools_used)) return [];
-  return record.tools_used.filter(
-    (tool): tool is TrajectoryToolUse =>
-      Boolean(tool) && typeof tool === 'object' && !Array.isArray(tool),
+  return record.tools_used.filter((tool): tool is TrajectoryToolUse =>
+    isRecord(tool),
   );
 }
 
@@ -272,9 +271,7 @@ function readTrajectoryRecords(filePath: string): TrajectoryRecord[] {
       .map((line) => {
         try {
           const parsed = JSON.parse(line) as unknown;
-          return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-            ? (parsed as TrajectoryRecord)
-            : null;
+          return isRecord(parsed) ? (parsed as TrajectoryRecord) : null;
         } catch {
           return null;
         }

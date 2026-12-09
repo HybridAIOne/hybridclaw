@@ -17,11 +17,14 @@ import {
   type MessageActionRequest,
   MessageActionRequestSchema,
 } from '@hybridclaw/contracts/message-action';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { platformApprovalId } from '@hybridclaw/shared/connector-approval';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   EML_MIME_TYPE,
   normalizeMimeType,
 } from '@hybridclaw/shared/media-kind';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
 import { sleep } from '@hybridclaw/shared/sleep';
@@ -1096,10 +1099,7 @@ async function handleApiBrowserTool(
   const toolName = String(body.toolName || '').trim();
   const sessionId = normalizeGatewayBrowserSessionId(body.sessionId);
   const agentId = normalizeGatewayBrowserAgentId(body.agentId);
-  const args =
-    body.args && typeof body.args === 'object' && !Array.isArray(body.args)
-      ? (body.args as Record<string, unknown>)
-      : {};
+  const args = isRecord(body.args) ? body.args : {};
 
   if (toolName === 'browser_frame') {
     await sendGatewayBrowserFrame(res, sessionId, args);
@@ -2737,7 +2737,7 @@ function buildMobileLaunchUrl(params: {
 
 // HybridAI signs the visitor in if needed and launches them back to returnPath.
 function resolveHybridAISignInUrl(returnPath: string): string | null {
-  const baseUrl = HYBRIDAI_BASE_URL.trim().replace(/\/+$/, '');
+  const baseUrl = normalizeBaseUrl(HYBRIDAI_BASE_URL);
   if (!baseUrl) return null;
   return `${baseUrl}${HYBRIDAI_SANDBOX_OPEN_PATH}?next=${encodeURIComponent(returnPath)}`;
 }
@@ -3671,7 +3671,7 @@ async function handleApiChatBranch(
       copiedMessageCount: branch.copiedMessageCount,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     sendJson(res, /was not found/i.test(message) ? 404 : 500, {
       error: message,
     });
@@ -3738,7 +3738,7 @@ async function handleApiChatRating(
       rating: result.rating,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     sendJson(res, error instanceof ResponseRatingNotFoundError ? 404 : 400, {
       error: message,
     });
@@ -4189,14 +4189,13 @@ async function handleApiChatStream(
       }
     }
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
     sendEvent({
       type: 'result',
       result: {
         status: 'error',
         result: null,
         toolsUsed: [],
-        error: errorMessage,
+        error: errorMessage(error),
       },
     });
     logger.error(
@@ -4277,7 +4276,7 @@ async function handleApiMessageAction(
     bcc = parseEmailRecipientList(body.bcc, 'bcc');
   } catch (error) {
     sendJson(res, 400, {
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     });
     return;
   }
@@ -4311,14 +4310,13 @@ async function handleApiDeviceData(
     source?: unknown;
     query?: unknown;
   };
-  const sessionId =
-    typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+  const sessionId = readString(body.sessionId);
   if (!sessionId) {
     sendJson(res, 400, { error: 'Missing `sessionId` in request body.' });
     return;
   }
-  const source = typeof body.source === 'string' ? body.source.trim() : '';
-  const query = typeof body.query === 'string' ? body.query.trim() : '';
+  const source = readString(body.source);
+  const query = readString(body.query);
   sendJson(res, 200, {
     ok: true,
     result: renderDeviceDataForSession(
@@ -4348,16 +4346,12 @@ async function handleApiPluginTool(
   res: ServerResponse,
 ): Promise<void> {
   const body = (await readJsonBody(req)) as ApiPluginToolRequestBody;
-  const toolName =
-    typeof body.toolName === 'string' ? body.toolName.trim() : '';
+  const toolName = readString(body.toolName);
   if (!toolName) {
     sendJson(res, 400, { error: 'Missing `toolName` in request body.' });
     return;
   }
-  const args =
-    body.args && typeof body.args === 'object' && !Array.isArray(body.args)
-      ? (body.args as Record<string, unknown>)
-      : {};
+  const args = isRecord(body.args) ? body.args : {};
   try {
     const result = await runGatewayPluginTool({
       reviewedEmailSender:
@@ -4374,10 +4368,7 @@ async function handleApiPluginTool(
     });
     sendJson(res, 200, { ok: true, result });
   } catch (error) {
-    throw new GatewayRequestError(
-      500,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(500, errorMessage(error));
   }
 }
 
@@ -4920,7 +4911,7 @@ async function handleApiAdminLogs(
     );
   } catch (error) {
     sendJson(res, 400, {
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     });
   }
 }
@@ -4962,7 +4953,7 @@ function parseApiAdminSecretName(pathname: string): string | null {
 }
 
 function readAdminSecretBodyValue(body: unknown): unknown {
-  if (body && typeof body === 'object' && !Array.isArray(body)) {
+  if (isRecord(body)) {
     return (body as { value?: unknown }).value;
   }
   return undefined;
@@ -5384,7 +5375,7 @@ function parseApiAdminAgentsRoute(url: URL): ApiAdminAgentsRouteMatch {
 }
 
 function sendApiAdminAgentError(res: ServerResponse, error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   const isKnownNotFoundMessage =
     /^Agent ["`].+["`] was not found\.$/.test(message) ||
     /^Revision ["`].+["`] was not found\.$/.test(message) ||
@@ -5749,7 +5740,7 @@ async function handleApiAdminHybridAIBots(
       return;
     }
     sendJson(res, 502, {
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     });
   }
 }
@@ -5921,7 +5912,7 @@ async function handleApiAdminA2ATrust(
         res,
         error instanceof GatewayRequestError ? error.statusCode : 400,
         {
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
         },
       );
     }
@@ -5953,7 +5944,7 @@ async function handleApiAdminA2ATrust(
       res,
       error instanceof GatewayRequestError ? error.statusCode : 400,
       {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       },
     );
   }
@@ -6012,7 +6003,7 @@ async function handleApiAdminFleetTopology(res: ServerResponse): Promise<void> {
     sendJson(res, 200, await getGatewayAdminFleetTopology());
   } catch (error) {
     sendJson(res, 400, {
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     });
   }
 }
@@ -6062,7 +6053,7 @@ async function handleApiAdminA2APairing(
     sendJson(
       res,
       error instanceof GatewayRequestError ? error.statusCode : 400,
-      { error: error instanceof Error ? error.message : String(error) },
+      { error: errorMessage(error) },
     );
   }
 }
@@ -6076,7 +6067,7 @@ function handleApiAdminA2AInbox(res: ServerResponse, url: URL): void {
       res,
       error instanceof GatewayRequestError ? error.statusCode : 400,
       {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       },
     );
   }
@@ -6095,7 +6086,7 @@ function handleApiAdminA2AOutboxStatus(res: ServerResponse, url: URL): void {
       res,
       error instanceof GatewayRequestError ? error.statusCode : 400,
       {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       },
     );
   }
@@ -6202,7 +6193,7 @@ async function handleApiAdminEmailConfigFetch(
     );
   } catch (error) {
     sendJson(res, 502, {
-      error: `Could not reach HybridAI API: ${error instanceof Error ? error.message : String(error)}`,
+      error: `Could not reach HybridAI API: ${errorMessage(error)}`,
     });
     return;
   }
@@ -6267,7 +6258,7 @@ async function handleApiAdminEmailConfigFetch(
     );
   } catch (error) {
     sendJson(res, 502, {
-      error: `Could not fetch mailbox credentials: ${error instanceof Error ? error.message : String(error)}`,
+      error: `Could not fetch mailbox credentials: ${errorMessage(error)}`,
     });
     return;
   }
@@ -6357,7 +6348,7 @@ async function handleApiAdminScheduler(
         }
       } catch (error) {
         sendJson(res, 400, {
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
         });
         return;
       }
@@ -6809,7 +6800,7 @@ function sendApiInteractiveError(res: ServerResponse, error: unknown): void {
         ? 409
         : 500;
   sendJson(res, status, {
-    error: error instanceof Error ? error.message : String(error),
+    error: errorMessage(error),
   });
 }
 
@@ -6954,12 +6945,9 @@ async function handleApiCreateInteractiveEscalation(
     if (!prompt) {
       throw new GatewayRequestError(400, 'Expected non-empty `prompt`.');
     }
-    const escalationTarget =
-      body.escalationTarget &&
-      typeof body.escalationTarget === 'object' &&
-      !Array.isArray(body.escalationTarget)
-        ? (body.escalationTarget as { channel: string; recipient: string })
-        : undefined;
+    const escalationTarget = isRecord(body.escalationTarget)
+      ? (body.escalationTarget as { channel: string; recipient: string })
+      : undefined;
     const userId =
       normalizeOptionalString(body.userId) ||
       escalationTarget?.recipient ||
@@ -6997,7 +6985,7 @@ async function handleApiCreateInteractiveEscalation(
 }
 
 function sendApiAdminPolicyError(res: ServerResponse, error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   sendJson(res, error instanceof GatewayRequestError ? error.statusCode : 400, {
     error: message,
   });
@@ -7140,7 +7128,7 @@ async function handleApiAdminOutputGuard(
       );
     } catch (error) {
       sendJson(res, 400, {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       });
     }
     return;
@@ -7166,7 +7154,7 @@ async function handleApiAdminOutputGuardPreview(
     );
   } catch (error) {
     sendJson(res, 400, {
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     });
   }
 }
@@ -7301,7 +7289,7 @@ function sendApiAdminSkillPackageError(
   res: ServerResponse,
   error: unknown,
 ): void {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   sendJson(res, error instanceof GatewayRequestError ? error.statusCode : 400, {
     error: message,
   });
@@ -7543,8 +7531,7 @@ async function handleApiAdaptiveSkills(
   }
 
   const body = (await readJsonBody(req)) as { reviewedBy?: unknown };
-  const reviewedBy =
-    typeof body.reviewedBy === 'string' ? body.reviewedBy.trim() : '';
+  const reviewedBy = readString(body.reviewedBy);
   if (!reviewedBy) {
     sendJson(res, 400, { error: 'Missing reviewedBy.' });
     return;
@@ -8149,10 +8136,10 @@ function readViewerContext(
 ): { sub: string; email?: string; name?: string } | null {
   const viewer = payload?.viewer;
   if (!isRecord(viewer)) return null;
-  const sub = typeof viewer.sub === 'string' ? viewer.sub.trim() : '';
+  const sub = readString(viewer.sub);
   if (!sub) return null;
-  const email = typeof viewer.email === 'string' ? viewer.email.trim() : '';
-  const name = typeof viewer.name === 'string' ? viewer.name.trim() : '';
+  const email = readString(viewer.email);
+  const name = readString(viewer.name);
   return {
     sub,
     ...(email ? { email } : {}),
@@ -8194,8 +8181,7 @@ function normalizeLiveAppBridgeToolRequest(body: unknown): {
     throw new GatewayRequestError(400, 'Expected JSON object request body.');
   }
 
-  const toolName =
-    typeof body.toolName === 'string' ? body.toolName.trim() : '';
+  const toolName = readString(body.toolName);
   if (!toolName) {
     throw new GatewayRequestError(400, 'Missing `toolName`.');
   }
@@ -8586,7 +8572,7 @@ async function handleApiAppBridgeTool(
       err instanceof GatewayRequestError ? err.statusCode : 500;
     sendJson(res, statusCode, {
       ok: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     });
   }
 }
@@ -8688,8 +8674,7 @@ async function handleApiAppUpdate(
   if (!isRecord(body)) {
     throw new GatewayRequestError(400, 'Expected JSON object request body.');
   }
-  const visibility =
-    typeof body.visibility === 'string' ? body.visibility.trim() : '';
+  const visibility = readString(body.visibility);
   if (visibility !== 'private' && visibility !== 'public') {
     throw new GatewayRequestError(
       400,
@@ -8888,7 +8873,7 @@ function recordPublicationSessionMint(params: {
   }).catch((error) => {
     logger.warn(
       {
-        err: error instanceof Error ? error.message : String(error),
+        err: errorMessage(error),
         publicationId: params.publication.id,
         appId: params.app.id,
       },
@@ -9896,8 +9881,7 @@ async function handleApiAppGenerate(
     sessionId?: unknown;
     chatbotId?: unknown;
   };
-  const description =
-    typeof body.description === 'string' ? body.description.trim() : '';
+  const description = readString(body.description);
   if (!description) {
     throw new GatewayRequestError(
       400,
@@ -10430,8 +10414,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           void handlePublicationSessionExchange(req, res, pubToken).catch(
             (err: unknown) => {
               if (res.writableEnded) return;
-              const errorText =
-                err instanceof Error ? err.message : String(err);
+              const errorText = errorMessage(err);
               const statusCode =
                 err instanceof GatewayRequestError ? err.statusCode : 500;
               sendJson(res, statusCode, { error: errorText });
@@ -10443,7 +10426,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
       if (pathname === '/api/teams/tab/apps') {
         void handleTeamsTabApps(req, res).catch((err: unknown) => {
           if (res.writableEnded) return;
-          const errorText = err instanceof Error ? err.message : String(err);
+          const errorText = errorMessage(err);
           const statusCode =
             err instanceof GatewayRequestError ? err.statusCode : 500;
           sendJson(res, statusCode, { error: errorText });
@@ -10456,8 +10439,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           void handleTeamsTabAppPublication(req, res, appId).catch(
             (err: unknown) => {
               if (res.writableEnded) return;
-              const errorText =
-                err instanceof Error ? err.message : String(err);
+              const errorText = errorMessage(err);
               const statusCode =
                 err instanceof GatewayRequestError ? err.statusCode : 500;
               sendJson(res, statusCode, { error: errorText });
@@ -10494,7 +10476,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
       if (pathname === '/api/artifact' && method === 'GET') {
         void handleApiArtifact(req, res, url).catch((err: unknown) => {
           if (res.writableEnded) return;
-          const errorText = err instanceof Error ? err.message : String(err);
+          const errorText = errorMessage(err);
           const statusCode =
             err instanceof GatewayRequestError ||
             err instanceof AdminTerminalCapacityError
@@ -10510,8 +10492,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           void handleApiAppView(req, res, url, appViewId).catch(
             (err: unknown) => {
               if (res.writableEnded) return;
-              const errorText =
-                err instanceof Error ? err.message : String(err);
+              const errorText = errorMessage(err);
               const statusCode =
                 err instanceof GatewayRequestError ? err.statusCode : 500;
               sendJson(res, statusCode, { error: errorText });
@@ -10525,8 +10506,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           void handleApiAppBridgeTool(req, res, url, appBridgeToolId).catch(
             (err: unknown) => {
               if (res.writableEnded) return;
-              const errorText =
-                err instanceof Error ? err.message : String(err);
+              const errorText = errorMessage(err);
               const statusCode =
                 err instanceof GatewayRequestError ? err.statusCode : 500;
               sendJson(res, statusCode, { ok: false, error: errorText });
@@ -10542,7 +10522,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         void handleApiMcpOAuthCallback(res, url).catch((err: unknown) => {
           if (res.writableEnded) return;
           sendJson(res, 500, {
-            error: err instanceof Error ? err.message : String(err),
+            error: errorMessage(err),
           });
         });
         return;
@@ -10554,7 +10534,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         void handleApiConnectorOAuthCallback(res, url).catch((err: unknown) => {
           if (res.writableEnded) return;
           sendJson(res, 500, {
-            error: err instanceof Error ? err.message : String(err),
+            error: errorMessage(err),
           });
         });
         return;
@@ -10563,7 +10543,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         try {
           handleApiAgentAvatar(req, res, url);
         } catch (err) {
-          const errorText = err instanceof Error ? err.message : String(err);
+          const errorText = errorMessage(err);
           const statusCode =
             err instanceof GatewayRequestError ? err.statusCode : 500;
           sendJson(res, statusCode, { error: errorText });
@@ -10607,7 +10587,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           }).catch((err: unknown) => {
             if (res.writableEnded) return;
             sendJson(res, 500, {
-              error: err instanceof Error ? err.message : String(err),
+              error: errorMessage(err),
             });
           });
           return;
@@ -11790,7 +11770,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           }
           sendJson(res, 404, { error: 'Not Found' });
         } catch (err) {
-          const errorText = err instanceof Error ? err.message : String(err);
+          const errorText = errorMessage(err);
           const statusCode =
             err instanceof GatewayRequestError ? err.statusCode : 500;
           sendJson(res, statusCode, { error: errorText });
@@ -11860,7 +11840,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           },
         });
       })().catch((err) => {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         logger.error({ err }, 'OpenAI-compatible API request failed');
         sendJson(res, 500, {
           error: {

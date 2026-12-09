@@ -5,6 +5,7 @@
  * receive a mutable reference to gateway configuration.
  */
 import path from 'node:path';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { stripSilentToken } from '../agent/silent-reply.js';
 import { createSilentReplyStreamFilter } from '../agent/silent-reply-stream.js';
 import {
@@ -111,12 +112,12 @@ export function createPluginApi(params: {
   }) as PluginLogger;
   const declaredEnv = new Set(
     params.declaredEnv
-      .map((key) => (typeof key === 'string' ? key.trim() : ''))
+      .map((key) => readString(key))
       .filter((key) => key.length > 0),
   );
   const declaredCredentials = new Set(
     (params.declaredCredentials || [])
-      .map((key) => (typeof key === 'string' ? key.trim() : ''))
+      .map((key) => readString(key))
       .filter((key) => key.length > 0),
   );
   const config = deepFreezeClone(params.config);

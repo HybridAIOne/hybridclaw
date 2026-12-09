@@ -1,9 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import YAML from 'yaml';
-
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import {
   getRuntimeAssetRevision,
@@ -458,7 +457,7 @@ function parsePolicyUpdateContent(content: string): ParsedPolicyUpdate {
     parsed = JSON.parse(content);
   } catch (error) {
     throw new Error(
-      `policy.update content must be JSON: ${error instanceof Error ? error.message : String(error)}`,
+      `policy.update content must be JSON: ${errorMessage(error)}`,
     );
   }
   const record = asRecord(parsed) ?? {};
@@ -851,7 +850,7 @@ export function handleRemotePolicyUpdate(params: {
       updateId: policyUpdateIdFromContent(params.content),
       diff: [],
       statusCode: 400,
-      reason: error instanceof Error ? error.message : String(error),
+      reason: errorMessage(error),
     };
     recordPolicyUpdatedAudit({ ...result, principal });
     return result;
@@ -950,7 +949,7 @@ export function handleRemotePolicyUpdate(params: {
       updateId: parsed.updateId,
       diff: [],
       statusCode: 500,
-      reason: error instanceof Error ? error.message : String(error),
+      reason: errorMessage(error),
     };
     recordPolicyUpdatedAudit({ ...result, principal, reason: parsed.reason });
     return result;

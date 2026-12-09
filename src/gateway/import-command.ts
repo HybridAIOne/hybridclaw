@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import { createMediaHostPathResolver } from '../media/media-host-path.js';
 import { isRecord } from '../utils/type-guards.js';
@@ -130,7 +130,7 @@ type ImportErrorCode =
   | 'unknown-import';
 
 function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
+  return readString(value);
 }
 
 function seconds(value: unknown): number | null {

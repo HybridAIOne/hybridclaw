@@ -1,7 +1,8 @@
+import { errorMessage } from './errors.ts';
 export type FallbackReason = 'auth' | 'rate_limit' | 'server_error' | 'other';
 
 export function classifyProviderError(err: unknown): FallbackReason {
-  const text = err instanceof Error ? err.message : String(err);
+  const text = errorMessage(err);
   // A provider's HTTP status decides; counts in its message, such as a
   // 400 for 512 tools, are not statuses.
   const status = /Provider API error (\d{3})\b/.exec(text)?.[1] ?? text;

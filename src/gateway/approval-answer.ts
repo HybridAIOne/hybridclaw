@@ -8,6 +8,7 @@
  * (`container/src/approval-policy.ts`) or the pending registry
  * (`pending-approvals.ts`).
  */
+import { readString } from '@hybridclaw/shared/primitive-values';
 
 export const APPROVAL_ANSWER_SOURCE = 'approval';
 
@@ -70,8 +71,7 @@ export function parseApprovalAnswer(
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'object' || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
-  const approvalId =
-    typeof raw.approvalId === 'string' ? raw.approvalId.trim() : '';
+  const approvalId = readString(raw.approvalId);
   const decision = APPROVAL_ANSWER_DECISIONS.find(
     (entry) => entry === raw.decision,
   );

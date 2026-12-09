@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
@@ -94,9 +95,7 @@ function parseJsonMap(
   try {
     parsed = JSON.parse(trimmed);
   } catch (error) {
-    throw new Error(
-      `${fieldName}: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    throw new Error(`${fieldName}: ${errorMessage(error)}`);
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error(`${fieldName} must be a JSON object.`);

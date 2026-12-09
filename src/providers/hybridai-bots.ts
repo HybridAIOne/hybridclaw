@@ -1,3 +1,4 @@
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { getHybridAIApiKey } from '../auth/hybridai-auth.js';
 import { HYBRIDAI_BASE_URL } from '../config/config.js';
 import { logger } from '../logger.js';
@@ -213,12 +214,7 @@ export function normalizeHybridAIAccountChatbotId(payload: unknown): string {
   }
 
   const record = payload as Record<string, unknown>;
-  const nested =
-    record.data &&
-    typeof record.data === 'object' &&
-    !Array.isArray(record.data)
-      ? (record.data as Record<string, unknown>)
-      : null;
+  const nested = isRecord(record.data) ? record.data : null;
   for (const source of [nested, record]) {
     const value = source?.user_id;
     if (typeof value === 'string' && value.trim()) {

@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { runAgent } from '../agent/agent.js';
 import {
   buildConversationContext,
@@ -563,7 +564,7 @@ export async function runIsolatedScheduledTask(params: {
     updateWork(runId, (work) => {
       if (!work.completedAt) work.failedAt = new Date().toISOString();
     });
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     recordAuditEvent({
       sessionId: activeSessionId,
       runId,

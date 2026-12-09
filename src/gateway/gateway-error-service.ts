@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { formatError } from '../utils/text-format.js';
 import {
   DEFAULT_CHANNEL_INTERRUPTED_REPLY,
@@ -5,7 +6,7 @@ import {
 } from './channel-gateway-failure.js';
 
 export function gatewayErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return errorMessage(error);
 }
 
 export function formatGatewayErrorReply(error: unknown): string {
