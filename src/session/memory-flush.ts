@@ -3,6 +3,8 @@
  * and a model's save claim never substitutes for an append found on disk.
  * This prepares maintenance input; it does not alter stored conversation history.
  */
+
+import { readString } from '@hybridclaw/shared/primitive-values';
 import type { ContainerOutput } from '../types/container.js';
 import type { StoredMessage } from '../types/session.js';
 
@@ -105,8 +107,7 @@ export function verifiedMemoryFlush(
       const args = JSON.parse(tool.arguments);
       const action = args.action?.trim().toLowerCase() ?? 'read';
       if (['read', 'list', 'search'].includes(action)) continue;
-      const content =
-        typeof args.content === 'string' ? args.content.trim() : '';
+      const content = readString(args.content);
       if (
         action !== 'append' ||
         !content ||

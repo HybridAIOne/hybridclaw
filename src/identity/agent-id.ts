@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomicExclusive } from '@hybridclaw/shared/atomic-write';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { isRecord } from '../utils/type-guards.js';
 import {
@@ -248,8 +249,7 @@ function validateLocalInstanceIdState(value: unknown): LocalInstanceIdState {
       : '';
   validateAgentIdentityComponent('instance id', currentInstanceId, issues);
 
-  const allocatedAt =
-    typeof value.allocatedAt === 'string' ? value.allocatedAt.trim() : '';
+  const allocatedAt = readString(value.allocatedAt);
   if (!allocatedAt || Number.isNaN(Date.parse(allocatedAt))) {
     issues.push('allocated at must be an ISO timestamp');
   }

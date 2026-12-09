@@ -14,6 +14,7 @@
  * NOT a voice-call or streaming-conversation runtime.
  */
 
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { readHybridAIApiKey } from '../auth/hybridai-auth.js';
 import { HYBRIDAI_BASE_URL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
@@ -37,10 +38,6 @@ interface SpeechBackend {
   apiKey: string;
 }
 
-function trimBaseUrl(baseUrl: string): string {
-  return baseUrl.trim().replace(/\/+$/, '');
-}
-
 /**
  * Backends to try, in order. Empty when no provider is configured.
  *
@@ -55,7 +52,7 @@ function resolveSpeechBackends(): SpeechBackend[] {
   if (hybridAIKey) {
     backends.push({
       provider: 'hybridai',
-      endpoint: `${trimBaseUrl(HYBRIDAI_BASE_URL)}/v1/audio/speech`,
+      endpoint: `${normalizeBaseUrl(HYBRIDAI_BASE_URL)}/v1/audio/speech`,
       apiKey: hybridAIKey,
     });
   }
@@ -64,7 +61,7 @@ function resolveSpeechBackends(): SpeechBackend[] {
   if (openAIKey) {
     backends.push({
       provider: 'openai',
-      endpoint: `${trimBaseUrl(getRuntimeConfig().openai.baseUrl)}/audio/speech`,
+      endpoint: `${normalizeBaseUrl(getRuntimeConfig().openai.baseUrl)}/audio/speech`,
       apiKey: openAIKey,
     });
   }

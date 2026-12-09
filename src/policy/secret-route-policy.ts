@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import YAML from 'yaml';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import type { RuntimeHttpRequestAuthRuleSecret } from '../config/runtime-config.js';
@@ -78,9 +78,7 @@ function routePolicyTarget(
   secret: RuntimeHttpRequestAuthRuleSecret,
 ): SecretRoutePolicyTarget | null {
   if (
-    secret &&
-    typeof secret === 'object' &&
-    !Array.isArray(secret) &&
+    isRecord(secret) &&
     (secret as SecretRef).source === 'store' &&
     typeof (secret as SecretRef).id === 'string'
   ) {

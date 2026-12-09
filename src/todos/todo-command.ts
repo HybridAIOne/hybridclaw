@@ -7,6 +7,8 @@
  * NOT the store (`todo-store.ts`, which owns dates, streaks and reminders);
  * this module parses, re-arms the scheduler and formats.
  */
+
+import { readOptionalString } from '@hybridclaw/shared/primitive-values';
 import { parseLowerArg } from '../command-parsing.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import {
@@ -174,21 +176,17 @@ export function handleTodoCommand(
   }
 }
 
-function optionalString(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-}
-
 function toolFields(body: Record<string, unknown>): TodoFields {
   const fields: TodoFields = {};
-  const title = optionalString(body.title);
+  const title = readOptionalString(body.title);
   if (title) fields.title = title;
-  const repeat = optionalString(body.repeat);
+  const repeat = readOptionalString(body.repeat);
   if (repeat) fields.repeat = parseRepeat(repeat);
-  const due = optionalString(body.due);
+  const due = readOptionalString(body.due);
   if (due) fields.due = parseDue(due);
-  const remind = optionalString(body.remind);
+  const remind = readOptionalString(body.remind);
   if (remind) fields.remind = parseRemind(remind);
-  const tz = optionalString(body.tz);
+  const tz = readOptionalString(body.tz);
   if (tz) fields.tz = tz;
   return fields;
 }
@@ -214,9 +212,9 @@ const TOOL_ACTIONS: Record<
     return `Updated ${describeTodo(todo)}`;
   },
   done: (session, body, id) =>
-    `Checked off ${describeTodo(markTodo(session, id, true, 'agent', optionalString(body.date) ?? null))}`,
+    `Checked off ${describeTodo(markTodo(session, id, true, 'agent', readOptionalString(body.date) ?? null))}`,
   undo: (session, body, id) =>
-    `Reopened ${describeTodo(markTodo(session, id, false, 'agent', optionalString(body.date) ?? null))}`,
+    `Reopened ${describeTodo(markTodo(session, id, false, 'agent', readOptionalString(body.date) ?? null))}`,
   remove: (session, _body, id) =>
     `Removed todo #${removeTodo(session, id).id}.`,
 };
@@ -229,7 +227,7 @@ export function runTodoToolAction(body: unknown): {
   if (!isRecord(body)) {
     throw new GatewayRequestError(400, 'Request body must be a JSON object.');
   }
-  const action = optionalString(body.action) ?? '';
+  const action = readOptionalString(body.action) ?? '';
   const run = TOOL_ACTIONS[action];
   if (!run) {
     throw new GatewayRequestError(
@@ -237,7 +235,7 @@ export function runTodoToolAction(body: unknown): {
       `Invalid \`action\`. Allowed: ${Object.keys(TOOL_ACTIONS).join(', ')}.`,
     );
   }
-  const session = getSessionById(optionalString(body.sessionId) ?? '');
+  const session = getSessionById(readOptionalString(body.sessionId) ?? '');
   if (!session) throw new GatewayRequestError(404, 'Unknown session.');
   const id = Number(body.id);
   if (action !== 'list' && action !== 'add' && !Number.isInteger(id)) {

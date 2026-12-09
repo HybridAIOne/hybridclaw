@@ -1,3 +1,5 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import {
   beginInstructionApprovalAudit,
   completeInstructionApprovalAudit,
@@ -32,23 +34,11 @@ function red(text: string): string {
   return `${ANSI_RED}${text}${ANSI_RESET}`;
 }
 
-function parsePayload(payloadRaw: string): Record<string, unknown> | null {
-  try {
-    const parsed = JSON.parse(payloadRaw) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 function isDeniedStructuredEvent(
   eventType: string,
   payloadRaw: string,
 ): boolean {
-  const payload = parsePayload(payloadRaw);
+  const payload = parseJsonObject(payloadRaw);
   if (!payload) return false;
 
   if (eventType === 'approval.response') {
@@ -120,7 +110,7 @@ function runInstructionHashesCommand(args: string[]): void {
       });
     } catch (err) {
       process.exitCode = 1;
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       console.log(red(message));
       completeInstructionApprovalAudit({
         context: auditContext,

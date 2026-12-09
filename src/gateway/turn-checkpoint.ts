@@ -3,7 +3,7 @@
  * Final storage replaces them atomically; recovery keeps their evidence and
  * never dispatches calls. Durable per-run receipts make repeated finalization
  * return the same message IDs, including after recovery or gateway restart.
- * Unlike audit, these rows are future model context.
+ * The pending marker keeps the reserved assistant row out of client history.
  */
 import { readTurnRecovery } from '@hybridclaw/shared/turn-checkpoint';
 import type { ExecutorRequest } from '../agent/executor-types.js';
@@ -19,22 +19,14 @@ import {
   setMemoryValue,
 } from '../memory/kv.js';
 import { memoryService } from '../memory/memory-service.js';
+import { CHECKPOINT_KEY, type PendingTurn } from '../memory/pending-turn.js';
 import { redactCredentialSecrets } from '../security/redact.js';
 import { sanitizeToolHistory } from '../session/tool-history.js';
 import type { MediaContextItem } from '../types/container.js';
 
-const CHECKPOINT_KEY = 'gateway.turn-checkpoint';
 const finalizedKey = (runId: string) => `gateway.turn-finalized.${runId}`;
 const INTERRUPTED =
   'This turn did not finish. Tool side effects may have occurred; verify external state before retrying. No actions have been automatically repeated.';
-
-interface PendingTurn {
-  runId: string;
-  workspacePath: string;
-  workerSessionId: string;
-  userMessageId: number;
-  assistantMessageId: number;
-}
 
 export function beginTurnCheckpoint(
   opts: {

@@ -16,11 +16,14 @@ import {
   readExecutionDeadline,
   remainingExecutionMs,
 } from '@hybridclaw/shared/execution-deadline';
+import {
+  isRecord,
+  readOptionalString as normalizeOptionalString,
+} from '@hybridclaw/shared/primitive-values';
 import type { ChatCompletionsToolChoice } from '@hybridclaw/shared/provider-wire/chat-completions';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import type { ChatMessage, ToolCall } from '../types/api.js';
 import type { MediaContextItem } from '../types/container.js';
-import { normalizeOptionalTrimmedString as normalizeOptionalString } from '../utils/normalized-strings.js';
 import type { OpenAICompatibleToolDefinition } from './openai-compatible-model.js';
 
 const MAX_REQUEST_BYTES = 1_000_000;
@@ -652,9 +655,7 @@ function normalizeToolDefinitions(
         functionValue.description.trim()
           ? { description: functionValue.description }
           : {}),
-        ...(functionValue.parameters &&
-        typeof functionValue.parameters === 'object' &&
-        !Array.isArray(functionValue.parameters)
+        ...(isRecord(functionValue.parameters)
           ? {
               parameters: functionValue.parameters as Record<string, unknown>,
             }
@@ -682,11 +683,7 @@ function normalizeToolChoice(
     if (rawToolChoice.trim().toLowerCase() === 'none') return 'none';
     if (rawToolChoice.trim().toLowerCase() === 'required') return 'required';
   }
-  if (
-    rawToolChoice &&
-    typeof rawToolChoice === 'object' &&
-    !Array.isArray(rawToolChoice)
-  ) {
+  if (isRecord(rawToolChoice)) {
     const record = rawToolChoice as {
       type?: unknown;
       function?: { name?: unknown } | unknown;

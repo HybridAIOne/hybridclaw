@@ -23,6 +23,7 @@
  * proactive policy forward; both are fed by the same relay.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { isValidTimezone } from '@hybridclaw/shared/workspace-time';
 import { CronExpressionParser } from 'cron-parser';
 import { isA2ADeliveryTarget } from '../gateway/proactive-delivery.js';
@@ -332,7 +333,7 @@ export function triggerJson(
     path,
     url:
       path && publicBaseUrl
-        ? `${publicBaseUrl.replace(/\/+$/, '')}${path}`
+        ? `${normalizeBaseUrl(publicBaseUrl)}${path}`
         : null,
   };
 }

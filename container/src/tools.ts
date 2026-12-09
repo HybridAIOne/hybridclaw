@@ -14,8 +14,10 @@ import {
   type MessageActionRequest,
 } from '@hybridclaw/contracts/message-action';
 import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { describeBashStatePersistence } from '@hybridclaw/shared/bash-state';
 import type { BoostAnswer } from '@hybridclaw/shared/boost-offer';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { throwIfExecutionDeadlineExceeded } from '@hybridclaw/shared/execution-deadline';
 import { sniffImageMimeType } from '@hybridclaw/shared/image-mime';
 import { parseJsonObject } from '@hybridclaw/shared/json';
@@ -27,13 +29,23 @@ import {
   isMSTeamsSessionId,
   looksLikeMSTeamsConversationId,
 } from '@hybridclaw/shared/msteams-session-ids';
-import { asRecord, isRecord } from '@hybridclaw/shared/primitive-values';
+import {
+  asRecord,
+  isRecord,
+  readOptionalString,
+  readString,
+} from '@hybridclaw/shared/primitive-values';
 import { truncateInline } from '@hybridclaw/shared/text';
 import {
   currentDateStampInTimezone,
   isValidTimezone,
   readUserTimezoneFile,
 } from '@hybridclaw/shared/workspace-time';
+import { getPluginToolDefinition } from './plugin-tools.js';
+
+export { getPluginToolDefinitions, setPluginTools } from './plugin-tools.js';
+
+import { messageEmailReview } from './approval-review.js';
 import type { BashProcessResult } from './bash-process.js';
 import { guardCommand } from './bash-safety.js';
 import {
@@ -78,7 +90,11 @@ import {
 } from './gateway-json-post.js';
 import { resolveHttpArtifactReadPath } from './http-artifact-read-path.js';
 import type { McpClientManager } from './mcp/client-manager.js';
-import { normalizeMessageToolAction } from './message-tool-actions.js';
+import {
+  normalizeDiscordMessageTarget,
+  normalizeMessageToolAction,
+  resolveDiscordMessageExplicitChannelTarget,
+} from './message-tool-actions.js';
 import {
   type AuxiliaryRuntimeContext,
   captureAuxiliaryRuntimeContext,
@@ -187,7 +203,6 @@ import type {
   DelegationSideEffect,
   DelegationTaskSpec,
   MediaContextItem,
-  PluginRuntimeToolDefinition,
   TaskModelKey,
   ToolDefinition,
   ToolRunResult,
@@ -315,10 +330,10 @@ function parseCronScheduleArgs(
   const atSeconds = readPositiveNumberValue(args.at_seconds ?? args.atSeconds);
   const relativeDelayMs =
     atSeconds != null ? Math.round(atSeconds * 1000) : null;
-  const rawAt = readStringValue(args.at);
-  const rawCron = readStringValue(args.cron);
+  const rawAt = readOptionalString(args.at);
+  const rawCron = readOptionalString(args.cron);
   const hasEvery = args.every != null;
-  const explicitTz = readStringValue(args.tz ?? args.timezone);
+  const explicitTz = readOptionalString(args.tz ?? args.timezone);
 
   const given = [
     Boolean(rawAt || relativeDelayMs != null),
@@ -388,7 +403,7 @@ let gatewayChannelId = '';
 let currentMediaContext: MediaContextItem[] = [];
 let currentWebSearchConfig: WebSearchRuntimeConfig | undefined;
 let mcpClientManager: McpClientManager | null = null;
-let pluginTools: PluginRuntimeToolDefinition[] = [];
+
 const MAX_DELEGATE_CALLS_PER_TURN = 3;
 let memoryTimezoneCache: {
   userPath: string;
@@ -588,7 +603,7 @@ function resolveGatewayMSTeamsChannelFallback(): string {
   ) {
     return '';
   }
-  return readStringValue(gatewayChannelId) || '';
+  return readOptionalString(gatewayChannelId) || '';
 }
 
 function resolveGatewayMessageSendChannelFallback(): string {
@@ -733,48 +748,6 @@ export function setMcpClientManager(manager: McpClientManager | null): void {
   mcpClientManager = manager;
 }
 
-export function setPluginTools(tools?: PluginRuntimeToolDefinition[]): void {
-  pluginTools = Array.isArray(tools)
-    ? tools.map((tool) => ({
-        ...tool,
-        parameters: {
-          type: 'object',
-          properties: { ...(tool.parameters?.properties || {}) },
-          required: Array.isArray(tool.parameters?.required)
-            ? [...tool.parameters.required]
-            : [],
-        },
-      }))
-    : [];
-}
-
-export function getPluginToolDefinitions(): ToolDefinition[] {
-  return pluginTools.map((tool) => ({
-    type: 'function',
-    function: {
-      name: tool.name,
-      description: tool.description,
-      parameters: {
-        type: 'object',
-        properties: { ...(tool.parameters.properties || {}) },
-        required: [...tool.parameters.required],
-      },
-    },
-  }));
-}
-
-function getPluginToolDefinition(
-  name: string,
-): PluginRuntimeToolDefinition | undefined {
-  return pluginTools.find((tool) => tool.name === name);
-}
-
-function readStringValue(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
 function readStringListValue(value: unknown): string[] | undefined {
   if (typeof value === 'string') {
     const trimmed = value.trim();
@@ -782,7 +755,7 @@ function readStringListValue(value: unknown): string[] | undefined {
   }
   if (!Array.isArray(value)) return undefined;
   const normalized = value
-    .map((entry) => readStringValue(entry))
+    .map((entry) => readOptionalString(entry))
     .filter((entry): entry is string => Boolean(entry));
   return normalized.length > 0 ? normalized : undefined;
 }
@@ -799,36 +772,12 @@ function readPositiveNumberValue(value: unknown): number | null {
   return parsed;
 }
 
-function normalizeDiscordMessageTarget(value: unknown): string | undefined {
-  const raw = readStringValue(value);
-  if (!raw) return undefined;
-  const withoutProviderPrefix = raw.replace(/^(discord|user):/i, '').trim();
-  if (!withoutProviderPrefix) return undefined;
-  const userMention = withoutProviderPrefix.match(/^<@!?(\d{16,22})>$/);
-  if (userMention) return userMention[1];
-  const channelMention = withoutProviderPrefix.match(/^<#(\d{16,22})>$/);
-  if (channelMention) return channelMention[1];
-  return withoutProviderPrefix;
-}
-
 function resolveDiscordMessageChannelTarget(
   args: Record<string, unknown>,
 ): string {
   const resolved =
-    normalizeDiscordMessageTarget(args.channelId) ||
-    normalizeDiscordMessageTarget(args.to) ||
-    normalizeDiscordMessageTarget(args.target) ||
+    resolveDiscordMessageExplicitChannelTarget(args) ||
     resolveGatewayDiscordChannelFallback();
-  return resolved || '';
-}
-
-function resolveDiscordMessageExplicitChannelTarget(
-  args: Record<string, unknown>,
-): string {
-  const resolved =
-    normalizeDiscordMessageTarget(args.channelId) ||
-    normalizeDiscordMessageTarget(args.to) ||
-    normalizeDiscordMessageTarget(args.target);
   return resolved || '';
 }
 
@@ -861,36 +810,36 @@ function resolveDiscordRequestingUserId(args: Record<string, unknown>): string {
 
 function resolveDiscordGuildId(value: unknown): string {
   const resolved =
-    normalizeDiscordMessageTarget(value) || readStringValue(value);
+    normalizeDiscordMessageTarget(value) || readOptionalString(value);
   return resolved || '';
 }
 
 function resolveGatewayMessageActionUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) return null;
   return `${base}/api/message/action`;
 }
 
 function resolveGatewaySchedulerTaskUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) return null;
   return `${base}/api/scheduler/task`;
 }
 
 function resolveGatewayDeviceDataUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) return null;
   return `${base}/api/device-data`;
 }
 
 function resolveGatewayPluginToolUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) return null;
   return `${base}/api/plugin/tool`;
 }
 
 function resolveGatewayHttpRequestUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) return null;
   return `${base}/api/http/request`;
 }
@@ -928,10 +877,9 @@ function withAutomaticGatewayAuth(
 ): Record<string, unknown> {
   if (!gatewayApiToken || !isSameGatewayTarget(args.url)) return args;
   const rawHeaders = args.headers;
-  const headers =
-    rawHeaders && typeof rawHeaders === 'object' && !Array.isArray(rawHeaders)
-      ? { ...(rawHeaders as Record<string, unknown>) }
-      : {};
+  const headers = isRecord(rawHeaders)
+    ? { ...(rawHeaders as Record<string, unknown>) }
+    : {};
   for (const key of Object.keys(headers)) {
     if (key.toLowerCase() === 'authorization') delete headers[key];
   }
@@ -940,7 +888,7 @@ function withAutomaticGatewayAuth(
 }
 
 function resolveGatewayUrl(path: string): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   return base ? `${base}${path}` : null;
 }
 
@@ -974,9 +922,7 @@ async function callGatewayMessageAction(
     });
   } catch (err) {
     return failTool(
-      `Error: message action request failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      `Error: message action request failed: ${errorMessage(err)}`,
     );
   }
 
@@ -984,7 +930,7 @@ async function callGatewayMessageAction(
   let parsed: Record<string, unknown> | null = null;
   try {
     const maybe = JSON.parse(rawText) as unknown;
-    if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+    if (isRecord(maybe)) {
       parsed = maybe as Record<string, unknown>;
     }
   } catch {
@@ -1049,9 +995,7 @@ async function callGatewayDeviceData(
     });
   } catch (err) {
     throw new ToolExecutionFailure(
-      `Error: phone data request failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      `Error: phone data request failed: ${errorMessage(err)}`,
     );
   }
   const rawText = await response.text();
@@ -1101,16 +1045,14 @@ async function callGatewaySchedulerTask(
     });
   } catch (err) {
     throw new ToolExecutionFailure(
-      `Error: scheduled task request failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      `Error: scheduled task request failed: ${errorMessage(err)}`,
     );
   }
   const rawText = await response.text();
   let parsed: Record<string, unknown> | null = null;
   try {
     const maybe = JSON.parse(rawText) as unknown;
-    if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+    if (isRecord(maybe)) {
       parsed = maybe as Record<string, unknown>;
     }
   } catch {
@@ -1143,6 +1085,7 @@ const PLUGIN_TOOL_TIMEOUT_MS = 20 * 60_000;
 async function callGatewayPluginTool(
   name: string,
   args: Record<string, unknown>,
+  reviewedEmailSender?: string,
 ): Promise<string> {
   const url = resolveGatewayPluginToolUrl();
   if (!url) {
@@ -1166,6 +1109,7 @@ async function callGatewayPluginTool(
       {
         toolName: name,
         args,
+        reviewedEmailSender,
         sessionId: currentSessionId,
         channelId: gatewayChannelId,
         media: currentMediaContext,
@@ -1173,18 +1117,14 @@ async function callGatewayPluginTool(
       PLUGIN_TOOL_TIMEOUT_MS,
     );
   } catch (err) {
-    return failTool(
-      `Error: plugin tool request failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
-    );
+    return failTool(`Error: plugin tool request failed: ${errorMessage(err)}`);
   }
 
   const rawText = response.text;
   let parsed: Record<string, unknown> | null = null;
   try {
     const maybe = JSON.parse(rawText) as unknown;
-    if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+    if (isRecord(maybe)) {
       parsed = maybe as Record<string, unknown>;
     }
   } catch {
@@ -1240,7 +1180,7 @@ function extractGoogleRpcMetadata(
 function summarizeGatewayHttpFailure(
   parsed: Record<string, unknown>,
 ): Record<string, unknown> {
-  const bodyText = typeof parsed.body === 'string' ? parsed.body.trim() : '';
+  const bodyText = readString(parsed.body);
   const bodyJson =
     isRecord(parsed.json) || Array.isArray(parsed.json)
       ? parsed.json
@@ -1318,9 +1258,7 @@ async function callGatewayHttpRequest(
     });
   } catch (err) {
     return failTool(
-      `Error: http_request dispatch failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      `Error: http_request dispatch failed: ${errorMessage(err)}`,
     );
   }
 
@@ -1328,7 +1266,7 @@ async function callGatewayHttpRequest(
   let parsed: Record<string, unknown> | null = null;
   try {
     const maybe = JSON.parse(rawText) as unknown;
-    if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+    if (isRecord(maybe)) {
       parsed = maybe as Record<string, unknown>;
     }
   } catch {
@@ -1387,9 +1325,7 @@ async function callGatewaySecretInject(
     });
   } catch (err) {
     return failTool(
-      `Error: secret injection request failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      `Error: secret injection request failed: ${errorMessage(err)}`,
     );
   }
 
@@ -1397,7 +1333,7 @@ async function callGatewaySecretInject(
   let parsed: Record<string, unknown> | null = null;
   try {
     const maybe = JSON.parse(rawText) as unknown;
-    if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+    if (isRecord(maybe)) {
       parsed = maybe as Record<string, unknown>;
     }
   } catch {
@@ -1526,9 +1462,7 @@ async function lookupBrowserSecretNames(
       );
     }
   } catch (err) {
-    return failTool(
-      `Error: ${toolName} lookup failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    return failTool(`Error: ${toolName} lookup failed: ${errorMessage(err)}`);
   }
   return parsed?.saved === true ? parsed : null;
 }
@@ -1793,10 +1727,10 @@ function normalizeDelegationTask(
 
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const task = raw as Record<string, unknown>;
-  const prompt = typeof task.prompt === 'string' ? task.prompt.trim() : '';
+  const prompt = readString(task.prompt);
   if (!prompt) return null;
 
-  const label = typeof task.label === 'string' ? task.label.trim() : '';
+  const label = readString(task.label);
   const model =
     typeof task.model === 'string' ? task.model.trim() : fallbackModel || '';
   const normalized: DelegationTaskSpec = { prompt };
@@ -1848,7 +1782,7 @@ function normalizeDelegationTaskList(params: {
 
 function isKnownDiscordMediaPath(localPath: string): boolean {
   const knownPaths = currentMediaContext
-    .map((entry) => (typeof entry.path === 'string' ? entry.path.trim() : ''))
+    .map((entry) => readString(entry.path))
     .filter(Boolean)
     .map((entryPath) => normalizeVisionLocalPath(entryPath))
     .filter((value): value is string => Boolean(value));
@@ -2006,7 +1940,7 @@ async function runVisionAnalyze(
     return failTool(
       'Error: Visual analysis is disabled by visual-data delivery policy.',
     );
-  const question = readStringValue(args.question);
+  const question = readOptionalString(args.question);
   if (!question) return failTool('Error: question is required');
 
   const { imageRef, fallbackUrl } = visionImageSources(args);
@@ -2057,7 +1991,7 @@ async function runVisionAnalyze(
     } catch (err) {
       // Source fallback cannot replace pixels after an inference failure.
       if (imageLoaded) throw err;
-      const detail = err instanceof Error ? err.message : String(err);
+      const detail = errorMessage(err);
       errors.push(`${candidate}: ${detail}`);
     }
   }
@@ -2831,7 +2765,7 @@ async function executeToolInternal(
   try {
     parsedArgs = JSON.parse(argsJson);
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = errorMessage(err);
     return failTool(
       `Error: tool arguments were malformed JSON (${detail}). Retry with a valid JSON object; for very large file contents, split the work into smaller write/edit calls.`,
     );
@@ -2843,11 +2777,12 @@ async function executeToolInternal(
       : {};
   const auxiliaryRuntimeContext = captureAuxiliaryRuntimeContext();
 
+  const plugin = getPluginToolDefinition(name);
   const prepared = prepareToolArguments(name, parsedToolArgs, {
     acceptsFileReferences:
       name === 'http_request' ||
       Boolean(mcpClientManager?.isKnownTool(name)) ||
-      Boolean(getPluginToolDefinition(name)),
+      Boolean(plugin && plugin.emailSender === undefined),
   });
   if ('error' in prepared) return failTool(`Error: ${prepared.error}`);
   const args = prepared.args;
@@ -2864,11 +2799,11 @@ async function executeToolInternal(
     );
   }
 
-  if (getPluginToolDefinition(name)) {
+  if (plugin) {
     if (!args || typeof args !== 'object' || Array.isArray(args)) {
       return failTool('Error: plugin tool arguments must be a JSON object');
     }
-    return callGatewayPluginTool(name, args as Record<string, unknown>);
+    return callGatewayPluginTool(name, args, plugin.emailSender);
   }
 
   if (BROWSER_TOOL_NAMES.has(name)) {
@@ -2986,9 +2921,7 @@ async function executeToolInternal(
       try {
         return runShowWidget(args, writeWorkspaceFile);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -2996,9 +2929,7 @@ async function executeToolInternal(
       try {
         return runDraftTransfer(args, writeWorkspaceFile);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3006,9 +2937,7 @@ async function executeToolInternal(
       try {
         return runAskQuestions(args, writeWorkspaceFile);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3016,9 +2945,7 @@ async function executeToolInternal(
       try {
         return runShowDashboard(args, writeWorkspaceFile, readWorkspaceText);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3098,7 +3025,7 @@ async function executeToolInternal(
     }
 
     case 'glob': {
-      const pattern = readStringValue(args.pattern);
+      const pattern = readOptionalString(args.pattern);
       if (!pattern) return failTool('Error: pattern is required');
       const result = runGlobSearch(pattern);
       if (result.isError) return failTool(result.output);
@@ -3223,7 +3150,7 @@ async function executeToolInternal(
       }
 
       const payload: MessageActionRequest = { action };
-      const resolveAmbiguousRaw = readStringValue(
+      const resolveAmbiguousRaw = readOptionalString(
         args.resolveAmbiguous,
       )?.toLowerCase();
       const resolveAmbiguous =
@@ -3231,8 +3158,8 @@ async function executeToolInternal(
           ? resolveAmbiguousRaw
           : undefined;
       const messageId = normalizeDiscordMessageTarget(args.messageId);
-      const emoji = readStringValue(args.emoji);
-      const threadName = readStringValue(args.name);
+      const emoji = readOptionalString(args.emoji);
+      const threadName = readOptionalString(args.name);
       const autoArchiveDuration =
         typeof args.autoArchiveDuration === 'number' &&
         Number.isFinite(args.autoArchiveDuration)
@@ -3247,21 +3174,21 @@ async function executeToolInternal(
           payload.limit = Math.max(1, Math.min(100, Math.floor(args.limit)));
         }
         const query =
-          readStringValue(args.query) ||
-          readStringValue(args.search) ||
-          readStringValue(args.text);
-        const folder = readStringValue(args.folder);
+          readOptionalString(args.query) ||
+          readOptionalString(args.search) ||
+          readOptionalString(args.text);
+        const folder = readOptionalString(args.folder);
         const folders = readStringListValue(args.folders);
         const uid = readPositiveNumberValue(args.uid);
-        const from = readStringValue(args.from);
+        const from = readOptionalString(args.from);
         const subject =
-          readStringValue(args.subject) || readStringValue(args.title);
-        const since = readStringValue(args.since);
+          readOptionalString(args.subject) || readOptionalString(args.title);
+        const since = readOptionalString(args.since);
         const beforeDate =
-          readStringValue(args.beforeDate) || readStringValue(args.until);
-        const before = readStringValue(args.before);
-        const after = readStringValue(args.after);
-        const around = readStringValue(args.around);
+          readOptionalString(args.beforeDate) || readOptionalString(args.until);
+        const before = readOptionalString(args.before);
+        const after = readOptionalString(args.after);
+        const around = readOptionalString(args.around);
         if (query) payload.query = query;
         if (folder) payload.folder = folder;
         if (folders) payload.folders = folders;
@@ -3324,26 +3251,23 @@ async function executeToolInternal(
           );
         }
         const content =
-          readStringValue(args.content) ||
-          readStringValue(args.text) ||
-          readStringValue(args.message);
+          readOptionalString(args.content) ||
+          readOptionalString(args.text) ||
+          readOptionalString(args.message);
         const subject =
-          readStringValue(args.subject) || readStringValue(args.title);
+          readOptionalString(args.subject) || readOptionalString(args.title);
         const cc = readStringListValue(args.cc);
         const bcc = readStringListValue(args.bcc);
-        const inReplyTo = readStringValue(args.inReplyTo);
+        const inReplyTo = readOptionalString(args.inReplyTo);
         const references = readStringListValue(args.references);
         const filePath =
-          readStringValue(args.filePath) ||
-          readStringValue(args.attachmentPath) ||
-          readStringValue(args.mediaPath) ||
-          readStringValue(args.imagePath) ||
-          readStringValue(args.file);
+          readOptionalString(args.filePath) ||
+          readOptionalString(args.attachmentPath) ||
+          readOptionalString(args.mediaPath) ||
+          readOptionalString(args.imagePath) ||
+          readOptionalString(args.file);
         const components =
-          Array.isArray(args.components) ||
-          (args.components &&
-            typeof args.components === 'object' &&
-            !Array.isArray(args.components))
+          Array.isArray(args.components) || isRecord(args.components)
             ? args.components
             : undefined;
         if (filePath) {
@@ -3373,6 +3297,8 @@ async function executeToolInternal(
         if (userLookupTarget) payload.user = userLookupTarget;
         if (content) payload.content = content;
         if (subject) payload.subject = subject;
+        const reviewedFrom = messageEmailReview(args)?.from;
+        if (reviewedFrom) payload.from = reviewedFrom;
         if (cc) payload.cc = cc;
         if (bcc) payload.bcc = bcc;
         if (inReplyTo) payload.inReplyTo = inReplyTo;
@@ -3424,9 +3350,9 @@ async function executeToolInternal(
           );
         }
         const content =
-          readStringValue(args.content) ||
-          readStringValue(args.text) ||
-          readStringValue(args.message);
+          readOptionalString(args.content) ||
+          readOptionalString(args.text) ||
+          readOptionalString(args.message);
         if (!content) {
           return failTool(
             'Error: content is required for message action "quote-reply".',
@@ -3464,9 +3390,9 @@ async function executeToolInternal(
 
         if (action === 'edit') {
           const content =
-            readStringValue(args.content) ||
-            readStringValue(args.text) ||
-            readStringValue(args.message);
+            readOptionalString(args.content) ||
+            readOptionalString(args.text) ||
+            readOptionalString(args.message);
           if (!content) {
             return failTool(
               'Error: content is required for message action "edit".',
@@ -3496,9 +3422,9 @@ async function executeToolInternal(
           );
         }
         const content =
-          readStringValue(args.content) ||
-          readStringValue(args.text) ||
-          readStringValue(args.message);
+          readOptionalString(args.content) ||
+          readOptionalString(args.text) ||
+          readOptionalString(args.message);
         if (!content) {
           return failTool(
             'Error: content is required for message action "thread-reply".',
@@ -3518,7 +3444,7 @@ async function executeToolInternal(
     case 'device_data': {
       const source =
         typeof args.source === 'string' ? args.source.trim().toLowerCase() : '';
-      const query = typeof args.query === 'string' ? args.query.trim() : '';
+      const query = readString(args.query);
       return await callGatewayDeviceData(source, query);
     }
 
@@ -3542,9 +3468,7 @@ async function executeToolInternal(
       try {
         return await runInboxCleanup(args, mcpClientManager);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
     case 'trigger': {
@@ -3623,7 +3547,7 @@ async function executeToolInternal(
     }
 
     case 'session_search': {
-      const query = typeof args.query === 'string' ? args.query.trim() : '';
+      const query = readString(args.query);
       if (!query)
         return failTool('Error: query is required for session_search');
 
@@ -3821,7 +3745,7 @@ async function executeToolInternal(
           lines.push('LLM processing: applied');
         } catch (err) {
           lines.push(
-            `LLM processing failed; returning raw extraction. ${err instanceof Error ? err.message : String(err)}`,
+            `LLM processing failed; returning raw extraction. ${errorMessage(err)}`,
           );
         }
       }
@@ -3871,9 +3795,7 @@ async function executeToolInternal(
           buildDiagramRuntimeOptions(),
         );
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3885,9 +3807,7 @@ async function executeToolInternal(
           buildDiagramRuntimeOptions(),
         );
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3895,9 +3815,7 @@ async function executeToolInternal(
       try {
         return await runDiagramTool('validate', args);
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3915,9 +3833,7 @@ async function executeToolInternal(
           },
         });
       } catch (err) {
-        return failTool(
-          `Error: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        return failTool(`Error: ${errorMessage(err)}`);
       }
     }
 
@@ -3937,13 +3853,14 @@ async function executeToolInternal(
           );
         }
         const promptInput =
-          readStringValue(args.prompt) ||
-          readStringValue(args.message) ||
-          readStringValue(args.text);
+          readOptionalString(args.prompt) ||
+          readOptionalString(args.message) ||
+          readOptionalString(args.text);
         if (!promptInput) return failTool('Error: prompt is required');
         const prompt = promptInput;
         const channelId =
-          readStringValue(args.channel) || readStringValue(args.channelId);
+          readOptionalString(args.channel) ||
+          readOptionalString(args.channelId);
         if (
           !channelId &&
           CHANNELS_WITHOUT_PROACTIVE_DELIVERY.has(gatewayChannelId)
@@ -3989,13 +3906,14 @@ async function executeToolInternal(
         const payload: Record<string, unknown> = { action: 'update', taskId };
 
         const promptInput =
-          readStringValue(args.prompt) ||
-          readStringValue(args.message) ||
-          readStringValue(args.text);
+          readOptionalString(args.prompt) ||
+          readOptionalString(args.message) ||
+          readOptionalString(args.text);
         if (promptInput) payload.prompt = promptInput;
 
         const channelId =
-          readStringValue(args.channel) || readStringValue(args.channelId);
+          readOptionalString(args.channel) ||
+          readOptionalString(args.channelId);
         if (channelId) payload.channelId = channelId;
 
         const parsed = parseCronScheduleArgs(args, { requireOne: false });
@@ -4051,9 +3969,9 @@ async function executeToolInternal(
         );
       }
 
-      const label = typeof args.label === 'string' ? args.label.trim() : '';
-      const model = typeof args.model === 'string' ? args.model.trim() : '';
-      const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : '';
+      const label = readString(args.label);
+      const model = readString(args.model);
+      const prompt = readString(args.prompt);
       const tasksResult = normalizeDelegationTaskList({
         raw: args.tasks,
         fallbackModel: model || undefined,
@@ -4183,9 +4101,7 @@ export async function executeToolWithMetadata(
       };
     }
     return {
-      output: hideTypedSecrets(
-        `Tool error: ${err instanceof Error ? err.message : String(err)}`,
-      ),
+      output: hideTypedSecrets(`Tool error: ${errorMessage(err)}`),
       isError: true,
       ...(errorCode ? { errorCode } : {}),
     };
@@ -4465,7 +4381,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
           subject: {
             type: 'string',
             description:
-              'Optional subject override for action="send" when supported by the active channel.',
+              'Email subject. Required when sending email. Put the body in content. For mailbox reads, filters by subject.',
           },
           cc: {
             type: ['string', 'array'],

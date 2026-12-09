@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { MessageActionRequest } from '@hybridclaw/contracts/message-action';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { sleep } from '@hybridclaw/shared/sleep';
 import {
   AttachmentBuilder,
@@ -1018,13 +1020,11 @@ function buildChannelInfoContext(msg: DiscordMessage): string {
     topic?: string;
     parent?: { name?: string | null } | null;
   };
-  const channelName =
-    typeof namedChannel.name === 'string' ? namedChannel.name.trim() : '';
+  const channelName = readString(namedChannel.name);
   if (channelName) {
     lines.push(`- channel_name: #${channelName}`);
   }
-  const channelTopic =
-    typeof namedChannel.topic === 'string' ? namedChannel.topic.trim() : '';
+  const channelTopic = readString(namedChannel.topic);
   if (channelTopic) {
     lines.push(`- channel_topic: ${channelTopic}`);
   }
@@ -1659,7 +1659,7 @@ export async function initDiscord(
           interaction.message as DiscordMessage,
         ).catch(() => {});
       } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
+        const detail = errorMessage(error);
         logger.error(
           { error, guildId, channelId, userId: interaction.user.id },
           'Discord reset button failed',
@@ -1736,7 +1736,7 @@ export async function initDiscord(
         await pending.entry.disableButtons?.().catch(() => {});
       } catch (error) {
         rollbackPendingApprovalClaim(pending.claim);
-        const detail = error instanceof Error ? error.message : String(error);
+        const detail = errorMessage(error);
         logger.error(
           { error, guildId, channelId, userId: interaction.user.id },
           'Discord approval button failed',
@@ -1802,7 +1802,7 @@ export async function initDiscord(
           sendChunkedInteractionReply(interaction, text, files, components),
       );
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       logger.error(
         { error, guildId, channelId, userId: interaction.user.id },
         'Discord slash command failed',
@@ -2063,7 +2063,7 @@ export async function initDiscord(
         { error, channelId, sessionId },
         'Conversation batch handling failed',
       );
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       if (stream.hasSentMessages()) {
         await stream.fail(formatError('Gateway Error', detail));
       } else {
@@ -2607,8 +2607,7 @@ export function getDiscordChannelDisplayName(
   guildId: string | null | undefined,
   channelId: string | null | undefined,
 ): string | null {
-  const normalizedChannelId =
-    typeof channelId === 'string' ? channelId.trim() : '';
+  const normalizedChannelId = readString(channelId);
   if (!normalizedChannelId) return null;
 
   const activeClient = client as Client | undefined;
@@ -2623,10 +2622,7 @@ export function getDiscordChannelDisplayName(
     activeClient.channels.cache.get(normalizedChannelId);
   if (!cachedChannel || typeof cachedChannel !== 'object') return null;
 
-  const rawName =
-    'name' in cachedChannel && typeof cachedChannel.name === 'string'
-      ? cachedChannel.name.trim()
-      : '';
+  const rawName = 'name' in cachedChannel ? readString(cachedChannel.name) : '';
   if (!rawName) return null;
 
   return rawName.startsWith('#') ? rawName : `#${rawName}`;

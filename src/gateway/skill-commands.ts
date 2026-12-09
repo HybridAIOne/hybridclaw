@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type { SkillConfigChannelKind } from '../channels/channel.js';
 import { SKILL_CONFIG_CHANNEL_KINDS } from '../channels/channel.js';
 import { normalizeSkillConfigChannelKind } from '../channels/channel-registry.js';
@@ -276,7 +277,7 @@ export async function handleSkillCommand(
     } catch (err) {
       return context.badCommand(
         'Skill Enable/Disable Failed',
-        err instanceof Error ? err.message : String(err),
+        errorMessage(err),
       );
     }
     const nextConfig = getRuntimeConfig();
@@ -322,10 +323,7 @@ export async function handleSkillCommand(
         ].join('\n'),
       );
     } catch (err) {
-      return context.badCommand(
-        'Skill Unblock Failed',
-        err instanceof Error ? err.message : String(err),
-      );
+      return context.badCommand('Skill Unblock Failed', errorMessage(err));
     }
   }
 
@@ -673,7 +671,7 @@ export async function handleSkillCommand(
         `Uninstalled ${result.skillName} from ${result.skillDir}`,
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorMessage(error);
       return context.badCommand(
         'Skill Uninstall Failed',
         `Unable to uninstall \`${skillName}\`: ${message}`,

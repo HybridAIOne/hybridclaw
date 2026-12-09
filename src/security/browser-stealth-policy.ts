@@ -6,6 +6,7 @@ import {
   evaluateBrowserStealthPolicyAccess,
   readBrowserStealthPolicyStateFromDocument,
 } from '@hybridclaw/shared/browser-stealth-policy';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import YAML from 'yaml';
 import { resolveWorkspacePolicyPath } from '../policy/policy-store.js';
 
@@ -36,7 +37,7 @@ function readPolicyDocument(policyPath: string): Record<string, unknown> {
   try {
     parsed = YAML.parse(raw) as unknown;
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     throw new Error(`Failed to parse policy file ${policyPath}: ${message}`);
   }
   if (!parsed) return {};

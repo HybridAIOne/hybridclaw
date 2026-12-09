@@ -12,8 +12,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { escapeRegExp } from '@hybridclaw/shared/regex';
-
 import { MOUNT_ALLOWLIST_PATH } from '../config/config.js';
 import { logger } from '../logger.js';
 import type {
@@ -90,7 +90,7 @@ export function loadMountAllowlist(): MountAllowlist | null {
     );
     return cachedAllowlist;
   } catch (err) {
-    allowlistLoadError = err instanceof Error ? err.message : String(err);
+    allowlistLoadError = errorMessage(err);
     logger.error(
       { path: MOUNT_ALLOWLIST_PATH, error: allowlistLoadError },
       'Failed to load mount allowlist — additional mounts will be BLOCKED',

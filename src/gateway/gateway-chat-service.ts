@@ -8,7 +8,9 @@
  */
 
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { parseJsonObject } from '@hybridclaw/shared/json';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import { createA2AEnvelope } from '../a2a/envelope.js';
 import {
@@ -54,6 +56,7 @@ import {
 import {
   FULLAUTO_NEVER_APPROVE_TOOLS,
   HYBRIDAI_MODEL,
+  HYBRIDAI_ONBOARDING_MODEL,
   PROACTIVE_DELEGATION_MAX_DEPTH,
   PROACTIVE_DELEGATION_MAX_PER_TURN,
 } from '../config/config.js';
@@ -203,6 +206,7 @@ import {
   storeEmailDraft,
   turnEmailDraft,
 } from './email-draft.js';
+import { resolveFlavourRoute } from './flavour-routing.js';
 import {
   clearScheduledFullAutoContinuation,
   isFullAutoEnabled,
@@ -316,7 +320,7 @@ function persistSpeechTranscriptsToScopedMemory(params: {
     if (typeof payload.action === 'string' && payload.action !== 'transcribe') {
       continue;
     }
-    const text = typeof payload.text === 'string' ? payload.text.trim() : '';
+    const text = readString(payload.text);
     if (!text) continue;
     storeSemanticMemory({
       sessionId: params.sessionId,
@@ -443,7 +447,7 @@ async function routeEscalationApproval(params: {
       event: {
         ...auditBase,
         result: 'failed',
-        reason: error instanceof Error ? error.message : String(error),
+        reason: errorMessage(error),
       },
     });
   }
@@ -528,7 +532,7 @@ function readGatewayPromptPartDefault(
   try {
     return parsePromptPartList(raw, flagName);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     throw new Error(`Invalid value for ${envName}: ${message}`);
   }
 }
@@ -919,9 +923,7 @@ async function handleGatewayMessageInner(
             (childResult.status === 'success' ? '(no reply)' : 'failed');
         } catch (error) {
           // One unhealthy agent must not abort the rest of the fanout.
-          childText = `failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`;
+          childText = `failed: ${errorMessage(error)}`;
         }
         outputs.push(`@${targetAgentId}: ${childText}`);
       }
@@ -1342,7 +1344,8 @@ async function handleGatewayMessageInner(
     model,
   });
   const onboardingModelPinned =
-    startupBootstrapFile === 'BOOTSTRAP.md' && model !== resolvedModel;
+    startupBootstrapFile === 'BOOTSTRAP.md' &&
+    Boolean(HYBRIDAI_ONBOARDING_MODEL.trim());
   let provider = resolveModelProvider(model);
   const sessionContext = buildSessionContext({
     source: {
@@ -1546,6 +1549,17 @@ async function handleGatewayMessageInner(
   const routingConfig = getRuntimeConfig().routing;
   let unifiedRoutingReason: string | undefined;
   let shadowCompletion: Promise<void> | undefined;
+  const classifierInput = {
+    text: req.content,
+    sessionId: req.sessionId,
+    agentId,
+    hasPrivateContext: Boolean(
+      media.length ||
+        contextRefResult.message !== userTurnContent ||
+        audioPrelude.content !== req.content,
+    ),
+    signal: activeGatewayRequest.signal,
+  };
   if (routingConfig.enabled) {
     const policyConfig = {
       ...routingConfig,
@@ -1553,16 +1567,6 @@ async function handleGatewayMessageInner(
         ((!routingConfig.concierge.model || !isInteractiveSource) &&
           tierRoutingLadder?.startTier) ||
         routingConfig.defaultStart,
-    };
-    const classifierInput = {
-      text: req.content,
-      sessionId: req.sessionId,
-      hasPrivateContext: Boolean(
-        media.length ||
-          contextRefResult.message !== userTurnContent ||
-          audioPrelude.content !== req.content,
-      ),
-      signal: activeGatewayRequest.signal,
     };
     const minimumTier = manuallyEscalatedRouting
       ? (tierRoutingLadder?.startTier ?? undefined)
@@ -1669,12 +1673,35 @@ async function handleGatewayMessageInner(
         applied: classification.evaluation.status === 'evaluated',
       });
     }
+  } else {
+    tierRoutingLadder = await resolveFlavourRoute({
+      ...classifierInput,
+      model,
+      sessionKey: session.session_key,
+      pinned: explicitModelPinned || Boolean(req.reasoningEffort),
+    });
+    if (tierRoutingLadder?.exhausted)
+      return attachSessionIdentity({
+        status: 'error',
+        result: 'No eligible model in the routing tiers.',
+        toolsUsed: [],
+      });
+    if (tierRoutingLadder) {
+      model = tierRoutingLadder.tiers[tierRoutingLadder.startIndex].models[0];
+      provider = resolveModelProvider(model);
+      unifiedRoutingReason = 'flavour';
+      setRoutingTraceMode('concierge', unifiedRoutingReason);
+    }
   }
   const postRoutingModel = resolveOnboardingTurnModel({
     bootstrapFile: startupBootstrapFile,
     model,
   });
-  if (!routingConfig.enabled && postRoutingModel !== model) {
+  if (
+    !tierRoutingLadder &&
+    !routingConfig.enabled &&
+    postRoutingModel !== model
+  ) {
     model = postRoutingModel;
     provider = resolveModelProvider(model);
   }
@@ -2320,6 +2347,7 @@ async function handleGatewayMessageInner(
         chatbotId: params.chatbotId,
         enableRag,
         executorModeOverride: req.executorModeOverride,
+        routedModel: Boolean(tierRoutingLadder?.enabled || explicitModelPinned),
         model: params.model,
         reasoningEffort: req.reasoningEffort,
         agentId,
@@ -2358,14 +2386,27 @@ async function handleGatewayMessageInner(
           (item) => item.path,
         ),
         audioTranscriptsPrepended: audioPrelude.transcripts.length > 0,
-        pluginTools: pluginManager?.getToolDefinitions() ?? [],
+        pluginTools:
+          pluginManager?.getToolDefinitions(
+            req.executionSessionId || req.sessionId,
+          ) ?? [],
         escalationTarget: resolveAgentEscalationTarget(resolvedAgent.id),
         steerInbox,
       });
     let routingAttempts: ModelRoutingAttempt[] | null = null;
     const executionStartedAt = Date.now();
     let output: ContainerOutput;
-    if (tierRoutingLadder?.enabled && !tierRoutingLadder.exhausted) {
+    // A flavour already on its full model has no escalation left. Stream it
+    // directly so a difficult answer can be read as it is generated.
+    const streamFullModel =
+      unifiedRoutingReason === 'flavour' &&
+      tierRoutingLadder?.startIndex ===
+        (tierRoutingLadder?.tiers.length ?? 0) - 1;
+    if (
+      tierRoutingLadder?.enabled &&
+      !tierRoutingLadder.exhausted &&
+      !streamFullModel
+    ) {
       const bufferedEvents = new WeakMap<
         ContainerOutput,
         {
@@ -2376,7 +2417,9 @@ async function handleGatewayMessageInner(
         }
       >();
       setRoutingTraceMode(
-        routingConfig.concierge.model ? 'concierge' : 'tiered',
+        unifiedRoutingReason === 'flavour' || routingConfig.concierge.model
+          ? 'concierge'
+          : 'tiered',
         unifiedRoutingReason,
       );
       const routed = await executeModelRouting({
@@ -2430,7 +2473,8 @@ async function handleGatewayMessageInner(
       if (
         (routed.escalated ||
           (manuallyEscalatedRouting && output.status === 'success')) &&
-        getRuntimeConfig().routing.escalationStickyTurns
+        routingConfig.enabled &&
+        routingConfig.escalationStickyTurns
       ) {
         setStickyModelRoutingTier(
           req.sessionId,
@@ -2821,9 +2865,10 @@ async function handleGatewayMessageInner(
     tail.mark('promoteWorkspaceSkills');
 
     if (output.status === 'error') {
-      const errorMessage = output.error || 'Unknown agent error.';
+      const agentErrorText = output.error || 'Unknown agent error.';
       // The chat is told in plain words; the records keep the provider's.
-      const credit = provider === 'hybridai' ? outOfCredit(errorMessage) : null;
+      const credit =
+        provider === 'hybridai' ? outOfCredit(agentErrorText) : null;
       const durationMs = Date.now() - startedAt;
       logger.warn(
         {
@@ -2832,7 +2877,7 @@ async function handleGatewayMessageInner(
           toolCallCount: toolExecutions.length,
           firstTextDeltaMs,
           artifactCount: output.artifacts?.length || 0,
-          agentError: errorMessage,
+          agentError: agentErrorText,
         },
         'Gateway chat completed with agent error',
       );
@@ -2842,7 +2887,7 @@ async function handleGatewayMessageInner(
         event: {
           type: 'error',
           errorType: 'agent',
-          message: errorMessage,
+          message: agentErrorText,
           recoverable: true,
           stage: agentStage,
         },
@@ -2861,7 +2906,7 @@ async function handleGatewayMessageInner(
         userSource: userTurnSource(req),
         userDynamicContext: dynamicContext,
         steerNotes,
-        error: errorMessage,
+        error: agentErrorText,
         toolHistory: output.toolHistory,
         toolHistoryForReplay: output.toolHistoryForReplay,
         tools:
@@ -2905,7 +2950,7 @@ async function handleGatewayMessageInner(
           chatbotId,
           messages: requestMessages,
           status: 'error',
-          error: errorMessage,
+          error: agentErrorText,
           toolExecutions,
           toolsUsed: output.toolsUsed || [],
           durationMs,
@@ -2926,15 +2971,15 @@ async function handleGatewayMessageInner(
         tokenUsage: output.tokenUsage,
         error: credit
           ? outOfCreditReply(credit, readUserTimezone(agentId))
-          : errorMessage,
+          : agentErrorText,
         errorCode: output.errorCode,
         userMessageId: storedErrorTurn.userMessageId,
         assistantMessageId: storedErrorTurn.assistantMessageId,
         ...receiptOf(toolExecutions),
       };
-      if (!isExpectedChatError(errorMessage, interrupted)) {
+      if (!isExpectedChatError(agentErrorText, interrupted)) {
         captureGatewayChatResultError({
-          message: errorMessage,
+          message: agentErrorText,
           errorType: 'agent',
           sessionId: req.sessionId,
           channelId: req.channelId,
@@ -3229,7 +3274,7 @@ async function handleGatewayMessageInner(
     );
     return attachSessionIdentity(result);
   } catch (err) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
+    const errorMsg = errorMessage(err);
     const durationMs = Date.now() - startedAt;
     logAudit('error', req.sessionId, { error: errorMsg }, durationMs);
     logger.error(

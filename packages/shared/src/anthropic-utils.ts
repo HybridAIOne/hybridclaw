@@ -1,3 +1,4 @@
+import { normalizeBaseUrl } from './base-url.ts';
 import { providerModelPrefix } from './provider-ids.ts';
 
 export const ANTHROPIC_MODEL_PREFIX: 'anthropic/' =
@@ -23,9 +24,7 @@ export function stripAnthropicModelPrefix(modelId: string): string {
 }
 
 export function normalizeAnthropicBaseUrl(rawBaseUrl: string): string {
-  const normalized = String(rawBaseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
+  const normalized = normalizeBaseUrl(String(rawBaseUrl || ''));
   if (!normalized) return ANTHROPIC_DEFAULT_BASE_URL;
   return /\/v1$/i.test(normalized) ? normalized : `${normalized}/v1`;
 }

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import * as yauzl from 'yauzl';
 import { SkillImportError, SkillImportNotFoundError } from './skill-errors.js';
 import {
@@ -102,7 +102,7 @@ async function fetchResponse(
   try {
     return await fetchImpl(input, init);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     throw new SkillImportError(`Request failed for ${input}: ${message}`);
   }
 }

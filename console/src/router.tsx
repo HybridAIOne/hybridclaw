@@ -1,3 +1,4 @@
+import { readOptionalString } from '@hybridclaw/shared/primitive-values';
 import {
   createRootRoute,
   createRoute,
@@ -10,10 +11,6 @@ import {
 import { useEffect } from 'react';
 import { AppShell } from './components/app-shell';
 import { updateBrowserTitle } from './lib/browser-title';
-
-function optionalStringSearchValue(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-}
 
 function BrowserTitle() {
   const pathname = useRouterState({
@@ -79,10 +76,10 @@ const activityRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/activity',
   validateSearch: (search: Record<string, unknown>) => {
-    const tab = optionalStringSearchValue(search.tab);
-    const range = optionalStringSearchValue(search.range);
-    const q = optionalStringSearchValue(search.q);
-    const sessionId = optionalStringSearchValue(search.sessionId);
+    const tab = readOptionalString(search.tab);
+    const range = readOptionalString(search.range);
+    const q = readOptionalString(search.q);
+    const sessionId = readOptionalString(search.sessionId);
     return {
       ...(tab ? { tab } : {}),
       ...(range ? { range } : {}),
@@ -121,7 +118,7 @@ const securityRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/security',
   validateSearch: (search: Record<string, unknown>) => {
-    const tab = optionalStringSearchValue(search.tab);
+    const tab = readOptionalString(search.tab);
     return tab ? { tab } : {};
   },
   component: lazyRouteComponent(
@@ -151,7 +148,7 @@ const federationRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/federation',
   validateSearch: (search: Record<string, unknown>) => {
-    const tab = optionalStringSearchValue(search.tab);
+    const tab = readOptionalString(search.tab);
     return tab ? { tab } : {};
   },
   component: lazyRouteComponent(
@@ -188,9 +185,9 @@ const agentsRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/agents',
   validateSearch: (search: Record<string, unknown>) => {
-    const tab = optionalStringSearchValue(search.tab);
-    const agent = optionalStringSearchValue(search.agent);
-    const file = optionalStringSearchValue(search.file);
+    const tab = readOptionalString(search.tab);
+    const agent = readOptionalString(search.agent);
+    const file = readOptionalString(search.file);
     return {
       ...(tab ? { tab } : {}),
       ...(agent ? { agent } : {}),
@@ -256,7 +253,7 @@ const sessionsRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/sessions',
   validateSearch: (search: Record<string, unknown>) => ({
-    sessionId: optionalStringSearchValue(search.sessionId),
+    sessionId: readOptionalString(search.sessionId),
   }),
   beforeLoad: ({ search }) => {
     throw redirect({
@@ -298,8 +295,8 @@ const configRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/config',
   validateSearch: (search: Record<string, unknown>) => {
-    const section = optionalStringSearchValue(search.section);
-    const q = optionalStringSearchValue(search.q);
+    const section = readOptionalString(search.section);
+    const q = readOptionalString(search.q);
     return {
       ...(section ? { section } : {}),
       ...(q ? { q } : {}),
@@ -327,8 +324,8 @@ const automationRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/automation',
   validateSearch: (search: Record<string, unknown>) => {
-    const tab = optionalStringSearchValue(search.tab);
-    const jobId = optionalStringSearchValue(search.jobId);
+    const tab = readOptionalString(search.tab);
+    const jobId = readOptionalString(search.jobId);
     return {
       ...(tab ? { tab } : {}),
       ...(jobId ? { jobId } : {}),
@@ -344,7 +341,7 @@ const schedulerRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/scheduler',
   validateSearch: (search: Record<string, unknown>) => ({
-    jobId: optionalStringSearchValue(search.jobId),
+    jobId: readOptionalString(search.jobId),
   }),
   beforeLoad: ({ search }) => {
     throw redirect({
@@ -436,8 +433,8 @@ const auditRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/audit',
   validateSearch: (search: Record<string, unknown>) => {
-    const q = optionalStringSearchValue(search.q);
-    const range = optionalStringSearchValue(search.range);
+    const q = readOptionalString(search.q);
+    const range = readOptionalString(search.range);
     return {
       ...(q ? { q } : {}),
       ...(range ? { range } : {}),
@@ -475,7 +472,7 @@ const extensionsRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/extensions',
   validateSearch: (search: Record<string, unknown>) => {
-    const tab = optionalStringSearchValue(search.tab);
+    const tab = readOptionalString(search.tab);
     return tab ? { tab } : {};
   },
   component: lazyRouteComponent(
@@ -521,7 +518,7 @@ const credentialsRoute = createRoute({
   getParentRoute: () => adminLayoutRoute,
   path: '/admin/credentials',
   validateSearch: (search: Record<string, unknown>) => {
-    const tab = optionalStringSearchValue(search.tab);
+    const tab = readOptionalString(search.tab);
     return tab ? { tab } : {};
   },
   component: lazyRouteComponent(
@@ -567,12 +564,12 @@ const chatRoute = createRoute({
     category?: string;
     kind?: string;
   } => {
-    const prompt = optionalStringSearchValue(search.prompt);
-    const send = optionalStringSearchValue(search.send);
-    const agent = optionalStringSearchValue(search.agent);
-    const app = optionalStringSearchValue(search.app);
-    const category = optionalStringSearchValue(search.category);
-    const kind = optionalStringSearchValue(search.kind);
+    const prompt = readOptionalString(search.prompt);
+    const send = readOptionalString(search.send);
+    const agent = readOptionalString(search.agent);
+    const app = readOptionalString(search.app);
+    const category = readOptionalString(search.category);
+    const kind = readOptionalString(search.kind);
     return {
       ...(prompt ? { prompt } : {}),
       ...(send ? { send } : {}),
@@ -604,7 +601,7 @@ const ideasRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/chat/ideas',
   validateSearch: (search: Record<string, unknown>): { agent?: string } => {
-    const agent = optionalStringSearchValue(search.agent);
+    const agent = readOptionalString(search.agent);
     return agent ? { agent } : {};
   },
   component: lazyRouteComponent(() => import('./routes/ideas'), 'IdeasPage'),

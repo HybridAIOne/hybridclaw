@@ -1,3 +1,9 @@
+import {
+  FLAVOUR_MODELS,
+  type FlavourConfig,
+  isClefModel,
+  normalizeFlavourConfig,
+} from '../routing/flavour-config.js';
 /**
  * Runtime configuration validates source data before making it active.
  * Startup reads compatible fields from newer schemas without persisting them.
@@ -21,6 +27,7 @@ import {
   CONTEXT_GUARD_DEFAULTS,
   normalizeContextGuardConfig,
 } from '@hybridclaw/shared/context-guard-config';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   DEFAULT_LOCAL_STARTER_TOOLS,
   normalizeLocalContextMode,
@@ -494,6 +501,7 @@ export interface RuntimeRoutingConciergeConfig {
 }
 
 export interface RuntimeRoutingConfig extends ModelRoutingConfig {
+  flavours: FlavourConfig;
   maximumZone: ModelRoutingZone;
   evaluator: RoutingEvaluatorConfig;
   showRoutingInfo: boolean;
@@ -1928,6 +1936,7 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
     },
   },
   routing: {
+    flavours: FLAVOUR_MODELS,
     maximumZone: 'cloud',
     evaluator: DEFAULT_ROUTING_EVALUATOR,
     // Product default (2026-09-21): routing details are opt-in; telemetry stays enabled.
@@ -7420,6 +7429,7 @@ function normalizeRuntimeConfig(
     media: normalizeMediaConfig(rawMedia, DEFAULT_RUNTIME_CONFIG.media),
     routing: {
       ...modelRouting,
+      flavours: normalizeFlavourConfig(rawRouting.flavours),
       maximumZone: normalizeRoutingChoice(
         rawRouting.maximumZone,
         MODEL_ROUTING_ZONES,
@@ -7800,7 +7810,7 @@ function loadConfigPatchFromDisk(): {
       content: raw,
     },
     patch: parseConfigPatch(parsed),
-    source: isRecord(parsed) ? (parsed as Record<string, unknown>) : {},
+    source: isRecord(parsed) ? parsed : {},
   };
 }
 
@@ -7860,9 +7870,7 @@ function applyConfig(next: RuntimeConfig): void {
     try {
       listener(cloneConfig(currentConfig), cloneConfig(prev));
     } catch (err) {
-      console.warn(
-        `[runtime-config] listener failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      console.warn(`[runtime-config] listener failed: ${errorMessage(err)}`);
     }
   }
 }
@@ -7907,10 +7915,10 @@ function reloadFromDisk(trigger: string, allowFutureSchema = false): void {
     currentConfigLoadError = {
       trigger,
       path: CONFIG_PATH,
-      message: err instanceof Error ? err.message : String(err),
+      message: errorMessage(err),
     };
     console.warn(
-      `[runtime-config] reload failed (${trigger}): ${err instanceof Error ? err.message : String(err)}`,
+      `[runtime-config] reload failed (${trigger}): ${errorMessage(err)}`,
     );
   }
 }
@@ -8014,7 +8022,7 @@ function startWatcher(): void {
     }
 
     configWatcher.on('error', (err) => {
-      const reason = err instanceof Error ? err.message : String(err);
+      const reason = errorMessage(err);
       configWatcher?.close();
       configWatcher = null;
       if (watcherStableTimer) {
@@ -8026,7 +8034,7 @@ function startWatcher(): void {
       scheduleWatcherRestart(`watcher error: ${reason}`);
     });
   } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
+    const reason = errorMessage(err);
     console.warn(`[runtime-config] watcher setup failed: ${reason}`);
     startWatcherPollFallback(`watcher setup failed: ${reason}`);
     scheduleWatcherRestart(`watcher setup failed: ${reason}`);
@@ -8054,7 +8062,7 @@ function migrateConfigSchemaOnStartup(): void {
     parsed = JSON.parse(raw);
   } catch (err) {
     console.warn(
-      `[runtime-config] schema migration skipped (invalid JSON): ${err instanceof Error ? err.message : String(err)}`,
+      `[runtime-config] schema migration skipped (invalid JSON): ${errorMessage(err)}`,
     );
     return;
   }
@@ -8072,7 +8080,7 @@ function migrateConfigSchemaOnStartup(): void {
     migrated = normalizeRuntimeConfig(parseConfigPatch(parsed));
   } catch (err) {
     console.warn(
-      `[runtime-config] schema migration skipped: ${err instanceof Error ? err.message : String(err)}`,
+      `[runtime-config] schema migration skipped: ${errorMessage(err)}`,
     );
     return;
   }
@@ -8133,7 +8141,7 @@ function migrateConfigSchemaOnStartup(): void {
     }
   } catch (err) {
     console.warn(
-      `[runtime-config] schema migration failed: ${err instanceof Error ? err.message : String(err)}`,
+      `[runtime-config] schema migration failed: ${errorMessage(err)}`,
     );
   }
 }
@@ -8182,10 +8190,10 @@ export function reloadRuntimeConfig(trigger = 'manual'): RuntimeConfig {
     currentConfigLoadError = {
       trigger,
       path: CONFIG_PATH,
-      message: err instanceof Error ? err.message : String(err),
+      message: errorMessage(err),
     };
     throw new Error(
-      `Failed to reload runtime config (${trigger}): ${err instanceof Error ? err.message : String(err)}`,
+      `Failed to reload runtime config (${trigger}): ${errorMessage(err)}`,
     );
   }
 }
@@ -8305,7 +8313,11 @@ function validateRoutingForSave(config: RuntimeConfig): void {
     routing.concierge.model,
     routing.concierge.comparisonModel,
   ]) {
-    const modelZone = getLocalClassifier(model) ? 'local' : zone(model);
+    const modelZone = getLocalClassifier(model)
+      ? 'local'
+      : isClefModel(model)
+        ? 'eu-provider'
+        : zone(model);
     if (
       model &&
       (modelZone === null ||
@@ -8410,7 +8422,7 @@ function refreshBeforeConfigUpdate(
     )
       throw err;
     console.warn(
-      `[runtime-config] ${operation} using in-memory config after reload failure: ${err instanceof Error ? err.message : String(err)}`,
+      `[runtime-config] ${operation} using in-memory config after reload failure: ${errorMessage(err)}`,
     );
     return currentConfig;
   }
@@ -8695,7 +8707,7 @@ export function restoreRuntimeConfigRevision(
     parsed = JSON.parse(revision.content) as unknown;
   } catch (err) {
     throw new Error(
-      `Config revision ${revisionId} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
+      `Config revision ${revisionId} is not valid JSON: ${errorMessage(err)}`,
     );
   }
 
@@ -8718,7 +8730,7 @@ export function restoreLastKnownGoodRuntimeConfig(
     parsed = JSON.parse(state.content) as unknown;
   } catch (err) {
     throw new Error(
-      `Last-known-good runtime config snapshot is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
+      `Last-known-good runtime config snapshot is not valid JSON: ${errorMessage(err)}`,
     );
   }
   if (!isRecord(parsed)) {

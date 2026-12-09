@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { sleep } from '@hybridclaw/shared/sleep';
 import type { PromptMode } from './agent/prompt-hooks.js';
 import type { PromptPartName } from './agent/prompt-parts.js';
@@ -673,7 +674,7 @@ async function ensureTuiInstructionApproval(
       description: `User restored runtime instruction files (${synced.syncedAt}).`,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     completeInstructionApprovalAudit({
       context: auditContext,
       approved: false,
@@ -1015,7 +1016,7 @@ async function startGatewayBackend(
 }
 
 function isShutdownEndpointMissing(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   return /not found/i.test(message) || /404/.test(message);
 }
 
@@ -1025,7 +1026,7 @@ async function stopManagedGatewayByPid(state: GatewayPidState): Promise<void> {
   } catch (err) {
     removeGatewayPidFile();
     throw new Error(
-      `Failed to stop gateway pid ${state.pid}: ${err instanceof Error ? err.message : String(err)}`,
+      `Failed to stop gateway pid ${state.pid}: ${errorMessage(err)}`,
     );
   }
 
@@ -1180,9 +1181,7 @@ async function printGatewayLifecycleStatus(): Promise<void> {
         }
       }
     } catch (err) {
-      console.log(
-        `Gateway status fetch failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      console.log(`Gateway status fetch failed: ${errorMessage(err)}`);
     }
   }
 }
@@ -1922,7 +1921,7 @@ export function runCli(): void {
         'Hint: Stop the other HybridClaw process that owns WhatsApp, unlink the stale Linked Device if needed, then rerun `hybridclaw auth whatsapp reset` or `hybridclaw channels whatsapp setup`.',
       );
     } else {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       console.error(`hybridclaw error: ${message}`);
     }
     process.exit(1);

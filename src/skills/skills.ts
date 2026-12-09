@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { parseJsonObject } from '@hybridclaw/shared/json';
 import { resolveAgentConfig } from '../agents/agent-registry.js';
 import type { SkillConfigChannelKind } from '../channels/channel.js';
@@ -23,6 +24,7 @@ import { resolveInstallPath } from '../infra/install-root.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import { logger } from '../logger.js';
 import { withSpanSync } from '../observability/otel.js';
+import { discoverEnabledPlugins } from '../plugins/plugin-discovery.js';
 import {
   evaluateSkillPolicyAccess,
   readWorkspaceSkillPolicyState,
@@ -69,6 +71,7 @@ export { SKILL_MANIFEST_CREDENTIAL_KINDS };
 export type SkillSource =
   | 'extra'
   | 'bundled'
+  | 'plugin'
   | 'codex'
   | 'claude'
   | 'agents-personal'
@@ -858,7 +861,7 @@ function shouldPreserveExistingSkill(
     return true;
   }
   return (
-    existing.source === 'bundled' &&
+    (existing.source === 'bundled' || existing.source === 'plugin') &&
     candidate.source === 'workspace' &&
     isMirroredAgentWorkspaceSkillDir(candidate.baseDir)
   );
@@ -912,7 +915,7 @@ function parseSkillManifestForDiscovery(
     logger.warn(
       {
         path: skillFile,
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       },
       'Ignoring invalid skill manifest frontmatter',
     );
@@ -1469,17 +1472,6 @@ export function resolveSkillInvocationForTurn(params: {
   };
 }
 
-function parseToolExecutionArguments(
-  raw: string,
-): Record<string, unknown> | null {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 function collectStringLeaves(value: unknown, out: string[]): void {
   if (typeof value === 'string') {
     out.push(value);
@@ -1499,7 +1491,7 @@ const TOOL_REFERENCE_TOKEN_RE = /[A-Za-z0-9_.~/-]+(?:\/[A-Za-z0-9_.~/-]+)+/g;
 
 function extractToolReferenceTokens(execution: ToolExecution): string[] {
   const rawValues: string[] = [];
-  const parsedArgs = parseToolExecutionArguments(execution.arguments || '{}');
+  const parsedArgs = parseJsonObject(execution.arguments);
   if (parsedArgs) collectStringLeaves(parsedArgs, rawValues);
   if (execution.arguments) rawValues.push(execution.arguments);
 
@@ -1809,6 +1801,13 @@ function collectResolvedSkillCandidates(): SkillCandidate[] {
   const bundledSkills = bundledSkillsDir
     ? scanSkillsDir(bundledSkillsDir, 'bundled')
     : [];
+  // Discovery lists configured plugins first; merging is last-wins, so
+  // reverse it for a configured plugin to win a skill-name tie.
+  const pluginSkills = discoverEnabledPlugins()
+    .reverse()
+    .flatMap((plugin) =>
+      scanSkillsDir(path.join(plugin.dir, 'skills'), 'plugin'),
+    );
   const codexSkills = codexDirs.flatMap((dir) => scanSkillsDir(dir, 'codex'));
   const claudeSkills = scanSkillsDir(claudeSkillsDir, 'claude');
   const agentsPersonalSkills = scanSkillsDir(
@@ -1836,6 +1835,7 @@ function collectResolvedSkillCandidates(): SkillCandidate[] {
 
   mergeSkills(extraSkills);
   mergeSkills(bundledSkills);
+  mergeSkills(pluginSkills);
   mergeSkills(managedCommunitySkills);
   mergeSkills(codexSkills);
   mergeSkills(claudeSkills);
@@ -1893,6 +1893,11 @@ export function unblockGuardedSkill(
     );
   }
 
+  if (blockedSkill.source === 'plugin') {
+    throw new SkillGuardUnblockInputError(
+      `Skill "${blockedSkill.name}" ships with a plugin and cannot be unblocked. To review and use it, copy it without its .import-source.json into ${resolveManagedCommunitySkillsDir()}, which overrides plugin skills, and unblock that copy.`,
+    );
+  }
   const markerPath = path.join(blockedSkill.baseDir, IMPORT_SOURCE_MARKER);
   const marker = readImportSourceMarker(blockedSkill.baseDir);
   if (typeof marker.kind !== 'string') {
@@ -1933,7 +1938,9 @@ function partitionGuardedSkillCandidates(
   const blocked: BlockedSkillCatalogEntry[] = [];
 
   for (const skill of skills) {
-    if (wasGuardSkippedAtImport(skill.baseDir)) {
+    // A plugin ships its skill dirs, so a marker there is the plugin's claim,
+    // not an operator's unblock.
+    if (skill.source !== 'plugin' && wasGuardSkippedAtImport(skill.baseDir)) {
       allowed.push(skill);
       continue;
     }
@@ -2102,7 +2109,7 @@ export function loadSkillCatalogs(): {
 
 /**
  * Load all skills with precedence:
- * extra < bundled < community < codex < claude < agents-personal < agents-project < workspace.
+ * extra < bundled < plugin < community < codex < claude < agents-personal < agents-project < workspace.
  * Any non-workspace skill selected by precedence is mirrored into workspace so
  * the container can read it via /workspace/... paths.
  */

@@ -1,4 +1,5 @@
 import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { readServerSentEvents } from '@hybridclaw/shared/provider-wire/server-sent-events';
 import type { AgentConfig, AgentProxyConfig } from '../agents/agent-types.js';
 import { logger } from '../logger.js';
@@ -309,10 +310,7 @@ function logProxyFailure(params: {
       upstreamHost: params.upstreamHost,
       status,
       code,
-      error:
-        params.error instanceof Error
-          ? params.error.message
-          : String(params.error),
+      error: errorMessage(params.error),
     },
     'HybridAI proxy agent request failed',
   );

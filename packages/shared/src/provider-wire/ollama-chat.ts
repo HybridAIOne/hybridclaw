@@ -8,8 +8,9 @@
  * handling stay with each caller's transport.
  */
 import type { ChatMessage } from '@hybridclaw/contracts/agent-io';
+import { normalizeBaseUrl } from '../base-url.ts';
+import { parseJsonObject } from '../json.ts';
 import { chatContentText } from '../message-text.ts';
-import { isRecord } from '../primitive-values.ts';
 import { stripProviderPrefix } from './model-names.ts';
 
 export interface OllamaChatMessage {
@@ -38,10 +39,7 @@ export interface OllamaChatRequestParams {
 }
 
 export function normalizeOllamaBaseUrl(baseUrl: string): string {
-  return String(baseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '')
-    .replace(/\/v1$/i, '');
+  return normalizeBaseUrl(String(baseUrl || '')).replace(/\/v1$/i, '');
 }
 
 function extractDataUriImagePayload(url: string): string | null {
@@ -49,17 +47,6 @@ function extractDataUriImagePayload(url: string): string | null {
     /^data:[^;]+;base64,([A-Za-z0-9+/=]+)$/i,
   );
   return match?.[1] || null;
-}
-
-function convertToolCallArguments(
-  rawArguments: string,
-): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(rawArguments) as unknown;
-    return isRecord(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
 }
 
 function convertOllamaMessage(
@@ -88,7 +75,7 @@ function convertOllamaMessage(
     converted.tool_calls = message.tool_calls.map((toolCall) => ({
       function: {
         name: toolCall.function.name,
-        arguments: convertToolCallArguments(toolCall.function.arguments),
+        arguments: parseJsonObject(toolCall.function.arguments) ?? {},
       },
     }));
   }

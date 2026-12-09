@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { logger } from '../logger.js';
 import type { ContainerOutput } from '../types/container.js';
 import type { DelegationSideEffect } from '../types/side-effects.js';
@@ -5,10 +6,6 @@ import type { DelegationSideEffect } from '../types/side-effects.js';
 interface SideEffectHandlers {
   onDelegation?: (effect: DelegationSideEffect) => void;
   onError?: (message: string) => void;
-}
-
-function describeSideEffectError(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 export function formatSideEffectNotice(notices: string[]): string | null {
@@ -53,7 +50,7 @@ export function processSideEffects(
     } catch (err) {
       logger.error({ effect, err }, 'Failed to process delegation side-effect');
       handlers.onError?.(
-        `Delegation could not be started: ${describeSideEffectError(err)}`,
+        `Delegation could not be started: ${errorMessage(err)}`,
       );
     }
   }

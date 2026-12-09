@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { appendAuditEvent, createAuditRunId } from '../audit/audit-trail.js';
 import type { SkillConfigChannelKind } from '../channels/channel.js';
 import {
@@ -232,9 +233,7 @@ function parseSkillPackageSnapshotFile(
   try {
     assertSafeRelativePath(filePath);
   } catch (err) {
-    throw new Error(
-      `${label} has invalid path: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new Error(`${label} has invalid path: ${errorMessage(err)}`);
   }
 
   const mode = value.mode;
@@ -479,17 +478,28 @@ function assertInstalledSkillForUpgrade(manifest: SkillManifest): void {
   }
 }
 
-function resolveSkillPackageTarget(
-  nameOrId: string,
-  catalog?: SkillCatalogEntry[],
-): {
+type SkillPackageTarget = {
   name: string;
   skillDir: string;
   manifestPath: string;
   manifest: SkillManifest | null;
   source: SkillCatalogEntry['source'] | 'installed';
   installed: RuntimeInstalledSkillManifest | null;
-} {
+};
+
+function resolveSkillPackageTarget(
+  nameOrId: string,
+  catalog?: SkillCatalogEntry[],
+): SkillPackageTarget {
+  const target = findSkillPackageTarget(nameOrId, catalog);
+  if (!target) throw new Error(`Unknown skill package: ${nameOrId}`);
+  return target;
+}
+
+function findSkillPackageTarget(
+  nameOrId: string,
+  catalog?: SkillCatalogEntry[],
+): SkillPackageTarget | null {
   const catalogSkill = findCatalogSkillByNameOrId(nameOrId, catalog);
   if (catalogSkill) {
     const installed = catalogSkill.manifest
@@ -527,7 +537,7 @@ function resolveSkillPackageTarget(
     };
   }
 
-  throw new Error(`Unknown skill package: ${nameOrId}`);
+  return null;
 }
 
 type SkillPackageInstallCommand = 'install' | 'upgrade';
@@ -666,12 +676,22 @@ export function setSkillPackagesEnabled(params: {
   enabled: boolean;
   channelKind?: SkillConfigChannelKind;
   actor?: string;
+  /** Leave out names no skill answers to, with a warning, instead of failing. */
+  skipUnknown?: boolean;
 }): SkillPackageStatusResult[] {
   const action = params.enabled ? 'enable' : 'disable';
   const catalog = loadSkillCatalog();
-  const targets = params.skillNames.map((name) =>
-    resolveSkillPackageTarget(name, catalog),
-  );
+  const targets: SkillPackageTarget[] = [];
+  const unknown: string[] = [];
+  for (const name of params.skillNames) {
+    const target = findSkillPackageTarget(name, catalog);
+    if (target) targets.push(target);
+    else if (params.skipUnknown) unknown.push(name);
+    else throw new Error(`Unknown skill package: ${name}`);
+  }
+  if (unknown.length > 0) {
+    logger.warn({ skills: unknown }, `Cannot ${action} unknown skill packages`);
+  }
   for (const target of targets) {
     if (
       !params.channelKind &&

@@ -1702,7 +1702,7 @@ function clearGenericProviderCredentials(
 }
 
 function normalizeHybridAIBaseUrl(rawBaseUrl: string): string {
-  const trimmed = rawBaseUrl.trim().replace(/\/+$/g, '');
+  const trimmed = normalizeBaseUrl(rawBaseUrl);
   if (!trimmed) return 'https://hybridai.one';
   let parsed: URL;
   try {
@@ -1928,7 +1928,7 @@ function normalizeLocalBaseUrl(
   backend: LocalBackendType,
   rawBaseUrl: string,
 ): string {
-  const trimmed = rawBaseUrl.trim().replace(/\/+$/g, '');
+  const trimmed = normalizeBaseUrl(rawBaseUrl);
   if (!trimmed) return DEFAULT_RUNTIME_CONFIG.local.backends[backend].baseUrl;
   if (backend === 'ollama') {
     return trimmed.replace(/\/v1$/i, '');

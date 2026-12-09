@@ -10,12 +10,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { OrderReviewSchema } from '@hybridclaw/contracts/agent-io';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
 import {
   assertBrowserNavigationUrl,
   browserPrivateNetworkAllowed,
 } from '@hybridclaw/shared/browser-navigation';
 import { BROWSER_PROFILE_CHROMIUM_ARGS } from '@hybridclaw/shared/browser-profile';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { asRecord } from '@hybridclaw/shared/primitive-values';
 import { sleep } from '@hybridclaw/shared/sleep';
 import {
@@ -613,7 +615,7 @@ async function waitForProcessExit(
   const deadline = Date.now() + Math.max(0, timeoutMs);
   while (Date.now() < deadline) {
     if (!isProcessRunning(pid)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await sleep(50);
   }
   return !isProcessRunning(pid);
 }
@@ -1098,7 +1100,7 @@ function createTempScreenshotPath(prefix: string): string {
 }
 
 function resolveGatewayInteractiveEscalationUrl(): string | null {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   return base ? `${base}/api/interactive-escalations` : null;
 }
 
@@ -1160,7 +1162,7 @@ async function postToGateway(
   pathname: string,
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const base = gatewayBaseUrl.replace(/\/+$/, '');
+  const base = normalizeBaseUrl(gatewayBaseUrl);
   if (!base) throw new Error('gatewayBaseUrl is not configured.');
   const url = `${base}${pathname}`;
   const headers: Record<string, string> = {
@@ -2308,7 +2310,7 @@ async function callGatewayManagedBrowser(
     );
   }
   const response = await fetch(
-    `${gatewayBaseUrl.replace(/\/+$/u, '')}/api/browser/tool`,
+    `${normalizeBaseUrl(gatewayBaseUrl)}/api/browser/tool`,
     {
       method: 'POST',
       headers: {
@@ -2824,7 +2826,7 @@ async function runBrowserTool(
               timeoutMs: 15_000,
             }),
           gateway: postToGateway,
-          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+          sleep,
           now: Date.now,
         }),
       );
@@ -3747,7 +3749,7 @@ async function runBrowserTool(
     }
   } catch (err) {
     if (err instanceof IncompleteVisionAnalysisError) return err.output;
-    return failure(err instanceof Error ? err.message : String(err));
+    return failure(errorMessage(err));
   }
 }
 

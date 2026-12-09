@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type { GatewayHistorySummary } from './gateway/gateway-types.js';
 
 export async function fetchTuiRemoteExitSummary(params: {
@@ -15,7 +16,7 @@ export async function fetchTuiRemoteExitSummary(params: {
   } catch (error) {
     return {
       summary: null,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     };
   }
 }

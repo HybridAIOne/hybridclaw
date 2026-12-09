@@ -9,9 +9,9 @@
  * their concern.
  */
 import path from 'node:path';
+import { loadPluginManifest, MANIFEST_FILE_NAME } from './plugin-discovery.js';
 import { listBundledInstallablePlugins } from './plugin-install.js';
 import type { PluginManager } from './plugin-manager.js';
-import { loadPluginManifest, MANIFEST_FILE_NAME } from './plugin-manager.js';
 import type { PluginManifest } from './plugin-types.js';
 
 export interface UnloadedPluginCommandOwner {

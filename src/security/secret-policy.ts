@@ -7,6 +7,7 @@
  * `assertSecretResolveAllowed` in the gateway enforces the decision.
  */
 import fs from 'node:fs';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { globToRegExp } from '@hybridclaw/shared/policy-glob';
 import YAML from 'yaml';
 import { matchesNetworkHostPattern } from '../policy/network-policy.js';
@@ -134,7 +135,7 @@ function readPolicyDocument(policyPath: string): Record<string, unknown> {
   try {
     parsed = YAML.parse(raw) as unknown;
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     throw new Error(`Failed to parse policy file ${policyPath}: ${message}`);
   }
   if (!parsed) return {};
@@ -169,7 +170,7 @@ export function readWorkspaceSecretPolicyState(
   try {
     state = readSecretPolicyStateFromDocument(document);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     throw new Error(`Invalid secret policy in ${policyPath}: ${message}`);
   }
   secretPolicyStateCache.set(policyPath, {

@@ -100,7 +100,7 @@ const MEDIA_SIGNATURES: readonly Buffer[] = [
   Buffer.from('wOF2'),
 ];
 
-function pathWithin(root: string, target: string): boolean {
+export function pathWithin(root: string, target: string): boolean {
   const rel = path.relative(root, target);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }

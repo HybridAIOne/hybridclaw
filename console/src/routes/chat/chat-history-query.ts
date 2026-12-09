@@ -206,6 +206,7 @@ export function buildChatHistoryUiData(
       role: msg.approval ? 'approval' : msg.role,
       content: msg.content,
       rawContent: msg.content,
+      errorDetails: msg.errorDetails,
       sessionId: resolvedSessionId,
       messageId: msg.id ?? null,
       media: [],

@@ -103,7 +103,9 @@ Each key behaves like its CLI command: `set` like `config set`,
 and other disabled tools and skills are kept. An invalid seed or an unknown
 config key stops the gateway from starting. Plugin tools register after the
 seed, so a `disabledTools` name that is not a built-in tool is written as given
-and logged as a warning.
+and logged as a warning. Skills are disabled after the seed's `plugins` are
+installed, so `disabledSkills` can name a skill a seeded plugin ships; a name
+no skill answers to is skipped with a warning.
 
 `pluginConfig` optionally maps installed plugin IDs to configuration objects.
 It merges the supplied top-level settings after installation and before plugins

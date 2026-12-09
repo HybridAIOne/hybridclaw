@@ -1,19 +1,14 @@
+import {
+  isWhatsAppJid,
+  stripWhatsAppPrefix,
+} from '@hybridclaw/shared/whatsapp-jid';
 import { normalizePhoneNumber as normalizeE164PhoneNumber } from '../../utils/phone-number.js';
 
-const WHATSAPP_PREFIX_RE = /^whatsapp:/i;
-const WHATSAPP_USER_JID_RE =
-  /^(\d+)(?::\d+)?@(s\.whatsapp\.net|lid|hosted|hosted\.lid)$/i;
+export { isWhatsAppJid };
+
 const WHATSAPP_PHONE_USER_JID_RE =
   /^(\d+)(?::\d+)?@(s\.whatsapp\.net|hosted)$/i;
 const WHATSAPP_LID_USER_JID_RE = /^(\d+)(?::\d+)?@(lid|hosted\.lid)$/i;
-const WHATSAPP_GROUP_JID_RE = /^[0-9]+(?:-[0-9]+)*@g\.us$/i;
-
-function stripWhatsAppPrefix(value: string): string {
-  return String(value || '')
-    .trim()
-    .replace(WHATSAPP_PREFIX_RE, '')
-    .trim();
-}
 
 export function normalizePhoneNumber(raw: string): string | null {
   return normalizeE164PhoneNumber(stripWhatsAppPrefix(raw));
@@ -38,14 +33,6 @@ export function canonicalizeWhatsAppUserJid(jid: string): string | null {
   }
 
   return null;
-}
-
-export function isWhatsAppJid(channelId: string): boolean {
-  const candidate = stripWhatsAppPrefix(channelId);
-  return (
-    WHATSAPP_USER_JID_RE.test(candidate) ||
-    WHATSAPP_GROUP_JID_RE.test(candidate)
-  );
 }
 
 /** A message-tool target (JID, `whatsapp:` prefix, or phone number) as a JID. */

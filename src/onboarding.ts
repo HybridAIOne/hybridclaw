@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   getAnthropicAuthStatus,
   isAnthropicAuthReadyForMethod,
@@ -54,6 +55,7 @@ import {
   resolveTuiCommandLabel,
   shouldPrintTuiStartHint,
 } from './onboarding-tui-hint.js';
+import { discoverEnabledPlugins } from './plugins/plugin-discovery.js';
 import {
   isCodexModel,
   resolveModelProvider,
@@ -553,6 +555,10 @@ function resolveSpeechToTextOnboardingProvider(): SpeechToTextProvider | null {
   ) {
     return null;
   }
+  // The speech skills and `audio_transcribe` ship with media-tools.
+  if (!discoverEnabledPlugins(config).some((p) => p.id === 'media-tools')) {
+    return null;
+  }
   return provider;
 }
 
@@ -951,9 +957,7 @@ async function runHybridAIOnboarding(params: {
       await runHybridAIApiKeyOnboarding(params);
       return;
     }
-    printWarn(
-      `Sign-in failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    printWarn(`Sign-in failed: ${errorMessage(err)}`);
     const retry = await promptYesNo(rl, 'Try signing in again?', true);
     if (retry) {
       await runHybridAIOnboarding(params);
@@ -1532,7 +1536,7 @@ async function maybeOfferAgentHomeMigrations(
       console.log();
     } catch (error) {
       printWarn(
-        `${agentSourceLabel(sourceKind)} import failed: ${error instanceof Error ? error.message : String(error)}`,
+        `${agentSourceLabel(sourceKind)} import failed: ${errorMessage(error)}`,
       );
     }
   }
@@ -1657,7 +1661,7 @@ export async function ensureRuntimeCredentials(
           throw new Error(
             `Failed to persist trust acceptance. ` +
               `Check that ${DEFAULT_RUNTIME_HOME_DIR} is writable. ` +
-              `Cause: ${err instanceof Error ? err.message : String(err)}`,
+              `Cause: ${errorMessage(err)}`,
           );
         }
         securityAccepted = true;

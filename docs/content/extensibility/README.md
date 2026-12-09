@@ -72,8 +72,8 @@ themselves — they guide the model on _how_ to use existing tools.
 - Effectiveness depends on model instruction-following
 
 **Skill sources** (in precedence order):
-`extra` < `bundled` < `codex` < `claude` < `agents-personal` <
-`agents-project` < `workspace`
+`extra` < `bundled` < `plugin` < `community` < `codex` < `claude` <
+`agents-personal` < `agents-project` < `workspace`
 
 ## Plugins (Gateway Runtime)
 

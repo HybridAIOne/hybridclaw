@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readNullableString as normalizePackageSpec } from '@hybridclaw/shared/primitive-values';
 import { hasExecutableCommand } from '../utils/executables.js';
-import { normalizeNullableTrimmedString as normalizePackageSpec } from '../utils/normalized-strings.js';
 import type {
   PluginExternalDependency,
   PluginManifest,

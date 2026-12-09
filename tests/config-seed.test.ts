@@ -136,6 +136,49 @@ describe('config seed', () => {
     expect(getRuntimeConfig().tools.disabled).toContain('plugin_tool');
   });
 
+  it('disables a skill that a seeded plugin ships', async () => {
+    const pluginSource = writeDemoPlugin();
+    fs.mkdirSync(path.join(pluginSource, 'skills', 'demo-skill'), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(pluginSource, 'skills', 'demo-skill', 'SKILL.md'),
+      '---\nname: demo-skill\ndescription: Demo plugin skill\n---\n\nBody.\n',
+    );
+    vi.stubEnv(
+      'HYBRIDCLAW_CONFIG_SEED',
+      JSON.stringify({ disabledSkills: ['demo-skill'], plugins: [pluginSource] }),
+    );
+    const {
+      applyConfigSeedFromEnv,
+      getRuntimeConfig,
+      getRuntimeSkillScopeDisabledNames,
+    } = await importSeed();
+
+    await applyConfigSeedFromEnv();
+
+    expect(getRuntimeSkillScopeDisabledNames(getRuntimeConfig())).toContain(
+      'demo-skill',
+    );
+  });
+
+  it('skips a skill no skill or plugin ships and disables the rest', async () => {
+    const {
+      applyConfigSeed,
+      getRuntimeConfig,
+      getRuntimeSkillScopeDisabledNames,
+    } = await importSeed();
+
+    await applyConfigSeed({
+      ...NO_OP_SEED,
+      disabledSkills: ['no-such-skill', 'search.web'],
+    });
+
+    const disabled = getRuntimeSkillScopeDisabledNames(getRuntimeConfig());
+    expect(disabled).toContain('search.web');
+    expect(disabled).not.toContain('no-such-skill');
+  });
+
   it('reads the seed from the environment', async () => {
     vi.stubEnv('HYBRIDCLAW_CONFIG_SEED', JSON.stringify(CLOUD_SEED));
     const { applyConfigSeedFromEnv, getRuntimeConfig } = await importSeed();

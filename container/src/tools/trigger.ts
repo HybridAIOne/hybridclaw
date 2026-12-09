@@ -6,6 +6,8 @@
  * NOT `cron`: cron acts at a time; a trigger acts when mail, a Slack message
  * or a webhook call arrives.
  */
+
+import { readString } from '@hybridclaw/shared/primitive-values';
 import type { ToolDefinition } from '../types.js';
 import { type GatewayToolTarget, postGatewayTool } from './gateway-tool.js';
 
@@ -78,7 +80,7 @@ export async function runTriggerTool(
 ): Promise<{ ok: boolean; text: string }> {
   const body = { ...args };
   if (body.action === 'add' && body.on === 'mail') {
-    const cron = typeof body.cron === 'string' ? body.cron.trim() : '';
+    const cron = readString(body.cron);
     body.cron = cron.toLowerCase() === 'none' ? '' : cron || DEFAULT_MAIL_LOOK;
     if (body.cron && !body.tz && defaults.tz) body.tz = defaults.tz;
   }

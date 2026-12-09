@@ -6,6 +6,7 @@
  */
 
 import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   type Context,
   context,
@@ -140,7 +141,7 @@ export async function withSpan<T>(
       } catch (err) {
         span.setStatus({
           code: SpanStatusCode.ERROR,
-          message: err instanceof Error ? err.message : String(err),
+          message: errorMessage(err),
         });
         span.recordException(
           err instanceof Error ? err : new Error(String(err)),
@@ -179,7 +180,7 @@ export function withSpanSync<T>(
       } catch (err) {
         span.setStatus({
           code: SpanStatusCode.ERROR,
-          message: err instanceof Error ? err.message : String(err),
+          message: errorMessage(err),
         });
         span.recordException(
           err instanceof Error ? err : new Error(String(err)),

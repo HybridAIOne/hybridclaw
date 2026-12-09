@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { SYSTEM_CAPABILITIES } from '../channels/channel.js';
 import { resolveChannelTargetKind } from '../channels/channel-descriptors.js';
 import { registerChannel } from '../channels/channel-registry.js';
@@ -288,7 +289,7 @@ function pruneConfigJobMeta(activeJobs: RuntimeSchedulerJob[]): void {
 function resolveConfigJobLabel(
   job: Pick<RuntimeSchedulerJob, 'id' | 'name'>,
 ): string {
-  const candidate = typeof job.name === 'string' ? job.name.trim() : '';
+  const candidate = readString(job.name);
   return candidate || job.id;
 }
 

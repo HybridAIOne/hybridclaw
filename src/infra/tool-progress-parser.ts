@@ -1,3 +1,4 @@
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { normalizeBrowserSignInHost } from '../security/browser-sign-ins.js';
 import type {
   BrowserFrame,
@@ -98,10 +99,6 @@ export function parseBrowserFrameLine(line: string): BrowserFrame | null {
 const SLIDE_SAMPLES_PREFIX = '[slide-samples] ';
 const SLIDE_FORMATS = new Set(['powerpoint', 'google_slides']);
 
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
 export function parseSlideSamplesLine(line: string): SlideSamples | null {
   if (!line.startsWith(SLIDE_SAMPLES_PREFIX)) return null;
   try {
@@ -112,17 +109,17 @@ export function parseSlideSamplesLine(line: string): SlideSamples | null {
     const looks: SlideSamples['looks'] = [];
     for (const raw of parsed.looks) {
       const look = (raw ?? {}) as Record<string, unknown>;
-      const title = text(look.title);
-      const image = text(look.image);
+      const title = readString(look.title);
+      const image = readString(look.image);
       if (!title || !image) return null;
-      const note = text(look.note);
+      const note = readString(look.note);
       looks.push({ title, ...(note ? { note } : {}), image });
     }
     if (looks.length === 0) return null;
     const formats = (Array.isArray(parsed.formats) ? parsed.formats : [])
-      .map(text)
+      .map(readString)
       .filter((format) => SLIDE_FORMATS.has(format));
-    const question = text(parsed.question);
+    const question = readString(parsed.question);
     return {
       ...(question ? { question } : {}),
       looks,

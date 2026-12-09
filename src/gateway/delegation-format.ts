@@ -1,3 +1,4 @@
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { truncateInline } from '@hybridclaw/shared/text';
 import type {
   ArtifactMetadata,
@@ -23,7 +24,7 @@ function parseToolProgressPreviewObject(
 ): Record<string, unknown> | null {
   try {
     const parsed = JSON.parse(preview);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    if (isRecord(parsed)) {
       return parsed as Record<string, unknown>;
     }
   } catch {

@@ -23,8 +23,9 @@ async function startDistillApi(): Promise<void> {
   const { initDatabase } = await import('../src/memory/db.js');
   initDatabase({ quiet: true });
   const { getRuntimeConfig } = await import('../src/config/runtime-config.js');
-  const { getPluginManager, loadPluginManifest } = await import(
-    '../src/plugins/plugin-manager.js'
+  const { getPluginManager } = await import('../src/plugins/plugin-manager.js');
+  const { loadPluginManifest } = await import(
+    '../src/plugins/plugin-discovery.js'
   );
   const { createPluginApi } = await import('../src/plugins/plugin-api.js');
   const { handleGatewayPluginAdminRoute } = await import(

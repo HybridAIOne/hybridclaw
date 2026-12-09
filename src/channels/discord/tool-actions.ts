@@ -1,4 +1,5 @@
 import type { MessageActionRequest } from '@hybridclaw/contracts/message-action';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type {
   AttachmentBuilder,
   Client,
@@ -608,7 +609,7 @@ async function resolveDmChannelForUserId(params: {
       note: `Resolved send target to DM user ${params.userId}.`,
     };
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = errorMessage(err);
     return {
       ok: false,
       error: `Unable to resolve DM target "${params.rawTarget}": ${detail}`,
@@ -678,7 +679,7 @@ async function resolveDmChannelForLookupTarget(params: {
         : {}),
     };
   } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = errorMessage(err);
     return {
       ok: false,
       error: `Resolved user ${resolvedUser.userId} but failed to open DM: ${detail}`,

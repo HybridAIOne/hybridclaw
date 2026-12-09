@@ -9,6 +9,7 @@
  * at it, which is how a later turn learns its scope was deleted.
  */
 import { randomBytes } from 'node:crypto';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { SCOPE_ID_RE } from '@hybridclaw/shared/scope-dirs';
 import { withMemoryDatabase } from '../memory/database.js';
 import { queryAll, queryOne } from '../memory/sqlite.js';
@@ -76,7 +77,7 @@ function toScope(row: ScopeRow): Scope {
 }
 
 export function normalizeScopeName(value: unknown): string {
-  const name = typeof value === 'string' ? value.trim() : '';
+  const name = readString(value);
   if (!name || [...name].length > MAX_NAME_LENGTH) {
     throw new ScopeError(
       'invalid_scope',
