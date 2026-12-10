@@ -111,43 +111,71 @@ test('normal and scoped workspaces retain relative locations and scope-owned ass
 
 test('public data switches govern the prompt, explicit invocation and worker catalog independently', async () => {
   const f = await fixture();
-  for (const name of ['austrian-data', 'european-data']) {
+  for (const [name, region] of [
+    ['austrian-data', 'AT'],
+    ['european-data', 'EU'],
+    ['bahn', 'DE'],
+    ['german-data', 'DE'],
+  ]) {
     const dir = path.join(f.bundledDir, name);
     fs.mkdirSync(dir);
     fs.writeFileSync(
       path.join(dir, 'SKILL.md'),
-      `---\nname: ${name}\ndescription: Public data\n---\n`,
+      `---\nname: ${name}\ndescription: Public data\nmetadata:\n  hybridclaw:\n    tags: ["region:${region}"]\n---\n`,
     );
   }
   const { parseConnectorDirectory } = await import(
     '../src/scopes/scope-connectors.js'
   );
-  for (const at of [false, true]) {
-    for (const eu of [false, true]) {
-      const connectorDirectory = parseConnectorDirectory({
-        connectors: [
-          { id: 'austrian-data', kind: 'tool', connected: at, public_data_region: 'AT' },
-          { id: 'european-data', kind: 'tool', connected: eu, public_data_region: 'EU' },
-          { id: 'notes', kind: 'connector', connected: false, public_data_region: 'AT' },
-        ],
-      });
-      const context = f.buildConversationContext({
-        agentId: 'main',
-        history: [],
-        connectorDirectory,
-        currentUserContent: '/austrian-data',
-      });
-      const names = f.buildEligibleSkillCatalog(context.skills).map((skill) => skill.name);
-      const prompt = context.messages
-        .filter((message) => message.role === 'system')
-        .map((message) => message.content)
-        .join('\n');
-      expect(names.includes('austrian-data')).toBe(at);
-      expect(names.includes('european-data')).toBe(eu);
-      expect(names).toContain('notes');
-      expect(prompt.includes('- european-data [')).toBe(eu);
-      expect(Boolean(context.explicitSkillInvocation)).toBe(at);
-    }
+  const selections = [
+    [],
+    ['AT'],
+    ['DE'],
+    ['EU'],
+    ['AT', 'DE'],
+    ['AT', 'EU'],
+    ['DE', 'EU'],
+    ['AT', 'DE', 'EU'],
+  ];
+  for (const selected of selections) {
+    const connectorDirectory = parseConnectorDirectory({
+      connectors: [
+        ...['AT', 'DE', 'EU'].map((region) => ({
+          id: region,
+          kind: 'tool',
+          connected: selected.includes(region),
+          public_data_region: region,
+        })),
+        {
+          id: 'notes',
+          kind: 'connector',
+          connected: false,
+          public_data_region: 'AT',
+        },
+      ],
+    });
+    const context = f.buildConversationContext({
+      agentId: 'main',
+      history: [],
+      connectorDirectory,
+      currentUserContent: '/bahn',
+    });
+    const names = f
+      .buildEligibleSkillCatalog(context.skills)
+      .map((skill) => skill.name);
+    const prompt = context.messages
+      .filter((m) => m.role === 'system')
+      .map((m) => m.content)
+      .join('\n');
+    expect(names.includes('austrian-data')).toBe(selected.includes('AT'));
+    expect(names.includes('european-data')).toBe(selected.includes('EU'));
+    expect(names.includes('german-data')).toBe(selected.includes('DE'));
+    expect(names.includes('bahn')).toBe(selected.includes('DE'));
+    expect(names).toContain('notes');
+    expect(prompt.includes('- european-data [')).toBe(selected.includes('EU'));
+    expect(Boolean(context.explicitSkillInvocation)).toBe(
+      selected.includes('DE'),
+    );
   }
 });
 

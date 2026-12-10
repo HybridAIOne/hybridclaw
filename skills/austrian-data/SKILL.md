@@ -3,6 +3,7 @@ name: austrian-data
 description: Austrian public data. Vienna markets, tree collection, Fiaker, trees, dog areas, toilets and fountains. AGES bathing water and Austrian Parliament records.
 metadata:
   hybridclaw:
+    tags: ["region:AT"]
     category: research
 ---
 

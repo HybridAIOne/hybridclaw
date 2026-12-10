@@ -152,6 +152,10 @@ report rules, and a prefilled handoff link in three short lines.
 - `metadata.hybridclaw.short_description`, `tags`, `related_skills`, and
   `install` feed operator-facing summaries, related-skill hints, and install
   helpers
+- On bundled skills, a tag such as `region:DE`, `region:AT` or `region:EU`
+  ties chat discovery to the corresponding public data switch on the linked
+  HybridAI account. The same region can cover several skills. Unlinked
+  installs use their own skill settings.
 - `requires.bins`, `requires.env`, `requires.node_modules`, and
   `requires.os` declare runtime prerequisites: executables on `PATH`,
   environment variables, bare Node module specifiers an agent-written script

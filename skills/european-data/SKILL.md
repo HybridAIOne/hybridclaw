@@ -3,6 +3,7 @@ name: european-data
 description: Find EU public tenders (TED), company LEIs and parents (GLEIF), European open datasets, and electricity generation by source.
 metadata:
   hybridclaw:
+    tags: ["region:EU"]
     category: research
 ---
 

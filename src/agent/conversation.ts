@@ -410,11 +410,10 @@ export function buildConversationContext(params: {
     agentId,
     explicit: allowedTools,
   });
-  // HAI's region entry IDs are the names of their bundled skill cards.
-  const disabledRegions = new Set(
+  const disabledRegionTags = new Set(
     params.connectorDirectory
       ?.filter((entry) => entry.publicDataRegion && !entry.connected)
-      .map((entry) => entry.id),
+      .map((entry) => `region:${entry.publicDataRegion}`),
   );
   const skills = loadSkills(
     agentId,
@@ -422,7 +421,11 @@ export function buildConversationContext(params: {
     params.workspaceDir,
   )
     .filter(
-      (skill) => skill.source !== 'bundled' || !disabledRegions.has(skill.name),
+      (skill) =>
+        skill.source !== 'bundled' ||
+        !skill.metadata.hybridclaw.tags.some((tag) =>
+          disabledRegionTags.has(tag),
+        ),
     )
     .map((skill) =>
       runtimeInfo?.skillWorkspacePath

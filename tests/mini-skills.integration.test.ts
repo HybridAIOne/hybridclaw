@@ -69,6 +69,7 @@ test('bundled Booking workflow reaches the mobile prompt and worker catalog inli
 test.each([
   ['european-data', 'tenders', 'hybridai__ted_search'],
   ['austrian-data', 'Vienna', 'hybridai__vienna_places'],
+  ['german-data', 'billiger.de', 'hybridai__billiger__billiger_search'],
 ])('Hy discovers %s by task and loads its instructions on demand', async (name, query, tool) => {
   const runtime = await loadIsolatedSkillsRuntime(makeTempDir());
   const file = path.join(runtime.bundledDir, name, 'SKILL.md');
