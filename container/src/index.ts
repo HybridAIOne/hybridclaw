@@ -1224,6 +1224,7 @@ async function processRequestInner(
           (name) =>
             mcpClientManager?.getToolBehavior(name)?.parallelSafe === true,
           toolLimit,
+          mcpClientManager?.getServerDeferredToolNames(),
         ) ?? undefined)
       : undefined;
   const tools =

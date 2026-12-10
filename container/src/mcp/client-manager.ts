@@ -331,6 +331,16 @@ export class McpClientManager {
     );
   }
 
+  getServerDeferredToolNames(): Set<string> {
+    return new Set(
+      Array.from(this.clients.values()).flatMap((handle) =>
+        handle.tools
+          .filter((tool) => tool.deferLoading)
+          .map((tool) => tool.name),
+      ),
+    );
+  }
+
   /**
    * Tools of `requestTools` to load only when needed: those their server
    * marks, and each unmarked tool from the one that takes its server's
