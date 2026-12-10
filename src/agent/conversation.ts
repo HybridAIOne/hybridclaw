@@ -29,6 +29,7 @@ import {
   getUserReactionsSinceLastMessage,
 } from '../memory/db.js';
 import { renderPreferences } from '../preferences/preferences.js';
+import type { ConnectorDirectoryEntry } from '../scopes/scope-connectors.js';
 import { resolveHistoryBudgetTokens } from '../session/context-budget.js';
 import {
   buildSessionContextPrompt,
@@ -381,7 +382,7 @@ export function buildConversationContext(params: {
   runtimeInfo?: PromptRuntimeInfo;
   allowedTools?: string[];
   blockedTools?: string[];
-  mailConnectors?: PromptHookContext['mailConnectors'];
+  connectorDirectory?: readonly ConnectorDirectoryEntry[] | null;
   currentUserContent?: ChatMessage['content'];
 }): ConversationContext {
   const {
@@ -409,21 +410,31 @@ export function buildConversationContext(params: {
     agentId,
     explicit: allowedTools,
   });
+  // HAI's region entry IDs are the names of their bundled skill cards.
+  const disabledRegions = new Set(
+    params.connectorDirectory
+      ?.filter((entry) => entry.publicDataRegion && !entry.connected)
+      .map((entry) => entry.id),
+  );
   const skills = loadSkills(
     agentId,
     normalizeSkillConfigChannelKind(runtimeInfo?.channel?.kind),
     params.workspaceDir,
-  ).map((skill) =>
-    runtimeInfo?.skillWorkspacePath
-      ? {
-          ...skill,
-          location: path.resolve(
-            runtimeInfo.skillWorkspacePath,
-            skill.location,
-          ),
-        }
-      : skill,
-  );
+  )
+    .filter(
+      (skill) => skill.source !== 'bundled' || !disabledRegions.has(skill.name),
+    )
+    .map((skill) =>
+      runtimeInfo?.skillWorkspacePath
+        ? {
+            ...skill,
+            location: path.resolve(
+              runtimeInfo.skillWorkspacePath,
+              skill.location,
+            ),
+          }
+        : skill,
+    );
   const previousUserContent = resolvePreviousUserContent(history);
   const explicitSkillInvocation =
     typeof currentUserContent === 'string' && currentUserContent.trim()
@@ -454,7 +465,7 @@ export function buildConversationContext(params: {
     runtimeInfo,
     allowedTools: mergedAllowedTools,
     blockedTools: mergedBlockedTools,
-    mailConnectors: params.mailConnectors,
+    mailConnectors: params.connectorDirectory,
   };
   const systemPromptBlocks = buildSystemPromptBlocksFromHooks(hookContext);
   const todoToolOffered =

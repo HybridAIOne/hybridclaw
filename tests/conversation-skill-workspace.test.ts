@@ -109,6 +109,48 @@ test('normal and scoped workspaces retain relative locations and scope-owned ass
   }
 });
 
+test('public data switches govern the prompt, explicit invocation and worker catalog independently', async () => {
+  const f = await fixture();
+  for (const name of ['austrian-data', 'european-data']) {
+    const dir = path.join(f.bundledDir, name);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(
+      path.join(dir, 'SKILL.md'),
+      `---\nname: ${name}\ndescription: Public data\n---\n`,
+    );
+  }
+  const { parseConnectorDirectory } = await import(
+    '../src/scopes/scope-connectors.js'
+  );
+  for (const at of [false, true]) {
+    for (const eu of [false, true]) {
+      const connectorDirectory = parseConnectorDirectory({
+        connectors: [
+          { id: 'austrian-data', kind: 'tool', connected: at, public_data_region: 'AT' },
+          { id: 'european-data', kind: 'tool', connected: eu, public_data_region: 'EU' },
+          { id: 'notes', kind: 'connector', connected: false, public_data_region: 'AT' },
+        ],
+      });
+      const context = f.buildConversationContext({
+        agentId: 'main',
+        history: [],
+        connectorDirectory,
+        currentUserContent: '/austrian-data',
+      });
+      const names = f.buildEligibleSkillCatalog(context.skills).map((skill) => skill.name);
+      const prompt = context.messages
+        .filter((message) => message.role === 'system')
+        .map((message) => message.content)
+        .join('\n');
+      expect(names.includes('austrian-data')).toBe(at);
+      expect(names.includes('european-data')).toBe(eu);
+      expect(names).toContain('notes');
+      expect(prompt.includes('- european-data [')).toBe(eu);
+      expect(Boolean(context.explicitSkillInvocation)).toBe(at);
+    }
+  }
+});
+
 test('separate-workspace metadata preserves channel eligibility', async () => {
   const f = await fixture();
   const file = path.join(f.bundledDir, 'notes', 'SKILL.md');
