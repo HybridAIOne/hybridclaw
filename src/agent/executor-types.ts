@@ -63,6 +63,8 @@ export interface ExecutorRequest
   channelId?: string;
   /** The app that sent the turn, for request correlation. */
   client?: PromptClient;
+  /** The client draws MCP Apps; see `ContainerInput.mcpApps`. */
+  mcpApps?: boolean;
   /** The browser this run drives; the configured provider when unset. */
   browserProvider?: RuntimeBrowserProviderKind;
   ralphMaxIterations?: number | null;

@@ -13,6 +13,10 @@ import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
 import { RELATIONSHIP_MEMORY_PATH } from '../types/relationship-memory.js';
 
 export const NOTES_PATH = '/api/notes';
+/** A view in a reply asks its MCP server; see `gateway/mcp-app-routes.ts`. */
+export const MCP_APP_REQUEST_PATH = '/api/mcp-apps/request';
+/** The empty sandboxed page a web client loads a view into; needs no sign-in. */
+export const MCP_APP_FRAME_PATH = '/api/mcp-apps/frame';
 export const NOTES_RUNTIME_PATH = '/api/notes/runtime';
 
 export const SYSTEM_FILES_PATH = '/api/system/files';
@@ -601,6 +605,13 @@ export function resolveAdminRbacAction(
   }
   if (pathname === '/api/artifact' && method === 'GET') {
     return 'artifacts.read';
+  }
+  // A view shown in a reply reads through its own MCP server, as the agent the
+  // caller chats with may; the route lets a view call read-only tools only.
+  // No new action, so paired phones draw views without pairing again (agent
+  // call, 2026-12-10, pending owner review).
+  if (pathname === MCP_APP_REQUEST_PATH && method === 'POST') {
+    return 'chat.send';
   }
   // 2026-10-03 (product owner): a client that may open the lists replies link
   // to may also tick their items. The route flips only a `[ ]`/`[x]` mark in

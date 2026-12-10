@@ -5,6 +5,7 @@
  */
 
 import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
+import { MCP_APP_VIEWS_HEADER } from '@hybridclaw/shared/mcp-apps';
 import { HYBRIDAI_MCP_SERVER_NAME } from '@hybridclaw/shared/mcp-server-config';
 import { getHybridAIApiKey } from '../auth/hybridai-auth.js';
 import {
@@ -63,6 +64,7 @@ export function withAutoHybridAIConnectorsMcpServer(
 
   const headers = { ...(existing?.headers || {}) };
   headers.Authorization = `Bearer ${apiKey}`;
+  headers[MCP_APP_VIEWS_HEADER] = 'marked';
 
   return {
     ...servers,

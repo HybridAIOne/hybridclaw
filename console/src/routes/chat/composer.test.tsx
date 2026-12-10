@@ -17,7 +17,7 @@ import type {
 import { HttpResponseError } from '../../api/client';
 import { clearAgentAvatarUrlCacheForTest } from './agent-avatar-url';
 import css from './chat-page.module.css';
-import { Composer } from './composer';
+import { Composer, type ComposerHandle } from './composer';
 
 const fetchChatCommandsMock =
   vi.fn<(token: string, query?: string) => Promise<ChatCommandsResponse>>();
@@ -644,6 +644,53 @@ describe('Composer', () => {
       'first line\nsecond line\nthird line',
       [],
     );
+  });
+
+  it('takes offered text only into an empty field, and leaves the focus where it is', () => {
+    const ref = { current: null as ComposerHandle | null };
+    renderComposer({ ref });
+    const textarea = getTextarea();
+    textarea.blur();
+
+    let taken = false;
+    act(() => {
+      taken = ref.current?.offer('Show next week') ?? false;
+    });
+    expect(taken).toBe(true);
+    expect(textarea.value).toBe('Show next week');
+    expect(document.activeElement).not.toBe(textarea);
+
+    act(() => {
+      taken = ref.current?.offer('Delete everything') ?? false;
+    });
+    expect(taken).toBe(false);
+    expect(textarea.value).toBe('Show next week');
+  });
+
+  it('does not take offered text next to a file the user attached', async () => {
+    const ref = { current: null as ComposerHandle | null };
+    const { container } = renderComposer({
+      ref,
+      onUploadFiles: vi.fn(async () => [
+        {
+          filename: 'plan.pdf',
+          path: '/uploads/plan.pdf',
+          mimeType: 'application/pdf',
+        },
+      ]),
+    });
+    fireEvent.change(
+      container.querySelector('input[type="file"]') as HTMLInputElement,
+      { target: { files: [new File(['plan'], 'plan.pdf')] } },
+    );
+    await screen.findByText('plan.pdf');
+
+    let taken = true;
+    act(() => {
+      taken = ref.current?.offer('Book the 9 am train') ?? false;
+    });
+    expect(taken).toBe(false);
+    expect(getTextarea().value).toBe('');
   });
 
   describe('slash command suggestion panel', () => {

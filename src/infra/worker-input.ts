@@ -160,6 +160,7 @@ export function buildWorkerInput(
     }),
     channelId,
     client: params.client,
+    mcpApps: params.mcpApps,
     configuredDiscordChannels: collectConfiguredDiscordChannelIds(channelId),
     activeMessageChannels: collectActiveMessageToolChannelKinds(),
     emailSender: resolveEmailSenderAddress(agentId),

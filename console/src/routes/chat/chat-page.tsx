@@ -82,7 +82,7 @@ import { ChatHistoryViewport } from './chat-history-viewport';
 import css from './chat-page.module.css';
 import { ChatSidebarPanel, ChatSidebarProvider } from './chat-sidebar';
 import type { ChatUiMessage } from './chat-ui-message';
-import { Composer } from './composer';
+import { Composer, type ComposerHandle } from './composer';
 import { ContextRing } from './context-ring';
 import { reviewedEmailInstruction } from './email-draft-card';
 import { EditInline, MessageBlock } from './message-block';
@@ -233,6 +233,13 @@ export function ChatPage() {
   const initialComposerPrompt = initialChatSeed.autoSend
     ? ''
     : initialChatSeed.prompt;
+  // What an MCP App view wants said in the chat lands in the composer; the
+  // user sends it.
+  const composerRef = useRef<ComposerHandle>(null);
+  const offerViewMessage = useCallback(
+    (text: string) => composerRef.current?.offer(text) ?? false,
+    [],
+  );
   const launchAgentId = useMemo(readLaunchAgentId, []);
 
   const [errorState, setErrorState] = useState({ message: '', version: 0 });
@@ -1564,6 +1571,7 @@ export function ChatPage() {
                     onBrowserAskDone={(kind, host) =>
                       stream.sendMessage(browserAskDoneMessage(kind, host), [])
                     }
+                    onViewMessage={offerViewMessage}
                   />
                 ),
               )}
@@ -1601,6 +1609,7 @@ export function ChatPage() {
             />
           ) : null}
           <Composer
+            ref={composerRef}
             isStreaming={stream.isStreaming}
             onSend={stream.isStreaming ? queue.submit : handleSendMessage}
             onStop={() => void stream.stopRequest()}

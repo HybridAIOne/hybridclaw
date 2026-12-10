@@ -4,9 +4,22 @@ import { createHmac } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest';
 import { SESSION_COOKIE_NAME } from '../src/gateway/auth-token.js';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
+import {
+  FORECAST_VIEW_HTML,
+  FORECAST_VIEW_URI,
+  type McpAppServerOptions,
+  startMcpAppServer,
+} from './helpers/mcp-app-server.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
 const makeTempHome = useTempDir('hybridclaw-gateway-auth-invariants-');
@@ -88,6 +101,8 @@ async function send(
     token?: string;
     cookie?: string;
     body?: unknown;
+    /** Receives what the gateway does when the caller disconnects. */
+    onClose?: (listener: () => void) => void;
   },
 ): Promise<Sent> {
   const req = Object.assign(
@@ -120,7 +135,9 @@ async function send(
     }),
     getHeader: vi.fn((name: string) => result.headers[name.toLowerCase()]),
     on: vi.fn(),
-    once: vi.fn(),
+    once: vi.fn((event: string, listener: () => void) => {
+      if (event === 'close') params.onClose?.(listener);
+    }),
     off: vi.fn(),
     writeHead(status: number, headers?: Record<string, unknown>) {
       result.status = status;
@@ -228,6 +245,140 @@ describe('S5: scoped sessions get the API-token rule on every /api route', () =>
       });
       expect(response.status).toBe(200);
     }
+  });
+});
+
+describe('MCP Apps: a view asks through the caller, and its frame holds nothing', () => {
+  const request = {
+    method: 'POST',
+    url: '/api/mcp-apps/request',
+    body: {
+      server: 'not-configured',
+      resourceUri: 'ui://weather/forecast.html',
+      method: 'resources/read',
+      params: { uri: 'ui://weather/forecast.html' },
+    },
+  };
+
+  test("a view's request needs sign-in and the grant to chat", async () => {
+    const handler = await startGateway();
+    const reader = await mintToken(handler, {
+      claims: { actions: ['artifacts.read'] },
+    });
+    const chatter = await mintToken(handler, {
+      claims: { actions: ['chat.send'] },
+    });
+
+    const statuses = [];
+    for (const auth of [
+      {},
+      { token: reader.token },
+      { cookie: sessionCookie({ actions: ['artifacts.read'] }) },
+      // Past the gate the route answers for itself: no such MCP server.
+      { token: chatter.token },
+      { token: WEB_TOKEN },
+    ]) {
+      statuses.push((await send(handler, { ...request, ...auth })).status);
+    }
+
+    expect(statuses).toEqual([401, 403, 403, 404, 404]);
+  });
+
+  async function gatewayWithWeatherServer(options: McpAppServerOptions = {}) {
+    const handler = await startGateway();
+    const server = await startMcpAppServer(options);
+    onTestFinished(server.close);
+    const { updateRuntimeConfig } = await import(
+      '../src/config/runtime-config.js'
+    );
+    updateRuntimeConfig((draft) => {
+      draft.mcpServers = { weather: { transport: 'http', url: server.url } };
+    });
+    return { handler, server };
+  }
+
+  test("a view's request is answered with its server's result", async () => {
+    const { handler } = await gatewayWithWeatherServer();
+
+    const response = await send(handler, {
+      ...request,
+      body: { ...request.body, server: 'weather' },
+      token: WEB_TOKEN,
+    });
+
+    expect(response.status).toBe(200);
+    expect(JSON.parse(response.body)).toMatchObject({
+      result: {
+        contents: [{ uri: FORECAST_VIEW_URI, text: FORECAST_VIEW_HTML }],
+      },
+    });
+  });
+
+  test("a view's request ends when its caller disconnects", async () => {
+    const { handler, server } = await gatewayWithWeatherServer({
+      silent: 'resources/read',
+    });
+    const hangUp: Array<() => void> = [];
+
+    const response = send(handler, {
+      ...request,
+      body: { ...request.body, server: 'weather' },
+      token: WEB_TOKEN,
+      onClose: (listener) => hangUp.push(listener),
+    });
+    await vi.waitFor(() =>
+      expect(server.seen.map((seen) => seen.method)).toContain(
+        'resources/read',
+      ),
+    );
+    for (const listener of hangUp) listener();
+
+    expect((await response).status).toBe(502);
+  });
+
+  test('the frame page is served without sign-in, sandboxed, with no domain it was not given well-formed', async () => {
+    const handler = await startGateway();
+    const csp = JSON.stringify({
+      connectDomains: [
+        'https://api.weather.example',
+        "https://ok.example; script-src *",
+        '*',
+        'http://plain.example',
+      ],
+      resourceDomains: ["'unsafe-eval'", 'data:', 'https://*.cdn.example:8443'],
+    });
+
+    const response = await send(handler, {
+      method: 'GET',
+      url: `/api/mcp-apps/frame?csp=${encodeURIComponent(csp)}`,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-security-policy']).toBe(
+      "default-src 'none'; " +
+        "script-src 'unsafe-inline' https://*.cdn.example:8443; " +
+        "style-src 'unsafe-inline' https://*.cdn.example:8443; " +
+        'img-src data: https://*.cdn.example:8443; ' +
+        'font-src https://*.cdn.example:8443; ' +
+        'media-src data: https://*.cdn.example:8443; ' +
+        'connect-src https://api.weather.example; ' +
+        "frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; " +
+        "sandbox allow-scripts allow-forms; frame-ancestors 'self'",
+    );
+    expect(response.body).not.toContain('weather.example');
+  });
+
+  test('a frame page asked for nothing reaches nothing', async () => {
+    const handler = await startGateway();
+
+    const response = await send(handler, {
+      method: 'GET',
+      url: '/api/mcp-apps/frame?csp=%7Bnot-json',
+    });
+
+    expect(response.headers['content-security-policy']).toContain(
+      "font-src 'none'; media-src data:; connect-src 'none'; frame-src 'none'",
+    );
   });
 });
 

@@ -440,6 +440,7 @@ export function useChatStream(
             username: 'web',
             content,
             stream: true,
+            mcpApps: true,
             ...(media.length > 0 ? { media } : {}),
             ...(opts?.appBuild ? { appBuild: true } : {}),
             ...(opts?.appCategory ? { appCategory: opts.appCategory } : {}),

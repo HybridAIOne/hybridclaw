@@ -68,3 +68,24 @@ authorization URL is printed for you to open).
 If the authorization server does not support dynamic client registration,
 configure the server with a static header instead:
 `{"transport":"http","url":"https://...","headers":{"Authorization":"Bearer <token>"}}`.
+
+## MCP Apps: tools that show a view
+
+A remote MCP server can attach an interactive view to a tool, such as a chart,
+a form or a board ([MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)).
+When the agent calls such a tool from the web chat, the view appears under
+the reply. Nothing needs to be configured.
+
+- Views are shown in the web chat. The TUI and chat channels show the tool's
+  text result.
+- Only remote (`http`/`sse`) servers show views. A stdio server's tools work
+  without a view.
+- A view is isolated from the console and from your sign-in. It can load only
+  from the domains its server declares.
+- A view can refresh its own data through tools its server marks read-only. To
+  let a view call another tool that only reads, map it to `read-only` in the
+  server's `toolBehavior.overrides`. A tool you disabled (`tools.disabled`)
+  stays off for views too. Changes always go through the agent, with the usual
+  approvals.
+- A view can suggest a message. It is placed in the composer when the composer
+  is empty and no file is attached; you decide whether to send it.

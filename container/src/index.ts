@@ -79,6 +79,7 @@ import {
   localOutputRecoveryPrompt,
   localReasoningExhausted,
 } from './local-output-recovery.js';
+import { withoutMcpAppArtifacts } from './mcp/app-artifact.js';
 import { McpClientManager } from './mcp/client-manager.js';
 import { McpConfigWatcher } from './mcp/config-watcher.js';
 import {
@@ -904,7 +905,10 @@ async function executePreparedToolCall(
         ? { visualAttachments: runtimeResult.visualAttachments }
         : {}),
     },
-    artifacts: extractToolArtifacts(toolName, result),
+    artifacts: [
+      ...withoutMcpAppArtifacts(extractToolArtifacts(toolName, result)),
+      ...(runtimeResult.artifacts ?? []),
+    ],
     ...('boostOffer' in runtimeResult && runtimeResult.boostOffer
       ? { boostOffer: runtimeResult.boostOffer }
       : {}),
@@ -2384,6 +2388,7 @@ function resolveTools(input: ContainerInput): ToolDefinition[] {
         }
       : undefined,
   );
+  mcpClientManager?.setAppsRequested(input.mcpApps === true);
   const mcpTools = mcpClientManager?.getAllToolDefinitions() || [];
   const dynamicPluginTools = getPluginToolDefinitions();
   let tools = [...TOOL_DEFINITIONS, ...dynamicPluginTools, ...mcpTools];

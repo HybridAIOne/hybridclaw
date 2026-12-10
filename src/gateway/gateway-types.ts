@@ -310,6 +310,12 @@ export interface GatewayChatRequestBody {
    * agent reads it as usual; history leaves it out.
    */
   appNotice?: boolean;
+  /**
+   * The client draws MCP Apps. A tool call with a view then adds an artifact
+   * of type `MCP_APP_ARTIFACT_MIME_TYPE` to the reply; without it the reply
+   * is the same as for a client that has never heard of them.
+   */
+  mcpApps?: boolean;
 }
 
 export interface GatewayChatRequest
@@ -327,6 +333,7 @@ export interface GatewayChatRequest
   appKind?: 'web' | 'live';
   client?: GatewayChatRequestBody['client'];
   toolStatus?: GatewayChatRequestBody['toolStatus'];
+  mcpApps?: GatewayChatRequestBody['mcpApps'];
   sessionId: GatewayChatRequestBody['sessionId'];
   executionSessionId?: string;
   promptCacheKey?: string;
