@@ -7,6 +7,7 @@ import type {
   ChatStreamResult,
   ChatStreamToolEvent,
 } from '../../api/chat-types';
+import { reportMcpAppContext } from '../../lib/mcp-app-contexts';
 import {
   type ChatHistoryUiData,
   chatHistoryQueryKey,
@@ -173,6 +174,56 @@ describe('useChatStream', () => {
         body: expect.objectContaining({ reasoningEffort: 'none' }),
       }),
     );
+  });
+
+  it('sends what the views on screen report with every turn, and no field when none reports', async () => {
+    const harness = makeHarness();
+    requestChatStreamMock.mockResolvedValue({
+      status: 'success',
+      result: 'Answer',
+      messageRole: 'assistant',
+    } satisfies ChatStreamResult);
+    const { result } = renderHook(
+      () =>
+        useChatStream({
+          token: TOKEN,
+          userId: 'user_a',
+          getSessionId: () => SESSION_ID,
+          setError: harness.setError,
+          refreshRecent: vi.fn(),
+          onSessionIdCorrection: harness.correctionMock,
+        }),
+      { wrapper: harness.wrapper },
+    );
+    const context = {
+      server: 'shop',
+      tool: 'show_products',
+      resourceUri: 'ui://shop/products.html',
+      text: 'The user selected a kettle.',
+    };
+
+    reportMcpAppContext('view-1', context);
+    await act(async () => {
+      await result.current.sendMessage('Is it in stock?', []);
+    });
+    await act(async () => {
+      await result.current.sendMessage('And in red?', []);
+    });
+    reportMcpAppContext('view-1', null);
+    await act(async () => {
+      await result.current.sendMessage('Thanks', []);
+    });
+
+    expect(
+      requestChatStreamMock.mock.calls.map(([, request]) => [
+        request.body.mcpApps,
+        request.body.mcpAppContext,
+      ]),
+    ).toEqual([
+      [true, [context]],
+      [true, [context]],
+      [true, undefined],
+    ]);
   });
 
   it.each(['success', 'error'])(

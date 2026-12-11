@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import {
   isMcpToolVisibleTo,
   parseMcpAppArtifact,
+  parseMcpAppViewContexts,
   readMcpToolUi,
 } from '../packages/shared/src/mcp-apps.js';
 
@@ -69,4 +70,44 @@ test.each([
   ['something that is not an object', 'artifact'],
 ])('an app artifact with %s is not one', (_label, value) => {
   expect(parseMcpAppArtifact(value)).toBeNull();
+});
+
+const VIEW = { server: 'shop', tool: 'show', resourceUri: 'ui://shop/a.html' };
+
+test('reads the contexts a turn came with, leaving out what is empty', () => {
+  expect(parseMcpAppViewContexts(undefined)).toEqual([]);
+  expect(parseMcpAppViewContexts([])).toEqual([]);
+  expect(
+    parseMcpAppViewContexts([
+      { ...VIEW, text: 'Selected: kettle', structuredContent: {}, more: 1 },
+      { ...VIEW, structuredContent: { selected: 42 } },
+    ]),
+  ).toEqual([
+    { ...VIEW, text: 'Selected: kettle', structuredContent: {} },
+    { ...VIEW, structuredContent: { selected: 42 } },
+  ]);
+});
+
+test.each([
+  ['not a list', { ...VIEW, text: 'a' }],
+  ['more than four views', Array(5).fill({ ...VIEW, text: 'a' })],
+  ['no server', [{ ...VIEW, server: '', text: 'a' }]],
+  ['a server name too long', [{ ...VIEW, server: 'a'.repeat(201), text: 'a' }]],
+  ['a tool that is not text', [{ ...VIEW, tool: 7, text: 'a' }]],
+  ['a view that is not ui://', [{ ...VIEW, resourceUri: 'https://x', text: 'a' }]],
+  ['text that is not text', [{ ...VIEW, text: ['a'] }]],
+  ['structured content that is a list', [{ ...VIEW, structuredContent: [1] }]],
+  ['neither text nor structured content', [VIEW]],
+  ['only an empty text', [{ ...VIEW, text: '' }]],
+  ['too large', [{ ...VIEW, text: 'a'.repeat(7990), structuredContent: { k: 'b'.repeat(4) } }]],
+  ['one bad entry among good ones', [{ ...VIEW, text: 'a' }, null]],
+])('refuses a context field with %s', (_name, value) => {
+  expect(parseMcpAppViewContexts(value)).toBeNull();
+});
+
+test('takes a context of exactly the largest size', () => {
+  const text = 'a'.repeat(8000 - '{"k":1}'.length);
+  expect(
+    parseMcpAppViewContexts([{ ...VIEW, text, structuredContent: { k: 1 } }]),
+  ).toHaveLength(1);
 });

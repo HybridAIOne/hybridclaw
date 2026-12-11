@@ -14,6 +14,7 @@ import type {
 import { buildApprovalSummary, nextMsgId } from '../../lib/chat-helpers';
 import { requestChatStream } from '../../lib/chat-stream';
 import { getErrorMessage } from '../../lib/error-message';
+import { currentMcpAppContexts } from '../../lib/mcp-app-contexts';
 import {
   type ChatHistoryUiData,
   chatHistoryQueryKey,
@@ -431,6 +432,7 @@ export function useChatStream(
       };
 
       try {
+        const viewContexts = currentMcpAppContexts();
         const result: ChatStreamResult = await requestChatStream('/api/chat', {
           token,
           body: {
@@ -441,6 +443,7 @@ export function useChatStream(
             content,
             stream: true,
             mcpApps: true,
+            ...(viewContexts.length > 0 ? { mcpAppContext: viewContexts } : {}),
             ...(media.length > 0 ? { media } : {}),
             ...(opts?.appBuild ? { appBuild: true } : {}),
             ...(opts?.appCategory ? { appCategory: opts.appCategory } : {}),

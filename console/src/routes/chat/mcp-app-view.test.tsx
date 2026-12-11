@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchMcpAppCall, requestMcpApp } from '../../api/mcp-apps';
+import { currentMcpAppContexts } from '../../lib/mcp-app-contexts';
 import { McpAppView } from './mcp-app-view';
 
 vi.mock('../../api/mcp-apps', async (importOriginal) => ({
@@ -130,6 +131,98 @@ describe('McpAppView', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(posted).not.toHaveBeenCalled();
+  });
+
+  it('fills the page under a bar of the console when the user asks the view to, in the same frame, until closed', async () => {
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      userActivation: { isActive: true },
+    });
+    render(<McpAppView artifact={artifact} token="token-1" />);
+    const frame = (await screen.findByTitle(
+      'show_forecast view',
+    )) as HTMLIFrameElement;
+    const view = frame.contentWindow as Window;
+    const posted = vi.spyOn(view, 'postMessage').mockImplementation(() => {});
+    const say = (data: Record<string, unknown>) =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { jsonrpc: '2.0', ...data },
+            source: view,
+          }),
+        );
+      });
+    say({ method: 'ui/notifications/initialized' });
+    say({ method: 'ui/notifications/size-changed', params: { height: 412 } });
+
+    say({
+      id: 1,
+      method: 'ui/request-display-mode',
+      params: { mode: 'fullscreen' },
+    });
+    const close = await screen.findByRole('button', { name: 'Close' });
+    expect(screen.getByTitle('show_forecast view')).toBe(frame);
+    expect(frame.style.height).toBe('');
+
+    posted.mockClear();
+    act(() => close.click());
+
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+    expect(screen.getByTitle('show_forecast view')).toBe(frame);
+    expect(frame.style.height).toBe('412px');
+    expect(posted).toHaveBeenCalledWith(
+      {
+        jsonrpc: '2.0',
+        method: 'ui/notifications/host-context-changed',
+        params: { displayMode: 'inline' },
+      },
+      '*',
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps what a view reports for the model under the names of its tool call, while the view is shown', async () => {
+    const { unmount } = render(
+      <McpAppView artifact={artifact} token="token-1" />,
+    );
+    const frame = (await screen.findByTitle(
+      'show_forecast view',
+    )) as HTMLIFrameElement;
+    const view = frame.contentWindow as Window;
+    vi.spyOn(view, 'postMessage').mockImplementation(() => {});
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'ui/update-model-context',
+            params: {
+              content: [{ type: 'text', text: 'The user looks at Hamburg.' }],
+              // What a view says about itself names neither server nor view.
+              server: 'other',
+              resourceUri: 'ui://other/view.html',
+            },
+          },
+          source: view,
+        }),
+      );
+    });
+
+    expect(currentMcpAppContexts()).toEqual([
+      {
+        server: 'weather',
+        tool: 'show_forecast',
+        resourceUri: 'ui://weather/forecast.html',
+        text: 'The user looks at Hamburg.',
+      },
+    ]);
+
+    unmount();
+
+    expect(currentMcpAppContexts()).toEqual([]);
   });
 
   it.each([

@@ -17,7 +17,8 @@ import {
   requestMcpApp,
 } from '../../api/mcp-apps';
 import { cx } from '../../lib/cx';
-import { startMcpAppHost } from '../../lib/mcp-app-host';
+import { reportMcpAppContext } from '../../lib/mcp-app-contexts';
+import { type McpAppHostHandle, startMcpAppHost } from '../../lib/mcp-app-host';
 import { LATEST_RELEASE_NOTES } from '../../release-notes';
 import css from './mcp-app-view.module.css';
 
@@ -65,7 +66,9 @@ export function McpAppView(props: {
   const artifactPath = props.artifact.path;
   const [state, setState] = useState<ViewState>({ status: 'loading' });
   const [height, setHeight] = useState(INITIAL_HEIGHT_PX);
+  const [fullscreen, setFullscreen] = useState(false);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const hostRef = useRef<McpAppHostHandle | null>(null);
   const onMessageRef = useRef(props.onMessage);
   onMessageRef.current = props.onMessage;
 
@@ -89,10 +92,10 @@ export function McpAppView(props: {
 
   // A layout effect, so the host listens before the frame can load and speak.
   useLayoutEffect(() => {
-    if (state.status !== 'ready') return;
+    if (state.status !== 'ready' || !artifactPath) return;
     const { call, document } = state;
     const frame = frameRef.current;
-    return startMcpAppHost({
+    const host = startMcpAppHost({
       view: () => frame?.contentWindow ?? null,
       html: document.html,
       call,
@@ -107,11 +110,39 @@ export function McpAppView(props: {
         requestMcpApp(token, call, method, params, signal),
       onHeight: setHeight,
       onMessage: (text) => onMessageRef.current?.(text) ?? false,
+      onModelContext: (reported) =>
+        reportMcpAppContext(
+          artifactPath,
+          reported && {
+            server: call.server,
+            tool: call.tool,
+            resourceUri: call.resourceUri,
+            ...reported,
+          },
+        ),
+      onDisplayMode: (mode) => setFullscreen(mode === 'fullscreen'),
       openLink: (url) => {
         window.open(url, '_blank', 'noopener,noreferrer');
       },
     });
-  }, [state, token]);
+    hostRef.current = host;
+    return () => {
+      host.stop();
+      hostRef.current = null;
+      setFullscreen(false);
+      reportMcpAppContext(artifactPath, null);
+    };
+  }, [state, token, artifactPath]);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    // Reaches the page only while the focus is outside the view's frame.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') hostRef.current?.setDisplayMode('inline');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fullscreen]);
 
   if (state.status === 'loading') {
     return (
@@ -123,15 +154,36 @@ export function McpAppView(props: {
   if (state.status === 'unavailable') {
     return <p className={css.note}>This view could not be loaded.</p>;
   }
+  // The frame keeps its place in the tree in both modes: moving it would load
+  // the view anew. The reply keeps the view's room, so the chat does not jump.
   return (
-    <iframe
-      ref={frameRef}
-      className={cx(css.frame, state.document.prefersBorder && css.bordered)}
-      title={`${state.call.tool} view`}
-      sandbox="allow-scripts allow-forms"
-      referrerPolicy="no-referrer"
-      src={mcpAppFrameUrl(state.document.csp)}
-      style={{ height }}
-    />
+    <div className={css.view} style={fullscreen ? { height } : undefined}>
+      <div className={fullscreen ? css.fullscreen : undefined}>
+        {fullscreen ? (
+          <div className={css.bar}>
+            <span className={css.barTitle}>{state.call.tool}</span>
+            <button
+              type="button"
+              className={css.barClose}
+              onClick={() => hostRef.current?.setDisplayMode('inline')}
+            >
+              Close
+            </button>
+          </div>
+        ) : null}
+        <iframe
+          ref={frameRef}
+          className={cx(
+            css.frame,
+            !fullscreen && state.document.prefersBorder && css.bordered,
+          )}
+          title={`${state.call.tool} view`}
+          sandbox="allow-scripts allow-forms"
+          referrerPolicy="no-referrer"
+          src={mcpAppFrameUrl(state.document.csp)}
+          style={fullscreen ? undefined : { height }}
+        />
+      </div>
+    </div>
   );
 }

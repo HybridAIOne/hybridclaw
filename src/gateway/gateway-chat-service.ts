@@ -72,6 +72,7 @@ import {
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import { SteerInbox } from '../infra/steer-inbox.js';
 import { logger } from '../logger.js';
+import { buildMcpAppPromptContext } from '../mcp/app-context.js';
 import { prependAudioTranscriptionsToUserContent } from '../media/audio-transcription.js';
 import {
   buildEarlierAttachmentsPrompt,
@@ -2096,6 +2097,10 @@ async function handleGatewayMessageInner(
   let agentUserContent = mediaContextBlock
     ? `${expandedUserContent}\n\n${mediaContextBlock}`
     : expandedUserContent;
+  const mcpAppContextBlock = buildMcpAppPromptContext(req.mcpAppContext);
+  if (mcpAppContextBlock) {
+    agentUserContent = `${agentUserContent}\n\n${mcpAppContextBlock}`;
+  }
   if (
     shouldInjectBootstrapChatTurnPrompt({
       userContent: agentUserContent,

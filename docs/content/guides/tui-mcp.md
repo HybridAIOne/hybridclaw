@@ -89,3 +89,9 @@ the reply. Nothing needs to be configured.
   approvals.
 - A view can suggest a message. It is placed in the composer when the composer
   is empty and no file is attached; you decide whether to send it.
+- A view can tell the agent what it shows, such as the item you selected in
+  it. The agent reads that with your next message, as data and not as
+  instructions.
+- A view can fill the page when you ask it to, for example with its own
+  expand button. The bar on top with the close button is the console's;
+  Escape closes it too.
