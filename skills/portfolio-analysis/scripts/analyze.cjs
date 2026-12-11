@@ -32,21 +32,23 @@ function assetName(name) {
   return name;
 }
 
+function scenarioPnl(positions, row, label) {
+  record(row, label);
+  let pnl = 0;
+  for (const [asset, value] of positions) {
+    if (value === 0) continue;
+    const change = finite(row[asset], `${label}.${asset}`);
+    if (change < -1) throw new Error(`${label}.${asset} is below -100%`);
+    pnl += value * change;
+  }
+  return finite(pnl, 'Scenario P&L');
+}
+
 // Equal-weight empirical distribution. A fractional observation at the 5%
 // boundary contributes only its share of the tail to expected shortfall.
 function historicalRisk(positions, history) {
   const losses = history
-    .map((row, i) => {
-      let loss = 0;
-      for (const [asset, value] of positions) {
-        if (value === 0) continue;
-        const change = finite(row[asset], `history[${i}].${asset}`);
-        if (change < -1)
-          throw new Error(`history[${i}].${asset} is below -100%`);
-        loss -= value * change;
-      }
-      return finite(loss, 'Scenario loss');
-    })
+    .map((row, i) => -scenarioPnl(positions, row, `history[${i}]`))
     .sort((a, b) => b - a);
   const whole = Math.floor(losses.length / 20);
   const fraction = (losses.length % 20) / 20;
@@ -61,14 +63,14 @@ function historicalRisk(positions, history) {
   };
 }
 
-function snapshot(positions, cash, history) {
+function snapshot(positions, cash, { history, feeRates, scenarios }) {
   const total = finite(
     [...positions.values()].reduce((sum, value) => sum + value, cash ?? 0),
     'Portfolio total',
   );
   if (total <= 0)
     throw new Error('Portfolio value including cash must be positive');
-  return {
+  const result = {
     total,
     ...(cash === undefined
       ? { weightBasis: 'listed holdings' }
@@ -78,12 +80,45 @@ function snapshot(positions, cash, history) {
       .sort((a, b) => b.value - a.value),
     ...(history && { historicalLoss: historicalRisk(positions, history) }),
   };
+  if (feeRates !== undefined) {
+    record(feeRates, 'feeRates');
+    let annualCost = 0;
+    for (const [asset, value] of positions) {
+      if (value === 0) continue;
+      const rate = finite(feeRates[asset], `feeRates.${asset}`);
+      if (rate < 0 || rate > 1)
+        throw new Error('Fee rates must be between 0 and 1');
+      annualCost += value * rate;
+    }
+    result.annualFundCosts = { amount: annualCost, rate: annualCost / total };
+  }
+  if (scenarios !== undefined) {
+    result.scenarios = Object.entries(record(scenarios, 'scenarios')).map(
+      ([name, row]) => {
+        const pnl = scenarioPnl(positions, row, `scenarios.${name}`);
+        return {
+          name,
+          pnl,
+          endingValue: finite(total + pnl, 'Scenario ending value'),
+        };
+      },
+    );
+  }
+  return result;
 }
 
 function analyze(input) {
   fields(
     input,
-    ['currency', 'cash', 'holdings', 'trade', 'history'],
+    [
+      'currency',
+      'cash',
+      'holdings',
+      'trade',
+      'history',
+      'feeRates',
+      'scenarios',
+    ],
     'portfolio',
   );
   if (
@@ -105,9 +140,8 @@ function analyze(input) {
   if (input.history !== undefined) {
     if (!Array.isArray(input.history) || !input.history.length)
       throw new Error('Provide at least one history row');
-    for (const row of input.history) record(row, 'history row');
   }
-  const current = snapshot(positions, cash, input.history);
+  const current = snapshot(positions, cash, input);
   const result = { currency: input.currency, current };
   if (input.trade !== undefined) {
     if (cash === undefined)
@@ -122,7 +156,7 @@ function analyze(input) {
       );
     }
     positions.set(asset, position);
-    result.proposed = snapshot(positions, cash - change, input.history);
+    result.proposed = snapshot(positions, cash - change, input);
   }
   return result;
 }

@@ -137,3 +137,40 @@ test('uses the empirical quantile and the worst whole observation for a 20-perio
     expectedShortfall95: 50,
   });
 });
+
+test('quantifies weighted fees and independent market shocks before and after a trade', () => {
+  const output = run({
+    ...portfolio,
+    trade: { asset: 'A', value: 100 },
+    feeRates: { A: 0.002, B: 0.001 },
+    scenarios: {
+      correction: { A: -0.2, B: -0.2 },
+      divergence: { A: -0.1, B: 0.05 },
+    },
+  });
+  expect(output.status, output.stderr).toBe(0);
+  const { current, proposed } = JSON.parse(output.stdout);
+  expect(current.annualFundCosts.amount).toBeCloseTo(1.3);
+  expect(current.annualFundCosts.rate).toBeCloseTo(0.0013);
+  expect(proposed.annualFundCosts.amount).toBeCloseTo(1.5);
+  expect(current.scenarios).toEqual([
+    { name: 'correction', pnl: -160, endingValue: 840 },
+    { name: 'divergence', pnl: -35, endingValue: 965 },
+  ]);
+  expect(proposed.scenarios[0].pnl).toBe(-180);
+});
+
+test.each([
+  { feeRates: { A: 0 } },
+  { feeRates: { A: -0.1, B: 0 } },
+  { feeRates: { A: 2, B: 0 } },
+  { scenarios: { shock: { A: -0.2 } } },
+  { scenarios: { shock: { A: 0, B: -1.1 } } },
+])(
+  'refuses incomplete or invalid scenario or fee assumptions (%j)',
+  (patch) => {
+    const output = run({ ...portfolio, ...patch });
+    expect(output.status).toBe(1);
+    expect(output.stdout).toBe('');
+  },
+);
