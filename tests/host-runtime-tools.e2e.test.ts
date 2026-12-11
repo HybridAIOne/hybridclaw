@@ -21,7 +21,6 @@ import {
   waitForHealth,
 } from './helpers/docker-test-setup.js';
 import {
-  lastWorkflowMessage,
   type ModelRequestBody,
   startScriptedModelServer,
 } from './helpers/scripted-model-server.js';
@@ -92,7 +91,7 @@ function toolCall(
 }
 
 function scriptedAgent(body: ModelRequestBody): Record<string, unknown> {
-  const last = lastWorkflowMessage(body);
+  const last = body.messages.at(-1);
   if (!body.tools?.length || !last) return { role: 'assistant', content: 'ok' };
   const text = messageText(last);
   // A PDF read with rendered pages delivers them in a user message after the
@@ -289,7 +288,7 @@ describe.runIf(RUN)('host-sandbox scheduled web delivery', () => {
       const sendCallId = 'call_scheduled_send';
       const model = await startScriptedModelServer(
         (body) => {
-          const last = lastWorkflowMessage(body);
+          const last = body.messages.at(-1);
           if (last?.role === 'tool' && last.tool_call_id === sendCallId) {
             return { role: 'assistant', content: report };
           }
@@ -401,7 +400,7 @@ describe.runIf(RUN)('host-sandbox scheduled web delivery', () => {
         expect(queued.messages).toEqual([]);
 
         const scheduledRequest = model.requests.find((body) =>
-          messageText(lastWorkflowMessage(body)).includes(prompt),
+          messageText(body.messages.at(-1)).includes(prompt),
         );
         expect(
           scheduledRequest?.tools?.some(
