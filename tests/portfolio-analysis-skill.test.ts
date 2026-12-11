@@ -119,6 +119,64 @@ test('offers command help and supports an all-cash snapshot', () => {
   });
 });
 
+test('aggregates partial country and sector data without redistributing unknown exposure or cash', () => {
+  const result = run({
+    ...portfolio,
+    exposures: {
+      sectors: { A: { Finance: 0.4 }, B: { Finance: 0.2, Tech: 0.5 } },
+      countries: { B: { Japan: 1 } },
+    },
+  });
+  expect(result.status, result.stderr).toBe(0);
+  const { exposures } = JSON.parse(result.stdout).current;
+  expect(exposures.sectors.categories).toEqual([
+    { name: 'Finance', amount: 260, weight: 0.26 },
+    { name: 'Tech', amount: 150, weight: 0.15 },
+  ]);
+  expect(exposures.sectors.unclassifiedWeight).toBeCloseTo(0.39);
+  expect(exposures.countries.unclassifiedWeight).toBe(0.5);
+  expect(
+    run({ ...portfolio, exposures: { sectors: { A: { X: 0.8, Y: 0.3 } } } })
+      .status,
+  ).toBe(1);
+});
+
+test('replays a buy-and-hold mix on common dates and measures drawdown from a prior peak', () => {
+  const dates = ['2025-01-01', '2025-01-02', '2025-03-31', '2025-04-01'];
+  const points = (values: number[]) =>
+    values.map((value, i) => ({ date: dates[i], value }));
+  const backtest = {
+    assets: { A: points([100, 200, 80, 110]), B: points([100, 100, 100, 100]) },
+    benchmark: [...points([10, 10, 11, 12]), { date: '2025-01-03', value: 8 }],
+  };
+  const result = run({ ...portfolio, backtest });
+  expect(result.status, result.stderr).toBe(0);
+  const replay = JSON.parse(result.stdout).backtest;
+  expect(replay).toMatchObject({
+    start: dates[0],
+    end: dates[3],
+    excludedDates: 1,
+    observations: 4,
+    portfolio: {
+      endingValue: 1050,
+      maxDrawdown: { peakDate: dates[1], troughDate: dates[2] },
+    },
+    benchmark: { endingValue: 1200 },
+  });
+  expect(replay.portfolio.maxDrawdown.rate).toBeCloseTo(-0.4);
+  expect(replay.portfolio.trailing[90].totalReturn).toBeCloseTo(0.05);
+  for (const bad of [
+    [],
+    [{ date: '2025-02-30', value: 1 }],
+    [...backtest.benchmark, ...backtest.benchmark],
+    [{ date: dates[0], value: 0 }],
+  ]) {
+    expect(
+      run({ ...portfolio, backtest: { ...backtest, benchmark: bad } }).status,
+    ).toBe(1);
+  }
+});
+
 test('uses the empirical quantile and the worst whole observation for a 20-period history', () => {
   const history = [
     { A: -0.5 },

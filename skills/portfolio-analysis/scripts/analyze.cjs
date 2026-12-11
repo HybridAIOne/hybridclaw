@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const backtest = require('./backtest.cjs');
 
 const usage =
   'Usage: node skills/portfolio-analysis/scripts/analyze.cjs <portfolio.json | ->';
@@ -63,7 +64,44 @@ function historicalRisk(positions, history) {
   };
 }
 
-function snapshot(positions, cash, { history, feeRates, scenarios }) {
+function lookThrough(positions, total, dimensions) {
+  const breakdowns = Object.create(null);
+  for (const [dimension, funds] of Object.entries(
+    record(dimensions, 'exposures'),
+  )) {
+    record(funds, dimension);
+    const amounts = new Map();
+    let unclassified = 0;
+    for (const [asset, value] of positions) {
+      if (value === 0) continue;
+      const weights = Object.hasOwn(funds, asset)
+        ? record(funds[asset], asset)
+        : {};
+      let covered = 0;
+      for (const [category, weight] of Object.entries(weights)) {
+        if (finite(weight, category) < 0 || weight > 1)
+          throw new Error('Exposure weights must be between 0 and 1');
+        covered += weight;
+        amounts.set(category, (amounts.get(category) ?? 0) + value * weight);
+      }
+      if (covered > 1 + 1e-10) throw new Error('Category weights exceed 100%');
+      unclassified += value * Math.max(0, 1 - covered);
+    }
+    breakdowns[dimension] = {
+      categories: [...amounts]
+        .sort((a, b) => b[1] - a[1])
+        .map(([name, amount]) => ({ name, amount, weight: amount / total })),
+      unclassifiedWeight: unclassified / total,
+    };
+  }
+  return breakdowns;
+}
+
+function snapshot(
+  positions,
+  cash,
+  { history, feeRates, scenarios, exposures },
+) {
   const total = finite(
     [...positions.values()].reduce((sum, value) => sum + value, cash ?? 0),
     'Portfolio total',
@@ -92,6 +130,8 @@ function snapshot(positions, cash, { history, feeRates, scenarios }) {
     }
     result.annualFundCosts = { amount: annualCost, rate: annualCost / total };
   }
+  if (exposures !== undefined)
+    result.exposures = lookThrough(positions, total, exposures);
   if (scenarios !== undefined) {
     result.scenarios = Object.entries(record(scenarios, 'scenarios')).map(
       ([name, row]) => {
@@ -118,6 +158,8 @@ function analyze(input) {
       'history',
       'feeRates',
       'scenarios',
+      'exposures',
+      'backtest',
     ],
     'portfolio',
   );
@@ -143,6 +185,10 @@ function analyze(input) {
   }
   const current = snapshot(positions, cash, input);
   const result = { currency: input.currency, current };
+  if (input.backtest !== undefined) {
+    fields(input.backtest, ['assets', 'benchmark'], 'backtest');
+    result.backtest = backtest(positions, cash, input.backtest);
+  }
   if (input.trade !== undefined) {
     if (cash === undefined)
       throw new Error('Provide the cash balance to model a trade');

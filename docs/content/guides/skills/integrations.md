@@ -1131,7 +1131,10 @@ Analyze the investments you list in one currency. For ETFs, the skill uses publi
 issuer or index sources to interpret market coverage and diversification. Supply
 cash when you want to model a purchase or sale. The skill compares portfolio
 exposures with a benchmark, estimates annual fund costs and shows hypothetical
-market shocks in your reporting currency. Aligned historical returns let it
+market shocks in your reporting currency. A full review combines country and
+sector weights across the funds. It can replay the allocation on historical
+total-return data and compare recent returns and peak-to-trough losses with a
+benchmark. Aligned historical returns let it
 estimate how much the portfolio would have lost in the worst 5% of those periods.
 The calculation runs locally and requires no brokerage credentials.
 

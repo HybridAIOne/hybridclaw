@@ -1,6 +1,6 @@
 ---
 name: portfolio-analysis
-description: Analyze investment portfolios and ETFs. Compare exposures with a benchmark, estimate annual fund costs, stress-test holdings and model hypothetical trades or historical tail loss.
+description: Analyze investment portfolios and ETFs. Look through funds to countries and sectors, backtest allocations against a benchmark, explain trends, costs and downside, and model hypothetical trades.
 metadata:
   hybridclaw:
     category: finance
@@ -20,7 +20,7 @@ For shorthand or a likely typo, state the plausible benchmark interpretation as 
 
 Combine the calculated weights with the verified mandates. Identify meaningful regional, asset-class or sector exposures, whether the funds cover similar markets, and material gaps. Two broad equity funds can hold hundreds of companies while sharing equity-market risk. For a numerical overlap or country breakdown, use dated holdings or weights from compatible sources. When sources are unavailable, distinguish the known allocation from any conditional interpretation. Cite the sources used.
 
-When the user supplies a ticker, WKN or ISIN in a follow-up, carry forward their original analysis request, amounts and currency. Resolve the share class with its issuer and complete the analysis in that reply. A correction can change the benchmark, costs or risks; recalculate them.
+When the user supplies a ticker, WKN or ISIN in a follow-up, carry forward their original analysis request, amounts and currency. Match identifiers to previously described mandates even if the order changes. Open the issuer's record for the exact ISIN and check its ongoing charges directly. Search snippets and neighboring share classes can quote different fees. Discard sources for superseded benchmarks and complete the analysis in that reply.
 
 ## What drives the result?
 
@@ -30,6 +30,12 @@ For an open-ended portfolio review, lead with the largest exposure or risk and s
 - **Annual cost.** Look up the ongoing fee for each exact share class. Give the portfolio's weighted rate and annual amount at current values. Specify the basis and exclude taxes and trading costs. If only some fees are available, report the known contribution and its coverage.
 - **Downside.** Choose explicit hypothetical percentage moves that illustrate this portfolio's main risk. Show the resulting gain or loss in the reporting currency and the remaining value. Where two sleeves behave differently, compare a shock to one sleeve with a broad decline. These are sensitivities without an assigned probability. Use historical risk metrics only with suitable return data.
 - **Interpretation.** State what would drive underperformance or outperformance against the reference. Explain any relevant gaps, payout policy or replication risk. Distinguish an intentional tilt from a mismatch with the user's goal. For personal realized performance, obtain dated transactions and cash flows; current position values alone describe today's exposure.
+
+For a full ETF review, use [the market-data workflow](references/market-data.md) to obtain the following evidence yourself using public identifiers. Report these together with the above calculations:
+
+- Look through every fund to its major countries and sectors at a comparable date. Show combined weights, material differences from the benchmark and how much remains unclassified. Keep issuer domicile, currency exposure and company revenue geography distinct.
+- Replay the current allocation over common historical coverage in the reporting currency. Compare total return, recent relative trends and maximum peak-to-trough loss with a broad benchmark. State the dates, reinvestment and rebalancing assumptions. If a data source fails, try another and report what can be measured.
+- Relate the largest active weights to the observed results without claiming attribution from exposures alone. For a requested theme such as AI or energy transition, distinguish verified constituent exposure from a narrative. Quantify a theme only with a documented definition, dated constituents and coverage. If asked for additions, explain which measured gap each option addresses and model the effect of an illustrative allocation on that gap.
 
 ## Local calculations
 
