@@ -15,9 +15,10 @@ export function mockIpcWatcher() {
   const watchers: TestIpcWatcher[] = [];
   const watch = vi
     .spyOn(fs, 'watch')
-    .mockImplementation((_path, _options, listener) => {
+    .mockImplementation((_path, optionsOrListener, listener?: fs.WatchListener<string>) => {
       const watcher = new TestIpcWatcher();
-      if (listener) watcher.on('change', listener);
+      const onChange = typeof optionsOrListener === 'function' ? optionsOrListener : listener;
+      if (onChange) watcher.on('change', onChange);
       watchers.push(watcher);
       return watcher as unknown as fs.FSWatcher;
     });

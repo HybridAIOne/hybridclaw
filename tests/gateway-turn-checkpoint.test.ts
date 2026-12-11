@@ -241,7 +241,7 @@ test('run receipts survive reopening SQLite and prevent duplicate rows and file 
   const { db, dbPath, memory, checkpoint, opts } = await setup();
   const transcripts = await import('../src/session/session-transcripts.js');
   const transcript = vi.spyOn(transcripts, 'appendSessionTranscript').mockImplementation(() => {});
-  const canonical = vi.spyOn(memory, 'appendCanonicalMessages').mockImplementation(() => {});
+  const canonical = vi.spyOn(memory, 'appendCanonicalMessages');
   const { storeTurnMessages } = await import('../src/gateway/turn-storage.js');
   checkpoint.beginTurnCheckpoint(opts);
   const completed = { ...opts, channelId: 'web', canonicalScopeId: 'scope-a', assistantContent: 'Done.' };

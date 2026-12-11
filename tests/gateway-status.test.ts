@@ -380,9 +380,8 @@ test('getGatewayStatus includes Codex auth state', async () => {
       },
       updatedAt: new Date().toISOString(),
     },
-    homeDir,
   );
-  const fetchMock = vi.fn(async (input: string | URL) => {
+  const fetchMock = vi.fn(async (input: string | URL, _init?: RequestInit) => {
     const url = new URL(String(input));
     if (
       url.origin === 'https://chatgpt.com' &&
@@ -479,7 +478,6 @@ test('getGatewayAdminModels discovers Codex models from the models endpoint', as
       },
       updatedAt: new Date().toISOString(),
     },
-    homeDir,
   );
   writeRuntimeConfig(homeDir, (config) => {
     config.hybridai.defaultModel = 'openai-codex/gpt-5-codex';
@@ -489,7 +487,7 @@ test('getGatewayAdminModels discovers Codex models from the models endpoint', as
     config.local.backends.vllm.enabled = false;
   });
 
-  const fetchMock = vi.fn(async (input: string | URL) => {
+  const fetchMock = vi.fn(async (input: string | URL, _init?: RequestInit) => {
     const url = new URL(String(input));
     if (
       url.origin === 'https://chatgpt.com' &&
@@ -589,7 +587,6 @@ test('model list codex uses the current Codex models payload shape', async () =>
       },
       updatedAt: new Date().toISOString(),
     },
-    homeDir,
   );
   writeRuntimeConfig(homeDir, (config) => {
     config.openrouter.enabled = false;
@@ -3157,7 +3154,7 @@ test('status shows estimated cost when model pricing is cached', async () => {
     config.openrouter.enabled = true;
   });
   vi.resetModules();
-  mockHealthProbes({ openrouterReachable: true });
+  mockHealthProbes();
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string) => {

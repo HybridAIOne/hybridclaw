@@ -78,6 +78,7 @@ npm run check
 npm run format
 
 # Tests
+npm run typecheck:tests
 npm run test:unit
 npm run test:integration
 npm run test:e2e
@@ -93,6 +94,8 @@ npm run release:check
 npm --prefix container run lint
 npm --prefix container run release:check
 ```
+
+The root test type check compares compiler diagnostics against the existing fixture backlog. To see the full backlog, run `npx tsc -p tsconfig.tests.json`. After fixing a diagnostic, run `npm run typecheck:tests -- --prune` to remove its baseline entry. New diagnostics fail the check.
 
 ## Console Dev Server
 

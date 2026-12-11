@@ -149,6 +149,9 @@ jobs:
       - name: TypeScript lint (root)
         run: npm run lint
 
+      - name: Root test fixture types
+        run: npm run typecheck:tests
+
       - name: TypeScript lint (container)
         run: npm --prefix container run lint
 
