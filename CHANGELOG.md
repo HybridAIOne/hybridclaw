@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+## [0.48.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.48.0) - 2026-12-11
+
+### Added
+
+- Remote MCP tools can display interactive charts, forms and boards in web
+  chat. Open a view full screen or select an item and ask the agent about it.
+  Views run in sandboxed frames and can refresh data through read-only tools
+  on their own server (#2465, #2475).
+- Use `/portfolio-analysis` to see the countries and sectors behind your ETFs,
+  backtest an allocation against a benchmark, and estimate costs and downside
+  in your reporting currency. You can model a hypothetical trade while keeping
+  your holdings local (#2450, #2478).
+- Chat discovers German, Austrian and EU data skills for the regions enabled
+  on your linked account. Look up EU tenders and electricity generation,
+  Austrian parliamentary records and bathing-water samples, or German prices
+  and rail departures (#2462, #2463, #2464).
+- The `ui-smells` skill helps build and review interfaces for unnecessary
+  decoration, misleading status indicators and filler copy (#2460).
+- In Germany, Hy can prepare a grocery list and open Uber Eats. Choose the
+  items and confirm the price in Uber Eats (#2459).
+
+### Changed
+
+- Hosted console sign-in consumes a short-lived launch grant once and binds
+  it to the destination gateway. Hosted operators must update their issuer
+  before upgrading (see below, #2423).
+
+### Fixed
+
+- A failed routine sends one plain-language notice to its chat. Open
+  **Error details** for the technical message (#2457, #2458).
+- Hy verifies Outlook and Gmail message IDs before citing them in proactive
+  notices (#2477).
+- Edits made with `hybridclaw agent config` survive a reload or restart when
+  configuring an agent without `--activate`. Configuration seeds can disable
+  plugin-provided skills, and an unknown skill produces a startup warning
+  (#2466, #2456).
+- The direct Anthropic provider shows reasoning summaries for supported
+  Claude 5 models again (#2476). The gateway rejects inconsistent worker
+  replies that report both success and a busy error (#2468).
+
+### Upgrading
+
+- **Hosted launch-token issuers:** Set `deployment.public_url` to the gateway's
+  HTTPS URL. Before upgrading the gateway, update the issuer to submit a
+  URL-encoded form to `POST /auth/callback` from the configured HTTPS HybridAI
+  origin. Put the signed grant in the `token` field. Include `typ: launch`,
+  the gateway origin as `aud`, the account `sub`, a unique `jti`, an `exp`
+  at most five minutes ahead and the upstream session deadline in `session_exp`.
+  Hosted users must sign in again after the upgrade (#2423).
+
 ## [0.47.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.47.0) - 2026-12-08
 
 ### Added
