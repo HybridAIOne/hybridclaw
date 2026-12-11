@@ -98,6 +98,7 @@
     "format": "biome check --write .",
     "test": "npm run test:unit",
     "test:unit": "vitest run --configLoader runner --project unit && npm --workspace console run test && npm --workspace desktop run test",
+    "typecheck:tests": "node --max-old-space-size=6144 scripts/check-test-types.mjs",
     "test:watch": "vitest --configLoader runner --project unit",
     "test:integration": "vitest run --configLoader runner --project integration --passWithNoTests",
     "test:e2e": "vitest run --configLoader runner --project e2e --passWithNoTests",
