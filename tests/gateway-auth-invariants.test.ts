@@ -1,6 +1,7 @@
 // Gateway authn/authz invariants from the 2026-12 invariants audit: each case
 // is one counterexample the audit reproduced against a running gateway.
 import { createHmac } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 
@@ -14,6 +15,11 @@ import {
 } from 'vitest';
 import { SESSION_COOKIE_NAME } from '../src/gateway/auth-token.js';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
+import {
+  createHostedLaunchForm,
+  HOSTED_TEST_AUDIENCE,
+  HOSTED_TEST_ISSUER,
+} from './helpers/hosted-launch.js';
 import {
   FORECAST_VIEW_HTML,
   FORECAST_VIEW_URI,
@@ -46,9 +52,20 @@ function sign(payload: Record<string, unknown>): string {
   return `${segment}.${signature}`;
 }
 
-function sessionCookie(claims: Record<string, unknown>, ttl = 3600): string {
-  const iat = Math.floor(Date.now() / 1000);
-  return `${SESSION_COOKIE_NAME}=${sign({ typ: 'session', iat, exp: iat + ttl, sub: 'user_a', ...claims })}`;
+async function sessionCookie(claims: Record<string, unknown>): Promise<string> {
+  const { setSessionCookie } = await import('../src/gateway/auth-token.js');
+  let cookie = '';
+  const res = {
+    getHeader: () => undefined,
+    setHeader: (_name: string, value: string) => {
+      cookie = value.split(';', 1)[0] ?? '';
+    },
+  };
+  setSessionCookie(res as unknown as ServerResponse, {
+    sub: 'user_a',
+    ...claims,
+  });
+  return cookie;
 }
 
 async function startGateway(): Promise<Handler> {
@@ -58,6 +75,11 @@ async function startGateway(): Promise<Handler> {
   vi.stubEnv('HYBRIDCLAW_AUTH_SECRET', AUTH_SECRET);
   vi.stubEnv('GATEWAY_API_TOKEN', GATEWAY_TOKEN);
   vi.stubEnv('WEB_API_TOKEN', WEB_TOKEN);
+  const { updateRuntimeConfig } = await import('../src/config/runtime-config.js');
+  updateRuntimeConfig((draft) => {
+    draft.hybridai.baseUrl = HOSTED_TEST_ISSUER;
+    draft.deployment.public_url = HOSTED_TEST_AUDIENCE;
+  });
   let handler: Handler | null = null;
   vi.doMock('node:http', async (importOriginal) => {
     const actual = await importOriginal<typeof import('node:http')>();
@@ -101,24 +123,30 @@ async function send(
     token?: string;
     cookie?: string;
     body?: unknown;
-    /** Receives what the gateway does when the caller disconnects. */
-    onClose?: (listener: () => void) => void;
+    onConnect?: (disconnect: () => void) => void;
   },
 ): Promise<Sent> {
+  const form = params.body instanceof URLSearchParams ? params.body : null;
   const req = Object.assign(
     Readable.from(
-      params.body === undefined ? [] : [Buffer.from(JSON.stringify(params.body))],
+      params.body === undefined
+        ? []
+        : [Buffer.from(form ? form.toString() : JSON.stringify(params.body))],
     ),
     {
       method: params.method,
       url: params.url,
       headers: {
         host: '127.0.0.1:9090',
-        origin: ORIGIN,
+        origin: form ? HOSTED_TEST_ISSUER : ORIGIN,
         'sec-fetch-site': 'same-origin',
         ...(params.body === undefined
           ? {}
-          : { 'content-type': 'application/json' }),
+          : {
+              'content-type': form
+                ? 'application/x-www-form-urlencoded'
+                : 'application/json',
+            }),
         ...(params.token ? { authorization: `Bearer ${params.token}` } : {}),
         ...(params.cookie ? { cookie: params.cookie } : {}),
       },
@@ -126,6 +154,7 @@ async function send(
     },
   );
   const result: Sent = { status: 0, body: '', headers: {} };
+  const responseEvents = new EventEmitter();
   const res = {
     headersSent: false,
     writableEnded: false,
@@ -134,11 +163,9 @@ async function send(
       result.headers[name.toLowerCase()] = value;
     }),
     getHeader: vi.fn((name: string) => result.headers[name.toLowerCase()]),
-    on: vi.fn(),
-    once: vi.fn((event: string, listener: () => void) => {
-      if (event === 'close') params.onClose?.(listener);
-    }),
-    off: vi.fn(),
+    on: responseEvents.on.bind(responseEvents),
+    once: responseEvents.once.bind(responseEvents),
+    off: responseEvents.off.bind(responseEvents),
     writeHead(status: number, headers?: Record<string, unknown>) {
       result.status = status;
       for (const [name, value] of Object.entries(headers ?? {})) {
@@ -155,10 +182,22 @@ async function send(
       if (chunk != null) result.body += String(chunk);
       res.writableEnded = true;
     },
+    destroy() {
+      if (res.destroyed) return;
+      res.destroyed = true;
+      res.writableEnded = true;
+      req.destroy();
+      responseEvents.emit('close');
+    },
   };
-  handler(req as never, res as never);
-  await vi.waitFor(() => expect(res.headersSent).toBe(true));
-  return result;
+  params.onConnect?.(res.destroy);
+  try {
+    handler(req as never, res as never);
+    await vi.waitFor(() => expect(res.headersSent).toBe(true));
+    return result;
+  } finally {
+    res.destroy();
+  }
 }
 
 async function mintToken(
@@ -204,7 +243,7 @@ describe('S5: scoped sessions get the API-token rule on every /api route', () =>
         method,
         url,
         body,
-        cookie: sessionCookie(claims),
+        cookie: await sessionCookie(claims),
       });
       expect([viaToken.status, viaSession.status]).toEqual([403, 403]);
     }
@@ -219,7 +258,7 @@ describe('S5: scoped sessions get the API-token rule on every /api route', () =>
       const minted = await mintToken(handler, { claims });
       for (const auth of [
         { token: minted.token },
-        { cookie: sessionCookie(claims) },
+        { cookie: await sessionCookie(claims) },
       ]) {
         const response = await send(handler, {
           method: 'GET',
@@ -233,15 +272,15 @@ describe('S5: scoped sessions get the API-token rule on every /api route', () =>
 
   test('an unscoped session and a scoped one holding the action still pass', async () => {
     const handler = await startGateway();
-    for (const cookie of [
-      sessionCookie({}),
-      sessionCookie({ actions: ['data_controls.read'] }),
-      sessionCookie({ actions: ['*'] }),
+    for (const claims of [
+      {},
+      { actions: ['data_controls.read'] },
+      { actions: ['*'] },
     ]) {
       const response = await send(handler, {
         method: 'GET',
         url: '/api/data-controls',
-        cookie,
+        cookie: await sessionCookie(claims),
       });
       expect(response.status).toBe(200);
     }
@@ -273,7 +312,7 @@ describe('MCP Apps: a view asks through the caller, and its frame holds nothing'
     for (const auth of [
       {},
       { token: reader.token },
-      { cookie: sessionCookie({ actions: ['artifacts.read'] }) },
+      { cookie: await sessionCookie({ actions: ['artifacts.read'] }) },
       // Past the gate the route answers for itself: no such MCP server.
       { token: chatter.token },
       { token: WEB_TOKEN },
@@ -324,7 +363,7 @@ describe('MCP Apps: a view asks through the caller, and its frame holds nothing'
       ...request,
       body: { ...request.body, server: 'weather' },
       token: WEB_TOKEN,
-      onClose: (listener) => hangUp.push(listener),
+      onConnect: (disconnect) => hangUp.push(disconnect),
     });
     await vi.waitFor(() =>
       expect(server.seen.map((seen) => seen.method)).toContain(
@@ -396,7 +435,7 @@ describe('S6: a minted token never exceeds its minter', () => {
   ])('a security manager cannot mint %j', async (body) => {
     const handler = await startGateway();
 
-    const minted = await mintToken(handler, body, { cookie: securityManager() });
+    const minted = await mintToken(handler, body, { cookie: await securityManager() });
 
     expect(minted.status).toBe(403);
     expect(minted.token).toBeUndefined();
@@ -408,7 +447,7 @@ describe('S6: a minted token never exceeds its minter', () => {
     const within = await mintToken(
       handler,
       { actions: ['admin.policy.write', 'secret.list_metadata'] },
-      { cookie: securityManager() },
+      { cookie: await securityManager() },
     );
     const wildcard = await mintToken(handler, { actions: ['*'] });
 
@@ -435,7 +474,7 @@ describe('S6: a minted token never exceeds its minter', () => {
       method: 'POST',
       url: `/api/admin/devices/${encodeURIComponent(grant.user_code)}`,
       body: { approve: true },
-      cookie: securityManager(),
+      cookie: await securityManager(),
     });
 
     expect(response.status).toBe(403);
@@ -449,11 +488,19 @@ describe('M16: only a launch token is accepted at /auth/callback', () => {
     ['a device handoff pass', { typ: 'device-handoff', sub: 'user_a', jti: 'j' }],
   ])('refuses %s', async (_label, payload) => {
     const handler = await startGateway();
-    const token = sign({ exp: Math.floor(Date.now() / 1000) + 120, ...payload });
+    const now = Math.floor(Date.now() / 1000);
+    const token = sign({
+      aud: HOSTED_TEST_AUDIENCE,
+      exp: now + 60,
+      session_exp: now + 600,
+      jti: 'auth-invariant',
+      ...payload,
+    });
 
     const response = await send(handler, {
-      method: 'GET',
-      url: `/auth/callback?token=${encodeURIComponent(token)}`,
+      method: 'POST',
+      url: '/auth/callback',
+      body: new URLSearchParams({ token }),
     });
 
     expect(response.status).toBe(401);
@@ -462,18 +509,14 @@ describe('M16: only a launch token is accepted at /auth/callback', () => {
 
   test('accepts a launch token', async () => {
     const handler = await startGateway();
-    const token = sign({
-      exp: Math.floor(Date.now() / 1000) + 120,
-      sub: 'user_a',
-      typ: 'launch',
-    });
 
     const response = await send(handler, {
-      method: 'GET',
-      url: `/auth/callback?token=${encodeURIComponent(token)}`,
+      method: 'POST',
+      url: '/auth/callback',
+      body: createHostedLaunchForm(AUTH_SECRET, '*'),
     });
 
-    expect(response.status).toBe(302);
+    expect(response.status).toBe(303);
     expect(String(response.headers['set-cookie'])).toContain(
       `${SESSION_COOKIE_NAME}=`,
     );

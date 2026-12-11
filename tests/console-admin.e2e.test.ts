@@ -4,7 +4,6 @@ import {
   spawn,
   spawnSync,
 } from 'node:child_process';
-import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +17,7 @@ import {
   getAvailablePort,
   waitForHealth,
 } from './helpers/docker-test-setup.js';
+import { createHostedLaunchForm, HOSTED_TEST_AUDIENCE, HOSTED_TEST_ISSUER } from './helpers/hosted-launch.js';
 import { cleanupTrackedTempDirs } from './test-utils.js';
 
 // Browser e2e: the built admin console (console/dist) served by the compiled
@@ -62,7 +62,8 @@ async function startGateway(): Promise<void> {
     JSON.stringify({
       ops: { healthPort: port },
       // Unroutable so the gateway never calls the hosted HybridAI API.
-      hybridai: { baseUrl: 'http://127.0.0.1:9' },
+      hybridai: { baseUrl: HOSTED_TEST_ISSUER },
+      deployment: { public_url: HOSTED_TEST_AUDIENCE },
     }),
   );
   const env = {
@@ -532,23 +533,6 @@ describe.skipIf(!RUN)('admin console against a live gateway', () => {
   });
 
   describe('distill', () => {
-    // A launch token as the hosted platform issues it; /auth/callback turns
-    // it into a session cookie that holds only `actions`.
-    function scopedLaunchUrl(actions: string, next: string): string {
-      const segment = (value: unknown) =>
-        Buffer.from(JSON.stringify(value)).toString('base64url');
-      const unsigned = `${segment({ alg: 'HS256', typ: 'JWT' })}.${segment({
-        sub: 'operator@example.com',
-        actions,
-        exp: Math.floor(Date.now() / 1000) + 600,
-        typ: 'launch',
-      })}`;
-      const signature = createHmac('sha256', AUTH_SECRET)
-        .update(unsigned)
-        .digest('base64url');
-      return `${baseUrl}/auth/callback?token=${unsigned}.${signature}&next=${encodeURIComponent(next)}`;
-    }
-
     function setDistillEnabled(enabled: boolean) {
       return api('/api/command', {
         method: 'POST',
@@ -570,9 +554,13 @@ describe.skipIf(!RUN)('admin console against a live gateway', () => {
         await page.getByText(hint).waitFor();
 
         const scopedPage = await scopedContext.newPage();
-        await scopedPage.goto(
-          scopedLaunchUrl('admin.distill.read', '/admin/distill'),
-        );
+        const launch = await scopedContext.request.post(`${baseUrl}/auth/callback`, {
+          form: Object.fromEntries(createHostedLaunchForm(AUTH_SECRET, 'admin.distill.read', '/admin/distill')),
+          headers: { origin: HOSTED_TEST_ISSUER },
+          maxRedirects: 0,
+        });
+        expect(launch.status()).toBe(303);
+        await scopedPage.goto(`${baseUrl}/admin/distill`);
         await scopedPage.getByText(hint).waitFor();
       } finally {
         await scopedContext.close();

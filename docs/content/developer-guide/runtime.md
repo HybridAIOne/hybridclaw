@@ -1125,6 +1125,17 @@ to obtain the new cookie. The loopback console uses a separate session cookie. H
 expire after 30 minutes of inactivity or 24 hours from issuance. Signing out
 revokes the hosted browser session on the gateway and expires its cookie.
 
+The hosted issuer must send a URL-encoded `POST /auth/callback` from the
+configured HTTPS HybridAI origin. Configure `deployment.public_url` as the gateway's
+HTTPS URL. The signed launch grant must carry `typ: launch`, `aud` equal to
+that URL's origin, the account `sub`, a unique `jti`, `exp` no more than five
+minutes ahead, and
+`session_exp` for the upstream authentication deadline. A grant is consumed
+once and the gateway responds with a redirect to a token-free console URL.
+Roll out this form and grant contract to the issuer before upgrading hosted
+gateways that depend on the callback. Existing hosted sessions require sign-in
+after the signing context changes.
+
 Session behavior matches the routing rules above:
 
 - `/api/chat` can mint a fresh canonical web session id when the caller omits
@@ -1134,8 +1145,8 @@ Session behavior matches the routing rules above:
 - `/api/command` and `/api/history` require an explicit `sessionId`
 - malformed canonical session ids are rejected instead of being treated as
   opaque legacy ids
-- `/auth/callback?next=/path` only accepts relative redirect targets that start
-  with `/` but not `//`; invalid or unsafe values fall back to `/admin`
+- The hosted launcher submits `token` and optional `next` in a return
+  form to `POST /auth/callback`. Unsafe redirect values fall back to `/admin`.
 - a streaming `/api/chat` client that sends `toolStatus: true` declares that it
   shows `text` written before a `tool` start as a passing status and keeps
   only the text after the last tool as the reply (the `result` carries only

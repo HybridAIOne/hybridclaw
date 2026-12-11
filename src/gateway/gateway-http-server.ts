@@ -145,6 +145,7 @@ import {
   enqueueProactiveMessage,
   setMessageActivityTrace,
 } from '../memory/db.js';
+import { claimHostedLaunchGrant } from '../memory/hosted-launch-grants.js';
 import { memoryService } from '../memory/memory-service.js';
 import {
   findPluginLoadError,
@@ -10317,27 +10318,55 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     }
 
     if (pathname === '/auth/callback') {
-      if (method !== 'GET') {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      if (method !== 'POST') {
         sendJson(res, 405, { error: 'Method Not Allowed' });
         return;
       }
-
-      const token = (url.searchParams.get('token') || '').trim();
-      if (!token) {
-        sendText(res, 401, 'Unauthorized. Invalid or expired auth token.');
+      const audience = normalizeHttpOrigin(deploymentPublicUrl);
+      const issuerOrigin = normalizeHttpOrigin(HYBRIDAI_BASE_URL);
+      if (
+        !audience?.startsWith('https://') ||
+        !issuerOrigin?.startsWith('https://') ||
+        req.headers.origin !== issuerOrigin
+      ) {
+        sendText(res, 401, 'Unauthorized. Invalid hosted login origin.');
         return;
       }
-
-      const redirectTo =
-        resolveLocalRedirectPath(url.searchParams.get('next')) ?? '/admin';
-
-      try {
-        const payload = verifyLaunchToken(token);
-        setSessionCookie(res, payload);
-        sendRedirect(res, 302, redirectTo);
-      } catch {
-        sendText(res, 401, 'Unauthorized. Invalid or expired auth token.');
+      if (
+        req.headers['content-type']?.split(';', 1)[0]?.trim() !==
+        'application/x-www-form-urlencoded'
+      ) {
+        sendJson(res, 415, {
+          error: 'Expected a URL-encoded hosted launch form.',
+        });
+        return;
       }
+      void readRequestBody(req, 8192)
+        .then((body) => {
+          const form = new URLSearchParams(body.toString('utf8'));
+          const payload = verifyLaunchToken(form.get('token') || '', audience);
+          if (
+            !claimHostedLaunchGrant(
+              payload.jti,
+              payload.exp,
+              Math.floor(Date.now() / 1000),
+            )
+          ) {
+            sendText(res, 401, 'Unauthorized. Invalid or expired auth token.');
+            return;
+          }
+          setSessionCookie(res, payload);
+          sendRedirect(
+            res,
+            303,
+            resolveLocalRedirectPath(form.get('next')) ?? '/admin',
+          );
+        })
+        .catch(() => {
+          sendText(res, 401, 'Unauthorized. Invalid or expired auth token.');
+        });
       return;
     }
 

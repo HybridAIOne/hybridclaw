@@ -466,6 +466,22 @@ function listUploadedMediaFiles(dataDir: string): string[] {
     .map((entry) => entry.name);
 }
 
+function hostedSessionSigningKey(secret: string): string {
+  return createHmac('sha256', secret).update('hybridclaw:hosted-web-session:v1').digest('hex');
+}
+
+const HOSTED_LAUNCH_AUDIENCE = 'https://console.example.com';
+
+function makeHostedLaunchRequest(token?: string, next?: string) {
+  const form = new URLSearchParams();
+  if (token) form.set('token', token);
+  if (next) form.set('next', next);
+  return makeRequest({
+    url: '/auth/callback', method: 'POST', body: form.toString(), noAuth: true,
+    headers: { origin: 'https://hybridai.one', 'content-type': 'application/x-www-form-urlencoded' },
+  });
+}
+
 function makeSessionCookie(
   secret: string,
   payload: Record<string, unknown>,
@@ -477,7 +493,7 @@ function makeSessionCookie(
       exp: Math.floor(Date.now() / 1000) + 3600,
       ...payload,
     },
-    secret,
+    hostedSessionSigningKey(secret),
   )}`;
 }
 
@@ -7016,7 +7032,7 @@ describe('gateway HTTP server', () => {
         sub: 'user-1',
         typ: 'session',
       },
-      authSecret,
+      hostedSessionSigningKey(authSecret),
     );
     const state = await importFreshHealth({ authSecret });
     const req = makeRequest({
@@ -7044,7 +7060,7 @@ describe('gateway HTTP server', () => {
         sub: 'user-1',
         typ: 'session',
       },
-      authSecret,
+      hostedSessionSigningKey(authSecret),
     );
     const state = await importFreshHealth({ authSecret });
     const req = makeRequest({ url: '/admin/sessions' });
@@ -7088,19 +7104,19 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch',
+        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ authSecret });
-    const req = makeRequest({
-      url: `/auth/callback?token=${encodeURIComponent(launchToken)}`,
-    });
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const req = makeHostedLaunchRequest(launchToken);
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
-    expect(res.statusCode).toBe(302);
+    expect(res.statusCode).toBe(303);
     expect(res.headers.Location).toBe('/admin');
     expect(res.headers['Set-Cookie']).toEqual(
       expect.stringContaining('__Host-hybridclaw_session='),
@@ -7114,26 +7130,24 @@ describe('gateway HTTP server', () => {
   });
 
   test('returns 401 from /auth/callback when the launch token is invalid', async () => {
-    const state = await importFreshHealth({ authSecret: 'health-secret' });
-    const req = makeRequest({
-      url: '/auth/callback?token=bad-token',
-    });
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret: 'health-secret' });
+    const req = makeHostedLaunchRequest('bad-token');
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
     expect(res.body).toBe('Unauthorized. Invalid or expired auth token.');
   });
 
-  test('returns 401 from /auth/callback when the token query parameter is missing', async () => {
-    const state = await importFreshHealth({ authSecret: 'health-secret' });
-    const req = makeRequest({
-      url: '/auth/callback',
-    });
+  test('returns 401 from /auth/callback when the launch form is missing a grant', async () => {
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret: 'health-secret' });
+    const req = makeHostedLaunchRequest();
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
     expect(res.body).toBe('Unauthorized. Invalid or expired auth token.');
@@ -7145,22 +7159,21 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch',
+        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({
-      authSecret,
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret,
       webApiToken: 'my-web-token',
     });
-    const req = makeRequest({
-      url: `/auth/callback?token=${encodeURIComponent(launchToken)}`,
-    });
+    const req = makeHostedLaunchRequest(launchToken);
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
-    expect(res.statusCode).toBe(302);
+    expect(res.statusCode).toBe(303);
     expect(res.headers.Location).toBe('/admin');
     expect(res.body).not.toContain('my-web-token');
     expect(res.body).not.toContain('hybridclaw_token');
@@ -7178,22 +7191,21 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch',
+        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({
-      authSecret,
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret,
       webApiToken: 'my-web-token',
     });
-    const req = makeRequest({
-      url: `/auth/callback?token=${encodeURIComponent(launchToken)}`,
-    });
+    const req = makeHostedLaunchRequest(launchToken);
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
-    expect(res.statusCode).toBe(302);
+    expect(res.statusCode).toBe(303);
     expect(res.headers.Location).toBe('/admin');
     expect(res.headers['Cache-Control']).toBe('no-store');
     expect(res.headers['Content-Security-Policy']).toBeUndefined();
@@ -7206,69 +7218,68 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch',
+        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({
-      authSecret,
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret,
       webApiToken: 'token-with-<script>-in-it',
     });
-    const req = makeRequest({
-      url: `/auth/callback?token=${encodeURIComponent(launchToken)}`,
-    });
+    const req = makeHostedLaunchRequest(launchToken);
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
-    expect(res.statusCode).toBe(302);
+    expect(res.statusCode).toBe(303);
     expect(res.headers.Location).toBe('/admin');
     expect(res.body).not.toContain('token-with-');
     expect(res.body).not.toContain('<script>');
     expect(res.body).toBe('');
   });
 
-  test('/auth/callback returns 302 redirect when WEB_API_TOKEN is not set', async () => {
+  test('/auth/callback returns 303 redirect when WEB_API_TOKEN is not set', async () => {
     const authSecret = 'health-secret';
     const launchToken = signAuthPayload(
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch',
+        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ authSecret });
-    const req = makeRequest({
-      url: `/auth/callback?token=${encodeURIComponent(launchToken)}`,
-    });
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const req = makeHostedLaunchRequest(launchToken);
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
-    expect(res.statusCode).toBe(302);
+    expect(res.statusCode).toBe(303);
     expect(res.headers.Location).toBe('/admin');
   });
 
-  test('/auth/callback respects a valid next query parameter (302 redirect)', async () => {
+  test('/auth/callback respects a valid next query parameter (303 redirect)', async () => {
     const authSecret = 'health-secret';
     const launchToken = signAuthPayload(
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch',
+        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ authSecret });
-    const req = makeRequest({
-      url: `/auth/callback?token=${encodeURIComponent(launchToken)}&next=/chat`,
-    });
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const req = makeHostedLaunchRequest(launchToken, '/chat');
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
-    expect(res.statusCode).toBe(302);
+    expect(res.statusCode).toBe(303);
     expect(res.headers.Location).toBe('/chat');
   });
 
@@ -7278,22 +7289,21 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch',
+        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({
-      authSecret,
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret,
       webApiToken: 'my-web-token',
     });
-    const req = makeRequest({
-      url: `/auth/callback?token=${encodeURIComponent(launchToken)}&next=/dashboard`,
-    });
+    const req = makeHostedLaunchRequest(launchToken, '/dashboard');
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
-    expect(res.statusCode).toBe(302);
+    expect(res.statusCode).toBe(303);
     expect(res.headers.Location).toBe('/dashboard');
     expect(res.body).toBe('');
   });
@@ -7304,19 +7314,19 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch',
+        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ authSecret });
-    const req = makeRequest({
-      url: `/auth/callback?token=${encodeURIComponent(launchToken)}&next=//evil.com`,
-    });
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const req = makeHostedLaunchRequest(launchToken, '//evil.com');
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
-    expect(res.statusCode).toBe(302);
+    expect(res.statusCode).toBe(303);
     expect(res.headers.Location).toBe('/admin');
   });
 
@@ -7326,19 +7336,19 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch',
+        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ authSecret });
-    const req = makeRequest({
-      url: `/auth/callback?token=${encodeURIComponent(launchToken)}&next=https://evil.com/steal`,
-    });
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const req = makeHostedLaunchRequest(launchToken, 'https://evil.com/steal');
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
-    expect(res.statusCode).toBe(302);
+    expect(res.statusCode).toBe(303);
     expect(res.headers.Location).toBe('/admin');
   });
 
@@ -7348,19 +7358,19 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch',
+        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ authSecret });
-    const req = makeRequest({
-      url: `/auth/callback?token=${encodeURIComponent(launchToken)}&next=${encodeURIComponent('/chat?tab=one#latest')}`,
-    });
+    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const req = makeHostedLaunchRequest(launchToken, '/chat?tab=one#latest');
     const res = makeResponse();
 
     state.handler(req as never, res as never);
+    await waitForResponse(res, (next) => next.writableEnded);
 
-    expect(res.statusCode).toBe(302);
+    expect(res.statusCode).toBe(303);
     expect(res.headers.Location).toBe('/chat?tab=one#latest');
   });
 
@@ -7908,7 +7918,7 @@ describe('gateway HTTP server', () => {
         sub: 'user-1',
         typ: 'session',
       },
-      authSecret,
+      hostedSessionSigningKey(authSecret),
     );
     const state = await importFreshHealth({ authSecret });
     const req = makeRequest({
@@ -7983,7 +7993,7 @@ describe('gateway HTTP server', () => {
         sub: 'user-1',
         typ: 'session',
       },
-      authSecret,
+      hostedSessionSigningKey(authSecret),
     );
     const state = await importFreshHealth({ authSecret });
     const req = makeRequest({
@@ -8014,7 +8024,7 @@ describe('gateway HTTP server', () => {
         sub: 'user-1',
         typ: 'session',
       },
-      authSecret,
+      hostedSessionSigningKey(authSecret),
     );
     const state = await importFreshHealth({ authSecret });
     const longQuery = 'd'.repeat(250);
@@ -14068,7 +14078,11 @@ describe('gateway HTTP server', () => {
   test('a page on another origin uploads with a grant, up to the size the grant states', async () => {
     const dataDir = makeTempDataDir();
     const authSecret = 'media-upload-grant-secret';
-    const state = await importFreshHealth({ dataDir, authSecret });
+    const state = await importFreshHealth({
+      dataDir,
+      authSecret,
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+    });
     const upload = async (
       grant: string,
       body: string,
@@ -14172,13 +14186,12 @@ describe('gateway HTTP server', () => {
     // A grant opens no console session.
     const launch = makeResponse();
     state.handler(
-      makeRequest({
-        url: `/auth/callback?token=${encodeURIComponent(grant)}`,
-        noAuth: true,
-      }) as never,
+      makeHostedLaunchRequest(grant) as never,
       launch as never,
     );
+    await waitForResponse(launch, (next) => next.writableEnded);
     expect(launch.statusCode).toBe(401);
+    expect(launch.body).toBe('Unauthorized. Invalid or expired auth token.');
     expect(launch.getHeader('Set-Cookie')).toBeUndefined();
   });
 
