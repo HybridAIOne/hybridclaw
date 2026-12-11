@@ -2363,6 +2363,7 @@ async function handleGatewayMessageInner(
         bashProxy: req.bashProxy,
         channelId: req.channelId,
         client: req.client,
+        mcpApps: req.mcpApps,
         browserProvider: resolveTurnBrowserProvider(req.client),
         ralphMaxIterations: resolveSessionRalphIterations(session),
         approvalMode,

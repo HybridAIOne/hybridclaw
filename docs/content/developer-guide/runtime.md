@@ -198,6 +198,9 @@ note revision invalidates the recorded rejections on the next capacity failure;
 retry history never contains raw note or payload text. Unreadable records fail
 closed, leaving the daily note untouched.
 
+Whether a reply may carry MCP App artifacts (`mcpApps`, see MCP Apps below) is
+set by each request, so a replacement worker has nothing to restore.
+
 Cooperative file locks persist a unique owner entry beside the locked file.
 Ownership is limited to one boot and PID namespace; [file-write transactions](#agent-tool-and-runtime-internals)
 describe confirmed-death recovery and unknown-owner handling.
@@ -1265,6 +1268,76 @@ Runtime details:
   its tools again first (5 s limit), so tools a server adds without a config
   change, such as HybridAI catalog tools, reach a warm worker. A server that
   fails to answer keeps its previous tools.
+
+### MCP Apps
+
+HybridClaw is a host for [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)
+(`io.modelcontextprotocol/ui`, spec 2026-01-26) on remote (`http`/`sse`)
+servers. Stdio servers are not told that views are shown, and get none.
+
+- The worker declares the extension when it connects. A tool whose
+  `_meta.ui.visibility` leaves out `model` is never offered to the agent.
+- A caller of `/api/chat` that can draw views sends `mcpApps: true`. Only then
+  does a successful call of a tool with `_meta.ui.resourceUri` add an artifact
+  of type `application/vnd.hybridai.mcp-app+json` to the reply: a JSON file
+  `{server, tool, resourceUri, arguments, result}` under `mcp-apps/` in the
+  workspace, at most 1 MiB. Only the worker gives an artifact this type: one
+  that a tool's own output names with it is dropped. The flag is the only
+  worker state for this feature; each request sets it, so a replacement
+  worker needs nothing restored. Callers that do not send it (channels, the
+  TUI, older apps) get the tool's text only.
+- The client reads that file through `/api/artifact`, then asks the view's
+  server through `POST /api/mcp-apps/request` with
+  `{server, resourceUri, method, params}`. `method` is `resources/read` (the
+  view document, `text/html;profile=mcp-app`) or `tools/call`. The answer is
+  `{result}`, or `{error}` with 400, 404 or 502. The gateway opens its own
+  short-lived connection for each request, since a worker's connections are
+  private to it, and ends the server's session when it is done. A request has
+  30 s in all, reads at most 16 MiB of one answer of the server, and looks
+  through at most 50 pages of its tools; past any of these it fails with 502
+  or is refused. A request whose caller disconnects is given up. Ending the
+  session has 2 s of its own, so a request that ran out of time, lost its
+  caller or failed while connecting leaves no session open either, and the
+  answer does not wait for it.
+  The route needs the `chat.send` permission.
+- A view reads; the agent writes. `tools/call` from a view is answered as a
+  failed call (`isError: true`), without reaching the server, unless
+  the tool is visible to apps and read-only: `readOnlyHint: true` without
+  `destructiveHint: true`, or a `read-only` entry in the server's
+  `toolBehavior.overrides`. A `mutation` entry always refuses, and so does a
+  tool named in `tools.disabled`. `resourceUri` comes from the artifact, never
+  from a message of the view.
+- The HybridAI connector server lists many connectors as one server. The
+  runtime tells it that it draws views with the request header
+  `X-HybridAI-Views`: `marked` on the agent's connection, `view` on a
+  connection it opens for a view. Without the header that server offers no
+  views, and it counts the requests of `view` connections apart from the
+  agent's, so a view cannot use up the agent's rate limit. Each request of a
+  view carries the
+  view as `_meta["hybridai/viewResource"]`, so the server can hold the view to
+  its own connector. That server lists a connector's tools and views under the
+  connector's id, while a view names them as its own server does, so the
+  runtime puts the connector (the first segment of the view's URI) in front:
+  `refresh` becomes `acme__refresh`, `ui://weather/details.html` becomes
+  `ui://acme/weather/details.html`.
+- The web chat draws a view in an iframe with `sandbox="allow-scripts
+  allow-forms"`: an opaque origin with no cookies, storage or access to the
+  console. `GET /api/mcp-apps/frame?csp=<json>` serves the empty frame page
+  without sign-in; it holds no data. Its `Content-Security-Policy` header is
+  built from the domains the resource declares in `_meta.ui.csp`, each checked
+  as an `https:` or `wss:` origin, and allows nothing else. Permissions a view
+  asks for (camera, microphone, location, clipboard) are not granted.
+- The host side answers `ui/initialize`, sends `tool-input` and `tool-result`,
+  and serves `tools/call`, `resources/read`, `ui/open-link` (`http`/`https`
+  only), `ui/notifications/size-changed` and `ui/message`, which puts the text
+  in the composer without sending it. The text is taken only into an empty
+  composer with no file attached, at most 4000 characters, at most once in
+  2 s, and the focus stays where it is; otherwise the view gets an error. A
+  view has at most 4 requests to its server open at once. Only the `inline`
+  display mode exists. `ui/update-model-context` and sampling are answered as
+  unsupported. `ui/resource-teardown` is not sent: a reply's view leaves the
+  page together with its frame, before a message could reach it. Its open
+  requests are given up instead.
 
 Provider tool caps are defined once in `container/src/tool-count-limit.ts`.
 A capped request whose tools would exceed the cap defers every MCP tool

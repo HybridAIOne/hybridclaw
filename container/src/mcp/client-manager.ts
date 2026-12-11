@@ -21,6 +21,12 @@ import {
 } from '@hybridclaw/shared/connector-approval';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import {
+  isMcpToolVisibleTo,
+  MCP_APP_VIEW_MIME_TYPE,
+  MCP_APPS_EXTENSION,
+  readMcpToolUi,
+} from '@hybridclaw/shared/mcp-apps';
+import {
   HYBRIDAI_MCP_SERVER_NAME,
   parseMcpToolBehaviorConfig,
 } from '@hybridclaw/shared/mcp-server-config';
@@ -86,6 +92,7 @@ const MCP_CLIENT_INFO = {
 interface ToolIndexEntry extends McpToolBehavior {
   serverName: string;
   toolName: string;
+  uiResourceUri?: string;
 }
 
 interface ListToolsResult {
@@ -459,7 +466,19 @@ export class McpClientManager {
       });
     }
 
-    const client = new Client(MCP_CLIENT_INFO, { capabilities: {} });
+    // A view's own requests go through the gateway, which reaches remote
+    // servers only (src/mcp/app-requests.ts): a stdio server is not told that
+    // views are shown, so it answers in text.
+    const client = new Client(MCP_CLIENT_INFO, {
+      capabilities:
+        config.transport !== 'stdio'
+          ? {
+              extensions: {
+                [MCP_APPS_EXTENSION]: { mimeTypes: [MCP_APP_VIEW_MIME_TYPE] },
+              },
+            }
+          : {},
+    });
     try {
       await withTimeout(
         client.connect(transport),
@@ -606,6 +625,7 @@ export class McpClientManager {
           result.tools,
           seenNames,
           handle.config.toolBehavior?.platformApprovals === true,
+          handle.config.transport !== 'stdio',
         ),
       );
       cursor = result.nextCursor;
@@ -624,14 +644,29 @@ export class McpClientManager {
     this.approvalContext = context;
   }
 
+  private appsRequested = false;
+
+  /** Whether this turn's client draws MCP Apps (`ContainerInput.mcpApps`). */
+  setAppsRequested(requested: boolean): void {
+    this.appsRequested = requested;
+  }
+
   private mapTools(
     serverName: string,
     serverNamespace: string,
     tools: SdkTool[],
     seenNames: Set<string>,
     platformApprovals = false,
+    showsViews = false,
   ): McpToolDefinition[] {
-    return tools.map((tool) => {
+    // A tool only its server's view may call is never offered to the model.
+    const offered = tools.filter((tool) =>
+      isMcpToolVisibleTo(readMcpToolUi(tool._meta), 'model'),
+    );
+    return offered.map((tool) => {
+      const uiResourceUri = showsViews
+        ? readMcpToolUi(tool._meta)?.resourceUri
+        : undefined;
       const namespacedName = buildNamespacedToolName(
         serverNamespace,
         tool.name,
@@ -655,6 +690,7 @@ export class McpClientManager {
         ...(tool._meta?.[DEFER_LOADING_META] === true
           ? { deferLoading: true }
           : {}),
+        ...(uiResourceUri ? { uiResourceUri } : {}),
       };
     });
   }
@@ -733,12 +769,32 @@ export class McpClientManager {
             (code) => code === result._meta?.[ERROR_CODE_META],
           )
         : undefined;
+      const uiResourceUri = this.appsRequested
+        ? this.toolIndex.get(namespacedName)?.uiResourceUri
+        : undefined;
       return {
         output: rendered,
         isError: result.isError === true,
         ...(errorCode ? { errorCode } : {}),
         ...(connectorApproval ? { connectorApproval } : {}),
         ...(boostOffer ? { boostOffer } : {}),
+        ...(uiResourceUri && !result.isError && !boostOffer
+          ? {
+              mcpApp: {
+                server: serverName,
+                tool: toolName,
+                resourceUri: uiResourceUri,
+                arguments: args,
+                result: {
+                  content: result.content ?? [],
+                  ...(result.structuredContent
+                    ? { structuredContent: result.structuredContent }
+                    : {}),
+                  ...(result._meta ? { _meta: result._meta } : {}),
+                },
+              },
+            }
+          : {}),
       };
     } catch (error) {
       if (isAnsweredByServer(error)) throw error;
@@ -797,6 +853,7 @@ export class McpClientManager {
           kind: tool.kind,
           annotations: tool.annotations,
           platformApproval: tool.platformApproval,
+          uiResourceUri: tool.uiResourceUri,
         });
       }
     }

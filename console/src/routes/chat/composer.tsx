@@ -12,9 +12,11 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -87,7 +89,16 @@ function getAgentMentionContext(
   };
 }
 
+export interface ComposerHandle {
+  /**
+   * Puts text into the field without taking the focus; false, and nothing
+   * changes, when the field holds a draft.
+   */
+  offer: (text: string) => boolean;
+}
+
 export function Composer(props: {
+  ref?: Ref<ComposerHandle>;
   /** Input stays open: a send while streaming steers or queues it. */
   isStreaming: boolean;
   onSend: (content: string, media: MediaItem[]) => void;
@@ -200,6 +211,25 @@ export function Composer(props: {
     ta.style.height = '36px';
     ta.style.height = `${Math.max(36, Math.min(ta.scrollHeight, 180))}px`;
   }, []);
+
+  useImperativeHandle(
+    props.ref,
+    () => ({
+      offer: (text) => {
+        const ta = textareaRef.current;
+        // A file the user attached is the start of their own message.
+        if (!ta || ta.value.trim() || pendingMedia.length > 0 || uploading) {
+          return false;
+        }
+        ta.value = text;
+        setComposerValue(text);
+        setComposerCaretIndex(text.length);
+        resize();
+        return true;
+      },
+    }),
+    [resize, pendingMedia, uploading],
+  );
 
   const syncComposerSelection = useCallback(() => {
     const ta = textareaRef.current;

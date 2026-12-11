@@ -89,6 +89,7 @@ import {
   postGatewayJson,
 } from './gateway-json-post.js';
 import { resolveHttpArtifactReadPath } from './http-artifact-read-path.js';
+import { withMcpAppArtifact } from './mcp/app-artifact.js';
 import type { McpClientManager } from './mcp/client-manager.js';
 import {
   normalizeDiscordMessageTarget,
@@ -2792,10 +2793,13 @@ async function executeToolInternal(
     if (!args || typeof args !== 'object' || Array.isArray(args)) {
       return failTool('Error: MCP tool arguments must be a JSON object');
     }
-    return mcpClientManager.callToolDetailed(
-      name,
-      args as Record<string, unknown>,
-      boost,
+    return withMcpAppArtifact(
+      await mcpClientManager.callToolDetailed(
+        name,
+        args as Record<string, unknown>,
+        boost,
+      ),
+      writeWorkspaceFile,
     );
   }
 
