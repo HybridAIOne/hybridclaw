@@ -808,6 +808,32 @@ offline SQL-generation coverage, not a TPC-H benchmark run.
 
 ---
 
+## ui-smells
+
+Build or review UI without LLM slop: unmotivated decoration, fake status
+badges, implementation details leaking into copy, marketing filler, and
+emoji icons. Adapted from the "LLM UI Smells" gist by birep.
+
+**Prerequisites** — none.
+
+> 💡 **Tips & Tricks**
+>
+> The skill asks of every gradient, badge, label, and sentence whether it tells the user what this is, what changed, or what to do next.
+>
+> Audits report each finding with the smell, its location, and a concrete replacement, leakage and fake state first.
+>
+> An existing brand palette is kept; the skill only removes defaults nobody chose.
+
+> 🎯 **Try it yourself**
+>
+> `Build a settings page for the team admin, following ui-smells`
+>
+> `Review the components in console/src/pages for UI smells and list fixes`
+>
+> `Rewrite the copy on this login screen in plain language`
+
+---
+
 ## skill-creator
 
 Create and update `SKILL.md`-based skills with strong trigger metadata, lean
