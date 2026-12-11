@@ -3,6 +3,8 @@
  * Scheduling declarations never come from server discovery or grant approval;
  * OAuth connection state belongs to mcp-oauth, not this parser.
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { parseMcpToolBehaviorConfig } from '@hybridclaw/shared/mcp-server-config';
 import type { McpServerConfig } from '../types/models.js';
 
@@ -33,7 +35,7 @@ export function parseMcpServerConfig(rawJson: string): {
     parsed = JSON.parse(trimmed);
   } catch (error) {
     return {
-      error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}`,
+      error: `Invalid JSON: ${errorMessage(error)}`,
     };
   }
 

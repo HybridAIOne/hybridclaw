@@ -202,6 +202,10 @@ describe('admin RBAC role bundles', () => {
       'chat.send',
     );
     expect(resolveAdminRbacAction('/api/chat/steer', 'GET')).toBeNull();
+    expect(resolveAdminRbacAction('/api/mcp-apps/request', 'POST')).toBe(
+      'chat.send',
+    );
+    expect(resolveAdminRbacAction('/api/mcp-apps/request', 'GET')).toBeNull();
     expect(resolveAdminRbacAction('/api/chat/rejoin', 'POST')).toBe(
       'chat.send',
     );

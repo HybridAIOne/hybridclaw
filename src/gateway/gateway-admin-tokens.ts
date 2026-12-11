@@ -1,7 +1,9 @@
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { getAgentById } from '../agents/agent-registry.js';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import {
+  ADMIN_RBAC_ACTIONS,
   ADMIN_TOKEN_RBAC_ACTIONS,
   type AdminRbacAction,
   AGENT_SCOPED_TOKEN_ACTIONS,
@@ -17,6 +19,7 @@ import {
   normalizeApiTokenClaims,
   revokeApiToken,
 } from '../security/api-tokens.js';
+import { normalizeStoredExpiry } from '../security/stored-expiry.js';
 import { isRecord } from '../utils/type-guards.js';
 
 export interface GatewayAdminTokensResponse {
@@ -38,6 +41,17 @@ export interface AdminTokenAuditContext {
   sessionId?: string;
   actor?: string | null;
   sourceIp?: string | null;
+}
+
+// A token with this claim is the owner's: notifications and chats bound to the
+// owner are its own (`web-notification-routes.ts`). Only a pass signed with the
+// auth secret, or an unscoped admin who may create tokens, can mint one.
+export const OWNER_DEVICE_CLAIM = 'owner';
+
+export function isOwnerDeviceToken(
+  claims: Record<string, unknown> | null | undefined,
+): boolean {
+  return claims?.[OWNER_DEVICE_CLAIM] === true;
 }
 
 function resolveAllowedAdminTokenActions(
@@ -138,16 +152,20 @@ function normalizeCreateBody(body: unknown): {
   if (!isRecord(body)) {
     throw new GatewayRequestError(400, 'Request body must be an object.');
   }
-  const label = typeof body.label === 'string' ? body.label.trim() : '';
+  const label = readString(body.label);
   if (!label) {
     throw new GatewayRequestError(400, '`label` is required.');
   }
-  const expiresAt =
-    typeof body.expiresAt === 'string' && body.expiresAt.trim()
-      ? body.expiresAt.trim()
-      : null;
-  if (expiresAt && Number.isNaN(new Date(expiresAt).getTime())) {
-    throw new GatewayRequestError(400, '`expiresAt` must be a valid date.');
+  let expiresAt: string | null = null;
+  try {
+    expiresAt = normalizeStoredExpiry(
+      typeof body.expiresAt === 'string' && body.expiresAt.trim()
+        ? body.expiresAt
+        : null,
+      '`expiresAt`',
+    );
+  } catch (error) {
+    throw new GatewayRequestError(400, (error as Error).message);
   }
   const claims = buildClaimsFromBody(body);
   validateAgentScopeClaims(claims);
@@ -222,11 +240,55 @@ export function getGatewayAdminTokens(options: {
   };
 }
 
+/**
+ * Claims in `minted` that `minter` does not hold itself: catalog actions it
+ * may not perform, the full `*` wildcard (which also opens routes the catalog
+ * does not map), and the owner claim. Empty for an unscoped minter.
+ */
+export function findClaimsBeyondMinter(
+  minter: Record<string, unknown> | null,
+  minted: Record<string, unknown>,
+): string[] {
+  const minterClaims = collectAdminActionClaims(minter);
+  if (!minterClaims) return [];
+  const excess: string[] = ADMIN_RBAC_ACTIONS.filter(
+    (action) =>
+      isAdminActionAllowed(minted, action) &&
+      !isAdminActionAllowed(minter, action),
+  );
+  if (collectAdminActionClaims(minted)?.has('*') && !minterClaims.has('*')) {
+    excess.push('*');
+  }
+  // Fail closed (2026-12-04, invariants audit S6): only an unscoped minter
+  // gives a token the owner's chats; scoped admins never held them.
+  if (isOwnerDeviceToken(minted)) excess.push(OWNER_DEVICE_CLAIM);
+  return excess;
+}
+
+export function assertClaimsWithinMinter(
+  minter: Record<string, unknown> | null,
+  minted: Record<string, unknown>,
+): void {
+  const excess = findClaimsBeyondMinter(minter, minted);
+  if (excess.length === 0) return;
+  throw new GatewayRequestError(
+    403,
+    `A token cannot claim more than its creator holds. Not held: ${excess.join(', ')}.`,
+  );
+}
+
+/**
+ * Mints an `hck_` token. `minter` is the payload of the credential that
+ * authorized the mint, or null for an unscoped one (master token, local
+ * operator, a pass signed with the auth secret); the token never exceeds it.
+ */
 export function createGatewayAdminToken(options: {
   body: unknown;
   audit: AdminTokenAuditContext;
+  minter: Record<string, unknown> | null;
 }): GatewayAdminTokenCreateResponse {
   const body = normalizeCreateBody(options.body);
+  assertClaimsWithinMinter(options.minter, body.claims);
   const result = createApiToken({
     label: body.label,
     claims: body.claims,

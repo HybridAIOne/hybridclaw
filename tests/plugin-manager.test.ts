@@ -669,7 +669,7 @@ test('loadPluginManifest trims optional strings and normalizes nested sections',
   );
 
   const { loadPluginManifest } = await import(
-    '../src/plugins/plugin-manager.js'
+    '../src/plugins/plugin-discovery.js'
   );
 
   expect(loadPluginManifest(manifestPath)).toEqual({
@@ -733,7 +733,7 @@ test('loadPluginManifest rejects blank manifest ids', async () => {
   fs.writeFileSync(manifestPath, 'id: "   "\n', 'utf-8');
 
   const { loadPluginManifest } = await import(
-    '../src/plugins/plugin-manager.js'
+    '../src/plugins/plugin-discovery.js'
   );
 
   expect(() => loadPluginManifest(manifestPath)).toThrow(

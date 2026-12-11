@@ -5,6 +5,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { sleep } from '@hybridclaw/shared/sleep';
+import { truncateInline } from '@hybridclaw/shared/text';
 import { runAgent } from '../agent/agent.js';
 import {
   isWithinActiveHours,
@@ -41,7 +44,6 @@ import { memoryService } from '../memory/memory-service.js';
 import type { ChatMessage } from '../types/api.js';
 import type { ArtifactMetadata } from '../types/execution.js';
 import type { Session } from '../types/session.js';
-import { sleep } from '../utils/sleep.js';
 import {
   buildFullAutoContinuationRequest,
   clearFullAutoRuntimeState,
@@ -70,7 +72,6 @@ import {
   type GatewayErrorClass,
 } from './gateway-error-utils.js';
 import {
-  abbreviateForUser,
   formatCompactNumber,
   formatRalphIterations,
 } from './gateway-formatting.js';
@@ -795,7 +796,7 @@ export function buildFullAutoStatusLines(session: Session): string[] {
   return [
     `Enabled: ${isFullAutoEnabled(session) ? 'yes' : 'no'}`,
     `State: ${describeFullAutoRuntimeState(session.id)}`,
-    `Prompt: ${abbreviateForUser(prompt, FULLAUTO_STATUS_PROMPT_MAX_CHARS)}`,
+    `Prompt: ${truncateInline(prompt, FULLAUTO_STATUS_PROMPT_MAX_CHARS)}`,
     `Started: ${session.full_auto_started_at || 'n/a'}`,
     `Turns: ${state?.turns ?? 0}/${FULLAUTO_MAX_CONSECUTIVE_TURNS}`,
     `Consecutive errors: ${state?.consecutiveErrors ?? 0}/${FULLAUTO_MAX_CONSECUTIVE_ERRORS}`,
@@ -1139,7 +1140,7 @@ async function runFullAutoTurn(sessionId: string): Promise<void> {
       delayMs: FULLAUTO_COOLDOWN_MS,
     });
   } catch (err) {
-    const errorText = err instanceof Error ? err.message : String(err);
+    const errorText = errorMessage(err);
     if (!isCurrentFullAutoRuntimeState(sessionId, state)) {
       return;
     }

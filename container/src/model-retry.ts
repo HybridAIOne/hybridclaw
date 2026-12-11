@@ -3,13 +3,20 @@
  * Unlike provider routing, this never selects another model or repeats tools;
  * callers still decide whether replay is safe after visible streaming output.
  */
+
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { ExecutionDeadlineError } from '@hybridclaw/shared/execution-deadline';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import type { RuntimeProviderId } from './providers/shared.js';
 import { ProviderRequestError } from './providers/shared.js';
 
 // Existing primary-call defaults, shared with auxiliary calls (Codex fix,
 // 2026-11-08). Model fallback and streaming replay decisions remain separate.
-const RETRY_ENABLED = process.env.HYBRIDCLAW_RETRY_ENABLED !== 'false';
+const RETRY_ENABLED = parseBooleanWithDefault(
+  process.env.HYBRIDCLAW_RETRY_ENABLED,
+  true,
+);
 const RETRY_MAX_ATTEMPTS = Math.max(
   1,
   parseInt(process.env.HYBRIDCLAW_RETRY_MAX_ATTEMPTS || '3', 10),
@@ -73,8 +80,7 @@ function getOwnErrorDetails(error: unknown): ErrorDetails {
   return {
     code:
       typeof candidate.code === 'string' ? candidate.code.toUpperCase() : '',
-    host:
-      typeof candidate.hostname === 'string' ? candidate.hostname.trim() : '',
+    host: readString(candidate.hostname),
     message: typeof candidate.message === 'string' ? candidate.message : '',
   };
 }
@@ -175,11 +181,7 @@ export function formatModelErrorForLog(
 /** True when the provider rejected the request because the prompt is too long. */
 export function isContextWindowExceededError(error: unknown): boolean {
   const text =
-    error instanceof ProviderRequestError
-      ? error.body
-      : error instanceof Error
-        ? error.message
-        : String(error);
+    error instanceof ProviderRequestError ? error.body : errorMessage(error);
   return CONTEXT_WINDOW_EXCEEDED_RE.test(text);
 }
 
@@ -196,7 +198,7 @@ export function shouldFallbackFromStreamError(error: unknown): boolean {
       STREAM_REJECTED_RE.test(error.body)
     );
   }
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   if (!message.trim()) return false;
   // Keep 429 on retry/backoff path; fallback does not help throttling.
   if (/429|rate.?limit/i.test(message)) return false;
@@ -232,7 +234,7 @@ export function isRetryableModelError(error: unknown): boolean {
       (error.status >= 500 && error.status <= 504)
     );
   }
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   return (
     TRANSIENT_NETWORK_ERROR_RE.test(message) ||
     TRANSIENT_CODEX_STREAM_ERROR_RE.test(message)

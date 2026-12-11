@@ -3,6 +3,9 @@
  * Unlike provider selection, this module owns request/response wire-shape compatibility.
  * It does not persist usage or decide how token costs are presented.
  */
+
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { readProviderCacheUsage } from '@hybridclaw/shared/provider-cache-usage';
 import {
   applyChatCompletionsChunk,
@@ -102,22 +105,13 @@ function buildHeaders(params: {
   return headers;
 }
 
-function normalizeBaseUrl(baseUrl: string): string {
-  return String(baseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
-}
-
 function parseErrorText(body: string): string {
   const trimmed = String(body || '').trim();
   if (!trimmed) return 'Unknown provider error';
   try {
     const parsed = JSON.parse(trimmed) as unknown;
     if (isRecord(parsed) && isRecord(parsed.error)) {
-      const message =
-        typeof parsed.error.message === 'string'
-          ? parsed.error.message.trim()
-          : '';
+      const message = readString(parsed.error.message);
       if (message) return message;
     }
   } catch {

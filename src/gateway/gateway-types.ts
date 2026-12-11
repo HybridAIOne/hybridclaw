@@ -10,6 +10,7 @@ import type {
   ApprovalReplyInterpretation,
   ExecutionDeadline,
 } from '@hybridclaw/contracts/agent-io';
+import type { GatewayConsoleAuth } from '@hybridclaw/contracts/gateway-console-auth';
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
 import type { ToolCallLimits } from '@hybridclaw/contracts/tool-call-limits';
 import type { MessageEmailDraft } from '@hybridclaw/shared/email-draft';
@@ -309,6 +310,12 @@ export interface GatewayChatRequestBody {
    * agent reads it as usual; history leaves it out.
    */
   appNotice?: boolean;
+  /**
+   * The client draws MCP Apps. A tool call with a view then adds an artifact
+   * of type `MCP_APP_ARTIFACT_MIME_TYPE` to the reply; without it the reply
+   * is the same as for a client that has never heard of them.
+   */
+  mcpApps?: boolean;
 }
 
 export interface GatewayChatRequest
@@ -326,6 +333,7 @@ export interface GatewayChatRequest
   appKind?: 'web' | 'live';
   client?: GatewayChatRequestBody['client'];
   toolStatus?: GatewayChatRequestBody['toolStatus'];
+  mcpApps?: GatewayChatRequestBody['mcpApps'];
   sessionId: GatewayChatRequestBody['sessionId'];
   executionSessionId?: string;
   promptCacheKey?: string;
@@ -587,7 +595,8 @@ export interface GatewayChannelPluginStatus {
 
 /** `whatsapp`, `line`, …: one entry per catalog plugin channel. */
 export interface GatewayStatus
-  extends Partial<Record<PluginChannelKind, PluginChannelGatewayStatus>> {
+  extends GatewayConsoleAuth,
+    Partial<Record<PluginChannelKind, PluginChannelGatewayStatus>> {
   status: 'ok';
   localModelsSupported?: boolean;
   webAuthConfigured: boolean;

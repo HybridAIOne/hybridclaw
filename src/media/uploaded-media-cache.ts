@@ -11,6 +11,7 @@ import {
   EML_MIME_TYPE,
   normalizeMimeType,
 } from '@hybridclaw/shared/media-kind';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import * as config from '../config/config.js';
 import { logger } from '../logger.js';
 import type { MediaContextItem } from '../types/container.js';
@@ -60,8 +61,7 @@ let cachedUploadedMediaCacheDirDataDir: string | null = null;
 let cachedUploadedMediaCacheDir: string | null = null;
 
 function getUploadedMediaCacheDir(): string | null {
-  const dataDir =
-    typeof config.DATA_DIR === 'string' ? config.DATA_DIR.trim() : '';
+  const dataDir = readString(config.DATA_DIR);
   if (dataDir === cachedUploadedMediaCacheDirDataDir) {
     return cachedUploadedMediaCacheDir;
   }

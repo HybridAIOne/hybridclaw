@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
 import { waitForMemoryFileLockSync } from '@hybridclaw/shared/memory-file';
+import { readString } from '@hybridclaw/shared/primitive-values';
 
 export interface PendingApproval {
   id: string;
@@ -37,24 +38,15 @@ interface PersistedPendingApprovalStore {
 function parsePersistedPendingApproval(value: unknown): PendingApproval | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
-  const id = typeof record.id === 'string' ? record.id.trim() : '';
-  const fingerprint =
-    typeof record.fingerprint === 'string' ? record.fingerprint.trim() : '';
-  const actionKey =
-    typeof record.actionKey === 'string' ? record.actionKey.trim() : '';
-  const toolName =
-    typeof record.toolName === 'string' ? record.toolName.trim() : '';
+  const id = readString(record.id);
+  const fingerprint = readString(record.fingerprint);
+  const actionKey = readString(record.actionKey);
+  const toolName = readString(record.toolName);
   const argsJson = typeof record.argsJson === 'string' ? record.argsJson : '';
-  const intent = typeof record.intent === 'string' ? record.intent.trim() : '';
-  const consequenceIfDenied =
-    typeof record.consequenceIfDenied === 'string'
-      ? record.consequenceIfDenied.trim()
-      : '';
-  const reason = typeof record.reason === 'string' ? record.reason.trim() : '';
-  const commandPreview =
-    typeof record.commandPreview === 'string'
-      ? record.commandPreview.trim()
-      : '';
+  const intent = readString(record.intent);
+  const consequenceIfDenied = readString(record.consequenceIfDenied);
+  const reason = readString(record.reason);
+  const commandPreview = readString(record.commandPreview);
   const originalPrompt =
     typeof record.originalPrompt === 'string' ? record.originalPrompt : '';
   const createdAtMs =

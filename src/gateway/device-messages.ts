@@ -65,6 +65,7 @@ export function handleDeviceMessageRoute(
     sessionId: message.session_id,
     agentId: message.agent_id ?? null,
     content: message.content,
+    ...(message.errorDetails ? { errorDetails: message.errorDetails } : {}),
     artifacts: message.artifacts ?? [],
     // `schedule:<task id>` for a reply a task posted, so an app can tell its own.
     source: message.source ?? null,

@@ -1,11 +1,14 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import {
   forwardRef,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useRef,
 } from 'react';
-import { appViewUrl, callLiveAppTool } from '../api/apps';
+import { callLiveAppTool, submitAppView } from '../api/apps';
 
 interface LiveAppFrameProps {
   appId: string;
@@ -25,10 +28,6 @@ interface LiveAppBridgeMessage {
 
 export interface LiveAppFrameHandle {
   refreshData: () => boolean;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function parseBridgeMessage(value: unknown): LiveAppBridgeMessage | null {
@@ -51,6 +50,7 @@ function parseBridgeMessage(value: unknown): LiveAppBridgeMessage | null {
 export const LiveAppFrame = forwardRef<LiveAppFrameHandle, LiveAppFrameProps>(
   function LiveAppFrame(props, ref) {
     const iframeRef = useRef<HTMLIFrameElement | null>(null);
+    const targetName = useId();
     const loadedRef = useRef(false);
     const appIdRef = useRef(props.appId);
     if (appIdRef.current !== props.appId) {
@@ -116,7 +116,7 @@ export const LiveAppFrame = forwardRef<LiveAppFrameHandle, LiveAppFrameProps>(
             if (!active) return;
             postResult(message.requestId, {
               ok: false,
-              error: error instanceof Error ? error.message : String(error),
+              error: errorMessage(error),
             });
           });
       };
@@ -129,6 +129,11 @@ export const LiveAppFrame = forwardRef<LiveAppFrameHandle, LiveAppFrameProps>(
     }, [props.appId, props.token]);
 
     useEffect(() => {
+      loadedRef.current = false;
+      submitAppView(props.appId, props.token, targetName);
+    }, [props.appId, props.token, targetName]);
+
+    useEffect(() => {
       if (!props.refreshNonce || !loadedRef.current) return;
       postRefreshRequest();
     }, [postRefreshRequest, props.refreshNonce]);
@@ -139,7 +144,7 @@ export const LiveAppFrame = forwardRef<LiveAppFrameHandle, LiveAppFrameProps>(
         key={props.appId}
         className={props.className}
         title={props.title}
-        src={appViewUrl(props.appId, props.token)}
+        name={targetName}
         sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads"
         onLoad={() => {
           loadedRef.current = true;

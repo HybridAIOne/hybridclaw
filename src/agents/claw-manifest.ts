@@ -1,7 +1,7 @@
 import path from 'node:path';
+import { readString as normalizeString } from '@hybridclaw/shared/primitive-values';
 import {
   normalizeOptionalTrimmedUniqueStringArray,
-  normalizeTrimmedString as normalizeString,
   normalizeTrimmedUniqueStringArray,
 } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';

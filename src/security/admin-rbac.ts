@@ -2,8 +2,9 @@
  * Admin routes require named capabilities from this catalog; role expansion
  * never authenticates a request. HTTP authentication and local-host restrictions
  * remain the gateway's responsibility, outside these authorization mappings.
- * The gateway denies an admin route left unmapped here to every scoped caller
- * without a `*` claim, so each new core admin route needs an entry. Plugin
+ * The gateway denies an `/api` route left unmapped here to every scoped caller
+ * (API token or session with claims) without a `*` claim, so each new core
+ * route needs an entry. Plugin
  * admin routes are mapped by their registration instead, and may only name
  * an action from this catalog; a plugin that needs its own actions adds them
  * to `PLUGIN_ADMIN_RBAC_ACTIONS` in core.
@@ -12,6 +13,10 @@ import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
 import { RELATIONSHIP_MEMORY_PATH } from '../types/relationship-memory.js';
 
 export const NOTES_PATH = '/api/notes';
+/** A view in a reply asks its MCP server; see `gateway/mcp-app-routes.ts`. */
+export const MCP_APP_REQUEST_PATH = '/api/mcp-apps/request';
+/** The empty sandboxed page a web client loads a view into; needs no sign-in. */
+export const MCP_APP_FRAME_PATH = '/api/mcp-apps/frame';
 export const NOTES_RUNTIME_PATH = '/api/notes/runtime';
 
 export const SYSTEM_FILES_PATH = '/api/system/files';
@@ -149,6 +154,7 @@ export type AdminRbacAction = (typeof ADMIN_RBAC_ACTIONS)[number];
 // worker, task container, or skill script can reach on the gateway.
 const AGENT_RUNTIME_ROUTES: ReadonlySet<string> = new Set([
   NOTES_RUNTIME_PATH,
+  '/api/browser/payment-card',
   '/api/browser/sign-in',
   '/api/browser/take-over',
   '/api/browser/take-over/close',
@@ -508,7 +514,11 @@ export function resolveAdminRbacAction(
   rawMethod: string,
 ): AdminRbacAction | null {
   const method = rawMethod.toUpperCase();
-  if (pathname === '/api/admin/overview' && method === 'GET') {
+  // `/api/events` streams the same overview snapshot (2026-12-04, audit S5).
+  if (
+    (pathname === '/api/admin/overview' || pathname === '/api/events') &&
+    method === 'GET'
+  ) {
     return 'admin.overview.read';
   }
   if (pathname === '/api/admin/secrets' && method === 'GET') {
@@ -595,6 +605,13 @@ export function resolveAdminRbacAction(
   }
   if (pathname === '/api/artifact' && method === 'GET') {
     return 'artifacts.read';
+  }
+  // A view shown in a reply reads through its own MCP server, as the agent the
+  // caller chats with may; the route lets a view call read-only tools only.
+  // No new action, so paired phones draw views without pairing again (agent
+  // call, 2026-12-10, pending owner review).
+  if (pathname === MCP_APP_REQUEST_PATH && method === 'POST') {
+    return 'chat.send';
   }
   // 2026-10-03 (product owner): a client that may open the lists replies link
   // to may also tick their items. The route flips only a `[ ]`/`[x]` mark in

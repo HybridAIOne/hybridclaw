@@ -3,6 +3,7 @@
  * They compare an answer without resuming the main agent or altering its history.
  */
 
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import { resolveAgentForRequest } from '../agents/agent-registry.js';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
@@ -518,7 +519,7 @@ async function resolveSecondOpinionTarget(
     await refreshSecondOpinionModelCatalogs();
   } catch (error) {
     throw new Error(
-      `Could not refresh model catalog for second opinion: ${error instanceof Error ? error.message : String(error)}`,
+      `Could not refresh model catalog for second opinion: ${errorMessage(error)}`,
     );
   }
   const configured = getRuntimeConfig().auxiliaryModels.second_opinion;

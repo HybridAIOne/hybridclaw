@@ -12,7 +12,7 @@
 import { CronExpressionParser } from 'cron-parser';
 import { queueRoutineNotice } from '../gateway/routine-notices.js';
 import { withMemoryDatabase } from '../memory/database.js';
-import { describeJobError, getJob } from '../memory/jobs.js';
+import { getJob } from '../memory/jobs.js';
 import { getSessionById } from '../memory/sessions.js';
 import { queryAll, queryOne } from '../memory/sqlite.js';
 import type { ScheduledTask } from '../types/scheduler.js';
@@ -68,7 +68,6 @@ const KEEP_MS = 30 * 86_400_000;
 // One notice a routine a day (product owner, 2026-10-11): say it once, do not flood.
 const NOTICE_EVERY_MS = 86_400_000;
 const DAY_MS = 86_400_000;
-const ERROR_MAX_LENGTH = 300;
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -178,6 +177,10 @@ export function finishTaskRun(
   failure?: { error: unknown; pausedAfter?: number },
 ): void {
   const now = iso(Date.now());
+  const error =
+    failure?.error instanceof Error
+      ? failure.error.message
+      : String(failure?.error ?? 'Unknown error');
   // Only a running run ends: a run that already ended (done, skipped, or
   // failed by interruptTaskRuns) keeps its outcome and is not announced twice.
   const ended = withMemoryDatabase((db) => {
@@ -186,7 +189,7 @@ export function finishTaskRun(
         .prepare(
           "UPDATE task_runs SET outcome = 'failed', error = ?, ended_at = ? WHERE id = ? AND outcome = 'running'",
         )
-        .run(shortError(failure.error), now, id).changes;
+        .run(error, now, id).changes;
     db.prepare(
       "UPDATE task_runs SET outcome = CASE outcome WHEN 'running' THEN 'done' ELSE outcome END, ended_at = ? WHERE id = ?",
     ).run(now, id);
@@ -197,7 +200,7 @@ export function finishTaskRun(
     notice(task, [id], {
       kind: 'failed',
       dueAt: dueAtOf(id),
-      error: shortError(failure.error),
+      error,
       pausedAfter: failure.pausedAfter,
     });
 }
@@ -228,13 +231,6 @@ export function interruptTaskRuns(): void {
     if (task)
       notice(task, [row.id], { kind: 'failed', dueAt: dueAtOf(row.id), error });
   }
-}
-
-function shortError(error: unknown): string {
-  const text = describeJobError(error);
-  return text.length > ERROR_MAX_LENGTH
-    ? `${text.slice(0, ERROR_MAX_LENGTH - 1)}…`
-    : text;
 }
 
 function dueAtOf(id: number): number {

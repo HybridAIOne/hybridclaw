@@ -10,6 +10,7 @@ import type {
   ModelThinkingFormat,
 } from '@hybridclaw/contracts/agent-io';
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { chatContentText } from '@hybridclaw/shared/message-text';
 import { isRecord, readString } from '@hybridclaw/shared/primitive-values';
 import type {
@@ -187,7 +188,7 @@ export function logModelResponseDebug(params: {
     );
   } catch (err) {
     emitModelResponseDebugFileText(
-      `[model-response-debug] failed to serialize response: ${err instanceof Error ? err.message : String(err)}`,
+      `[model-response-debug] failed to serialize response: ${errorMessage(err)}`,
     );
   }
 }
@@ -252,12 +253,6 @@ export function emitRawNdjsonLineDebug(
   const normalized = rawLine.replace(/\r$/, '');
   if (!normalized.trim()) return;
   emitModelResponseDebugFileText(`${normalized}\n`);
-}
-
-export function readStringValue(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed ? trimmed : null;
 }
 
 export function buildRequestHeaders(

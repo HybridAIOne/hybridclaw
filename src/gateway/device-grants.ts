@@ -17,6 +17,8 @@
  */
 import { randomBytes, randomInt } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import {
   type AdminRbacAction,
@@ -26,7 +28,9 @@ import { isApiTokenString, verifyApiToken } from '../security/api-tokens.js';
 import { verifyDeviceHandoffToken } from './auth-token.js';
 import {
   type AdminTokenAuditContext,
+  assertClaimsWithinMinter,
   createGatewayAdminToken,
+  OWNER_DEVICE_CLAIM,
   revokeGatewayAdminToken,
 } from './gateway-admin-tokens.js';
 import { readJsonBody, sendJson } from './gateway-http-utils.js';
@@ -85,17 +89,6 @@ export const OWNER_DEVICE_TOKEN_ACTIONS = [
   'browser.control',
 ] as const satisfies readonly AdminRbacAction[];
 
-// A token with this claim is the owner's: notifications and chats bound to the
-// owner are its own (`web-notification-routes.ts`). Only a pass signed with the
-// auth secret, or an admin who may create tokens, can mint one.
-export const OWNER_DEVICE_CLAIM = 'owner';
-
-export function isOwnerDeviceToken(
-  claims: Record<string, unknown> | null | undefined,
-): boolean {
-  return claims?.[OWNER_DEVICE_CLAIM] === true;
-}
-
 // RFC 8628 §6.1 defaults: long enough to walk to a computer, short enough that
 // a code shown on a screen is not worth copying.
 const GRANT_TTL_MS = 10 * 60_000;
@@ -113,7 +106,15 @@ interface DeviceGrant {
   sourceIp: string | null;
   expiresAt: number;
   lastPollAt: number;
-  decision: { approved: true; audit: AdminTokenAuditContext } | null | false;
+  decision:
+    | {
+        approved: true;
+        audit: AdminTokenAuditContext;
+        // The approver's claims; the device token never exceeds them.
+        minter: Record<string, unknown> | null;
+      }
+    | null
+    | false;
 }
 
 const grants = new Map<string, DeviceGrant>();
@@ -137,7 +138,7 @@ function prune(now: number): void {
 }
 
 function normalizeClientName(value: unknown): string {
-  const clientName = typeof value === 'string' ? value.trim() : '';
+  const clientName = readString(value);
   if (!clientName || clientName.length > CLIENT_NAME_MAX_LENGTH) {
     throw new GatewayRequestError(
       400,
@@ -250,6 +251,7 @@ export function pollDeviceGrant(
       actions: [...DEVICE_TOKEN_ACTIONS],
     },
     audit: grant.decision.audit,
+    minter: grant.decision.minter,
   });
   return {
     status: 200,
@@ -292,6 +294,8 @@ export function redeemDeviceHandoff(input: {
       actor: pass.sub,
       sourceIp: input.sourceIp,
     },
+    // Signed with the auth secret, which only an unscoped issuer holds.
+    minter: null,
   });
   return {
     status: 200,
@@ -328,14 +332,20 @@ export function decideDeviceGrant(input: {
   userCode: string;
   approve: boolean;
   audit: AdminTokenAuditContext;
+  minter: Record<string, unknown> | null;
   now?: number;
 }): DeviceGrantSummary {
   const grant = findByUserCode(input.userCode, input.now ?? Date.now());
   if (grant.decision !== null) {
     throw new GatewayRequestError(409, 'This device was already answered.');
   }
+  if (input.approve) {
+    assertClaimsWithinMinter(input.minter, {
+      actions: [...DEVICE_TOKEN_ACTIONS],
+    });
+  }
   grant.decision = input.approve
-    ? { approved: true, audit: input.audit }
+    ? { approved: true, audit: input.audit, minter: input.minter }
     : false;
   return summarize(grant);
 }
@@ -384,7 +394,12 @@ export async function handleAdminDeviceRoute(
     throw new GatewayRequestError(400, '`approve` must be true or false.');
   }
   sendJson(res, 200, {
-    device: decideDeviceGrant({ userCode, approve, audit }),
+    device: decideDeviceGrant({
+      userCode,
+      approve,
+      audit,
+      minter: authContext.payload,
+    }),
   });
 }
 
@@ -405,7 +420,7 @@ export async function handleDeviceGrantRoute(
     const statusCode =
       err instanceof GatewayRequestError ? err.statusCode : 500;
     sendJson(res, statusCode, {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     });
   }
 }

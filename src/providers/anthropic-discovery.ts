@@ -24,7 +24,11 @@ import {
   type DiscoveredModelPricingUsdPerToken,
   readDiscoveredModelPricingUsdPerToken,
 } from './pricing-discovery.js';
-import { createDiscoveryStore, isRecord } from './utils.js';
+import {
+  createDiscoveryStore,
+  isRecord,
+  readModelListEntries,
+} from './utils.js';
 
 export interface AnthropicDiscoveryStore {
   discoverModels: (opts?: { force?: boolean }) => Promise<string[]>;
@@ -84,12 +88,6 @@ function resolveAnthropicModelDiscoveryHeaders(): Record<
   }
 }
 
-function readAnthropicModelEntries(payload: unknown): unknown[] {
-  if (Array.isArray(payload)) return payload;
-  if (isRecord(payload) && Array.isArray(payload.data)) return payload.data;
-  return [];
-}
-
 function readNextPageCursor(payload: unknown): string | null {
   if (!isRecord(payload) || payload.has_more !== true) return null;
   return typeof payload.last_id === 'string' && payload.last_id.trim()
@@ -136,7 +134,7 @@ export function createAnthropicDiscoveryStore(): AnthropicDiscoveryStore {
       }
 
       const payload = (await response.json()) as unknown;
-      for (const entry of readAnthropicModelEntries(payload)) {
+      for (const entry of readModelListEntries(payload)) {
         if (!isRecord(entry) || typeof entry.id !== 'string') continue;
         const normalized = normalizeAnthropicModelName(entry.id);
         if (!normalized) continue;

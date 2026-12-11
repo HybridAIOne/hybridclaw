@@ -1,3 +1,5 @@
+import { parseJsonObject } from '@hybridclaw/shared/json';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { isSilentReply, stripSilentToken } from '../agent/silent-reply.js';
 import { getSessionById } from '../memory/db.js';
 import {
@@ -10,25 +12,10 @@ import {
   normalizeSessionShowMode,
 } from './show-mode.js';
 
-function parseJsonObject(raw: unknown): Record<string, unknown> | null {
-  if (typeof raw !== 'string') return null;
-  const text = raw.trim();
-  if (!text) return null;
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-      return null;
-    return parsed as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
 function extractVisionAnalysisFromToolResult(raw: unknown): string | null {
   const parsed = parseJsonObject(raw);
   if (!parsed || parsed.success !== true) return null;
-  const analysis =
-    typeof parsed.analysis === 'string' ? parsed.analysis.trim() : '';
+  const analysis = readString(parsed.analysis);
   return analysis || null;
 }
 

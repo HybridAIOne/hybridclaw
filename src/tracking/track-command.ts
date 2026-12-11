@@ -9,6 +9,7 @@
  * module parses, re-arms the scheduler and formats.
  */
 
+import { readOptionalString } from '@hybridclaw/shared/primitive-values';
 import { parseLowerArg } from '../command-parsing.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import {
@@ -27,7 +28,6 @@ import { beginTurnUser } from '../session/turn-user.js';
 import type { Session } from '../types/session.js';
 import { isRecord } from '../utils/type-guards.js';
 import { followThroughCapabilities, getTracked } from './follow-through.js';
-
 import {
   handleFollowThroughCommand,
   runFollowThroughTool,
@@ -240,22 +240,18 @@ export function handleTrackCommand(
   }
 }
 
-function optionalString(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-}
-
 function toolFields(body: Record<string, unknown>): TrackFields {
   const fields: TrackFields = {};
-  const title = optionalString(body.title);
+  const title = readOptionalString(body.title);
   if (title) fields.title = title;
   if (typeof body.outcome === 'string') fields.outcome = body.outcome;
-  const kind = optionalString(body.kind);
+  const kind = readOptionalString(body.kind);
   if (kind) fields.kind = parseKind(kind);
-  const every = optionalString(body.every);
+  const every = readOptionalString(body.every);
   if (every) fields.every = parseEvery(every);
-  const at = optionalString(body.at);
+  const at = readOptionalString(body.at);
   if (at) fields.at = parseAt(at);
-  const tz = optionalString(body.tz);
+  const tz = readOptionalString(body.tz);
   if (tz) fields.tz = tz;
   return fields;
 }
@@ -293,25 +289,25 @@ const TOOL_ACTIONS: Record<
   },
   add: (session, body) => {
     let item = armed(addTracked(session, toolFields(body), AGENT));
-    const status = optionalString(body.status);
+    const status = readOptionalString(body.status);
     if (status) item = noteTracked(session, item.id, status, AGENT);
     return `Added ${describeTracked(item)}`;
   },
   edit: (session, body, id) =>
     `Updated ${describeTracked(armed(editTracked(session, id, toolFields(body))))}`,
   status: (session, body, id) =>
-    `Noted ${describeTracked(noteTracked(session, id, optionalString(body.status) ?? '', AGENT))}`,
+    `Noted ${describeTracked(noteTracked(session, id, readOptionalString(body.status) ?? '', AGENT))}`,
   result: (session, body, id) => {
     const item = resultTracked(session, id, {
-      title: optionalString(body.title) ?? '',
-      summary: optionalString(body.summary) ?? '',
-      path: optionalString(body.path) ?? '',
+      title: readOptionalString(body.title) ?? '',
+      summary: readOptionalString(body.summary) ?? '',
+      path: readOptionalString(body.path) ?? '',
     });
     const result = item.results?.at(-1);
     return `Saved result on goal #${item.id}: ${JSON.stringify(result)}. Link to the saved path in your reply.`;
   },
   add_step: (session, body, id) =>
-    `Updated ${describeTracked(addStep(session, id, optionalString(body.step) ?? ''))}`,
+    `Updated ${describeTracked(addStep(session, id, readOptionalString(body.step) ?? ''))}`,
   step_done: (session, body, id) =>
     `Updated ${describeTracked(changeStep(session, id, Number(body.step_id), true))}`,
   step_undo: (session, body, id) =>
@@ -334,7 +330,7 @@ export function runTrackToolAction(body: unknown): {
   if (!isRecord(body)) {
     throw new GatewayRequestError(400, 'Request body must be a JSON object.');
   }
-  const action = optionalString(body.action) ?? '';
+  const action = readOptionalString(body.action) ?? '';
   const run = TOOL_ACTIONS[action];
   if (!run) {
     throw new GatewayRequestError(
@@ -342,7 +338,7 @@ export function runTrackToolAction(body: unknown): {
       `Invalid \`action\`. Allowed: ${Object.keys(TOOL_ACTIONS).join(', ')}.`,
     );
   }
-  const session = getSessionById(optionalString(body.sessionId) ?? '');
+  const session = getSessionById(readOptionalString(body.sessionId) ?? '');
   if (!session) throw new GatewayRequestError(404, 'Unknown session.');
   const id = Number(body.id);
   if (action !== 'list' && action !== 'add' && !Number.isInteger(id)) {

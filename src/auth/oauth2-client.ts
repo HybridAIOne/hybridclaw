@@ -7,8 +7,8 @@
  * server authorization (`mcp/mcp-oauth.ts`).
  */
 import { createHash, randomBytes } from 'node:crypto';
-
-import { normalizeTrimmedString } from '../utils/normalized-strings.js';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { asStringArray } from '../utils/type-guards.js';
 
 const DISCOVERY_TIMEOUT_MS = 10_000;
@@ -104,24 +104,19 @@ export async function discoverAuthorizationServerMetadata(
   for (const candidate of candidates) {
     const metadata = await fetchJson(candidate);
     if (!metadata) continue;
-    const authorizationEndpoint = normalizeTrimmedString(
-      metadata.authorization_endpoint,
-    );
-    const tokenEndpoint = normalizeTrimmedString(metadata.token_endpoint);
+    const authorizationEndpoint = readString(metadata.authorization_endpoint);
+    const tokenEndpoint = readString(metadata.token_endpoint);
     if (!authorizationEndpoint || !tokenEndpoint) continue;
     return {
-      issuer: normalizeTrimmedString(metadata.issuer) || undefined,
+      issuer: readString(metadata.issuer) || undefined,
       authorizationEndpoint,
       tokenEndpoint,
       registrationEndpoint:
-        normalizeTrimmedString(metadata.registration_endpoint) || undefined,
-      revocationEndpoint:
-        normalizeTrimmedString(metadata.revocation_endpoint) || undefined,
+        readString(metadata.registration_endpoint) || undefined,
+      revocationEndpoint: readString(metadata.revocation_endpoint) || undefined,
       deviceAuthorizationEndpoint:
-        normalizeTrimmedString(metadata.device_authorization_endpoint) ||
-        undefined,
-      userinfoEndpoint:
-        normalizeTrimmedString(metadata.userinfo_endpoint) || undefined,
+        readString(metadata.device_authorization_endpoint) || undefined,
+      userinfoEndpoint: readString(metadata.userinfo_endpoint) || undefined,
       scopesSupported: asStringArray(metadata.scopes_supported),
     };
   }
@@ -154,25 +149,23 @@ export async function registerPublicClient(input: {
       signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS),
     });
   } catch (err) {
-    throw new Error(
-      `OAuth client registration failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new Error(`OAuth client registration failed: ${errorMessage(err)}`);
   }
   const payload = (await response.json().catch(() => ({}))) as Record<
     string,
     unknown
   >;
-  const clientId = normalizeTrimmedString(payload.client_id);
+  const clientId = readString(payload.client_id);
   if (!response.ok || !clientId) {
     const detail =
-      normalizeTrimmedString(payload.error_description) ||
-      normalizeTrimmedString(payload.error) ||
+      readString(payload.error_description) ||
+      readString(payload.error) ||
       `HTTP ${response.status}`;
     throw new Error(`OAuth client registration failed (${detail}).`);
   }
   return {
     clientId,
-    clientSecret: normalizeTrimmedString(payload.client_secret) || undefined,
+    clientSecret: readString(payload.client_secret) || undefined,
   };
 }
 
@@ -210,18 +203,16 @@ export async function requestToken(
       signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
     });
   } catch (err) {
-    throw new Error(
-      `OAuth token request failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new Error(`OAuth token request failed: ${errorMessage(err)}`);
   }
   const payload = (await response.json().catch(() => ({}))) as TokenResponse;
   if (!response.ok) {
     throw new OAuthTokenRequestError(
-      normalizeTrimmedString(payload.error) || `HTTP ${response.status}`,
-      normalizeTrimmedString(payload.error_description) || undefined,
+      readString(payload.error) || `HTTP ${response.status}`,
+      readString(payload.error_description) || undefined,
     );
   }
-  const accessToken = normalizeTrimmedString(payload.access_token);
+  const accessToken = readString(payload.access_token);
   if (!accessToken) {
     throw new Error('OAuth token response did not include an access token.');
   }
@@ -232,9 +223,9 @@ export async function requestToken(
       : null;
   return {
     accessToken,
-    refreshToken: normalizeTrimmedString(payload.refresh_token) || undefined,
+    refreshToken: readString(payload.refresh_token) || undefined,
     expiresAt: expiresIn === null ? undefined : Date.now() + expiresIn * 1000,
-    scope: normalizeTrimmedString(payload.scope) || undefined,
+    scope: readString(payload.scope) || undefined,
   };
 }
 
@@ -279,21 +270,19 @@ export async function requestDeviceAuthorization(input: {
       signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
     });
   } catch (err) {
-    throw new Error(
-      `OAuth device authorization failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new Error(`OAuth device authorization failed: ${errorMessage(err)}`);
   }
   const payload = (await response.json().catch(() => ({}))) as Record<
     string,
     unknown
   >;
-  const deviceCode = normalizeTrimmedString(payload.device_code);
-  const userCode = normalizeTrimmedString(payload.user_code);
-  const verificationUri = normalizeTrimmedString(payload.verification_uri);
+  const deviceCode = readString(payload.device_code);
+  const userCode = readString(payload.user_code);
+  const verificationUri = readString(payload.verification_uri);
   if (!response.ok || !deviceCode || !userCode || !verificationUri) {
     const detail =
-      normalizeTrimmedString(payload.error_description) ||
-      normalizeTrimmedString(payload.error) ||
+      readString(payload.error_description) ||
+      readString(payload.error) ||
       `HTTP ${response.status}`;
     throw new Error(`OAuth device authorization failed (${detail}).`);
   }
@@ -311,7 +300,7 @@ export async function requestDeviceAuthorization(input: {
     userCode,
     verificationUri,
     verificationUriComplete:
-      normalizeTrimmedString(payload.verification_uri_complete) || undefined,
+      readString(payload.verification_uri_complete) || undefined,
     expiresAt: Date.now() + expiresIn * 1000,
     intervalMs: Math.max(0, interval) * 1000,
   };

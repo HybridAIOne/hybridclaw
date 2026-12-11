@@ -15,7 +15,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
+import { truncateInline } from '@hybridclaw/shared/text';
 import { resolveWorkspacePath, WORKSPACE_ROOT } from '../runtime-paths.js';
 import type { ToolDefinition } from '../types.js';
 
@@ -113,12 +115,6 @@ interface RequestedLook {
   slide: string;
 }
 
-function clip(value: unknown, max: number): string {
-  const text =
-    typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
-  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
-}
-
 /** The looks and formats the model asked for, or an error for it to fix. */
 export function parseSlideSamplesArgs(
   args: Record<string, unknown>,
@@ -131,11 +127,11 @@ export function parseSlideSamplesArgs(
       string,
       unknown
     >;
-    const note = clip(look.note, NOTE_MAX);
+    const note = truncateInline(readString(look.note), NOTE_MAX);
     return {
-      title: clip(look.title, TITLE_MAX),
+      title: truncateInline(readString(look.title), TITLE_MAX),
       ...(note ? { note } : {}),
-      slide: typeof look.slide === 'string' ? look.slide.trim() : '',
+      slide: readString(look.slide),
     };
   });
   if (looks.length < MIN_LOOKS || looks.length > MAX_LOOKS) {
@@ -157,7 +153,7 @@ export function parseSlideSamplesArgs(
   }
   const requested = Array.isArray(args.formats) ? args.formats : [];
   const formats = SLIDE_FORMATS.filter((format) => requested.includes(format));
-  const question = clip(args.question, QUESTION_MAX);
+  const question = truncateInline(readString(args.question), QUESTION_MAX);
   return {
     looks,
     formats: formats.length > 0 ? formats : ['powerpoint'],
@@ -258,7 +254,7 @@ export async function runSlideSamplesTool(
     }
   } catch (error) {
     fs.rmSync(outDir, { recursive: true, force: true });
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     return {
       ok: false,
       text: `Error: the sample slides could not be shown (${reason.slice(0, 200)}). Pass .png pictures of them instead, or describe the looks in a short list and ask which one the user wants.`,

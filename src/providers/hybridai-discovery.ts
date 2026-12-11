@@ -5,6 +5,7 @@
  */
 
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   type HybridAIDestination,
   parseHybridAIDestination,
@@ -33,9 +34,9 @@ import {
 } from './pricing-discovery.js';
 import {
   createDiscoveryStore,
-  formatUnknownError,
   isRecord,
   normalizeBaseUrl,
+  readModelListEntries,
 } from './utils.js';
 
 const HYBRIDAI_DISCOVERY_PATHS = ['/models', '/v1/models'] as const;
@@ -198,18 +199,6 @@ async function readHybridAIErrorResponse(response: Response): Promise<string> {
   }
 }
 
-function getDiscoveryEntries(payload: unknown): unknown[] {
-  // Observed HybridAI discovery responses in
-  // tests/model-catalog.test.ts and tests/gateway-status.test.ts use
-  // `{ data: [...] }`. Keep the bare-array and `{ models: [...] }` branches as
-  // compatibility shims for older or self-hosted deployments that may not wrap
-  // entries the same way.
-  if (Array.isArray(payload)) return payload;
-  if (isRecord(payload) && Array.isArray(payload.data)) return payload.data;
-  if (isRecord(payload) && Array.isArray(payload.models)) return payload.models;
-  return [];
-}
-
 interface HybridAIModelKeyLookup {
   byExactUpstream: Map<string, string | null>;
   byTail: Map<string, string | null>;
@@ -274,6 +263,7 @@ function resolveCachedHybridAIModelKey(
 export interface HybridAIDiscoveryStore {
   discoverModels: (opts?: { force?: boolean }) => Promise<string[]>;
   getModelNames: () => string[];
+  hyUsesFreeModel: (model: string) => boolean;
   getLastError: () => string | null;
   getModelContextWindow: (model: string) => number | null;
   getModelMaxTokens: (model: string) => number | null;
@@ -291,6 +281,7 @@ export interface HybridAIDiscoveryStore {
 
 interface HybridAIDiscoveryState {
   discoveredModelNames: string[];
+  hyFreeOnly: Set<string>;
   contextWindowByModel: Map<string, number>;
   contextWindowModelKeyLookup: HybridAIModelKeyLookup;
   maxTokensByModel: Map<string, number>;
@@ -314,6 +305,7 @@ interface HybridAIDiscoveryState {
 
 const buildEmptyHybridAIDiscoveryState = (): HybridAIDiscoveryState => ({
   discoveredModelNames: [],
+  hyFreeOnly: new Set(),
   contextWindowByModel: new Map(),
   contextWindowModelKeyLookup: buildHybridAIModelKeyLookup([]),
   maxTokensByModel: new Map(),
@@ -395,6 +387,7 @@ export function createHybridAIDiscoveryStore(): HybridAIDiscoveryStore {
 
     const payload = (await response.json()) as unknown;
     const discovered = new Set<string>();
+    const hyFreeOnly = new Set<string>();
     const contextWindows = new Map<string, number>();
     const maxTokens = new Map<string, number>();
     const visionCapabilities = new Map<string, boolean>();
@@ -406,7 +399,7 @@ export function createHybridAIDiscoveryStore(): HybridAIDiscoveryStore {
     const reasoningEffortsByModel = new Map<string, ReasoningEffort[]>();
     const adaptiveThinkingByModel = new Map<string, boolean>();
 
-    for (const entry of getDiscoveryEntries(payload)) {
+    for (const entry of readModelListEntries(payload)) {
       if (!isRecord(entry)) continue;
       const normalized = readModelId(entry);
       if (!normalized) continue;
@@ -414,6 +407,7 @@ export function createHybridAIDiscoveryStore(): HybridAIDiscoveryStore {
       if (status === 'retired') continue;
       if (status.status === 'legacy') legacy.set(normalized, status);
       discovered.add(normalized);
+      if (entry.hy_free_only === true) hyFreeOnly.add(normalized);
       const contextWindow = readHybridAIContextWindow(entry);
       if (contextWindow != null) {
         contextWindows.set(normalized, contextWindow);
@@ -483,6 +477,7 @@ export function createHybridAIDiscoveryStore(): HybridAIDiscoveryStore {
     lastError = null;
     return {
       discoveredModelNames: [...discovered],
+      hyFreeOnly,
       contextWindowByModel: contextWindows,
       contextWindowModelKeyLookup: buildHybridAIModelKeyLookup(
         contextWindows.keys(),
@@ -538,7 +533,7 @@ export function createHybridAIDiscoveryStore(): HybridAIDiscoveryStore {
       {
         force: opts?.force,
         onError: (err, staleState) => {
-          lastError = formatUnknownError(err);
+          lastError = errorMessage(err);
           logger.warn({ error: lastError }, 'HybridAI model discovery failed');
           return staleState;
         },
@@ -550,6 +545,7 @@ export function createHybridAIDiscoveryStore(): HybridAIDiscoveryStore {
   return {
     discoverModels,
     getModelNames: () => [...discoveryStore.getState().discoveredModelNames],
+    hyUsesFreeModel: (model) => discoveryStore.getState().hyFreeOnly.has(model),
     getLastError: () => lastError,
     getModelContextWindow: (model: string) => {
       const state = discoveryStore.getState();
@@ -652,6 +648,10 @@ export async function discoverHybridAIModels(opts?: {
   force?: boolean;
 }): Promise<string[]> {
   return defaultHybridAIDiscoveryStore.discoverModels(opts);
+}
+
+export function hyUsesFreeModel(model: string): boolean {
+  return defaultHybridAIDiscoveryStore.hyUsesFreeModel(model);
 }
 
 export function getDiscoveredHybridAIModelNames(): string[] {

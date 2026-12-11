@@ -5,6 +5,7 @@
  * execute model-proposed tools or grant permissions.
  */
 import { setTimeout as delay } from 'node:timers/promises';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { stripAdaptiveThinkingBehavior } from '@hybridclaw/shared/model-behavior';
 import { getProviderContextError } from '@hybridclaw/shared/provider-context';
 import {
@@ -264,7 +265,7 @@ export async function callAuxiliaryModel(
       }),
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     // Surface a clearer error when the model simply cannot handle images.
     if (
       /does not support image/i.test(message) ||

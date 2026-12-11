@@ -17,13 +17,20 @@ import {
   type MessageActionRequest,
   MessageActionRequestSchema,
 } from '@hybridclaw/contracts/message-action';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { platformApprovalId } from '@hybridclaw/shared/connector-approval';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   EML_MIME_TYPE,
   normalizeMimeType,
 } from '@hybridclaw/shared/media-kind';
+import {
+  readOptionalString as normalizeOptionalString,
+  readString,
+} from '@hybridclaw/shared/primitive-values';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import { SHELL_RUNTIME_ENV_PATH } from '@hybridclaw/shared/shell-runtime-env';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { EXTRACT_TWO_FACTOR_PAGE_STATE_FUNCTION_SOURCE } from '@hybridclaw/shared/two-factor-detection';
 import * as yazl from 'yazl';
 import {
@@ -213,11 +220,7 @@ import type {
   ToolProgressEvent,
 } from '../types/execution.js';
 import { RELATIONSHIP_MEMORY_PATH } from '../types/relationship-memory.js';
-import {
-  normalizeOptionalTrimmedString as normalizeOptionalString,
-  normalizeTrimmedUniqueStringArray,
-} from '../utils/normalized-strings.js';
-import { sleep } from '../utils/sleep.js';
+import { normalizeTrimmedUniqueStringArray } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import { uuidV5 } from '../utils/uuid-v5.js';
 import { resolveRealtimeConnection } from '../voice/realtime-credentials.js';
@@ -240,9 +243,11 @@ import {
   hasLocalWebSessionAuth,
   hasSessionAuth,
   hasSharedAuthSecret,
+  revokeHostedSessionCookie,
   safeEqualToken,
   setLocalWebSessionCookie,
   setSessionCookie,
+  trackHostedSessionTransport,
   verifyLaunchToken,
   verifyMediaUploadGrant,
 } from './auth-token.js';
@@ -300,7 +305,6 @@ import {
   DEVICE_TOKEN_PATH,
   handleAdminDeviceRoute,
   handleDeviceGrantRoute,
-  isOwnerDeviceToken,
   parseAdminDeviceUserCode,
 } from './device-grants.js';
 import {
@@ -325,6 +329,7 @@ import {
 import {
   createGatewayAdminToken,
   getGatewayAdminTokens,
+  isOwnerDeviceToken,
   revokeGatewayAdminToken,
 } from './gateway-admin-tokens.js';
 import {
@@ -491,6 +496,12 @@ import {
   SuspendedSessionConflictError,
 } from './interactive-escalation.js';
 import { handleLocalClassifierAdmin } from './local-classifier-admin.js';
+import {
+  handleMcpAppFrameRoute,
+  handleMcpAppRequestRoute,
+  MCP_APP_FRAME_PATH,
+  MCP_APP_REQUEST_PATH,
+} from './mcp-app-routes.js';
 import {
   consumeGatewayMediaUploadQuota,
   GATEWAY_MEDIA_UPLOAD_QUOTA_MAX_BYTES,
@@ -1094,10 +1105,7 @@ async function handleApiBrowserTool(
   const toolName = String(body.toolName || '').trim();
   const sessionId = normalizeGatewayBrowserSessionId(body.sessionId);
   const agentId = normalizeGatewayBrowserAgentId(body.agentId);
-  const args =
-    body.args && typeof body.args === 'object' && !Array.isArray(body.args)
-      ? (body.args as Record<string, unknown>)
-      : {};
+  const args = isRecord(body.args) ? body.args : {};
 
   if (toolName === 'browser_frame') {
     await sendGatewayBrowserFrame(res, sessionId, args);
@@ -1808,6 +1816,7 @@ function parseEmailRecipientList(
 }
 
 type ApiPluginToolRequestBody = {
+  reviewedEmailSender?: unknown;
   toolName?: unknown;
   args?: unknown;
   sessionId?: unknown;
@@ -2188,15 +2197,7 @@ function isMalformedCanonicalSessionId(value: string | undefined): boolean {
   );
 }
 
-function resolveQueryTokenAuthContext(url: URL): ResolvedAuthContext | null {
-  const token = (url.searchParams.get('token') || '').trim();
-  if (!token) return null;
-  if (WEB_API_TOKEN && safeEqualToken(token, WEB_API_TOKEN)) {
-    return { kind: 'master', payload: null };
-  }
-  if (GATEWAY_API_TOKEN && safeEqualToken(token, GATEWAY_API_TOKEN)) {
-    return { kind: 'master', payload: null };
-  }
+function resolveApiTokenAuthContext(token: string): ResolvedAuthContext | null {
   if (!isApiTokenString(token)) return null;
   const verified = verifyApiToken(token);
   if (!verified) return null;
@@ -2312,7 +2313,6 @@ interface ResolvedAuthContext {
 interface ResolveAuthContextOptions {
   allowApiTokens?: boolean;
   allowLocalWebSession?: boolean;
-  allowQueryToken?: boolean;
   allowSessionCookie?: boolean;
   requireSameOrigin?: boolean;
 }
@@ -2330,14 +2330,8 @@ function extractBearerToken(req: IncomingMessage): string {
 
 function resolveAuthContext(
   req: IncomingMessage,
-  url?: URL,
   opts?: ResolveAuthContextOptions,
 ): ResolvedAuthContext {
-  if (opts?.allowQueryToken && url) {
-    const queryTokenAuth = resolveQueryTokenAuthContext(url);
-    if (queryTokenAuth) return queryTokenAuth;
-  }
-
   const authHeader = req.headers.authorization || '';
   const bearer = extractBearerToken(req);
   const hasWebBearer = hasBearerToken(authHeader, WEB_API_TOKEN);
@@ -2359,16 +2353,9 @@ function resolveAuthContext(
       payload: { ...AGENT_RUNTIME_TOKEN_CLAIMS, runtimeScope },
     };
   }
-  if (opts?.allowApiTokens !== false && bearer && isApiTokenString(bearer)) {
-    const verified = verifyApiToken(bearer);
-    if (verified) {
-      return {
-        kind: 'apiToken',
-        payload: verified.claims,
-        tokenId: verified.id,
-        tokenLabel: verified.label,
-      };
-    }
+  if (opts?.allowApiTokens !== false && bearer) {
+    const apiTokenAuth = resolveApiTokenAuthContext(bearer);
+    if (apiTokenAuth) return apiTokenAuth;
   }
 
   if (
@@ -2507,11 +2494,6 @@ function isAdminPath(pathname: string): boolean {
   return pathname === '/api/admin' || pathname.startsWith('/api/admin/');
 }
 
-function hasFullApiTokenWildcard(context: ResolvedAuthContext): boolean {
-  if (context.kind !== 'apiToken') return false;
-  return collectAdminActionClaims(context.payload)?.has('*') === true;
-}
-
 /**
  * Agent ids an API token is restricted to, or `null` for any non-token caller
  * and for tokens without an `agentIds` claim.
@@ -2543,15 +2525,18 @@ function isAgentScopedTokenRouteAllowed(
   );
 }
 
-function isApiTokenAllowedForRoute(
+// A scoped session (one with RBAC claims) gets the API-token rule on every
+// /api route (invariants audit S5, 2026-12-04): an unmapped route needs `*`.
+function isScopedCallerAllowedForRoute(
   context: ResolvedAuthContext,
   pathname: string,
   method: string,
 ): boolean {
-  if (context.kind !== 'apiToken') return true;
+  const claims = collectAdminActionClaims(context.payload);
+  if (context.kind !== 'apiToken' && !claims) return true;
   const action = resolveAdminRbacAction(pathname, method);
   if (!isAgentScopedTokenRouteAllowed(context, pathname, action)) return false;
-  if (!action) return hasFullApiTokenWildcard(context);
+  if (!action) return claims?.has('*') === true;
   return isAdminActionAllowed(context.payload, action);
 }
 
@@ -2580,27 +2565,17 @@ function enforceAdminRouteRbac(
     sendJson(res, 404, { error: 'Not Found' });
     return false;
   }
-  if (authContext.kind === 'apiToken') {
-    if (!isAgentScopedTokenRouteAllowed(authContext, pathname, action)) {
-      sendJson(res, 403, { error: 'Forbidden for agent-scoped token.' });
-      return false;
-    }
-    if (!action && hasFullApiTokenWildcard(authContext)) return true;
-    if (!action) {
-      sendJson(res, 403, { error: 'Forbidden.' });
-      return false;
-    }
-    if (shouldDeferAdminRbacToHandler(pathname, action)) return true;
-    if (isAdminRouteActionAllowed(authContext, action)) return true;
-    sendJson(res, 403, { error: 'Forbidden.' });
+  if (!isAgentScopedTokenRouteAllowed(authContext, pathname, action)) {
+    sendJson(res, 403, { error: 'Forbidden for agent-scoped token.' });
     return false;
   }
-  if (!isAdminPath(pathname)) return true;
+  // Unscoped sessions are full admins by design. Scoped sessions and API
+  // tokens share one rule on every /api route (invariants audit S5,
+  // 2026-12-04, fail closed): a route the resolver does not map needs `*`.
+  const claims = collectAdminActionClaims(authContext.payload);
+  if (authContext.kind !== 'apiToken' && !claims) return true;
   if (!action) {
-    // Deny by default: an admin route the resolver does not map stays closed
-    // to scoped sessions; unscoped sessions are full admins by design.
-    const claims = collectAdminActionClaims(authContext.payload);
-    if (!claims || claims.has('*')) return true;
+    if (claims?.has('*')) return true;
     sendJson(res, 403, { error: 'Forbidden.' });
     return false;
   }
@@ -2768,7 +2743,7 @@ function buildMobileLaunchUrl(params: {
 
 // HybridAI signs the visitor in if needed and launches them back to returnPath.
 function resolveHybridAISignInUrl(returnPath: string): string | null {
-  const baseUrl = HYBRIDAI_BASE_URL.trim().replace(/\/+$/, '');
+  const baseUrl = normalizeBaseUrl(HYBRIDAI_BASE_URL);
   if (!baseUrl) return null;
   return `${baseUrl}${HYBRIDAI_SANDBOX_OPEN_PATH}?next=${encodeURIComponent(returnPath)}`;
 }
@@ -3601,6 +3576,7 @@ async function handleApiChat(
       : {}),
     ...(body.client === 'mobile' ? { client: body.client } : {}),
     ...(body.toolStatus === true ? { toolStatus: true } : {}),
+    ...(body.mcpApps === true ? { mcpApps: true } : {}),
     ...(body.appNotice === true ? { appNotice: true } : {}),
   };
   if (!rejoin && approval && platformApprovalId(approval.approvalId)) {
@@ -3702,7 +3678,7 @@ async function handleApiChatBranch(
       copiedMessageCount: branch.copiedMessageCount,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     sendJson(res, /was not found/i.test(message) ? 404 : 500, {
       error: message,
     });
@@ -3769,7 +3745,7 @@ async function handleApiChatRating(
       rating: result.rating,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     sendJson(res, error instanceof ResponseRatingNotFoundError ? 404 : 400, {
       error: message,
     });
@@ -4220,14 +4196,13 @@ async function handleApiChatStream(
       }
     }
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
     sendEvent({
       type: 'result',
       result: {
         status: 'error',
         result: null,
         toolsUsed: [],
-        error: errorMessage,
+        error: errorMessage(error),
       },
     });
     logger.error(
@@ -4308,7 +4283,7 @@ async function handleApiMessageAction(
     bcc = parseEmailRecipientList(body.bcc, 'bcc');
   } catch (error) {
     sendJson(res, 400, {
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     });
     return;
   }
@@ -4342,14 +4317,13 @@ async function handleApiDeviceData(
     source?: unknown;
     query?: unknown;
   };
-  const sessionId =
-    typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+  const sessionId = readString(body.sessionId);
   if (!sessionId) {
     sendJson(res, 400, { error: 'Missing `sessionId` in request body.' });
     return;
   }
-  const source = typeof body.source === 'string' ? body.source.trim() : '';
-  const query = typeof body.query === 'string' ? body.query.trim() : '';
+  const source = readString(body.source);
+  const query = readString(body.query);
   sendJson(res, 200, {
     ok: true,
     result: renderDeviceDataForSession(
@@ -4379,18 +4353,18 @@ async function handleApiPluginTool(
   res: ServerResponse,
 ): Promise<void> {
   const body = (await readJsonBody(req)) as ApiPluginToolRequestBody;
-  const toolName =
-    typeof body.toolName === 'string' ? body.toolName.trim() : '';
+  const toolName = readString(body.toolName);
   if (!toolName) {
     sendJson(res, 400, { error: 'Missing `toolName` in request body.' });
     return;
   }
-  const args =
-    body.args && typeof body.args === 'object' && !Array.isArray(body.args)
-      ? (body.args as Record<string, unknown>)
-      : {};
+  const args = isRecord(body.args) ? body.args : {};
   try {
     const result = await runGatewayPluginTool({
+      reviewedEmailSender:
+        typeof body.reviewedEmailSender === 'string'
+          ? body.reviewedEmailSender
+          : undefined,
       toolName,
       args,
       sessionId:
@@ -4401,10 +4375,7 @@ async function handleApiPluginTool(
     });
     sendJson(res, 200, { ok: true, result });
   } catch (error) {
-    throw new GatewayRequestError(
-      500,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(500, errorMessage(error));
   }
 }
 
@@ -4413,7 +4384,7 @@ function handleApiAgentAvatar(
   res: ServerResponse,
   url: URL,
 ): void {
-  const authContext = resolveAuthContext(req, url, {
+  const authContext = resolveAuthContext(req, {
     allowLocalWebSession: true,
     allowSessionCookie: true,
   });
@@ -4424,7 +4395,11 @@ function handleApiAgentAvatar(
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'GET',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -4943,7 +4918,7 @@ async function handleApiAdminLogs(
     );
   } catch (error) {
     sendJson(res, 400, {
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     });
   }
 }
@@ -4985,7 +4960,7 @@ function parseApiAdminSecretName(pathname: string): string | null {
 }
 
 function readAdminSecretBodyValue(body: unknown): unknown {
-  if (body && typeof body === 'object' && !Array.isArray(body)) {
+  if (isRecord(body)) {
     return (body as { value?: unknown }).value;
   }
   return undefined;
@@ -5059,6 +5034,7 @@ async function handleApiAdminTokenCreate(
     createGatewayAdminToken({
       body,
       audit: resolveAdminTokenAuditContext(req, authContext),
+      minter: authContext.payload,
     }),
   );
 }
@@ -5406,7 +5382,7 @@ function parseApiAdminAgentsRoute(url: URL): ApiAdminAgentsRouteMatch {
 }
 
 function sendApiAdminAgentError(res: ServerResponse, error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   const isKnownNotFoundMessage =
     /^Agent ["`].+["`] was not found\.$/.test(message) ||
     /^Revision ["`].+["`] was not found\.$/.test(message) ||
@@ -5771,7 +5747,7 @@ async function handleApiAdminHybridAIBots(
       return;
     }
     sendJson(res, 502, {
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     });
   }
 }
@@ -5943,7 +5919,7 @@ async function handleApiAdminA2ATrust(
         res,
         error instanceof GatewayRequestError ? error.statusCode : 400,
         {
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
         },
       );
     }
@@ -5975,7 +5951,7 @@ async function handleApiAdminA2ATrust(
       res,
       error instanceof GatewayRequestError ? error.statusCode : 400,
       {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       },
     );
   }
@@ -6034,7 +6010,7 @@ async function handleApiAdminFleetTopology(res: ServerResponse): Promise<void> {
     sendJson(res, 200, await getGatewayAdminFleetTopology());
   } catch (error) {
     sendJson(res, 400, {
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     });
   }
 }
@@ -6084,7 +6060,7 @@ async function handleApiAdminA2APairing(
     sendJson(
       res,
       error instanceof GatewayRequestError ? error.statusCode : 400,
-      { error: error instanceof Error ? error.message : String(error) },
+      { error: errorMessage(error) },
     );
   }
 }
@@ -6098,7 +6074,7 @@ function handleApiAdminA2AInbox(res: ServerResponse, url: URL): void {
       res,
       error instanceof GatewayRequestError ? error.statusCode : 400,
       {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       },
     );
   }
@@ -6117,7 +6093,7 @@ function handleApiAdminA2AOutboxStatus(res: ServerResponse, url: URL): void {
       res,
       error instanceof GatewayRequestError ? error.statusCode : 400,
       {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       },
     );
   }
@@ -6224,7 +6200,7 @@ async function handleApiAdminEmailConfigFetch(
     );
   } catch (error) {
     sendJson(res, 502, {
-      error: `Could not reach HybridAI API: ${error instanceof Error ? error.message : String(error)}`,
+      error: `Could not reach HybridAI API: ${errorMessage(error)}`,
     });
     return;
   }
@@ -6289,7 +6265,7 @@ async function handleApiAdminEmailConfigFetch(
     );
   } catch (error) {
     sendJson(res, 502, {
-      error: `Could not fetch mailbox credentials: ${error instanceof Error ? error.message : String(error)}`,
+      error: `Could not fetch mailbox credentials: ${errorMessage(error)}`,
     });
     return;
   }
@@ -6379,7 +6355,7 @@ async function handleApiAdminScheduler(
         }
       } catch (error) {
         sendJson(res, 400, {
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
         });
         return;
       }
@@ -6831,7 +6807,7 @@ function sendApiInteractiveError(res: ServerResponse, error: unknown): void {
         ? 409
         : 500;
   sendJson(res, status, {
-    error: error instanceof Error ? error.message : String(error),
+    error: errorMessage(error),
   });
 }
 
@@ -6976,12 +6952,9 @@ async function handleApiCreateInteractiveEscalation(
     if (!prompt) {
       throw new GatewayRequestError(400, 'Expected non-empty `prompt`.');
     }
-    const escalationTarget =
-      body.escalationTarget &&
-      typeof body.escalationTarget === 'object' &&
-      !Array.isArray(body.escalationTarget)
-        ? (body.escalationTarget as { channel: string; recipient: string })
-        : undefined;
+    const escalationTarget = isRecord(body.escalationTarget)
+      ? (body.escalationTarget as { channel: string; recipient: string })
+      : undefined;
     const userId =
       normalizeOptionalString(body.userId) ||
       escalationTarget?.recipient ||
@@ -7019,7 +6992,7 @@ async function handleApiCreateInteractiveEscalation(
 }
 
 function sendApiAdminPolicyError(res: ServerResponse, error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   sendJson(res, error instanceof GatewayRequestError ? error.statusCode : 400, {
     error: message,
   });
@@ -7162,7 +7135,7 @@ async function handleApiAdminOutputGuard(
       );
     } catch (error) {
       sendJson(res, 400, {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       });
     }
     return;
@@ -7188,7 +7161,7 @@ async function handleApiAdminOutputGuardPreview(
     );
   } catch (error) {
     sendJson(res, 400, {
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     });
   }
 }
@@ -7323,7 +7296,7 @@ function sendApiAdminSkillPackageError(
   res: ServerResponse,
   error: unknown,
 ): void {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   sendJson(res, error instanceof GatewayRequestError ? error.statusCode : 400, {
     error: message,
   });
@@ -7565,8 +7538,7 @@ async function handleApiAdaptiveSkills(
   }
 
   const body = (await readJsonBody(req)) as { reviewedBy?: unknown };
-  const reviewedBy =
-    typeof body.reviewedBy === 'string' ? body.reviewedBy.trim() : '';
+  const reviewedBy = readString(body.reviewedBy);
   if (!reviewedBy) {
     sendJson(res, 400, { error: 'Missing reviewedBy.' });
     return;
@@ -7657,20 +7629,22 @@ async function handleApiArtifact(
   res: ServerResponse,
   url: URL,
 ): Promise<void> {
-  const authContext = resolveAuthContext(req, url, {
+  const authContext = resolveAuthContext(req, {
     allowLocalWebSession: true,
-    allowQueryToken: true,
     allowSessionCookie: true,
   });
   if (authContext.kind === 'none') {
     sendJson(res, 401, {
-      error:
-        'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>` or pass `?token=<WEB_API_TOKEN>`.',
+      error: 'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>`.',
     });
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'GET',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -8169,10 +8143,10 @@ function readViewerContext(
 ): { sub: string; email?: string; name?: string } | null {
   const viewer = payload?.viewer;
   if (!isRecord(viewer)) return null;
-  const sub = typeof viewer.sub === 'string' ? viewer.sub.trim() : '';
+  const sub = readString(viewer.sub);
   if (!sub) return null;
-  const email = typeof viewer.email === 'string' ? viewer.email.trim() : '';
-  const name = typeof viewer.name === 'string' ? viewer.name.trim() : '';
+  const email = readString(viewer.email);
+  const name = readString(viewer.name);
   return {
     sub,
     ...(email ? { email } : {}),
@@ -8214,8 +8188,7 @@ function normalizeLiveAppBridgeToolRequest(body: unknown): {
     throw new GatewayRequestError(400, 'Expected JSON object request body.');
   }
 
-  const toolName =
-    typeof body.toolName === 'string' ? body.toolName.trim() : '';
+  const toolName = readString(body.toolName);
   if (!toolName) {
     throw new GatewayRequestError(400, 'Missing `toolName`.');
   }
@@ -8542,8 +8515,7 @@ async function handleApiAppBridgeTool(
     return;
   }
 
-  const authContext = resolveAuthContext(req, url, {
-    allowQueryToken: true,
+  const authContext = resolveAuthContext(req, {
     allowLocalWebSession: true,
     allowSessionCookie: true,
     requireSameOrigin: true,
@@ -8553,7 +8525,11 @@ async function handleApiAppBridgeTool(
     return;
   }
   if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'POST')
+    !isScopedCallerAllowedForRoute(
+      authContext,
+      url.pathname,
+      req.method || 'POST',
+    )
   ) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
@@ -8603,7 +8579,7 @@ async function handleApiAppBridgeTool(
       err instanceof GatewayRequestError ? err.statusCode : 500;
     sendJson(res, statusCode, {
       ok: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     });
   }
 }
@@ -8614,21 +8590,34 @@ async function handleApiAppView(
   url: URL,
   id: string,
 ): Promise<void> {
-  const authContext = resolveAuthContext(req, url, {
-    allowLocalWebSession: true,
-    allowQueryToken: true,
-    allowSessionCookie: true,
-  });
-  if (authContext.kind === 'none') {
+  let authContext: ResolvedAuthContext | null;
+  if (req.method === 'POST') {
+    if (!hasSameGatewayOrigin(req)) {
+      sendJson(res, 403, { error: 'Forbidden.' });
+      return;
+    }
+    const mediaType = req.headers['content-type']?.split(';', 1)[0]?.trim();
+    if (mediaType !== 'application/x-www-form-urlencoded') {
+      sendJson(res, 415, { error: 'Expected a URL-encoded app view form.' });
+      return;
+    }
+    const form = new URLSearchParams(
+      (await readRequestBody(req, 4096)).toString(),
+    );
+    authContext = resolveApiTokenAuthContext(form.get('token') || '');
+  } else {
+    authContext = resolveAuthContext(req, {
+      allowLocalWebSession: true,
+      allowSessionCookie: true,
+    });
+  }
+  if (!authContext || authContext.kind === 'none') {
     sendJson(res, 401, {
-      error:
-        'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>` or pass a valid `?token=`.',
+      error: 'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>`.',
     });
     return;
   }
-  if (
-    !isApiTokenAllowedForRoute(authContext, url.pathname, req.method || 'GET')
-  ) {
+  if (!isScopedCallerAllowedForRoute(authContext, url.pathname, 'GET')) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
   }
@@ -8692,8 +8681,7 @@ async function handleApiAppUpdate(
   if (!isRecord(body)) {
     throw new GatewayRequestError(400, 'Expected JSON object request body.');
   }
-  const visibility =
-    typeof body.visibility === 'string' ? body.visibility.trim() : '';
+  const visibility = readString(body.visibility);
   if (visibility !== 'private' && visibility !== 'public') {
     throw new GatewayRequestError(
       400,
@@ -8892,7 +8880,7 @@ function recordPublicationSessionMint(params: {
   }).catch((error) => {
     logger.warn(
       {
-        err: error instanceof Error ? error.message : String(error),
+        err: errorMessage(error),
         publicationId: params.publication.id,
         appId: params.app.id,
       },
@@ -8929,6 +8917,7 @@ function handlePublicationShell(
       "style-src 'self' 'unsafe-inline'",
       "connect-src 'self'",
       "frame-src 'self'",
+      "form-action 'self'",
       "base-uri 'none'",
       "object-src 'none'",
       `frame-ancestors ${frameAncestors}`,
@@ -9150,11 +9139,24 @@ function handlePublicationShellScript(res: ServerResponse): void {
       main.innerHTML = '';
       iframe = document.createElement('iframe');
       iframe.className = 'pub-frame';
+      iframe.name = 'hybridclaw-publication-view';
       iframe.title = app.title || 'HybridClaw App';
       iframe.sandbox = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads';
       main.appendChild(iframe);
     }
-    iframe.src = '/api/apps/' + encodeURIComponent(app.id) + '/view?token=' + encodeURIComponent(viewToken);
+    var form = document.createElement('form');
+    form.hidden = true;
+    form.method = 'POST';
+    form.action = '/api/apps/' + encodeURIComponent(app.id) + '/view';
+    form.target = iframe.name;
+    var tokenField = document.createElement('input');
+    tokenField.type = 'hidden';
+    tokenField.name = 'token';
+    tokenField.value = viewToken;
+    form.appendChild(tokenField);
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
     scheduleRenewal(data.expiresAt);
   }
   function exchange(options){
@@ -9886,8 +9888,7 @@ async function handleApiAppGenerate(
     sessionId?: unknown;
     chatbotId?: unknown;
   };
-  const description =
-    typeof body.description === 'string' ? body.description.trim() : '';
+  const description = readString(body.description);
   if (!description) {
     throw new GatewayRequestError(
       400,
@@ -10300,6 +10301,21 @@ export function startGatewayHttpServer(): GatewayHttpServer {
       return;
     }
 
+    if (pathname === '/api/auth/logout' && method === 'POST') {
+      res.setHeader('Cache-Control', 'no-store');
+      if (!hasSameGatewayOrigin(req)) {
+        sendJson(res, 403, { error: 'Forbidden.' });
+        return;
+      }
+      try {
+        sendJson(res, 200, { signedOut: revokeHostedSessionCookie(req, res) });
+      } catch (error) {
+        logger.error({ err: error }, 'Hosted session logout failed');
+        sendJson(res, 503, { error: 'Unable to end the gateway session.' });
+      }
+      return;
+    }
+
     if (pathname === '/auth/callback') {
       if (method !== 'GET') {
         sendJson(res, 405, { error: 'Method Not Allowed' });
@@ -10405,8 +10421,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           void handlePublicationSessionExchange(req, res, pubToken).catch(
             (err: unknown) => {
               if (res.writableEnded) return;
-              const errorText =
-                err instanceof Error ? err.message : String(err);
+              const errorText = errorMessage(err);
               const statusCode =
                 err instanceof GatewayRequestError ? err.statusCode : 500;
               sendJson(res, statusCode, { error: errorText });
@@ -10418,7 +10433,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
       if (pathname === '/api/teams/tab/apps') {
         void handleTeamsTabApps(req, res).catch((err: unknown) => {
           if (res.writableEnded) return;
-          const errorText = err instanceof Error ? err.message : String(err);
+          const errorText = errorMessage(err);
           const statusCode =
             err instanceof GatewayRequestError ? err.statusCode : 500;
           sendJson(res, statusCode, { error: errorText });
@@ -10431,8 +10446,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           void handleTeamsTabAppPublication(req, res, appId).catch(
             (err: unknown) => {
               if (res.writableEnded) return;
-              const errorText =
-                err instanceof Error ? err.message : String(err);
+              const errorText = errorMessage(err);
               const statusCode =
                 err instanceof GatewayRequestError ? err.statusCode : 500;
               sendJson(res, statusCode, { error: errorText });
@@ -10466,10 +10480,14 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         );
         return;
       }
+      if (pathname === MCP_APP_FRAME_PATH && method === 'GET') {
+        handleMcpAppFrameRoute(res, url);
+        return;
+      }
       if (pathname === '/api/artifact' && method === 'GET') {
         void handleApiArtifact(req, res, url).catch((err: unknown) => {
           if (res.writableEnded) return;
-          const errorText = err instanceof Error ? err.message : String(err);
+          const errorText = errorMessage(err);
           const statusCode =
             err instanceof GatewayRequestError ||
             err instanceof AdminTerminalCapacityError
@@ -10480,16 +10498,12 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         return;
       }
       {
-        // App viewer renders generated HTML inline in a (sandboxed) browser
-        // frame, so — like /api/artifact — it accepts query-token / cookie auth
-        // instead of requiring an Authorization header.
         const appViewId = parseApiAppId(pathname, '/view');
-        if (appViewId !== null && method === 'GET') {
+        if (appViewId !== null && (method === 'GET' || method === 'POST')) {
           void handleApiAppView(req, res, url, appViewId).catch(
             (err: unknown) => {
               if (res.writableEnded) return;
-              const errorText =
-                err instanceof Error ? err.message : String(err);
+              const errorText = errorMessage(err);
               const statusCode =
                 err instanceof GatewayRequestError ? err.statusCode : 500;
               sendJson(res, statusCode, { error: errorText });
@@ -10503,8 +10517,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           void handleApiAppBridgeTool(req, res, url, appBridgeToolId).catch(
             (err: unknown) => {
               if (res.writableEnded) return;
-              const errorText =
-                err instanceof Error ? err.message : String(err);
+              const errorText = errorMessage(err);
               const statusCode =
                 err instanceof GatewayRequestError ? err.statusCode : 500;
               sendJson(res, statusCode, { ok: false, error: errorText });
@@ -10520,7 +10533,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         void handleApiMcpOAuthCallback(res, url).catch((err: unknown) => {
           if (res.writableEnded) return;
           sendJson(res, 500, {
-            error: err instanceof Error ? err.message : String(err),
+            error: errorMessage(err),
           });
         });
         return;
@@ -10532,7 +10545,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         void handleApiConnectorOAuthCallback(res, url).catch((err: unknown) => {
           if (res.writableEnded) return;
           sendJson(res, 500, {
-            error: err instanceof Error ? err.message : String(err),
+            error: errorMessage(err),
           });
         });
         return;
@@ -10541,7 +10554,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         try {
           handleApiAgentAvatar(req, res, url);
         } catch (err) {
-          const errorText = err instanceof Error ? err.message : String(err);
+          const errorText = errorMessage(err);
           const statusCode =
             err instanceof GatewayRequestError ? err.statusCode : 500;
           sendJson(res, statusCode, { error: errorText });
@@ -10585,7 +10598,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           }).catch((err: unknown) => {
             if (res.writableEnded) return;
             sendJson(res, 500, {
-              error: err instanceof Error ? err.message : String(err),
+              error: errorMessage(err),
             });
           });
           return;
@@ -10606,8 +10619,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         return;
       }
 
-      const authContext = resolveAuthContext(req, url, {
-        allowQueryToken: false,
+      const authContext = resolveAuthContext(req, {
         allowLocalWebSession: true,
         allowSessionCookie: true,
         requireSameOrigin: method !== 'GET',
@@ -10650,6 +10662,10 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           );
           if (pathname === NOTES_PATH || pathname === NOTES_RUNTIME_PATH) {
             await handleNotesRoute(req, res, method, url);
+            return;
+          }
+          if (pathname === MCP_APP_REQUEST_PATH) {
+            await handleMcpAppRequestRoute(req, res);
             return;
           }
           if (pathname === SYSTEM_FILES_PATH) {
@@ -10698,11 +10714,16 @@ export function startGatewayHttpServer(): GatewayHttpServer {
             return;
           }
           if (pathname === '/api/events' && method === 'GET') {
+            if (authContext.kind === 'session')
+              trackHostedSessionTransport(req, res);
             handleApiEvents(req, res, activeSseResponses);
             return;
           }
           if (pathname === '/api/status' && method === 'GET') {
-            sendJson(res, 200, await getGatewayStatus());
+            sendJson(res, 200, {
+              ...(await getGatewayStatus()),
+              hostedSession: authContext.kind === 'session',
+            });
             return;
           }
           if (
@@ -11764,7 +11785,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           }
           sendJson(res, 404, { error: 'Not Found' });
         } catch (err) {
-          const errorText = err instanceof Error ? err.message : String(err);
+          const errorText = errorMessage(err);
           const statusCode =
             err instanceof GatewayRequestError ? err.statusCode : 500;
           sendJson(res, statusCode, { error: errorText });
@@ -11774,7 +11795,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     }
 
     if (pathname.startsWith('/v1/')) {
-      const authContext = resolveAuthContext(req, url);
+      const authContext = resolveAuthContext(req);
       if (authContext.kind === 'none') {
         sendJson(res, 401, {
           error: {
@@ -11834,7 +11855,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           },
         });
       })().catch((err) => {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         logger.error({ err }, 'OpenAI-compatible API request failed');
         sendJson(res, 500, {
           error: {
@@ -11954,9 +11975,8 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         return;
       }
       const voiceSessionPayload = getSessionAuthPayload(req);
-      const voiceRequestAuth = resolveAuthContext(req, url, {
+      const voiceRequestAuth = resolveAuthContext(req, {
         allowApiTokens: false,
-        allowQueryToken: false,
         allowLocalWebSession: true,
         requireSameOrigin: true,
       });
@@ -11971,6 +11991,8 @@ export function startGatewayHttpServer(): GatewayHttpServer {
       const voiceAuth: ResolvedAuthContext = voiceSessionPayload
         ? { kind: 'session', payload: voiceSessionPayload }
         : voiceRequestAuth;
+      if (voiceAuth.kind === 'session')
+        trackHostedSessionTransport(req, socket);
       webchatVoiceManager.handleUpgrade(req, socket, head, {
         userId: resolveGatewayRequestUserId({ req, channelId: 'web' }) || null,
         username: null,
@@ -12023,13 +12045,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
     const sessionPayload = getSessionAuthPayload(req);
     const sessionAuthenticated = sessionPayload !== null;
     const tokenAuthenticated =
-      resolveAuthContext(req, url, {
+      resolveAuthContext(req, {
         allowApiTokens: false,
-        allowQueryToken: false,
       }).kind !== 'none';
-    const requestAuthContext = resolveAuthContext(req, url, {
+    const requestAuthContext = resolveAuthContext(req, {
       allowApiTokens: false,
-      allowQueryToken: false,
       allowLocalWebSession: true,
       requireSameOrigin: true,
     });
@@ -12074,6 +12094,8 @@ export function startGatewayHttpServer(): GatewayHttpServer {
       })
     ) {
       writeUpgradeError(socket, 404, 'Not Found');
+    } else if (sessionAuthenticated) {
+      trackHostedSessionTransport(req, socket);
     }
   });
 

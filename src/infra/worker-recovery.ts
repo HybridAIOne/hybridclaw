@@ -4,6 +4,8 @@
  * returns evidence only, never success, approvals or queued side effects;
  * it never starts a replacement worker or repeats a call.
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { readTurnRecovery } from '@hybridclaw/shared/turn-checkpoint';
 import { CONTAINER_MAX_OUTPUT_SIZE } from '../config/config.js';
 import { redactCredentialSecrets } from '../security/redact.js';
@@ -84,7 +86,7 @@ export function recoverWorkerFailure(
       status: 'error',
       result: null,
       toolsUsed: [],
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     },
     workspacePath,
     sessionId,

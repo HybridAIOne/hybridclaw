@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { DATA_DIR } from '../config/config.js';
 import {
   type ConfidentialFinding,
@@ -449,9 +450,7 @@ function scanAuditFileForLeaks(
       rawScore: 0,
       score: 0,
       severity: 'low',
-      errors: [
-        `failed to read wire log: ${error instanceof Error ? error.message : String(error)}`,
-      ],
+      errors: [`failed to read wire log: ${errorMessage(error)}`],
     };
   }
 

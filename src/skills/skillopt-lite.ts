@@ -1,3 +1,4 @@
+import { isRecord, readString } from '@hybridclaw/shared/primitive-values';
 import type {
   SkillAmendmentProposalMetadata,
   SkillOptLiteApplyReport,
@@ -43,8 +44,7 @@ export function normalizeSkillOptLiteEdits(raw: unknown): SkillOptLiteEdit[] {
     if (!op) continue;
     const content = typeof record.content === 'string' ? record.content : '';
     const target = typeof record.target === 'string' ? record.target : '';
-    const rationale =
-      typeof record.rationale === 'string' ? record.rationale.trim() : '';
+    const rationale = readString(record.rationale);
     edits.push({
       op,
       target,
@@ -212,17 +212,11 @@ export function gateSkillOptLiteCandidate(input: {
   minScoreDelta?: number;
   validationDecision?: unknown;
 }): NonNullable<SkillAmendmentProposalMetadata['gate']> {
-  const normalizedDecision =
-    input.validationDecision &&
-    typeof input.validationDecision === 'object' &&
-    !Array.isArray(input.validationDecision)
-      ? (input.validationDecision as Record<string, unknown>)
-      : null;
+  const normalizedDecision = isRecord(input.validationDecision)
+    ? input.validationDecision
+    : null;
   if (normalizedDecision?.action === 'reject') {
-    const reason =
-      typeof normalizedDecision.reason === 'string'
-        ? normalizedDecision.reason.trim()
-        : '';
+    const reason = readString(normalizedDecision.reason);
     return {
       accepted: false,
       reason: reason || 'Optimizer validation rejected the candidate.',

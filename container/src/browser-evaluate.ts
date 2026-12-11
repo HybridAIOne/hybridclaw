@@ -11,6 +11,8 @@
  * Exports use checked exclusive publication. A save failure can follow page
  * effects, so it is reported without replaying the expression.
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { currentBrowserPage } from './browser-checkout.js';
 import type { ToolDefinition } from './types.js';
 
@@ -65,7 +67,7 @@ export async function runBrowserEvaluate(
       await deps.writeFile(savePath, contents);
     } catch (error) {
       throw new Error(
-        `Page evaluation completed, but the export was not saved: ${error instanceof Error ? error.message : String(error)}\nChoose a new path or use write/edit for a checked replacement. Check for page effects before retrying the expression.`,
+        `Page evaluation completed, but the export was not saved: ${errorMessage(error)}\nChoose a new path or use write/edit for a checked replacement. Check for page effects before retrying the expression.`,
         { cause: error },
       );
     }

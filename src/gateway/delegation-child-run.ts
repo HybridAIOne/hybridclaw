@@ -6,11 +6,14 @@
  * Retries cannot extend the inherited execution deadline.
  * Background delivery and parent wakeups belong to gateway-delegation.
  */
+
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   ExecutionDeadlineError,
   remainingExecutionMs,
 } from '@hybridclaw/shared/execution-deadline';
 import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { runAgent } from '../agent/agent.js';
 import { buildToolsSummary } from '../agent/tool-summary.js';
 import {
@@ -46,7 +49,6 @@ import {
   readCacheTokenUsage,
 } from '../usage/token-usage-buffer.js';
 import { recordWorkerAuxiliaryUsage } from '../usage/worker-model-usage.js';
-import { sleep } from '../utils/sleep.js';
 import {
   getActiveDelegationChildContext,
   withDelegationChildContext,
@@ -482,7 +484,7 @@ export async function runDelegationTaskWithRetry(
     } catch (err) {
       const durationMs = Date.now() - startedAt;
       lastDuration = durationMs;
-      const errorText = err instanceof Error ? err.message : String(err);
+      const errorText = errorMessage(err);
       lastError = errorText;
       lastStatus = inferDelegationStatus(errorText);
       await persistDelegationAttempt({

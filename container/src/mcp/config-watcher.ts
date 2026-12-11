@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type { McpClientManager } from './client-manager.js';
 import type { McpServerConfig } from './types.js';
 
@@ -117,7 +117,7 @@ export class McpConfigWatcher {
     name: string,
     error: unknown,
   ): void {
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = errorMessage(error);
     console.error(`[mcp:${name}] failed to ${phase}: ${detail}`);
   }
 }

@@ -8,8 +8,9 @@
  * NOT the config write path (`plugin-config.ts` reads and saves runtime config)
  * and does not decide which schema applies (`plugin-manager.ts` resolves it).
  */
+
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { Ajv, type AnySchemaObject, type ErrorObject } from 'ajv';
-import { normalizeTrimmedString } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import type { PluginConfigSchema } from './plugin-types.js';
 
@@ -51,7 +52,7 @@ function formatAjvValidationError(error: ErrorObject): string {
   const pointer = `plugin config${formatAjvInstancePath(error.instancePath)}`;
   if (error.keyword === 'required') {
     const missingProperty = isRecord(error.params)
-      ? normalizeTrimmedString(error.params.missingProperty)
+      ? readString(error.params.missingProperty)
       : undefined;
     if (missingProperty) {
       return `${pointer}.${missingProperty} is required.`;

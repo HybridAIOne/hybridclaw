@@ -4,6 +4,7 @@
  * models; tool permissions and provider credentials remain separate boundaries.
  */
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { HYBRIDAI_MODEL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { logger } from '../logger.js';
@@ -205,10 +206,6 @@ function estimateModelUnitCostUsd(
   const input = pricing.input ?? pricing.output ?? 0;
   const output = pricing.output ?? pricing.input ?? 0;
   return input + output;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function hasModelPrefix(model: string, prefix: string): boolean {
@@ -630,6 +627,14 @@ function resolveDiscoveredPricing(model: string): {
   cacheRead?: number | null;
   cacheWrite?: number | null;
 } {
+  // Hosted decision rates are input-only (EUR per million, December 2026).
+  if (model === 'melious/clef' || model === 'melious/clef-flash') {
+    const price = model === 'melious/clef' ? 0.22 : 0.033;
+    return {
+      input: (price * MODEL_METADATA_USD_TO_EUR.usdPerEur) / 1_000_000,
+      output: 0,
+    };
+  }
   // TypeSafe published pricing, verified 2026-09-21: $0.042/M input, free output.
   // https://typesafe.ai/blog/introducing-system-one-models-and-jev
   if (/^jev\/jev-(latest|1\.13(?:\.\d+)?)$/.test(model)) {

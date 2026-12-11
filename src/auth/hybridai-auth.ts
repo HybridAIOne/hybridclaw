@@ -1,5 +1,5 @@
 import readline from 'node:readline/promises';
-
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   HYBRIDAI_API_KEY,
   HYBRIDAI_BASE_URL,
@@ -206,7 +206,7 @@ export async function validateApiKey(
   } catch (err) {
     return {
       ok: false,
-      error: `Could not validate API key (${err instanceof Error ? err.message : String(err)}).`,
+      error: `Could not validate API key (${errorMessage(err)}).`,
     };
   }
 

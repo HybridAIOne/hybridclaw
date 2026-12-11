@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { readServerSentEvents } from '@hybridclaw/shared/provider-wire/server-sent-events';
 
 export interface SignalSourceInfo {
@@ -74,19 +75,15 @@ export class SignalRpcError extends Error {
   }
 }
 
-function trimTrailingSlashes(value: string): string {
-  return value.replace(/\/+$/, '');
-}
-
 export function normalizeSignalDaemonUrl(value: string): string {
   const trimmed = String(value || '').trim();
   if (!trimmed) {
     throw new Error('Signal daemon URL is required');
   }
   if (/^https?:\/\//i.test(trimmed)) {
-    return trimTrailingSlashes(trimmed);
+    return normalizeBaseUrl(trimmed);
   }
-  return trimTrailingSlashes(`http://${trimmed}`);
+  return normalizeBaseUrl(`http://${trimmed}`);
 }
 
 export async function callSignalRpc<T>(

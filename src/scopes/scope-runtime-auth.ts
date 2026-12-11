@@ -35,7 +35,7 @@ export interface RuntimeScope {
 // Runtime routes that act on no chat's data (2026-10-09): prices, the shell's
 // environment, the user's style preferences (shared by design), outbound HTTP
 // and secret injection, the shared browser and its sign-in and card lookups.
-const SESSIONLESS_ROUTES: ReadonlySet<string> = new Set([
+export const SESSIONLESS_ROUTES: ReadonlySet<string> = new Set([
   '/api/cost-estimate',
   SHELL_RUNTIME_ENV_PATH,
   '/api/preferences',

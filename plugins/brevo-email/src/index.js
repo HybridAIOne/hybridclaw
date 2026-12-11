@@ -57,6 +57,21 @@ function resolveThreadReferences(inReplyTo, references) {
   return inReplyTo ? [inReplyTo] : undefined;
 }
 
+function resolveSender(api, config, sessionId) {
+  const agentId = resolveCurrentAgentId(
+    api,
+    { sessionId },
+    api.config.agents?.defaultAgentId,
+  );
+  const address = resolveAgentEmailAddress(
+    agentId,
+    config.domain,
+    config.fromAddress,
+    config.agentHandles?.[agentId],
+  );
+  return config.fromName ? `"${config.fromName}" <${address}>` : address;
+}
+
 export function createSendEmailToolHandler(api, config, send) {
   return async (args, context) => {
     const to = requireEmailAddress('to', args.to);
@@ -67,21 +82,8 @@ export function createSendEmailToolHandler(api, config, send) {
       inReplyTo,
       normalizeOptionalStringList('references', args.references),
     );
-    const defaultAgentId = api.config.agents?.defaultAgentId || 'main';
-    const agentId = resolveCurrentAgentId(api, context, defaultAgentId);
-    const configuredHandle = config.agentHandles?.[agentId];
-    const address =
-      config.fromAddress ||
-      resolveAgentEmailAddress(
-        agentId,
-        config.domain,
-        config.fromAddress,
-        configuredHandle,
-      );
-    const from = config.fromName
-      ? `"${config.fromName}" <${address}>`
-      : address;
-    await send({
+    const from = resolveSender(api, config, context.sessionId);
+    const receipt = await send({
       from,
       to,
       subject: String(args.subject),
@@ -91,7 +93,7 @@ export function createSendEmailToolHandler(api, config, send) {
       ...(inReplyTo ? { inReplyTo } : {}),
       ...(references ? { references } : {}),
     });
-    return { sent: true, from, to, subject: args.subject };
+    return { ...receipt, from, to, subject: args.subject };
   };
 }
 
@@ -123,6 +125,7 @@ export default {
 
     api.registerTool({
       name: 'send_email',
+      resolveEmailSender: (sessionId) => resolveSender(api, config, sessionId),
       description:
         "Send an email from this agent's Brevo-provisioned address. " +
         'Use for outbound communication when asked to email someone.',

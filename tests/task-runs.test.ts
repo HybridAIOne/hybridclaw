@@ -118,7 +118,7 @@ test('due times the scheduler never ran are recorded as missed and told once', a
     source: `schedule-notice:${taskId}`,
   });
   expect(notices()[0]?.content).toContain(
-    'Your routine “Summarize my inbox” missed 2 runs',
+    'Your routine missed 2 runs',
   );
 });
 
@@ -192,8 +192,9 @@ test('failed runs keep their error and the chat hears of it once a day', async (
     prompt: 'Write my briefing',
   });
 
+  const diagnostic = 'Provider API error 504: Service unavailable.\n' + 'x'.repeat(600);
   const runner = vi.fn(async () => {
-    throw new Error('Model quota exceeded');
+    throw new Error(diagnostic);
   });
   scheduler.startScheduler(runner);
   await vi.advanceTimersByTimeAsync(30 * 60_000);
@@ -206,7 +207,7 @@ test('failed runs keep their error and the chat hears of it once a day', async (
   const task = { ...stored, last_run: at(0.5), updated_at: at(0.5) };
   const second = runs.startTaskRun(task, BASE + HOUR);
   runs.finishTaskRun(task, second, {
-    error: new Error('Model quota exceeded'),
+    error: new Error(diagnostic),
   });
   await vi.advanceTimersByTimeAsync(0);
 
@@ -217,12 +218,23 @@ test('failed runs keep their error and the chat hears of it once a day', async (
       run.error,
     ]),
   ).toEqual([
-    ['failed', 'Model quota exceeded'],
-    ['failed', 'Model quota exceeded'],
+    ['failed', diagnostic],
+    ['failed', diagnostic],
   ]);
   expect(notices()).toHaveLength(1);
   expect(notices()[0]?.content).toMatch(
-    /^Your routine “Morning briefing” failed \(due .+\): Model quota exceeded\.$/,
+    /^Your routine “Morning briefing” scheduled for .+ couldn’t finish because a service was temporarily unavailable\.$/,
+  );
+
+  const { getSessionAssistantMessage, getConversationHistoryPage } = await import(
+    '../src/memory/messages.ts'
+  );
+  const [notice] = notices();
+  const device = getSessionAssistantMessage(session.id, notice.id);
+  const history = getConversationHistoryPage(session.id).history;
+  expect(device?.errorDetails).toContain(diagnostic);
+  expect(history.find((message) => message.id === notice.id)?.errorDetails).toBe(
+    device?.errorDetails,
   );
 
   // A routine paused after repeated failures is told at once.
@@ -278,6 +290,54 @@ test('a run that already ended keeps its outcome and is not announced again', as
     ['done', null],
   ]);
   expect(notices()).toHaveLength(1);
+});
+
+test('a failed run reaches its chat once, as the routine notice', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(BASE + 30_000));
+  vi.doMock('../src/gateway/gateway-scheduled-task-service.ts', () => ({
+    runGatewayScheduledTask: async (
+      ...args: [string, string, string, number, unknown, (e: unknown) => void]
+    ) => args[5](new Error('Provider API error 504: Service unavailable.')),
+  }));
+  const { jobs, session } = await setup();
+  const { getRecentMessages } = await import('../src/memory/messages.ts');
+  const { fireDbTask } = await import('../src/scheduler/db-task-runner.ts');
+  const { runScheduledTask } = await import(
+    '../src/gateway/gateway-scheduled-dispatch.ts'
+  );
+  const taskId = jobs.createJob({
+    kind: 'scheduled_task',
+    sessionId: session.id,
+    channelId: 'web',
+    cronExpr: '*/30 * * * *',
+    title: 'Morning briefing',
+    prompt: 'Write my briefing',
+  });
+  const stored = jobs.getJob(taskId, { kind: 'scheduled_task' });
+  if (!stored) throw new Error('task missing');
+  const deps = {
+    deliverProactiveMessage: vi.fn(),
+    deliverWebhookMessage: vi.fn(),
+    resolveLastUsedDeliverableChannelId: vi.fn(() => null),
+  };
+  fireDbTask(
+    { ...stored, last_run: at(0.5), updated_at: at(0.5) },
+    BASE + HOUR / 2,
+    'Cron',
+    {},
+    (request) => runScheduledTask(request, deps),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+
+  const told = getRecentMessages(session.id, 50).filter(
+    (message) => message.user_id === 'scheduler',
+  );
+  expect(told.map((message) => message.content)).toEqual([
+    expect.stringMatching(
+      /^Your routine “Morning briefing” scheduled for .+ couldn’t finish because a service was temporarily unavailable\.$/,
+    ),
+  ]);
 });
 
 test('runs refused for lack of credit neither pause the routine nor add a routine notice', async () => {

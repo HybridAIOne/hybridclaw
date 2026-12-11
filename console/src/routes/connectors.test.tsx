@@ -388,6 +388,44 @@ describe('ConnectorsPage', () => {
     ).toBeTruthy();
   });
 
+  it.each([false, true])(
+    'adds Gmail sending to the configured scopes (stored setup: %s)',
+    async (stored) => {
+      const data = makeConnectorsResponse();
+      const google = data.connectors[2];
+      google.scopes = [
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/calendar.readonly',
+      ];
+      if (stored) {
+        google.account = 'user@example.com';
+        google.clientConfigured = true;
+        google.clientSecretConfigured = true;
+      }
+      fetchConnectorsMock.mockResolvedValue(data);
+      renderWithProviders(<ConnectorsPage />);
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Connect with Gmail sending',
+        }),
+      );
+      const scopes = [
+        ...google.scopes,
+        'https://www.googleapis.com/auth/gmail.send',
+      ].join(' ');
+      if (stored) {
+        await waitFor(() =>
+          expect(startConnectorOAuthMock).toHaveBeenCalledWith('admin-token', {
+            provider: 'google',
+            scopes,
+          }),
+        );
+      } else {
+        expect(await screen.findByDisplayValue(scopes)).toBeTruthy();
+      }
+    },
+  );
+
   it('shows the Desktop app client guidance when the gateway is local', async () => {
     const local = makeConnectorsResponse();
     local.oauthRedirectUri = null;

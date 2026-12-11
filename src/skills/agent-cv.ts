@@ -4,8 +4,8 @@ import {
   writeFileAtomic,
   writeFileAtomicAsync,
 } from '@hybridclaw/shared/atomic-write';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { estimateTextTokens } from '@hybridclaw/shared/token-estimate';
-
 import { displayNameForAgent, getAgentById } from '../agents/agent-registry.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
@@ -478,7 +478,7 @@ function narrationSourceForEvent(
 }
 
 function normalizeNarrationText(value: unknown): string | null {
-  const normalized = typeof value === 'string' ? value.trim() : '';
+  const normalized = readString(value);
   return limitText(normalized.replace(/\s+/g, ' '), 500) || null;
 }
 
@@ -503,7 +503,7 @@ function parseNarrations(
     const narrations = rows
       .map((row) => {
         if (!isRecord(row)) return null;
-        const runId = typeof row.run_id === 'string' ? row.run_id.trim() : '';
+        const runId = readString(row.run_id);
         if (!runId || !expectedRunIds.has(runId)) return null;
         const title = normalizeNarrationText(row.title);
         const description = normalizeNarrationText(row.description);

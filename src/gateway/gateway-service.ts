@@ -13,11 +13,14 @@ import path from 'node:path';
 import type { ApprovalMode } from '@hybridclaw/contracts/approval-mode';
 import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
 import { isDynamicContextMessageText } from '@hybridclaw/shared/dynamic-context';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { buildMcpServerNamespaces } from '@hybridclaw/shared/mcp-tool-namespaces';
 import {
   isAudioMediaItem,
   isImageMediaItem,
 } from '@hybridclaw/shared/media-kind';
+import { readString } from '@hybridclaw/shared/primitive-values';
+import { truncateInline } from '@hybridclaw/shared/text';
 import {
   currentDateStampInTimezone,
   extractUserTimezone,
@@ -530,7 +533,6 @@ import {
   plainCommand,
 } from './gateway-command-results.js';
 import {
-  abbreviateForUser,
   formatCompactNumber,
   formatPercent,
   formatPerformanceTokensPerSecond,
@@ -1147,9 +1149,7 @@ export function readSystemPromptMessage(
 ): string | null {
   const blocks = messages
     .filter((message) => message.role === 'system')
-    .map((message) =>
-      typeof message.content === 'string' ? message.content.trim() : '',
-    )
+    .map((message) => readString(message.content))
     .filter(Boolean);
   return blocks.length > 0 ? blocks.join('\n\n') : null;
 }
@@ -2348,11 +2348,9 @@ export function normalizeMediaContextItems(raw: unknown): MediaContextItem[] {
       typeof item.path === 'string' && item.path.trim()
         ? item.path.trim()
         : null;
-    const url = typeof item.url === 'string' ? item.url.trim() : '';
-    const originalUrl =
-      typeof item.originalUrl === 'string' ? item.originalUrl.trim() : '';
-    const filename =
-      typeof item.filename === 'string' ? item.filename.trim() : '';
+    const url = readString(item.url);
+    const originalUrl = readString(item.originalUrl);
+    const filename = readString(item.filename);
     if (!url || !originalUrl || !filename) continue;
     const sizeBytes =
       typeof item.sizeBytes === 'number' && Number.isFinite(item.sizeBytes)
@@ -2737,7 +2735,7 @@ function getHybridAIBotFetchFailureInput(
   }
 
   return {
-    message: error instanceof Error ? error.message : String(error),
+    message: errorMessage(error),
   };
 }
 
@@ -2864,7 +2862,7 @@ function readInspectionFilePreview(filePath: string): {
       exists: true,
       chars: content.length,
       preview: content
-        ? abbreviateForUser(content, MEMORY_INSPECT_FILE_PREVIEW_MAX_CHARS)
+        ? truncateInline(content, MEMORY_INSPECT_FILE_PREVIEW_MAX_CHARS)
         : '(empty)',
     };
   } catch {
@@ -2882,7 +2880,7 @@ function formatMemoryInspectMessage(message: {
 }): string {
   return `- ${String(message.role || 'unknown')
     .trim()
-    .toLowerCase()}: ${abbreviateForUser(
+    .toLowerCase()}: ${truncateInline(
     String(message.content || ''),
     MEMORY_INSPECT_MESSAGE_PREVIEW_MAX_CHARS,
   )}`;
@@ -2897,7 +2895,7 @@ function formatMemoryInspectSemanticEntry(entry: {
 }): string {
   return `- [${entry.id}] ${entry.source}/${entry.scope} ${Math.round(
     Math.max(0, Math.min(1, entry.confidence)) * 100,
-  )}%: ${abbreviateForUser(
+  )}%: ${truncateInline(
     entry.content,
     MEMORY_INSPECT_SEMANTIC_PREVIEW_MAX_CHARS,
   )}`;
@@ -2910,7 +2908,7 @@ function formatMemoryInspectCanonicalEntry(entry: {
 }): string {
   return `- ${String(entry.role || 'unknown')
     .trim()
-    .toLowerCase()} [${entry.session_id}]: ${abbreviateForUser(
+    .toLowerCase()} [${entry.session_id}]: ${truncateInline(
     entry.content,
     MEMORY_INSPECT_MESSAGE_PREVIEW_MAX_CHARS,
   )}`;
@@ -3010,7 +3008,7 @@ function buildMemoryInspectReport(params: { session: Session }): string {
     `Last memory flush: ${formatInspectionTimestamp(targetSession.memory_flush_at)}`,
     `Preview: ${
       summaryText
-        ? abbreviateForUser(summaryText, MEMORY_INSPECT_FILE_PREVIEW_MAX_CHARS)
+        ? truncateInline(summaryText, MEMORY_INSPECT_FILE_PREVIEW_MAX_CHARS)
         : '(none)'
     }`,
     '',
@@ -3026,7 +3024,7 @@ function buildMemoryInspectReport(params: { session: Session }): string {
     `Prompt-time summary present: ${canonicalContext.summary ? 'yes' : 'no'}`,
     `Summary preview: ${
       canonicalContext.summary
-        ? abbreviateForUser(
+        ? truncateInline(
             canonicalContext.summary,
             MEMORY_INSPECT_FILE_PREVIEW_MAX_CHARS,
           )
@@ -3047,7 +3045,7 @@ function formatMemoryQueryCitation(
 ): string {
   return `- ${citation.ref} -> memory ${citation.memoryId} (${Math.round(
     Math.max(0, Math.min(1, citation.confidence)) * 100,
-  )}%): ${abbreviateForUser(
+  )}%): ${truncateInline(
     memory?.content || citation.content,
     MEMORY_INSPECT_SEMANTIC_PREVIEW_MAX_CHARS,
   )}`;
@@ -4020,12 +4018,7 @@ function normalizeSecretRouteSecret(
 function isStoreSecretRouteSecret(
   secret: RuntimeHttpRequestAuthRuleSecret,
 ): secret is { source: 'store'; id: string } {
-  return (
-    typeof secret === 'object' &&
-    secret !== null &&
-    !Array.isArray(secret) &&
-    secret.source === 'store'
-  );
+  return isRecord(secret) && secret.source === 'store';
 }
 
 function formatRouteSecretLabel(
@@ -5248,23 +5241,13 @@ function redactGatewayAdminConfigSecrets(config: RuntimeConfig): RuntimeConfig {
 
 function preserveGatewayAdminEmailAccountPasswordRefs(config: RuntimeConfig) {
   const source = getRuntimeConfigSourceSnapshot();
-  const sourceEmail =
-    source.email &&
-    typeof source.email === 'object' &&
-    !Array.isArray(source.email)
-      ? (source.email as Record<string, unknown>)
-      : null;
+  const sourceEmail = isRecord(source.email) ? source.email : null;
   const sourceAccounts = Array.isArray(sourceEmail?.accounts)
     ? sourceEmail.accounts
     : [];
   for (let index = 0; index < sourceAccounts.length; index += 1) {
     const sourceAccount = sourceAccounts[index];
-    const password =
-      sourceAccount &&
-      typeof sourceAccount === 'object' &&
-      !Array.isArray(sourceAccount)
-        ? (sourceAccount as Record<string, unknown>).password
-        : null;
+    const password = isRecord(sourceAccount) ? sourceAccount.password : null;
     if (!isSecretRefInput(password)) continue;
     const account = config.email.accounts[index];
     if (!account) continue;
@@ -6655,10 +6638,7 @@ export function saveGatewayAdminPolicyRule(input: {
         : addPolicyRule(workspacePath, input.rule);
     return mapGatewayAdminPolicyStateValue(state);
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
 }
 
@@ -6671,10 +6651,7 @@ export function deleteGatewayAdminPolicyRule(input: {
     const state = deletePolicyRule(workspacePath, String(input.index)).state;
     return mapGatewayAdminPolicyStateValue(state);
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
 }
 
@@ -6687,10 +6664,7 @@ export function saveGatewayAdminPolicyDefault(input: {
     const state = setPolicyDefault(workspacePath, input.defaultAction);
     return mapGatewayAdminPolicyStateValue(state);
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
 }
 
@@ -6703,10 +6677,7 @@ export function saveGatewayAdminPolicyLanHttpAccess(input: {
     const state = setLanHttpAccessMode(workspacePath, input.mode);
     return mapGatewayAdminPolicyStateValue(state);
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
 }
 
@@ -6719,10 +6690,7 @@ export function applyGatewayAdminPolicyPreset(input: {
     const state = applyPolicyPreset(workspacePath, input.presetName).state;
     return mapGatewayAdminPolicyStateValue(state);
   } catch (error) {
-    throw new GatewayRequestError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
+    throw new GatewayRequestError(400, errorMessage(error));
   }
 }
 
@@ -6782,6 +6750,8 @@ function getGatewayAdminSkillDeveloper(source: string): string {
       return 'Workspace';
     case 'extra':
       return 'Extra skill directory';
+    case 'plugin':
+      return 'Plugin';
     default:
       return source;
   }
@@ -8121,7 +8091,7 @@ export async function ensureGatewayBootstrapAutostart(params: {
       ],
       blockedTools: ['delegate'],
       skillCatalog: buildEligibleSkillCatalog(skills),
-      pluginTools: pluginManager?.getToolDefinitions() ?? [],
+      pluginTools: pluginManager?.getToolDefinitions(session.id) ?? [],
     });
     hatchingCompletion = recordBootstrapHatchingTurnResult({
       agentId: resolved.agentId,
@@ -8447,7 +8417,7 @@ function getGatewayLocalAgentListItems(): GatewayAgentListResponse['agents'] {
 function readRemoteAgentCardString(value: unknown, property: string): string {
   if (!isRecord(value)) return '';
   const candidate = value[property];
-  return typeof candidate === 'string' ? candidate.trim() : '';
+  return readString(candidate);
 }
 
 function remoteAgentCardInstanceId(
@@ -9518,10 +9488,7 @@ export async function handleGatewayCommand(
             ];
             return infoCommand('Agent Installed', lines.join('\n'));
           } catch (error) {
-            return badCommand(
-              'Agent Install Failed',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Agent Install Failed', errorMessage(error));
           } finally {
             resolvedArchive?.cleanup?.();
           }
@@ -9685,10 +9652,7 @@ export async function handleGatewayCommand(
             await runBtwSideQuestion(session, question),
           );
         } catch (error) {
-          return badCommand(
-            'BTW Failed',
-            error instanceof Error ? error.message : String(error),
-          );
+          return badCommand('BTW Failed', errorMessage(error));
         }
       }
 
@@ -9701,7 +9665,7 @@ export async function handleGatewayCommand(
         } catch (error) {
           return badCommand(
             error instanceof AuxCommandUsageError ? 'Usage' : 'Aux Failed',
-            error instanceof Error ? error.message : String(error),
+            errorMessage(error),
           );
         }
       }
@@ -9717,10 +9681,7 @@ export async function handleGatewayCommand(
             ),
           );
         } catch (error) {
-          return badCommand(
-            'Second Opinion Failed',
-            error instanceof Error ? error.message : String(error),
-          );
+          return badCommand('Second Opinion Failed', errorMessage(error));
         }
       }
 
@@ -10422,10 +10383,7 @@ export async function handleGatewayCommand(
                 `Added secret route for \`${urlPrefix}\` using \`${formatRouteSecretLabel(secret)}\` as \`${authLabel}\`.`,
               );
             } catch (error) {
-              return badCommand(
-                'Secret Route Failed',
-                error instanceof Error ? error.message : String(error),
-              );
+              return badCommand('Secret Route Failed', errorMessage(error));
             }
           }
 
@@ -10496,10 +10454,7 @@ export async function handleGatewayCommand(
                   : `No secret routes matched \`${urlPrefix}\`.`,
               );
             } catch (error) {
-              return badCommand(
-                'Secret Route Failed',
-                error instanceof Error ? error.message : String(error),
-              );
+              return badCommand('Secret Route Failed', errorMessage(error));
             }
           }
 
@@ -10572,10 +10527,7 @@ export async function handleGatewayCommand(
               `Stored runtime env \`${name}\` in \`${runtimeEnvPath()}\`.`,
             );
           } catch (error) {
-            return badCommand(
-              'Invalid Env Value',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Invalid Env Value', errorMessage(error));
           }
         }
 
@@ -10585,10 +10537,7 @@ export async function handleGatewayCommand(
             saveNamedRuntimeEnv({ [name]: null });
             return plainCommand(`Removed runtime env \`${name}\`.`);
           } catch (error) {
-            return badCommand(
-              'Invalid Env Value',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Invalid Env Value', errorMessage(error));
           }
         }
 
@@ -10606,10 +10555,7 @@ export async function handleGatewayCommand(
               ].join('\n'),
             );
           } catch (error) {
-            return badCommand(
-              'Invalid Env Value',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Invalid Env Value', errorMessage(error));
           }
         }
 
@@ -10754,10 +10700,7 @@ export async function handleGatewayCommand(
               text,
             );
           } catch (error) {
-            return badCommand(
-              'Config Reload Failed',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Config Reload Failed', errorMessage(error));
           }
         }
 
@@ -10785,10 +10728,7 @@ export async function handleGatewayCommand(
               ].join('\n'),
             );
           } catch (error) {
-            return badCommand(
-              'Config Read Failed',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Config Read Failed', errorMessage(error));
           }
         }
 
@@ -10830,10 +10770,7 @@ export async function handleGatewayCommand(
               text,
             );
           } catch (error) {
-            return badCommand(
-              'Config Update Failed',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('Config Update Failed', errorMessage(error));
           }
         }
 
@@ -11008,10 +10945,7 @@ export async function handleGatewayCommand(
               ].join('\n'),
             );
           } catch (error) {
-            return badCommand(
-              'MCP OAuth Login Failed',
-              error instanceof Error ? error.message : String(error),
-            );
+            return badCommand('MCP OAuth Login Failed', errorMessage(error));
           }
         }
 
@@ -11301,10 +11235,7 @@ export async function handleGatewayCommand(
               'Nothing to compact. The session is already within the preserved recent window.',
             );
           }
-          return badCommand(
-            'Compaction Failed',
-            err instanceof Error ? err.message : String(err),
-          );
+          return badCommand('Compaction Failed', errorMessage(err));
         }
       }
 
@@ -11378,10 +11309,7 @@ export async function handleGatewayCommand(
             ].join('\n'),
           );
         } catch (err) {
-          return badCommand(
-            'Memory Consolidation Failed',
-            err instanceof Error ? err.message : String(err),
-          );
+          return badCommand('Memory Consolidation Failed', errorMessage(err));
         }
       }
 

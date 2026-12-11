@@ -228,8 +228,8 @@ or with `/approvals mode [ask|auto|full|learning]` on any surface.
 
 Learning is an opt-in observation mode, not a dry run: actions execute. It
 evaluates the normal `auto` policy but suppresses its prompts and implicit waits.
-It does not create pending approvals, record human consent, grant durable trust,
-or train approval promotion from observed actions. Returning to `auto` restores
+Observed actions do not create pending approvals, record human consent, grant durable trust,
+or train approval promotion. Mailbox sends and reviewed checkout orders require human approval in learning mode. Returning to `auto` restores
 normal prompting. Older pending calls are not automatically answered or replayed.
 Unconditional shell blocks, explicit policy denials, authentication, sandbox
 limits, and remote providers' own consent requirements remain enforced. Credit
@@ -257,7 +257,8 @@ approval requirements while preserving unconditional denials.
 | Read-only shell commands | Green | `ls`, `cat`, `rg`, `date -u +%s`, `git status`, `git diff`, `npm test`, `git log \| head` | Date display accepts UTC flags and a literal final `+format`; clock-setting forms and unknown arguments keep their normal shell tier. Includes bundled read-only PDF scripts. Every command the line runs must be read-only, including pipeline stages, later lines, `$(...)`, and what `find -exec` or `xargs` runs, so `cat x \| sort` is yellow. `2>&1`, `>&2`, and a redirect to `/dev/null` write no file, so `git status 2>&1` and `ls /opt/data 2>/dev/null` stay green |
 | File edits and durable memory writes | Yellow | `write`, `edit`, `memory` | Modifies workspace or memory state |
 | Current-conversation messages | Yellow | `message send`, `react`, `quote-reply` or `thread-reply` without `channelId`, `to`, `target` or a user | Hy is already talking there |
-| Messages to a named recipient | Red | `message send` to an email address, chat or person; `edit`, `delete`, `pin`, `thread-create` | Asks in `auto` too; `full` runs them. The trust key names the recipient. An email send carries a review (`transport: "email"`, From, To, Cc, Subject, body) so the phone shows it as the email card, and one without a subject is sent back to the model |
+| Messages to a named recipient | Red | `message send` to a chat or person; `edit`, `delete`, `pin`, `thread-create` | Asks in `auto` too; `full` runs them. The trust key names the recipient. |
+| Agent mailbox email | Red, pinned | `message send` to an email address | Every mode asks once per email. The review shows the sender, recipients, subject, body, and attachments. A missing sender or subject prevents the send. |
 | Image generation | Green | `image_generate`, `hybridai__image_generate` | Calls the configured provider and creates an image artifact without approval |
 | Video generation | Yellow | `video_generate` | External provider call plus generated media written to workspace |
 | Mutating bash and git | Yellow | `mkdir`, `touch`, `cp`, `mv`, `sed -i`, `git add`, `git commit`, `git branch`, `git merge`, `git tag`, `git rm --cached`, `git diff --output=FILE`, `find -fprint FILE`, `cc -o FILE` | Write side effects inside the workspace; an absolute target outside it hits the workspace fence |

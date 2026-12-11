@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import type { Config } from '@ngrok/ngrok';
 import { recordAuditEvent as defaultRecordAuditEvent } from '../audit/audit-events.js';
 import { readStoredRuntimeSecret } from '../security/runtime-secrets.js';
@@ -12,7 +13,6 @@ import {
 } from './tunnel-provider.js';
 import {
   DEFAULT_TUNNEL_AUDIT_SESSION_ID,
-  errorMessage,
   makeTunnelRunId,
   normalizeDurationMs,
   normalizeHealthCheckPath,

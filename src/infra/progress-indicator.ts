@@ -1,3 +1,5 @@
+import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
+
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const FRAME_INTERVAL_MS = 90;
 
@@ -15,7 +17,8 @@ export interface ProgressIndicator {
 }
 
 function isAnimated(stream: NodeJS.WriteStream): boolean {
-  if (process.env.HYBRIDCLAW_NO_SPINNER === '1') return false;
+  if (parseBooleanWithDefault(process.env.HYBRIDCLAW_NO_SPINNER, false))
+    return false;
   if (process.env.VITEST) return false;
   return stream.isTTY === true;
 }

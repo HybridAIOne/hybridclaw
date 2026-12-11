@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   requireAnthropicApiKey,
   requireAnthropicClaudeCliCredential,
@@ -29,11 +30,7 @@ import { fetchHybridAIBots } from '../providers/hybridai-bots.js';
 import { readOpenAIAPIKey } from '../providers/openai.js';
 import { readApiKeyForOpenAICompatProvider } from '../providers/openai-compat-remote.js';
 import { buildOpenRouterAttributionHeaders } from '../providers/openrouter-utils.js';
-import {
-  formatUnknownError,
-  isRecord,
-  normalizeBaseUrl,
-} from '../providers/utils.js';
+import { isRecord, normalizeBaseUrl } from '../providers/utils.js';
 
 export interface ProviderProbeResult {
   reachable: boolean;
@@ -57,7 +54,7 @@ export async function probeHybridAI(): Promise<ProviderProbeResult> {
   } catch (error) {
     return {
       reachable: false,
-      detail: formatUnknownError(error),
+      detail: errorMessage(error),
     };
   }
   const latencyMs = Date.now() - startedAt;
@@ -155,7 +152,7 @@ export async function probeAnthropic(): Promise<ProviderProbeResult> {
     } catch (error) {
       return {
         reachable: false,
-        detail: error instanceof Error ? error.message : String(error),
+        detail: errorMessage(error),
       };
     }
 
@@ -187,7 +184,7 @@ export async function probeAnthropic(): Promise<ProviderProbeResult> {
   } catch (error) {
     return {
       reachable: false,
-      detail: error instanceof Error ? error.message : String(error),
+      detail: errorMessage(error),
     };
   }
 
@@ -297,13 +294,11 @@ export async function probeMistral(): Promise<ProviderProbeResult> {
 
 export async function probeCodex(): Promise<ProviderProbeResult> {
   const credentials = await resolveCodexCredentials();
-  const baseUrl = (
+  const baseUrl = normalizeBaseUrl(
     process.env.HYBRIDCLAW_CODEX_BASE_URL ||
-    CODEX_BASE_URL ||
-    credentials.baseUrl
-  )
-    .trim()
-    .replace(/\/+$/g, '');
+      CODEX_BASE_URL ||
+      credentials.baseUrl,
+  );
   const startedAt = Date.now();
   const url = new URL(`${baseUrl}/models`);
   url.searchParams.set('client_version', CODEX_CLIENT_VERSION);

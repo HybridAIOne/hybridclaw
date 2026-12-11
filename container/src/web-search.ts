@@ -3,6 +3,7 @@ import type {
   SearchProviderName,
   WebSearchConfig,
 } from '@hybridclaw/contracts/web-search-config';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { isRecord } from '@hybridclaw/shared/primitive-values';
 import {
   BRAVE_SEARCH_ENDPOINT,
@@ -803,9 +804,7 @@ async function fetchViaGatewayBearer(params: {
   gateway?: WebSearchGatewayContext;
   bearerSecretRef: NonNullable<WebSearchConfig['searxngBearerTokenRef']>;
 }): Promise<unknown> {
-  const base = String(params.gateway?.baseUrl || '')
-    .trim()
-    .replace(/\/+$/, '');
+  const base = normalizeBaseUrl(String(params.gateway?.baseUrl || ''));
   if (!base) {
     throw new Error(
       `${params.provider} bearer token requires gateway HTTP proxy`,

@@ -85,6 +85,45 @@ test.each([
   expect(matchesNetworkPathPatterns([pattern], path)).toBe(matches);
 });
 
+// Every URL.hostname spelling that dials the rule's host hits the deny rule.
+test.each([
+  { ruleHost: 'api.evil.com', url: 'https://api.evil.com./' },
+  { ruleHost: 'api.evil.com', url: 'https://api.evil.com../' },
+  { ruleHost: 'api.evil.com', url: 'https://api.evil.com.../' },
+  { ruleHost: 'api.evil.com.', url: 'https://api.evil.com/' },
+  { ruleHost: 'fd00::1', url: 'https://[fd00::1]/' },
+  { ruleHost: '[fd00::1]', url: 'https://[fd00::1]/' },
+  { ruleHost: 'fd00:0:0::1', url: 'https://[fd00::1]/' },
+  { ruleHost: '2001:db8::5', url: 'https://[2001:db8::5]/' },
+  { ruleHost: '203.0.113.5', url: 'https://[::ffff:203.0.113.5]/' },
+  { ruleHost: '203.0.113.0/24', url: 'https://[::ffff:203.0.113.5]/' },
+  { ruleHost: '203.0.113.5', url: 'https://[64:ff9b::203.0.113.5]/' },
+  { ruleHost: '203.0.113.5', url: 'https://0xcb007105/' },
+])('a deny rule for $ruleHost denies $url', ({ ruleHost, url }) => {
+  const { hostname } = new URL(url);
+  expect(
+    decide(
+      { action: 'deny', host: ruleHost },
+      { defaultAction: 'allow', host: hostname },
+    ),
+  ).toBe('deny');
+});
+
+test.each([
+  ' a.b.co.uk..',
+  'a.b.co.uk. .',
+  'a.b.co.uk.\t.',
+  'API.Example.com. ',
+  '[FD00:0::1]',
+  '::ffff:203.0.113.5',
+  '*.example.com..',
+  '10.0.0.0/8.',
+])('normalizeNetworkRule is idempotent for host %j', (host) => {
+  const once = normalizeNetworkRule({ action: 'deny', host });
+  expect(once).not.toBeNull();
+  expect(normalizeNetworkRule(once)).toEqual(once);
+});
+
 test('a deny rule with `?` blocks the hosts its glob names', () => {
   const rules = [
     {

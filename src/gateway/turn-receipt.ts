@@ -17,6 +17,7 @@
  * chats for the Approvals pane; this is one turn, reads included.
  */
 
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { addressDomains, RECIPIENT_KEYS } from '../audit/audit-events.js';
 import {
   listRunToolAuditEntries,
@@ -211,9 +212,7 @@ export function buildTurnReceipt(calls: TurnCall[]): TurnReceipt {
 function parseArgs(text: string): Record<string, unknown> {
   try {
     const value = JSON.parse(text || '{}') as unknown;
-    return value && typeof value === 'object' && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {};
+    return isRecord(value) ? value : {};
   } catch {
     return {};
   }

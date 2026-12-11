@@ -17,6 +17,7 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { primaryTokenUsage } from '@hybridclaw/shared/token-usage';
 import {
   makeAuditRunId,
@@ -26,13 +27,13 @@ import { logger } from '../logger.js';
 import {
   listUsageEventsByBatchId,
   normalizeUsageCost,
-  normalizeUsageNumber,
   recordUsageEventBatch,
   resolveSessionIdCompat,
 } from '../memory/db.js';
 import type { UsageAttribution } from '../memory/usage.js';
 import type { ModelRoutingZone } from '../providers/model-routing.js';
 import type { TokenUsageStats } from '../types/usage.js';
+import { normalizeNonNegativeInteger } from '../utils/number-normalization.js';
 import { toInclusiveInputTokens } from './cache-accounting.js';
 
 export interface TokenUsageEvent extends UsageAttribution {
@@ -419,7 +420,7 @@ async function flushQueuedUsage(): Promise<void> {
     }
     const dropped = batch.length - requeueCount;
     if (dropped > 0) state.totalDropped += dropped;
-    state.lastError = err instanceof Error ? err.message : String(err);
+    state.lastError = errorMessage(err);
     logger.warn(
       {
         err,
@@ -446,9 +447,9 @@ function prepareUsageBatchGroups(
     const sessionId = resolveSessionIdCompat(event.sessionId.trim());
     const agentId = event.agentId.trim();
     if (!sessionId || !agentId) continue;
-    const inputTokens = normalizeUsageNumber(event.inputTokens);
-    const outputTokens = normalizeUsageNumber(event.outputTokens);
-    const totalTokens = normalizeUsageNumber(
+    const inputTokens = normalizeNonNegativeInteger(event.inputTokens);
+    const outputTokens = normalizeNonNegativeInteger(event.outputTokens);
+    const totalTokens = normalizeNonNegativeInteger(
       event.totalTokens ?? inputTokens + outputTokens,
     );
     const prepared: PreparedUsageEvent = {
@@ -461,10 +462,10 @@ function prepareUsageBatchGroups(
       model: event.model.trim() || 'unknown',
       inputTokens,
       outputTokens,
-      cacheReadTokens: normalizeUsageNumber(event.cacheReadTokens),
-      cacheWriteTokens: normalizeUsageNumber(event.cacheWriteTokens),
+      cacheReadTokens: normalizeNonNegativeInteger(event.cacheReadTokens),
+      cacheWriteTokens: normalizeNonNegativeInteger(event.cacheWriteTokens),
       totalTokens,
-      toolCalls: normalizeUsageNumber(event.toolCalls),
+      toolCalls: normalizeNonNegativeInteger(event.toolCalls),
       costUsd: normalizeUsageCost(event.costUsd),
       timestamp:
         typeof event.timestamp === 'string' && event.timestamp.trim()
@@ -553,7 +554,7 @@ function sumUsageNumber(
 ): number {
   let total = 0;
   for (const event of events) {
-    total += normalizeUsageNumber(pick(event));
+    total += normalizeNonNegativeInteger(pick(event));
   }
   return total;
 }
@@ -602,18 +603,18 @@ export function computeTokenUsageBatchHash(
 function normalizeTokenUsageBatchHashRow(
   row: TokenUsageBatchHashRow,
 ): TokenUsageBatchHashRow {
-  const inputTokens = normalizeUsageNumber(row.inputTokens);
-  const outputTokens = normalizeUsageNumber(row.outputTokens);
+  const inputTokens = normalizeNonNegativeInteger(row.inputTokens);
+  const outputTokens = normalizeNonNegativeInteger(row.outputTokens);
   return {
     sessionId: normalizeRequiredBatchHashString(row.sessionId, 'sessionId'),
     agentId: normalizeRequiredBatchHashString(row.agentId, 'agentId'),
     model: row.model.trim() || 'unknown',
     inputTokens,
     outputTokens,
-    totalTokens: normalizeUsageNumber(
+    totalTokens: normalizeNonNegativeInteger(
       row.totalTokens ?? inputTokens + outputTokens,
     ),
-    toolCalls: normalizeUsageNumber(row.toolCalls),
+    toolCalls: normalizeNonNegativeInteger(row.toolCalls),
     costUsd: normalizeUsageCost(row.costUsd),
     timestamp: normalizeRequiredBatchHashString(row.timestamp, 'timestamp'),
     batchId: normalizeRequiredBatchHashString(row.batchId, 'batchId'),

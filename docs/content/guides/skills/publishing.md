@@ -43,14 +43,14 @@ repair source consume token budget.
 
 ## image-generation
 
-Generate or edit raster images through the `image_generate` tool from the
-`media-tools` plugin. The plugin owns provider auth, provider quirks, artifact
-persistence, and media delivery paths, and calls providers from the gateway so
-their keys never enter the sandbox.
+Generate or edit raster images through the hosted `hybridai__image_generate`
+tool or the local `image_generate` tool from the `media-tools` plugin.
 
-**Prerequisites** — `hybridclaw plugin install media-tools`, plus at least one
-supported image provider key in the encrypted secret store, or a session model
-on OpenAI Codex, Gemini, or xAI.
+**Prerequisites** — `hybridclaw plugin install media-tools`, which ships this
+skill with the local tool. The local tool needs at least one supported image
+provider key in the encrypted secret store, or a session model on OpenAI Codex,
+Gemini, or xAI (see [Plugins](../../extensibility/plugins.md)); the hosted tool
+needs a connected HybridAI account.
 
 > 💡 **Tips & Tricks**
 >
@@ -60,8 +60,10 @@ on OpenAI Codex, Gemini, or xAI.
 > Include subject, composition, style, color, aspect ratio, and any exact text
 > that must appear in the image.
 >
-> For edits, reference safe current-turn or workspace media paths rather than
-> remote private URLs.
+> To edit an attachment from this or an earlier turn, pass its file in the
+> tool's image argument. Use a `<file-base64:path>` reference in the hosted
+> tool's `image_base64` field, or a media path in the local tool's `image`
+> field.
 
 > 🎯 **Try it yourself**
 >
@@ -79,8 +81,8 @@ Generate short videos through the `video_generate` tool from the `media-tools`
 plugin. The plugin handles provider selection, output persistence, warnings,
 and artifact delivery.
 
-**Prerequisites** — `hybridclaw plugin install media-tools`, plus an OpenAI or
-Gemini key in the encrypted secret store, or a session model on OpenAI Codex or
+**Prerequisites** — `hybridclaw plugin install media-tools`, which ships this
+skill with the tool, plus an OpenAI or Gemini key in the encrypted secret store, or a session model on OpenAI Codex or
 Gemini.
 
 > 💡 **Tips & Tricks**

@@ -985,8 +985,8 @@ bash skills/distil-pii-redactor/scripts/stop.sh
 Hand food delivery, grocery shopping, train trips and hotel stays to
 Lieferando, Wolt, Uber Eats, Knuspr, Gurkerl, DB Navigator or Booking.com. The
 agent can't order or book there itself, so it writes a link that opens the
-user's app, or the website, with the search or shopping list already filled
-in. The user picks, pays and confirms there.
+user's app, or the website, with the search or shopping list prefilled
+when the service supports it. The user picks, pays and confirms there.
 
 **Prerequisites** — none.
 
@@ -1003,7 +1003,17 @@ in. The user picks, pays and confirms there.
 > in the Knuspr and Gurkerl apps, which puts matching products into the
 > user's cart.
 >
-> The agent never orders or books on these sites itself.
+> For Uber Eats in Germany, Hy can find a restaurant or store page and prepare
+> a grocery list in chat. The shopper chooses items, reviews the total and
+> confirms payment in Uber Eats. Coverage depends on the delivery address.
+> [German storefront](https://www.ubereats.com/de) · [Grocery delivery](https://www.ubereats.com/de/near-me/grocery)
+>
+> In-app carts, ordering and tracking require Uber Consumer Delivery partner
+> access. Ask Uber to confirm German restaurant and grocery coverage for Hy
+> and provide the partner specifications and test credentials. Ordering
+> requires a linked shopper account and explicit approval of the final total.
+> As of December 9, 2026, the intake form linked from the API overview is closed.
+> [Consumer Delivery API and partner intake](https://developer.uber.com/docs/consumer-delivery/introduction)
 
 > 🎯 **Try it yourself**
 >

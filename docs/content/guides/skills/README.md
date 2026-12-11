@@ -6,8 +6,9 @@ sidebar_position: 1
 
 # Skills Catalog
 
-The catalog groups skills by task and lists prerequisites, install commands,
-example prompts, and troubleshooting steps.
+The catalog covers bundled skills and skills supplied by plugins. It groups them
+by task and lists prerequisites, install commands, example prompts, and
+troubleshooting steps.
 
 The strongest part of the catalog is the production business skill set: CRM,
 marketing, analytics, finance, cloud, office, and operations workflows use
@@ -36,13 +37,13 @@ For production package requirements see
 | Category | Skills | Page |
 |---|---|---|
 | Office | pdf, xlsx, docx, pptx, office-workflows | [Office Skills](./office.md) |
-| Development | code-review, gh-issues, github-pr-workflow, salesforce, skill-creator, warehouse-sql | [Development Skills](./development.md) |
+| Development | code-review, gh-issues, github-pr-workflow, salesforce, skill-creator, ui-smells, warehouse-sql | [Development Skills](./development.md) |
 | Infrastructure, Production Ops, Smart Home & Energy | hetzner-cloud, hetzner-dns, hetzner-storage-box, mittwald, t-cloud-public, zabbix, shelly, homematic, fronius, byd-battery, alexa, blink, hue | [Development Skills](./development.md#hetzner-devops) |
 | Communication | brand-voice, discord, channel-catchup, fax-send | [Communication Skills](./communication.md) |
 | Apple | apple-calendar, apple-music, apple-passwords | [Apple Skills](./apple.md) |
 | Productivity | feature-planning, human-distill, project-manager, miro, trello | [Productivity Skills](./productivity.md) |
 | Memory & Knowledge | llm-wiki, notion, obsidian, personality, zettelkasten | [Memory & Knowledge Skills](./memory-knowledge.md) |
-| Publishing | diagram, excalidraw, hermes3000-writing, image-generation, manim-video, video-generation, video.from-script, wordpress, write-blog-post | [Publishing Skills](./publishing.md) |
+| Publishing | diagram, excalidraw, hermes3000-writing, image-generation (media-tools plugin), manim-video, video-generation (media-tools plugin), video.from-script, wordpress, write-blog-post | [Publishing Skills](./publishing.md) |
 | Integrations & Utilities | 1password, stripe, mailchimp, download-platform-invoices, airtable, fastbill, hubspot, lexware-office, firecrawl, ga4, google-ads, heygen, sokosumi, gog, google-workspace, microsoft-365, zoho, current-time, handoff-links, hybridclaw-help, iss-position, money-saving, portfolio-analysis, search.web, search.news, search.images | [Integrations & Utilities](./integrations.md) |
 | Security & Privacy | distil-pii-redactor | [Integrations & Utilities](./integrations.md#distil-pii-redactor) |
 

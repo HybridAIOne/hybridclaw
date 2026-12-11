@@ -2,11 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFileAtomic } from '@hybridclaw/shared/atomic-write';
+import { readOptionalString } from '@hybridclaw/shared/primitive-values';
 import { agentWorkspaceDir } from '../infra/ipc.js';
-import {
-  normalizeOptionalTrimmedString,
-  normalizeOptionalTrimmedUniqueStringArray,
-} from '../utils/normalized-strings.js';
+import { normalizeOptionalTrimmedUniqueStringArray } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 import { ensureBootstrapFiles } from '../workspace.js';
 import { turnOffAgentOnboarding } from './agent-onboarding.js';
@@ -15,7 +13,10 @@ import {
   getStoredAgentConfig,
   upsertRegisteredAgent,
 } from './agent-registry.js';
-import { activateAgentInRuntimeConfig } from './agent-runtime-config.js';
+import {
+  activateAgentInRuntimeConfig,
+  syncConfiguredAgentInRuntimeConfig,
+} from './agent-runtime-config.js';
 import {
   type AgentConfig,
   type AgentModelConfig,
@@ -112,7 +113,7 @@ function normalizeModelConfig(value: unknown): AgentModelConfig | undefined {
   }
   if (!isRecord(value)) return undefined;
 
-  const primary = normalizeOptionalTrimmedString(value.primary);
+  const primary = readOptionalString(value.primary);
   if (!primary) return undefined;
   return { primary };
 }
@@ -531,7 +532,7 @@ export async function applyAgentConfigJson(
 ): Promise<ApplyAgentConfigJsonResult> {
   const payload = parseAgentConfigJson(rawJson);
   const configInput = resolveAgentConfigInput(payload);
-  const id = normalizeOptionalTrimmedString(configInput.id);
+  const id = readOptionalString(configInput.id);
   if (!id) {
     throw new Error('Agent config JSON requires a non-empty `id`.');
   }
@@ -568,6 +569,14 @@ export async function applyAgentConfigJson(
   const runtimeConfigChanged = options.activate
     ? activateAgentInRuntimeConfig(saved)
     : false;
+  // Without it the agent's `agents.list[]` entry, if any, would undo this
+  // edit at the next config reload.
+  if (!options.activate) {
+    syncConfiguredAgentInRuntimeConfig(saved.id, saved, {
+      route: `agent.config:${saved.id}`,
+      source: 'cli',
+    });
+  }
 
   return {
     agent: saved,

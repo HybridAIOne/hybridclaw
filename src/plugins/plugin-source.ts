@@ -15,7 +15,7 @@ import {
 } from '../channels/channel-plugin-catalog.js';
 import { expandHomePath } from '../utils/path.js';
 import { isPackagedPluginId } from './packaged-plugin-ids.js';
-import { loadPluginManifest, MANIFEST_FILE_NAME } from './plugin-manager.js';
+import { loadPluginManifest, MANIFEST_FILE_NAME } from './plugin-discovery.js';
 import type { PluginAvailableSummary } from './plugin-types.js';
 
 export type PluginSource =

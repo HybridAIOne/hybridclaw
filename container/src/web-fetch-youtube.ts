@@ -5,6 +5,7 @@
  * back to oEmbed (title + channel) when the page is walled. It never guesses content and does no HTTP of its own: every
  * request goes through web-fetch's SSRF-guarded fetcher.
  */
+import { errorMessage } from '@hybridclaw/shared/errors';
 
 export type FetchText = (
   url: string,
@@ -133,7 +134,7 @@ export async function readYouTubeVideo(
       oembed = await readOEmbed(watchUrl, fetchText);
     } catch (error) {
       throw new Error(
-        `YouTube video ${videoId} could not be read${reason ? `: ${reason}` : ''} (${error instanceof Error ? error.message : String(error)}).`,
+        `YouTube video ${videoId} could not be read${reason ? `: ${reason}` : ''} (${errorMessage(error)}).`,
       );
     }
     return {

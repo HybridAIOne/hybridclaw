@@ -4,7 +4,8 @@ const BOOLEAN_FALSE_VALUES = new Set(['0', 'false', 'no', 'n', 'off']);
 export function parseOptionalBoolean(value: unknown): boolean | undefined {
   if (value == null) return undefined;
   if (typeof value === 'boolean') return value;
-  if (typeof value === 'number' && Number.isFinite(value)) return value !== 0;
+  if (value === 1) return true;
+  if (value === 0) return false;
   if (typeof value !== 'string') return undefined;
 
   const normalized = value.trim().toLowerCase();

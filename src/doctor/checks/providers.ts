@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   getAnthropicAuthStatus,
   isAnthropicAuthReadyForMethod,
@@ -22,7 +23,7 @@ import {
   probeOpenRouter,
 } from '../provider-probes.js';
 import type { DiagResult } from '../types.js';
-import { makeResult, severityFrom, toErrorMessage } from '../utils.js';
+import { makeResult, severityFrom } from '../utils.js';
 
 interface ProviderPlan {
   key: GatewayModelProviderKey;
@@ -265,7 +266,7 @@ export async function checkProviders(): Promise<DiagResult[]> {
       probesByKey.set(plan.key, result.value.probe);
       return;
     }
-    errorsByKey.set(plan.key, toErrorMessage(result.reason));
+    errorsByKey.set(plan.key, errorMessage(result.reason));
   });
 
   const segments: string[] = [];

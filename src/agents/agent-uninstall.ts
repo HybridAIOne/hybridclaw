@@ -9,13 +9,13 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { readString as normalizeString } from '@hybridclaw/shared/primitive-values';
 import { DATA_DIR } from '../config/config.js';
 import {
   getRuntimeConfig,
   updateRuntimeConfig,
 } from '../config/runtime-config.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
-import { normalizeTrimmedString as normalizeString } from '../utils/normalized-strings.js';
 import { expandHomePath } from '../utils/path.js';
 import { clearBootstrapAutostartMarkers } from './agent-onboarding.js';
 import { deleteRegisteredAgent, getAgentById } from './agent-registry.js';

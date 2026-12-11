@@ -6,6 +6,8 @@
 import fs from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 import { parse as parseYaml } from 'yaml';
@@ -262,7 +264,7 @@ function parseDevelopmentDoc(
   try {
     metadata = (parseYaml(match[1]) as DevelopmentDocMetadata | null) || {};
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     throw new Error(`Invalid frontmatter in ${relativePath}: ${message}`);
   }
   return {
@@ -605,10 +607,7 @@ function readDevelopmentDoc(relativePath: string): DevelopmentDocPage | null {
 
   return {
     body,
-    description:
-      typeof metadata.description === 'string'
-        ? metadata.description.trim()
-        : '',
+    description: readString(metadata.description),
     headings: extractHeadingsFromMarkdown(body),
     relativePath,
     routePath: routePathForDevelopmentDoc(relativePath),
@@ -632,8 +631,8 @@ function parseNavigationPage(
     throw new Error(`Invalid docs navigation page at ${context}`);
   }
 
-  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
-  const requestedPath = typeof raw.path === 'string' ? raw.path.trim() : '';
+  const title = readString(raw.title);
+  const requestedPath = readString(raw.path);
   if (!title || !requestedPath) {
     throw new Error(`Invalid docs navigation page at ${context}`);
   }
@@ -667,7 +666,7 @@ function readDevelopmentDocsNavigationManifest(): DevelopmentDocsNavigationManif
       fs.readFileSync(DEVELOPMENT_DOCS_NAVIGATION_PATH, 'utf8'),
     ) as unknown;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     throw new Error(`Invalid docs navigation manifest: ${message}`);
   }
 
@@ -685,8 +684,7 @@ function readDevelopmentDocsNavigationManifest(): DevelopmentDocsNavigationManif
         );
       }
 
-      const title =
-        typeof rawSection.title === 'string' ? rawSection.title.trim() : '';
+      const title = readString(rawSection.title);
       if (!title || !Array.isArray(rawSection.pages)) {
         throw new Error(
           `Invalid docs navigation section at sections[${sectionIndex}]`,
@@ -2583,7 +2581,7 @@ export function serveDocs(url: URL, res: ServerResponse): boolean {
     res.end(html);
     return true;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     res.writeHead(500, {
       'Cache-Control': 'no-cache',
       'Content-Type': 'text/html; charset=utf-8',

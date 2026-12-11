@@ -12,6 +12,8 @@ import {
 } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { PROVIDER_META } from '../providers/provider-meta.js';
 import { isRecord } from '../utils/type-guards.js';
@@ -200,7 +202,7 @@ function ensureExistingRuntimeHomePermissions(): void {
     fs.chmodSync(DEFAULT_RUNTIME_HOME_DIR, RUNTIME_HOME_MODE);
   } catch (error) {
     console.warn(
-      `[runtime-secrets] failed to set permissions on ${DEFAULT_RUNTIME_HOME_DIR}: ${error instanceof Error ? error.message : String(error)}`,
+      `[runtime-secrets] failed to set permissions on ${DEFAULT_RUNTIME_HOME_DIR}: ${errorMessage(error)}`,
     );
   } finally {
     runtimeHomePermissionsEnsured = true;
@@ -216,7 +218,7 @@ function ensureRuntimeHomeDir(): void {
     fs.chmodSync(DEFAULT_RUNTIME_HOME_DIR, RUNTIME_HOME_MODE);
   } catch (error) {
     console.warn(
-      `[runtime-secrets] failed to set permissions on ${DEFAULT_RUNTIME_HOME_DIR}: ${error instanceof Error ? error.message : String(error)}`,
+      `[runtime-secrets] failed to set permissions on ${DEFAULT_RUNTIME_HOME_DIR}: ${errorMessage(error)}`,
     );
   }
   runtimeHomePermissionsEnsured = true;
@@ -256,7 +258,7 @@ function readMasterKeyFile(filePath: string): Buffer | null {
     return parseMasterKey(raw);
   } catch (error) {
     console.warn(
-      `[runtime-secrets] failed to load master key from ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
+      `[runtime-secrets] failed to load master key from ${filePath}: ${errorMessage(error)}`,
     );
     return null;
   }
@@ -626,7 +628,7 @@ class SecretStore {
           });
         } catch (error) {
           console.warn(
-            `[runtime-secrets] failed to decrypt ${this.filePath}: ${error instanceof Error ? error.message : String(error)}`,
+            `[runtime-secrets] failed to decrypt ${this.filePath}: ${errorMessage(error)}`,
           );
           return cacheSecretStoreRead({
             fileSignature,
@@ -649,7 +651,7 @@ class SecretStore {
       });
     } catch (err) {
       console.warn(
-        `[runtime-secrets] failed to read ${this.filePath}: ${err instanceof Error ? err.message : String(err)}`,
+        `[runtime-secrets] failed to read ${this.filePath}: ${errorMessage(err)}`,
       );
       return cacheSecretStoreRead({
         fileSignature,
@@ -712,7 +714,7 @@ class SecretStore {
       },
       onValidatedBackupRemovalError: (error) => {
         console.warn(
-          `[runtime-secrets] failed to remove validated legacy backup ${legacyPath}: ${error instanceof Error ? error.message : String(error)}`,
+          `[runtime-secrets] failed to remove validated legacy backup ${legacyPath}: ${errorMessage(error)}`,
         );
       },
     });
@@ -806,7 +808,7 @@ function readLegacyEnvSecrets(cwd: string = process.cwd()): RuntimeSecrets {
     return parseEnvStyleSecrets(fs.readFileSync(envPath, 'utf-8'));
   } catch (err) {
     console.warn(
-      `[runtime-secrets] failed to read ${envPath}: ${err instanceof Error ? err.message : String(err)}`,
+      `[runtime-secrets] failed to read ${envPath}: ${errorMessage(err)}`,
     );
     return {};
   }
@@ -872,7 +874,7 @@ export function migrateLegacyRuntimeSecretsFile(): boolean {
     return true;
   } catch (err) {
     console.warn(
-      `[runtime-secrets] failed to migrate legacy plaintext credentials at ${filePath}: ${err instanceof Error ? err.message : String(err)}`,
+      `[runtime-secrets] failed to migrate legacy plaintext credentials at ${filePath}: ${errorMessage(err)}`,
     );
     return false;
   }
@@ -951,7 +953,7 @@ export function loadRuntimeSecrets(cwd: string = process.cwd()): void {
       store.writeAll({ ...secrets, ...migratedSecrets });
     } catch (err) {
       console.warn(
-        `[runtime-secrets] failed to migrate legacy .env secrets to ${destination}: ${err instanceof Error ? err.message : String(err)}`,
+        `[runtime-secrets] failed to migrate legacy .env secrets to ${destination}: ${errorMessage(err)}`,
       );
     }
   }
@@ -981,7 +983,7 @@ export function saveNamedRuntimeSecrets(
         `Secret name "${key}" is reserved for non-secret runtime config and cannot be stored in credentials.json.`,
       );
     }
-    const normalized = typeof value === 'string' ? value.trim() : '';
+    const normalized = readString(value);
     if (normalized) {
       next[key] = normalized;
     } else {

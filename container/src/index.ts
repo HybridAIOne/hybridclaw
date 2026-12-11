@@ -11,15 +11,19 @@
 import './node-version-guard.js';
 
 import path from 'node:path';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import type { BoostAnswer, BoostOffer } from '@hybridclaw/shared/boost-offer';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
 import { CONTEXT_GUARD_DEFAULTS } from '@hybridclaw/shared/context-guard-config';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { throwIfExecutionDeadlineExceeded } from '@hybridclaw/shared/execution-deadline';
 import { withHybridAICorrelationHeaders } from '@hybridclaw/shared/hybridai-correlation-headers';
 import { normalizeLocalContextMode } from '@hybridclaw/shared/local-tool-config';
 import { chatContentText } from '@hybridclaw/shared/message-text';
 import { shouldOfferMessageTool } from '@hybridclaw/shared/message-tool-channels';
+import { isRecord } from '@hybridclaw/shared/primitive-values';
 import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
+import { sleep } from '@hybridclaw/shared/sleep';
 import {
   collapseSystemMessages,
   mergeSystemMessage,
@@ -29,10 +33,7 @@ import { compileToolPatterns } from '@hybridclaw/shared/tool-patterns';
 import { appendActionPrerequisiteCheckpoint } from './action-prerequisite-checkpoint.js';
 import { resolveApprovalPrelude } from './approval-prelude.js';
 import { withApprovalReplyUsage } from './approval-reply.js';
-import {
-  setApprovalEmailSender,
-  setUserMailContext,
-} from './approval-review.js';
+import { setApprovalEmailSender } from './approval-review.js';
 import { prepareApprovalToolCalls } from './approval-tool-call.js';
 import { discoverArtifactsSince, inferArtifactMimeType } from './artifacts.js';
 import { cancelBashProcesses } from './bash-process.js';
@@ -78,6 +79,7 @@ import {
   localOutputRecoveryPrompt,
   localReasoningExhausted,
 } from './local-output-recovery.js';
+import { withoutMcpAppArtifacts } from './mcp/app-artifact.js';
 import { McpClientManager } from './mcp/client-manager.js';
 import { McpConfigWatcher } from './mcp/config-watcher.js';
 import {
@@ -269,9 +271,7 @@ let inFlightInput: ContainerInput | null = null;
 let activeTurnToolHistory: TurnToolHistory | null = null;
 
 function normalizeTaskModelBaseUrl(baseUrl: string | undefined): string {
-  return String(baseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
+  return normalizeBaseUrl(String(baseUrl || ''));
 }
 
 function resolveTaskModelsForRequest(
@@ -446,10 +446,6 @@ function injectSkillCacheHint(messages: ChatMessage[]): ChatMessage[] {
   );
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function emitStreamDelta(delta: string): void {
   if (!delta) return;
   const payload = Buffer.from(delta, 'utf-8').toString('base64');
@@ -549,7 +545,7 @@ function extractToolArtifacts(
   let parsed: Record<string, unknown> | null = null;
   try {
     const value = JSON.parse(result) as unknown;
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
+    if (isRecord(value)) {
       parsed = value as Record<string, unknown>;
     }
   } catch {
@@ -909,7 +905,10 @@ async function executePreparedToolCall(
         ? { visualAttachments: runtimeResult.visualAttachments }
         : {}),
     },
-    artifacts: extractToolArtifacts(toolName, result),
+    artifacts: [
+      ...withoutMcpAppArtifacts(extractToolArtifacts(toolName, result)),
+      ...(runtimeResult.artifacts ?? []),
+    ],
     ...('boostOffer' in runtimeResult && runtimeResult.boostOffer
       ? { boostOffer: runtimeResult.boostOffer }
       : {}),
@@ -1229,6 +1228,7 @@ async function processRequestInner(
           (name) =>
             mcpClientManager?.getToolBehavior(name)?.parallelSafe === true,
           toolLimit,
+          mcpClientManager?.getServerDeferredToolNames(),
         ) ?? undefined)
       : undefined;
   const tools =
@@ -1702,7 +1702,7 @@ async function processRequestInner(
         error:
           err instanceof ProviderRequestError
             ? err.message
-            : `API error: ${err instanceof Error ? err.message : String(err)}`,
+            : `API error: ${errorMessage(err)}`,
       };
       await emitRuntimeEvent({
         event: 'turn_end',
@@ -2389,6 +2389,7 @@ function resolveTools(input: ContainerInput): ToolDefinition[] {
         }
       : undefined,
   );
+  mcpClientManager?.setAppsRequested(input.mcpApps === true);
   const mcpTools = mcpClientManager?.getAllToolDefinitions() || [];
   const dynamicPluginTools = getPluginToolDefinitions();
   let tools = [...TOOL_DEFINITIONS, ...dynamicPluginTools, ...mcpTools];
@@ -2406,10 +2407,6 @@ function resolveTools(input: ContainerInput): ToolDefinition[] {
       shouldOfferMessageTool(input.activeMessageChannels),
   );
   tools = adjustInboxCleanupTools(tools);
-  setUserMailContext({
-    toolNames: tools.map((tool) => tool.function.name),
-    client: input.client,
-  });
   tools = tools.map((tool) => {
     if (tool.function.name !== 'message') return tool;
     return {
@@ -2853,6 +2850,6 @@ main().catch((err) => {
     status: 'error',
     result: null,
     toolsUsed: [],
-    error: `Unhandled error: ${err instanceof Error ? err.message : String(err)}`,
+    error: `Unhandled error: ${errorMessage(err)}`,
   });
 });

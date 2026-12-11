@@ -8,7 +8,10 @@
  * leave out controls the caller cannot use; it is never an access check.
  */
 import { randomBytes } from 'node:crypto';
-
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { parseJsonObject } from '@hybridclaw/shared/json';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   buildGoogleAuthorizeUrl,
   clearGoogleAuth,
@@ -160,14 +163,6 @@ interface HybridAIPlatformConnectorStatus {
 
 const pendingConnectorOAuthFlows = new Map<string, PendingConnectorOAuthFlow>();
 
-function trimString(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error || 'failed');
-}
-
 function readSecretOrEnv(name: string): string {
   return (
     String(process.env[name] || '').trim() ||
@@ -177,7 +172,7 @@ function readSecretOrEnv(name: string): string {
 }
 
 function resolveHybridAIBaseUrl(): string {
-  return (HYBRIDAI_BASE_URL || 'https://hybridai.one').replace(/\/+$/g, '');
+  return normalizeBaseUrl(HYBRIDAI_BASE_URL || 'https://hybridai.one');
 }
 
 function resolveHybridAILoginUrl(): string {
@@ -209,7 +204,7 @@ function pruneExpiredConnectorOAuthFlows(): void {
 }
 
 function parseConnectorId(value: unknown): GatewayAdminConnectorId {
-  const normalized = trimString(value).toLowerCase();
+  const normalized = readString(value).toLowerCase();
   if (
     normalized === 'hybridai' ||
     normalized === 'github' ||
@@ -228,9 +223,7 @@ function parseConnectorId(value: unknown): GatewayAdminConnectorId {
 }
 
 function resolveOAuthRedirectUriOrNull(requestBaseUrl?: string): string | null {
-  const baseUrl = String(requestBaseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
+  const baseUrl = normalizeBaseUrl(String(requestBaseUrl || ''));
   if (!baseUrl) return null;
   return `${baseUrl}/api/connectors/oauth/callback`;
 }
@@ -279,9 +272,7 @@ function resolveOAuthRedirectUri(requestBaseUrl?: string): string {
 }
 
 function resolveConnectorReturnUrl(requestBaseUrl?: string): string {
-  const baseUrl = String(requestBaseUrl || '')
-    .trim()
-    .replace(/\/+$/g, '');
+  const baseUrl = normalizeBaseUrl(String(requestBaseUrl || ''));
   if (!baseUrl) {
     throw new GatewayRequestError(
       400,
@@ -446,16 +437,7 @@ function buildMicrosoft365Connector(
 async function readJsonObject(
   response: Response,
 ): Promise<Record<string, unknown>> {
-  const text = await response.text();
-  if (!text.trim()) return {};
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    return parsed && typeof parsed === 'object'
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
+  return parseJsonObject(await response.text()) ?? {};
 }
 
 function messageFromHybridAIResponse(
@@ -463,9 +445,9 @@ function messageFromHybridAIResponse(
   fallback: string,
 ): string {
   return (
-    trimString(payload.message) ||
-    trimString(payload.error) ||
-    trimString(payload.text) ||
+    readString(payload.message) ||
+    readString(payload.error) ||
+    readString(payload.text) ||
     fallback
   );
 }
@@ -484,11 +466,11 @@ function parseHybridAIPlatformConnectorStatuses(
     if (!id) continue;
     statuses.set(id, {
       connected:
-        record.connected === true || trimString(record.status) === 'connected',
+        record.connected === true || readString(record.status) === 'connected',
       account:
-        trimString(record.account) ||
-        trimString(record.username) ||
-        trimString(record.owner) ||
+        readString(record.account) ||
+        readString(record.username) ||
+        readString(record.owner) ||
         null,
     });
   }
@@ -498,7 +480,7 @@ function parseHybridAIPlatformConnectorStatuses(
 function normalizeHybridAIPlatformConnectorId(
   value: unknown,
 ): GatewayAdminPlatformConnectorId | null {
-  const id = trimString(value).toLowerCase();
+  const id = readString(value).toLowerCase();
   if (id === 'github') return 'github';
   if (
     id === 'microsoft365' ||
@@ -607,7 +589,7 @@ async function testHybridAIConnector(): Promise<GatewayAdminConnectorTestResult>
       provider: 'hybridai',
       name: 'HybridAI',
       ok: false,
-      message: `Could not reach HybridAI: ${errorMessage(error)}`,
+      message: `Could not reach HybridAI: ${errorMessage(error || 'failed')}`,
     });
   }
 }
@@ -673,7 +655,7 @@ async function testHybridAIPlatformConnector(
       provider,
       name,
       ok: false,
-      message: `Could not reach HybridAI connectors: ${errorMessage(error)}`,
+      message: `Could not reach HybridAI connectors: ${errorMessage(error || 'failed')}`,
     });
   }
 }
@@ -702,7 +684,7 @@ async function testGoogleConnector(): Promise<GatewayAdminConnectorTestResult> {
       provider: 'google',
       name: 'Google Workspace',
       ok: false,
-      message: errorMessage(error),
+      message: errorMessage(error || 'failed'),
     });
   }
 }
@@ -752,8 +734,8 @@ async function startHybridAIPlatformConnectorOAuth(input: {
   const payload = await readJsonObject(response);
   if (!response.ok) {
     const message =
-      trimString(payload.message) ||
-      trimString(payload.error) ||
+      readString(payload.message) ||
+      readString(payload.error) ||
       `HybridAI returned ${response.status}`;
     throw new GatewayRequestError(
       response.status === 401 ? 401 : 502,
@@ -761,7 +743,7 @@ async function startHybridAIPlatformConnectorOAuth(input: {
     );
   }
 
-  const authorizationUrl = trimString(payload.authorization_url);
+  const authorizationUrl = readString(payload.authorization_url);
   if (!authorizationUrl) {
     throw new GatewayRequestError(
       502,
@@ -824,7 +806,7 @@ export function saveGatewayAdminHybridAIConnectorApiKey(
   },
   context: ConnectorsRequestContext,
 ): GatewayAdminConnectorsResponse {
-  const apiKey = trimString(input.apiKey);
+  const apiKey = readString(input.apiKey);
   if (!apiKey) {
     throw new GatewayRequestError(400, 'HybridAI API key is required.');
   }
@@ -844,14 +826,14 @@ function resolveGoogleOAuthCredentials(
   body: ConnectorOAuthStartInput,
 ): GoogleOAuthCredentials {
   const current = getGoogleAuthStatus();
-  const account = trimString(body.account) || current.account;
+  const account = readString(body.account) || current.account;
   const clientId =
-    trimString(body.clientId) || readSecretOrEnv(GOOGLE_OAUTH_CLIENT_ID_SECRET);
+    readString(body.clientId) || readSecretOrEnv(GOOGLE_OAUTH_CLIENT_ID_SECRET);
   const clientSecret =
-    trimString(body.clientSecret) ||
+    readString(body.clientSecret) ||
     readSecretOrEnv(GOOGLE_OAUTH_CLIENT_SECRET_SECRET);
   const scopes = parseGoogleScopes(
-    trimString(body.scopes) ||
+    readString(body.scopes) ||
       readSecretOrEnv(GOOGLE_OAUTH_SCOPES_SECRET) ||
       DEFAULT_GOOGLE_OAUTH_SCOPES.join(' '),
   );

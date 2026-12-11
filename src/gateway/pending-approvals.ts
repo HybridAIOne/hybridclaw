@@ -7,12 +7,13 @@
  */
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { parseJsonObject } from '@hybridclaw/shared/json';
+import { isRecord, readString } from '@hybridclaw/shared/primitive-values';
 import {
   listRuntimeAssetRevisionStates,
   syncRuntimeAssetRevisionState,
 } from '../config/runtime-config-revisions.js';
 import type { PendingApproval } from '../types/execution.js';
-import { parseJsonObject } from '../utils/json-object.js';
 import {
   type ApprovalPresentation,
   createApprovalPresentation,
@@ -90,12 +91,11 @@ function normalizeDurablePendingApproval(
 ): DurablePendingApprovalPrompt | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
-  const approvalId =
-    typeof raw.approvalId === 'string' ? raw.approvalId.trim() : '';
+  const approvalId = readString(raw.approvalId);
   const prompt = typeof raw.prompt === 'string' ? raw.prompt : '';
   const createdAt = typeof raw.createdAt === 'number' ? raw.createdAt : NaN;
   const expiresAt = typeof raw.expiresAt === 'number' ? raw.expiresAt : NaN;
-  const userId = typeof raw.userId === 'string' ? raw.userId.trim() : '';
+  const userId = readString(raw.userId);
   if (
     !(APPROVAL_PROMPT_STATES as readonly string[]).includes(
       String(raw.state),
@@ -161,9 +161,7 @@ function normalizeDurablePendingApproval(
         ? (raw.presentation as ApprovalPresentation)
         : createApprovalPresentation('text'),
     approval:
-      raw.approval &&
-      typeof raw.approval === 'object' &&
-      !Array.isArray(raw.approval) &&
+      isRecord(raw.approval) &&
       (raw.approval as PendingApproval).approvalId === approvalId
         ? (raw.approval as PendingApproval)
         : undefined,

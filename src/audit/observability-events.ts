@@ -7,20 +7,10 @@
  * so its inputs (node, agent, session, seq, type, time, run) must stay stable.
  */
 import { createHash } from 'node:crypto';
+import { parseOptionalBoolean } from '@hybridclaw/shared/boolean-utils';
 import { repairUnicodeForJson } from '@hybridclaw/shared/unicode-utils';
 import type { StructuredAuditEntry } from '../types/audit.js';
-
-function parsePayload(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    // Best effort fallback.
-  }
-  return {};
-}
+import { readAuditPayload } from './audit-trail.js';
 
 function readNullableString(
   payload: Record<string, unknown>,
@@ -49,14 +39,7 @@ function readNullableBoolean(
   payload: Record<string, unknown>,
   key: string,
 ): boolean | null {
-  const value = payload[key];
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
-    if (normalized === 'true') return true;
-    if (normalized === 'false') return false;
-  }
-  return null;
+  return parseOptionalBoolean(payload[key]) ?? null;
 }
 
 function inferDenied(payload: Record<string, unknown>): boolean {
@@ -113,7 +96,7 @@ export function mapAuditRowToEvent(
 ): Record<string, unknown> {
   const payload = enrichObservabilityPayload(
     row.event_type,
-    parsePayload(row.payload),
+    readAuditPayload(row.payload),
   );
   return repairObservabilityEventUnicode({
     session_id: row.session_id,

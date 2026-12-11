@@ -1,5 +1,8 @@
 import fs from 'node:fs';
+import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { buildMcpServerNamespaces } from '@hybridclaw/shared/mcp-tool-namespaces';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { listKnownToolNames } from '../../agent/tool-summary.js';
 import {
   CONFIG_VERSION,
@@ -25,7 +28,6 @@ import {
   makeResult,
   readUnixMode,
   shortenHomePath,
-  toErrorMessage,
 } from '../utils.js';
 
 type UnusedEntry = {
@@ -349,11 +351,10 @@ function isEnabledBlueBubblesServerUrlMissing(
     return false;
   }
 
-  const serverUrl =
-    typeof imessage.serverUrl === 'string' ? imessage.serverUrl.trim() : '';
+  const serverUrl = readString(imessage.serverUrl);
   return (
     !serverUrl ||
-    serverUrl.replace(/\/+$/, '') === 'https://bluebubbles.example.com'
+    normalizeBaseUrl(serverUrl) === 'https://bluebubbles.example.com'
   );
 }
 
@@ -381,7 +382,7 @@ export async function checkConfigFile(): Promise<DiagResult[]> {
         'config',
         'Config',
         'error',
-        `${displayPath} is not valid JSON (${toErrorMessage(error)})`,
+        `${displayPath} is not valid JSON (${errorMessage(error)})`,
       ),
     ];
   }

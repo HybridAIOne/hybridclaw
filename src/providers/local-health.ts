@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   LOCAL_ENDPOINTS,
   LOCAL_HEALTH_CHECK_ENABLED,
@@ -96,7 +97,7 @@ export async function checkConnection(
       backend,
       reachable: false,
       latencyMs: Date.now() - startedAt,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     };
   }
 }

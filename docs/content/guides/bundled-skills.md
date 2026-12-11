@@ -16,7 +16,7 @@ A few notable categories:
 
 - office workflows: `pdf`, `xlsx`, `docx`, `pptx`, `outlook-msg`, `office-workflows`
 - planning, coworker creation, and engineering: `project-manager`, `feature-planning`, `human-distill`, `miro`, `code-review`, `code-simplification`, `gh-issues`, `warehouse-sql`
-- visual explainers, image, video, and speech: `diagram`, `manim-video`, `excalidraw`, `image-generation`, `video-generation`, `video.from-script`, `speech.transcribe`, `speech.detect-language`
+- visual explainers and video: `diagram`, `manim-video`, `excalidraw`, `video.from-script`
 - platform integrations: `github-pr-workflow`, `notion`, `trello`, `stripe`, `mailchimp`, `posthog`, `langfuse`, `download-platform-invoices`, `wordpress`, `gog`, `google-workspace`, `microsoft-365`, `zoho`, `google-ads`, `ga4`, `airtable`, `fastbill`, `hubspot`, `lexware-office`, `firecrawl`, `heygen`, `hermes3000-writing`, `discord`
 - infrastructure, production ops, home automation, and energy monitoring: `hetzner-cloud`, `hetzner-dns`, `hetzner-storage-box`, `mittwald`, `t-cloud-public`, `zabbix`, `shelly`, `homematic`, `fronius`, `byd-battery`, `alexa`, `blink`, `hue`, `warehouse-sql`
 - security and privacy: `distil-pii-redactor`
@@ -26,8 +26,13 @@ A few notable categories:
 - marketplace and automation workflows: `sokosumi`
 - communication and runtime utilities: `fax-send`, `hybridclaw-help`, `current-time`, `personality`, `channel-catchup`
 - delivery and travel handoffs: `handoff-links`
+- Austrian public records via the HybridAI connector: `austrian-data` (Vienna places, AGES bathing samples, Parliament)
 - saving money in Germany and the EU (prices, subscriptions, contracts, delay compensation): `money-saving`
 - portfolio weights, hypothetical trades and historical tail loss: `portfolio-analysis`
+
+Image, video, and speech skills (`image-generation`, `video-generation`,
+`speech.transcribe`, `speech.detect-language`) ship with the `media-tools`
+plugin and appear once it is installed: `hybridclaw plugin install media-tools`.
 
 ## Commands
 

@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import {
   type A2ATrustedPublicKeyPeer,
   ensureA2AInstanceKeypair,
@@ -92,7 +93,7 @@ async function checkFleetPeerStatus(
       status: 'unreachable',
       latencyMs: Math.max(0, Date.now() - started),
       version: null,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     };
   } finally {
     clearTimeout(timeout);

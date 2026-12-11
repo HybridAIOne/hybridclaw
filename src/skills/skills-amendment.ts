@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import { isRecord, readString } from '@hybridclaw/shared/primitive-values';
 import { runAgent } from '../agent/agent.js';
 import { buildConversationContext } from '../agent/conversation.js';
 import { resolveAgentForRequest } from '../agents/agent-registry.js';
@@ -78,7 +80,7 @@ function extractJsonObject(text: string): Record<string, unknown> {
 
   try {
     const parsed = JSON.parse(trimmed) as unknown;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    if (isRecord(parsed)) {
       return parsed as Record<string, unknown>;
     }
   } catch {
@@ -94,8 +96,7 @@ function parseProposalOutput(text: string): {
   metadata: SkillAmendmentProposalMetadata | null;
 } {
   const parsed = extractJsonObject(text);
-  const rationale =
-    typeof parsed.rationale === 'string' ? parsed.rationale.trim() : '';
+  const rationale = readString(parsed.rationale);
   const content = typeof parsed.content === 'string' ? parsed.content : '';
   if (!rationale) {
     throw new Error('Skill amendment proposal missing `rationale`.');
@@ -147,8 +148,7 @@ function parseSkillOptLiteProposalOutput(input: {
   metadata: SkillAmendmentProposalMetadata;
 } {
   const parsed = extractJsonObject(input.text);
-  const rationale =
-    typeof parsed.rationale === 'string' ? parsed.rationale.trim() : '';
+  const rationale = readString(parsed.rationale);
   if (!rationale) {
     throw new Error('SkillOpt-lite proposal missing `rationale`.');
   }
@@ -516,7 +516,7 @@ export async function proposeAmendment(input: {
           type: 'skill.amendment.gate',
           skillName: skill.name,
           accepted: false,
-          reason: error instanceof Error ? error.message : String(error),
+          reason: errorMessage(error),
           proposalKind: 'skillopt_lite',
           evidence: evidence.evidence,
         },
@@ -537,7 +537,7 @@ export async function proposeAmendment(input: {
       event: {
         type: 'skill.amendment.skillopt_lite_fallback',
         skillName: skill.name,
-        reason: error instanceof Error ? error.message : String(error),
+        reason: errorMessage(error),
       },
     });
   }

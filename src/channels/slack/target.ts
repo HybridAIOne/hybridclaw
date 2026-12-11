@@ -1,4 +1,4 @@
-import { normalizeTrimmedString as normalizeValue } from '../../utils/normalized-strings.js';
+import { readString as normalizeValue } from '@hybridclaw/shared/primitive-values';
 
 const SLACK_TARGET_PREFIX_RE = /^slack:/i;
 const SLACK_CHANNEL_ID_RE = /^[CDG][A-Z0-9]{8,}$/;

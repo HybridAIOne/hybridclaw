@@ -103,7 +103,9 @@ Each key behaves like its CLI command: `set` like `config set`,
 and other disabled tools and skills are kept. An invalid seed or an unknown
 config key stops the gateway from starting. Plugin tools register after the
 seed, so a `disabledTools` name that is not a built-in tool is written as given
-and logged as a warning.
+and logged as a warning. Skills are disabled after the seed's `plugins` are
+installed, so `disabledSkills` can name a skill a seeded plugin ships; a name
+no skill answers to is skipped with a warning.
 
 `pluginConfig` optionally maps installed plugin IDs to configuration objects.
 It merges the supplied top-level settings after installation and before plugins
@@ -281,7 +283,9 @@ saved revision history directly.
   requests under provider tool caps such as OpenAI's 128 definitions.
   In `full` mode, a tool whose server sets `_meta` `"hybridai/deferLoading":
   true` (HybridAI's catalog tools and rarely needed built-ins) still goes
-  behind `tool_catalog`. The other tools of a server load in the order it
+  behind `tool_catalog`. Its input schema is available on discovery and
+  stays out of the initial function definitions and catalog prompt.
+  The other tools of a server load in the order it
   lists them until their schemas in the request reach 32,000 characters
   (about 8K tokens); the tool that crosses it and every one after it go
   behind `tool_catalog` too. Deferred tools are named in the prompt with their

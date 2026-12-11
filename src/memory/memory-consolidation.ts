@@ -19,7 +19,7 @@ import {
   writeMemoryFileAtomic,
 } from '@hybridclaw/shared/memory-file';
 import { escapeRegExp } from '@hybridclaw/shared/regex';
-
+import { truncateInline } from '@hybridclaw/shared/text';
 import {
   currentDateStampInTimezone,
   readUserTimezoneFile,
@@ -195,21 +195,11 @@ function readMemoryTemplate(): string {
   }
 }
 
-function compactWhitespace(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
-}
-
 function addUniqueKey(seen: Set<string>, key: string): boolean {
   const normalized = key.trim();
   if (!normalized || seen.has(normalized)) return false;
   seen.add(normalized);
   return true;
-}
-
-function truncateLine(value: string, maxChars: number): string {
-  const compact = compactWhitespace(value);
-  if (compact.length <= maxChars) return compact;
-  return `${compact.slice(0, maxChars - 3).trimEnd()}...`;
 }
 
 function normalizeBullet(line: string): string {
@@ -245,7 +235,7 @@ function normalizeMemoryItems(
   const items: string[] = [];
   for (const raw of input) {
     if (typeof raw !== 'string') continue;
-    const normalized = truncateLine(normalizeBullet(raw), maxChars);
+    const normalized = truncateInline(normalizeBullet(raw), maxChars);
     const key = normalized.toLowerCase();
     if (!addUniqueKey(seen, key)) continue;
     items.push(normalized);
@@ -295,7 +285,7 @@ function extractCanonicalMemorySections(
       continue;
     }
 
-    const bullet = truncateLine(
+    const bullet = truncateInline(
       normalizeBullet(line),
       MODEL_MEMORY_ITEM_MAX_CHARS,
     );

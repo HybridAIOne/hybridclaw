@@ -3,7 +3,8 @@
  * `HYBRIDCLAW_CONFIG_SEED` instead of running CLI commands after the gateway
  * is up. Each entry has the semantics of its CLI twin (`config set`,
  * `tool disable`, `skill disable`, `plugin reinstall`) and is applied before
- * the config watcher and plugin loader start, so nothing needs a reload.
+ * the config watcher and plugin loader start, so nothing needs a reload. A
+ * skill it disables that no skill or seeded plugin ships is skipped.
  *
  * NOT a second config source: config.json stays the store of record, and an
  * entry that already holds writes nothing. A malformed seed fails the start.
@@ -137,23 +138,6 @@ export async function applyConfigSeed(seed: ConfigSeed): Promise<void> {
     );
   }
 
-  const disabledSkills = getRuntimeSkillScopeDisabledNames(getRuntimeConfig());
-  const cloudSkills =
-    getRuntimeConfig().deployment.mode === 'cloud' ? CLOUD_DISABLED_SKILLS : [];
-  const skillsToDisable = [
-    ...new Set([...seed.disabledSkills, ...cloudSkills]),
-  ].filter((name) => !disabledSkills.has(name));
-  if (skillsToDisable.length > 0) {
-    const { setSkillPackagesEnabled } = await import(
-      '../skills/skills-lifecycle.js'
-    );
-    setSkillPackagesEnabled({
-      skillNames: skillsToDisable,
-      enabled: false,
-      actor: SEED_ACTOR,
-    });
-  }
-
   const installedIds = new Set<string>();
   for (const source of seed.plugins) {
     const installed = await reinstallPlugin(source, {
@@ -188,6 +172,25 @@ export async function applyConfigSeed(seed: ConfigSeed): Promise<void> {
       },
       { route: SEED_ACTOR, source: 'internal' },
     );
+  }
+
+  // After the plugins: their skills join the catalog only once installed.
+  const disabledSkills = getRuntimeSkillScopeDisabledNames(getRuntimeConfig());
+  const cloudSkills =
+    getRuntimeConfig().deployment.mode === 'cloud' ? CLOUD_DISABLED_SKILLS : [];
+  const skillsToDisable = [
+    ...new Set([...seed.disabledSkills, ...cloudSkills]),
+  ].filter((name) => !disabledSkills.has(name));
+  if (skillsToDisable.length > 0) {
+    const { setSkillPackagesEnabled } = await import(
+      '../skills/skills-lifecycle.js'
+    );
+    setSkillPackagesEnabled({
+      skillNames: skillsToDisable,
+      enabled: false,
+      actor: SEED_ACTOR,
+      skipUnknown: true,
+    });
   }
 
   logger.info(

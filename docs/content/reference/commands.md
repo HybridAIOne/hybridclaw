@@ -552,15 +552,16 @@ before the schedule.
 `schedule runs` lists the task's run history, newest first (20 by default,
 the last 50 runs within 30 days are kept), readable by the same chats as
 `results`: when each run was due and started, how it ended (`done`, `failed`
-with a short error, `skipped` when it had nothing to post, `running`, or
+with the recorded error, `skipped` when it had nothing to post, `running`, or
 `missed`), how long it took, what it cost and the id of the message it posted.
 A cron due time the scheduler never ran, because the runtime was down or held
 back, is `missed`; catch-up still runs only the latest one. `schedule list
 --json` gives each task a `runs` summary: the last outcome and its due time,
 and how many runs failed or were missed in the last 24 hours. When a run fails
 or misses due times, the task's chat (a web task's main chat) gets one short
-message about it, at most once a routine a day; a routine paused after
-repeated failures says so at once. Notices that arrive together become one
+message about it, at most once a routine a day. Untitled routines use their
+scheduled time. The full error is available in message details on web and mobile
+and in run history. A routine paused after repeated failures says so at once. Notices that arrive together become one
 message.
 
 A web task returns its report as the final response. The scheduler delivers that

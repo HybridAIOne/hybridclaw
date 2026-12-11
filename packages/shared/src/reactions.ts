@@ -3,6 +3,7 @@
  * gateway's reaction route and idea icons, so
  * model or client text never lands where a single emoji belongs.
  */
+import { readString } from './primitive-values.ts';
 
 // ZWJ sequences, skin tones and flags count as one emoji.
 const SINGLE_EMOJI_PATTERN =
@@ -10,6 +11,6 @@ const SINGLE_EMOJI_PATTERN =
 
 /** The trimmed text when it is exactly one emoji, otherwise ''. */
 export function readSingleEmoji(value: unknown): string {
-  const text = typeof value === 'string' ? value.trim() : '';
+  const text = readString(value);
   return SINGLE_EMOJI_PATTERN.test(text) ? text : '';
 }

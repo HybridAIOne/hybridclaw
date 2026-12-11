@@ -867,9 +867,17 @@ test('interactive onboarding lets users skip remote auth for local models', asyn
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
-test('interactive onboarding prompts for configured speech-to-text provider credentials', async () => {
+test.each([
+  { mediaTools: true },
+  { mediaTools: false },
+])('interactive onboarding prompts for configured speech-to-text provider credentials only with media-tools (enabled: $mediaTools)', async ({
+  mediaTools,
+}) => {
   const homeDir = makeTempHome();
   writeRuntimeConfig(homeDir, (config) => {
+    config.plugins.list = mediaTools
+      ? [{ id: 'media-tools', enabled: true, config: {} }]
+      : [];
     config.local.backends.ollama.enabled = false;
     config.local.backends.lmstudio.enabled = true;
     config.local.backends.lmstudio.baseUrl = 'http://127.0.0.1:1234/v1';
@@ -892,7 +900,7 @@ test('interactive onboarding prompts for configured speech-to-text provider cred
     configurable: true,
   });
 
-  const answers = ['y'];
+  const answers = mediaTools ? ['y'] : [];
   vi.doMock('node:readline/promises', () => ({
     default: {
       createInterface: () => ({
@@ -949,10 +957,7 @@ test('interactive onboarding prompts for configured speech-to-text provider cred
 
   const runtimeSecrets = await import('../src/security/runtime-secrets.ts');
   expect(runtimeSecrets.readStoredRuntimeSecret('DEEPGRAM_API_KEY')).toBe(
-    'dg-test-key',
-  );
-  expect(lines.join('\n')).toContain(
-    'Deepgram speech-to-text credentials saved.',
+    mediaTools ? 'dg-test-key' : null,
   );
 });
 

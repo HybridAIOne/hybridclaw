@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { type GatewayPidState, readGatewayPid } from './gateway-lifecycle.js';
 
 const GATEWAY_SUBCOMMANDS = new Set(['start', 'restart']);
@@ -284,7 +285,7 @@ export async function requestExternalGatewayRestart(
     return {
       status: 'failed',
       pid: state.pid,
-      reason: `Failed to spawn restart helper: ${err instanceof Error ? err.message : String(err)}`,
+      reason: `Failed to spawn restart helper: ${errorMessage(err)}`,
     };
   }
 
@@ -294,7 +295,7 @@ export async function requestExternalGatewayRestart(
     return {
       status: 'failed',
       pid: state.pid,
-      reason: `Failed to spawn restart helper: ${err instanceof Error ? err.message : String(err)}`,
+      reason: `Failed to spawn restart helper: ${errorMessage(err)}`,
     };
   }
 
@@ -304,7 +305,7 @@ export async function requestExternalGatewayRestart(
     return {
       status: 'failed',
       pid: state.pid,
-      reason: `Failed to signal gateway pid ${state.pid}: ${err instanceof Error ? err.message : String(err)}`,
+      reason: `Failed to signal gateway pid ${state.pid}: ${errorMessage(err)}`,
     };
   }
 

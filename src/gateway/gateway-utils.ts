@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseJsonObject } from '@hybridclaw/shared/json';
 import {
   EML_FILE_EXTENSION,
   EML_MIME_TYPE,
 } from '@hybridclaw/shared/media-kind';
 import type { StructuredAuditEntry } from '../types/audit.js';
-import { parseJsonObject } from '../utils/json-object.js';
 import { finiteNumberOrNull } from '../utils/number-normalization.js';
 
 const COMMON_EXTENSION_MIME_TYPES: Record<string, string> = {

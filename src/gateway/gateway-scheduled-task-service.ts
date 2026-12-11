@@ -564,6 +564,7 @@ export async function runGatewayScheduledTask(
     channelId,
     chatbotId,
     model,
+    modelPinned: Boolean(task?.model || session.model),
     agentId,
     // Apart, the run is stored under its own key and only its reply is
     // delivered to the chat (web-scheduled-delivery.ts).

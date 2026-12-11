@@ -4,6 +4,9 @@
 import fs from 'node:fs';
 
 const logPath = process.argv[2];
+const tools = process.argv[3]
+  ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8'))
+  : [{ name: 'ping', inputSchema: { type: 'object' } }];
 let buffer = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (chunk) => {
@@ -23,7 +26,7 @@ process.stdin.on('data', (chunk) => {
             serverInfo: { name: 'logging', version: '1.0.0' },
           }
         : message.method === 'tools/list'
-          ? { tools: [{ name: 'ping', inputSchema: { type: 'object' } }] }
+          ? { tools }
           : { content: [{ type: 'text', text: 'pong' }] };
     process.stdout.write(
       `${JSON.stringify({ jsonrpc: '2.0', id: message.id, result })}\n`,

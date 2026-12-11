@@ -7,6 +7,7 @@
 
 import type {
   AnthropicContentBlock,
+  ArtifactMetadata,
   ChatMessage,
   ChatMessageContent,
   EscalationTarget,
@@ -19,6 +20,8 @@ import type { ToolErrorCode } from '@hybridclaw/contracts/tool-error-code';
 import type { VisualAttachmentMessage } from '@hybridclaw/contracts/visual-snapshots';
 import type { BoostOffer } from '@hybridclaw/shared/boost-offer';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
+import type { McpAppArtifact } from '@hybridclaw/shared/mcp-apps';
+import { readString } from '@hybridclaw/shared/primitive-values';
 
 export type {
   AddressEnvelope,
@@ -131,6 +134,10 @@ export interface ToolRunResult extends VisualAttachmentMessage {
   /** The platform asks the user first; `output` is then only a placeholder. */
   boostOffer?: BoostOffer;
   connectorApproval?: ConnectorApproval;
+  /** The call and its view, for a client that draws MCP Apps. */
+  mcpApp?: McpAppArtifact;
+  /** Files this call made for the reply, beyond those its output names. */
+  artifacts?: ArtifactMetadata[];
 }
 
 export type { SessionSkillCatalogEntry } from '@hybridclaw/contracts/skill-catalog';
@@ -143,8 +150,7 @@ export function normalizeEscalationTarget(
     return undefined;
   }
   const raw = value as { channel?: unknown; recipient?: unknown };
-  const channel = typeof raw.channel === 'string' ? raw.channel.trim() : '';
-  const recipient =
-    typeof raw.recipient === 'string' ? raw.recipient.trim() : '';
+  const channel = readString(raw.channel);
+  const recipient = readString(raw.recipient);
   return channel && recipient ? { channel, recipient } : undefined;
 }

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { sleep } from '@hybridclaw/shared/sleep';
 import { marked } from 'marked';
 import type { Transporter } from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
@@ -7,7 +8,6 @@ import sanitizeHtml from 'sanitize-html';
 import { EMAIL_TEXT_CHUNK_LIMIT } from '../../config/config.js';
 import { logger } from '../../logger.js';
 import { chunkMessage } from '../../memory/chunk.js';
-import { sleep } from '../../utils/sleep.js';
 import { DEFAULT_EMAIL_SUBJECT } from './constants.js';
 import { extractInlineEmailSubject } from './inline-subject.js';
 import {
@@ -313,12 +313,16 @@ export async function sendEmail(
   params: EmailSendParams,
 ): Promise<EmailSendResult> {
   const explicitThreadHeaders = resolveExplicitThreadHeaders(params);
-  const subjectThreadContext = explicitThreadHeaders
-    ? null
-    : params.threadContext;
+  // A new subject starts a fresh thread even if we last mailed the same peer.
+  const subject = params.subject?.trim();
+  const thread = params.threadContext;
+  const implicitThread =
+    thread && (!subject || subject === ensureReplySubject(thread.subject))
+      ? thread
+      : null;
   const resolved = resolveSubjectAndBody(
     params.body,
-    subjectThreadContext,
+    explicitThreadHeaders ? null : implicitThread,
     params.subject,
   );
   const chunks = prepareEmailTextChunks(resolved.body, {
@@ -348,7 +352,7 @@ export async function sendEmail(
           '',
         references: explicitThreadHeaders.references,
       }
-    : params.threadContext;
+    : implicitThread;
   let firstChunkHeaders = explicitThreadHeaders;
   for (let index = 0; index < effectiveChunks.length; index += 1) {
     const partPrefix =

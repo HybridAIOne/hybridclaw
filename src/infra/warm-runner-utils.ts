@@ -6,6 +6,7 @@
  */
 import type { ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { encodeWarmWorkerFrame } from '@hybridclaw/shared/warm-worker-frame';
 import type { ExecutorSessionHealthSnapshot } from '../agent/executor-types.js';
 import type { RuntimeConfig } from '../config/runtime-config.js';
@@ -210,7 +211,7 @@ async function pingIdleRunnerEntry(
   } catch (error) {
     return buildRunnerHealthSnapshot(mode, entry, {
       responsive: false,
-      healthError: error instanceof Error ? error.message : String(error),
+      healthError: errorMessage(error),
     });
   }
 }

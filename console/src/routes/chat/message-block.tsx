@@ -2,6 +2,7 @@ import {
   type EmailDraft,
   normalizeEmailDraft,
 } from '@hybridclaw/shared/email-draft';
+import { MCP_APP_ARTIFACT_MIME_TYPE } from '@hybridclaw/shared/mcp-apps';
 import { EmailDraftCard } from './email-draft-card';
 import { RoutingTags } from './routing-tags';
 /**
@@ -44,6 +45,7 @@ import {
 } from './artifact-links';
 import css from './chat-page.module.css';
 import type { ChatUiMessage } from './chat-ui-message';
+import { McpAppView } from './mcp-app-view';
 import {
   ReadAloudControl,
   textFromRenderedMarkdown,
@@ -450,6 +452,11 @@ export const MessageBlock = memo(function MessageBlock(props: {
   /** Set on the trace whose turn ended asking for a sign-in or a card. */
   browserAsk?: { kind: BrowserAskKind; host: string };
   onBrowserAskDone?: (kind: BrowserAskKind, host: string) => Promise<boolean>;
+  /**
+   * An MCP App view in this reply wants this text said in the chat; false
+   * when it is not taken.
+   */
+  onViewMessage?: (text: string) => boolean;
 }) {
   const { message: msg, token } = props;
   const [copied, setCopied] = useState(false);
@@ -689,15 +696,33 @@ export const MessageBlock = memo(function MessageBlock(props: {
         </div>
       ) : null}
 
+      {isAssistant && msg.errorDetails ? (
+        <details>
+          <summary>Details</summary>
+          <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            {msg.errorDetails}
+          </p>
+        </details>
+      ) : null}
+
       {(isAssistant || isApproval || msg.role === 'system') &&
       props.showRoutingInfo !== false &&
       msg.routingTrace ? (
         <RoutingTags trace={msg.routingTrace} />
       ) : null}
 
-      {artifactEntries.map(({ artifact, key }) => (
-        <ArtifactCard key={key} artifact={artifact} token={token} />
-      ))}
+      {artifactEntries.map(({ artifact, key }) =>
+        artifact.mimeType === MCP_APP_ARTIFACT_MIME_TYPE ? (
+          <McpAppView
+            key={key}
+            artifact={artifact}
+            token={token}
+            onMessage={props.onViewMessage}
+          />
+        ) : (
+          <ArtifactCard key={key} artifact={artifact} token={token} />
+        ),
+      )}
 
       {!props.isStreaming && !isA2ADeliveryStatus ? (
         <div className={css.messageActions}>

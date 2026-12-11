@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { readString } from '@hybridclaw/shared/primitive-values';
 import {
   buildAnthropicSupportingHeaders,
   isAnthropicOAuthToken,
@@ -11,7 +12,6 @@ import {
   runtimeSecretsPath,
 } from '../security/runtime-secrets.js';
 import type { AnthropicMethod } from '../types/models.js';
-import { normalizeTrimmedString } from '../utils/normalized-strings.js';
 import { isRecord } from '../utils/type-guards.js';
 
 const CLAUDE_CLI_CREDENTIALS_RELATIVE_PATH = '.claude/.credentials.json';
@@ -82,8 +82,8 @@ function parseClaudeCliCredential(
   source: CliSource,
 ): ClaudeCliCredential | null {
   if (!isRecord(value)) return null;
-  const accessToken = normalizeTrimmedString(value.accessToken);
-  const refreshToken = normalizeTrimmedString(value.refreshToken);
+  const accessToken = readString(value.accessToken);
+  const refreshToken = readString(value.refreshToken);
   const expiresAt =
     typeof value.expiresAt === 'number' && Number.isFinite(value.expiresAt)
       ? value.expiresAt

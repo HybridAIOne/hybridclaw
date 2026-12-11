@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { runtimeSecretsPath } from '../../security/runtime-secrets.js';
 import type { DiagResult } from '../types.js';
 import {
@@ -8,7 +9,6 @@ import {
   makeResult,
   readUnixMode,
   shortenHomePath,
-  toErrorMessage,
 } from '../utils.js';
 
 export async function checkCredentials(): Promise<DiagResult[]> {
@@ -49,7 +49,7 @@ export async function checkCredentials(): Promise<DiagResult[]> {
         'credentials',
         'Credentials',
         'error',
-        `${displayPath} is not valid JSON (${toErrorMessage(error)})`,
+        `${displayPath} is not valid JSON (${errorMessage(error)})`,
       ),
     ];
   }

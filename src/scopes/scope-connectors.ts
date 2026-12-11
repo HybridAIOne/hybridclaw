@@ -11,6 +11,8 @@
  * from the `*` entries (`packages/shared/src/tool-patterns.ts`).
  * NOT account-level limits (one Google account per scope): not built.
  */
+
+import { readString } from '@hybridclaw/shared/primitive-values';
 import { readHybridAIApiKey } from '../auth/hybridai-auth.js';
 import { fetchHybridAIConnectorDirectory } from '../gateway/gateway-admin-connectors.js';
 import { logger } from '../logger.js';
@@ -35,6 +37,7 @@ export interface ConnectorDirectoryEntry {
   connected: boolean;
   /** Which account it is, when the platform says (a mailbox's address). */
   account: string | null;
+  publicDataRegion?: string;
 }
 
 function readAccount(value: unknown): string | null {
@@ -66,13 +69,16 @@ export function parseConnectorDirectory(
   for (const raw of payload.connectors) {
     if (!raw || typeof raw !== 'object') continue;
     const record = raw as Record<string, unknown>;
-    const id = typeof record.id === 'string' ? record.id.trim() : '';
+    const id = readString(record.id);
     if (!id) continue;
+    const region =
+      record.kind === 'tool' && readString(record.public_data_region);
     entries.push({
       id,
       kind: record.kind === 'tool' ? 'tool' : 'connector',
       connected: record.connected === true,
       account: readAccount(record.account),
+      ...(region ? { publicDataRegion: region } : {}),
     });
   }
   return entries;

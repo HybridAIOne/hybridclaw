@@ -60,8 +60,8 @@ export const MessageActionRequestSchema = object({
   folders: optional(array(string())),
   uid: optional(number()),
   unreadOnly: optional(boolean()),
-  // A mailbox read filter. Plugin-channel sends refuse any value, null
-  // included, so the agent forwards it exactly as the model gave it.
+  // Mailbox read filter, or the reviewed sender for an email send. Plugin
+  // channels get the original value and refuse sender overrides.
   from: optional(nullable(string())),
   since: optional(string()),
   beforeDate: optional(string()),

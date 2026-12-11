@@ -19,6 +19,13 @@ import {
   CONNECTOR_APPROVAL_REQUIRED_META,
   parseConnectorApproval,
 } from '@hybridclaw/shared/connector-approval';
+import { errorMessage } from '@hybridclaw/shared/errors';
+import {
+  isMcpToolVisibleTo,
+  MCP_APP_VIEW_MIME_TYPE,
+  MCP_APPS_EXTENSION,
+  readMcpToolUi,
+} from '@hybridclaw/shared/mcp-apps';
 import {
   HYBRIDAI_MCP_SERVER_NAME,
   parseMcpToolBehaviorConfig,
@@ -27,7 +34,7 @@ import {
   buildMcpServerNamespaces,
   sanitizeMcpToolSegment,
 } from '@hybridclaw/shared/mcp-tool-namespaces';
-import { isRecord } from '@hybridclaw/shared/primitive-values';
+import { isRecord, toTrimmedString } from '@hybridclaw/shared/primitive-values';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import {
@@ -85,6 +92,7 @@ const MCP_CLIENT_INFO = {
 interface ToolIndexEntry extends McpToolBehavior {
   serverName: string;
   toolName: string;
+  uiResourceUri?: string;
 }
 
 interface ListToolsResult {
@@ -149,10 +157,6 @@ function isAnsweredByServer(error: unknown): boolean {
     error.code !== ErrorCode.ConnectionClosed &&
     error.code !== ErrorCode.RequestTimeout
   );
-}
-
-function normalizeText(value: unknown): string {
-  return String(value || '').trim();
 }
 
 function buildNamespacedToolName(
@@ -334,6 +338,16 @@ export class McpClientManager {
     );
   }
 
+  getServerDeferredToolNames(): Set<string> {
+    return new Set(
+      Array.from(this.clients.values()).flatMap((handle) =>
+        handle.tools
+          .filter((tool) => tool.deferLoading)
+          .map((tool) => tool.name),
+      ),
+    );
+  }
+
   /**
    * Tools of `requestTools` to load only when needed: those their server
    * marks, and each unmarked tool from the one that takes its server's
@@ -452,7 +466,19 @@ export class McpClientManager {
       });
     }
 
-    const client = new Client(MCP_CLIENT_INFO, { capabilities: {} });
+    // A view's own requests go through the gateway, which reaches remote
+    // servers only (src/mcp/app-requests.ts): a stdio server is not told that
+    // views are shown, so it answers in text.
+    const client = new Client(MCP_CLIENT_INFO, {
+      capabilities:
+        config.transport !== 'stdio'
+          ? {
+              extensions: {
+                [MCP_APPS_EXTENSION]: { mimeTypes: [MCP_APP_VIEW_MIME_TYPE] },
+              },
+            }
+          : {},
+    });
     try {
       await withTimeout(
         client.connect(transport),
@@ -493,7 +519,7 @@ export class McpClientManager {
   ) {
     switch (config.transport) {
       case 'stdio': {
-        const command = normalizeText(config.command);
+        const command = toTrimmedString(config.command);
         if (!command) {
           throw new Error(`MCP server ${name} requires a command for stdio`);
         }
@@ -509,7 +535,7 @@ export class McpClientManager {
         });
       }
       case 'http': {
-        const url = normalizeText(config.url);
+        const url = toTrimmedString(config.url);
         if (!url) {
           throw new Error(`MCP server ${name} requires a URL for http`);
         }
@@ -518,7 +544,7 @@ export class McpClientManager {
         });
       }
       case 'sse': {
-        const url = normalizeText(config.url);
+        const url = toTrimmedString(config.url);
         if (!url) {
           throw new Error(`MCP server ${name} requires a URL for sse`);
         }
@@ -545,7 +571,7 @@ export class McpClientManager {
       void emitRuntimeEvent({
         event: 'mcp_server_error',
         serverName: name,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       });
     };
     transport.onclose = () => {
@@ -568,7 +594,7 @@ export class McpClientManager {
     try {
       handle.tools = await this.discoverTools(handle, MCP_RELIST_TIMEOUT_MS);
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       console.error(
         `[mcp:${handle.serverName}] failed to relist tools: ${detail}`,
       );
@@ -599,6 +625,7 @@ export class McpClientManager {
           result.tools,
           seenNames,
           handle.config.toolBehavior?.platformApprovals === true,
+          handle.config.transport !== 'stdio',
         ),
       );
       cursor = result.nextCursor;
@@ -617,22 +644,37 @@ export class McpClientManager {
     this.approvalContext = context;
   }
 
+  private appsRequested = false;
+
+  /** Whether this turn's client draws MCP Apps (`ContainerInput.mcpApps`). */
+  setAppsRequested(requested: boolean): void {
+    this.appsRequested = requested;
+  }
+
   private mapTools(
     serverName: string,
     serverNamespace: string,
     tools: SdkTool[],
     seenNames: Set<string>,
     platformApprovals = false,
+    showsViews = false,
   ): McpToolDefinition[] {
-    return tools.map((tool) => {
+    // A tool only its server's view may call is never offered to the model.
+    const offered = tools.filter((tool) =>
+      isMcpToolVisibleTo(readMcpToolUi(tool._meta), 'model'),
+    );
+    return offered.map((tool) => {
+      const uiResourceUri = showsViews
+        ? readMcpToolUi(tool._meta)?.resourceUri
+        : undefined;
       const namespacedName = buildNamespacedToolName(
         serverNamespace,
         tool.name,
         seenNames,
       );
       const rawSchema = isRecord(tool.inputSchema) ? tool.inputSchema : {};
-      const description = normalizeText(tool.description)
-        ? `[MCP ${serverName}] ${normalizeText(tool.description)}`
+      const description = toTrimmedString(tool.description)
+        ? `[MCP ${serverName}] ${toTrimmedString(tool.description)}`
         : `[MCP ${serverName}] Tool ${tool.name}`;
       return {
         serverName,
@@ -648,6 +690,7 @@ export class McpClientManager {
         ...(tool._meta?.[DEFER_LOADING_META] === true
           ? { deferLoading: true }
           : {}),
+        ...(uiResourceUri ? { uiResourceUri } : {}),
       };
     });
   }
@@ -726,12 +769,32 @@ export class McpClientManager {
             (code) => code === result._meta?.[ERROR_CODE_META],
           )
         : undefined;
+      const uiResourceUri = this.appsRequested
+        ? this.toolIndex.get(namespacedName)?.uiResourceUri
+        : undefined;
       return {
         output: rendered,
         isError: result.isError === true,
         ...(errorCode ? { errorCode } : {}),
         ...(connectorApproval ? { connectorApproval } : {}),
         ...(boostOffer ? { boostOffer } : {}),
+        ...(uiResourceUri && !result.isError && !boostOffer
+          ? {
+              mcpApp: {
+                server: serverName,
+                tool: toolName,
+                resourceUri: uiResourceUri,
+                arguments: args,
+                result: {
+                  content: result.content ?? [],
+                  ...(result.structuredContent
+                    ? { structuredContent: result.structuredContent }
+                    : {}),
+                  ...(result._meta ? { _meta: result._meta } : {}),
+                },
+              },
+            }
+          : {}),
       };
     } catch (error) {
       if (isAnsweredByServer(error)) throw error;
@@ -739,7 +802,7 @@ export class McpClientManager {
       await emitRuntimeEvent({
         event: 'mcp_server_error',
         serverName,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       });
       if (retry === 'none') throw error;
       // Reconnect either way: a failed server has no tools until it does.
@@ -773,7 +836,7 @@ export class McpClientManager {
   private markUnhealthy(handle: McpClientHandle, error: unknown): void {
     if (this.clients.get(handle.serverName) !== handle) return;
     handle.healthy = false;
-    handle.lastError = error instanceof Error ? error.message : String(error);
+    handle.lastError = errorMessage(error);
     handle.tools = [];
     this.rebuildToolIndex();
   }
@@ -790,6 +853,7 @@ export class McpClientManager {
           kind: tool.kind,
           annotations: tool.annotations,
           platformApproval: tool.platformApproval,
+          uiResourceUri: tool.uiResourceUri,
         });
       }
     }

@@ -1,5 +1,6 @@
 import type { DoctorCheck } from '../types.js';
 import { checkBrowserUse } from './browser-use.js';
+import { checkBundledPluginCopies } from './bundled-plugins.js';
 import { checkChannels } from './channels.js';
 import { checkConfig } from './config.js';
 import { checkCredentials } from './credentials.js';
@@ -32,6 +33,11 @@ export function doctorChecks(): DoctorCheck[] {
       category: 'config',
       label: 'Config',
       run: checkConfig,
+    },
+    {
+      category: 'config',
+      label: 'Bundled plugins',
+      run: () => checkBundledPluginCopies(),
     },
     {
       category: 'credentials',

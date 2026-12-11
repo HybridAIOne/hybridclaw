@@ -1,6 +1,6 @@
 ---
 name: handoff-links
-description: Hand off food delivery, grocery shopping and train trips to Lieferando, Wolt, Uber Eats, Knuspr, Gurkerl or DB Navigator with a prefilled link that opens the user's app. Use when the user wants to order food, get groceries or a recipe's ingredients delivered, or find a train in or from Germany; you cannot order or book in these services yourself.
+description: Hand off food delivery, grocery shopping and train trips to Lieferando, Wolt, Uber Eats, Knuspr, Gurkerl or DB Navigator with a link that opens the user's app. Use when the user wants to order food, get groceries or a recipe's ingredients delivered, or find a train in or from Germany; you cannot order or book in these services yourself.
 user-invocable: false
 metadata:
   hybridclaw:
@@ -19,7 +19,7 @@ metadata:
 You can't order or book for the user at Lieferando, Wolt, Uber Eats, Knuspr,
 Gurkerl or Deutsche Bahn. Do the searching and thinking, then hand
 the last step to the user: a link that opens their app, or the website when the
-app is missing, with the search or the shopping list already filled in. The user
+app is missing, with a prefilled search or shopping list when the service supports it. The user
 picks, pays and confirms there.
 
 ## Rules
@@ -28,9 +28,9 @@ picks, pays and confirms there.
 - Do not order, book or pay on these sites with the browser. Wolt's terms
   forbid bots, and the others block automated browsers. Web search to find
   options is fine.
-- Build links only from the templates below. A restaurant page is
-  fine only when a search result gave you its exact URL. Never invent a slug or
-  an ID.
+- Use the destinations below. For a specific restaurant, store or local category,
+  use the exact public page found on the service's own site for the requested
+  location. Never invent a slug or an ID.
 - Percent-encode every value: space `%20`, `ä` `%C3%A4`, `ö` `%C3%B6`, `ü`
   `%C3%BC`, `ß` `%C3%9F`, `(` `%28`, `)` `%29`. A raw space breaks the link.
 - Write each link as a Markdown link on its own line. The label is short, in
@@ -55,15 +55,25 @@ large cities.
 | Lieferando, Germany | `https://www.lieferando.de/lieferservice/essen/<postcode>?q=<dish or restaurant>` |
 | Lieferando, Austria | `https://www.lieferando.at/lieferservice/essen/<postcode>?q=<dish or restaurant>` |
 | Wolt | `https://wolt.com/de/<country>/<city>/search?q=<dish or restaurant>` |
-| Uber Eats | `https://www.ubereats.com/de/search?q=<dish or restaurant>` |
 
 - Leave out `?q=…` to open every restaurant that delivers there.
 - Wolt: `<country>` is `deu` or `aut`. `<city>` is the city's English name in
   lowercase, with hyphens for spaces: `berlin`, `munich`, `hamburg`,
   `cologne`, `frankfurt`, `dusseldorf`, `stuttgart`, `nuremberg`, `vienna`,
   `graz`, `salzburg`.
-- Uber Eats asks for no place: the app uses the address saved there.
-- Neither Lieferando nor Wolt delivers in Switzerland. Offer Uber Eats there.
+- Neither Lieferando nor Wolt delivers in Switzerland. Offer Uber Eats there
+  (`https://www.ubereats.com/ch`).
+
+## Uber Eats in Germany
+
+- For a meal, look for the requested restaurant or cuisine on Uber Eats when
+  you know the city. Otherwise use `https://www.ubereats.com/de`.
+- For groceries, show the shopping list and quantities in the reply and link
+  to `https://www.ubereats.com/de/near-me/grocery` or the specific store the
+  user asked for. The list stays in chat. Label the link for browsing.
+- The user selects their delivery address in Uber Eats to see what is
+  available, adds items, reviews the total including fees and tip, and decides
+  whether to place the order there. Opening the link spends nothing.
 
 ## Groceries: Knuspr and Gurkerl
 

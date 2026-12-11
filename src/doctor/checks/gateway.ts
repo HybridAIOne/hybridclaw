@@ -1,3 +1,4 @@
+import { errorMessage } from '@hybridclaw/shared/errors';
 import { gatewayHealth, gatewayStatus } from '../../gateway/gateway-client.js';
 import {
   isPidRunning,
@@ -7,7 +8,7 @@ import {
 import { formatDuration } from '../../utils/text-format.js';
 import { restartGatewayFromDoctor } from '../gateway-repair.js';
 import type { DiagResult } from '../types.js';
-import { makeResult, toErrorMessage } from '../utils.js';
+import { makeResult } from '../utils.js';
 
 export async function checkGateway(): Promise<DiagResult[]> {
   const pidState = readGatewayPid();
@@ -25,7 +26,7 @@ export async function checkGateway(): Promise<DiagResult[]> {
     await gatewayHealth();
     reachable = true;
   } catch (error) {
-    apiError = toErrorMessage(error);
+    apiError = errorMessage(error);
   }
 
   if (reachable && pidRunning) {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-
+import { readString } from '@hybridclaw/shared/primitive-values';
 import * as config from '../../config/config.js';
 import { logger } from '../../logger.js';
 import { sanitizeFilenameSegment } from '../../media/uploaded-media-cache.js';
@@ -17,8 +17,7 @@ let cleanupPromise: Promise<void> | null = null;
 let lastCleanupStartedAt = 0;
 
 function getDiscordMediaCacheDir(): string | null {
-  const dataDir =
-    typeof config.DATA_DIR === 'string' ? config.DATA_DIR.trim() : '';
+  const dataDir = readString(config.DATA_DIR);
   if (!dataDir) return null;
   return path.resolve(path.join(dataDir, 'discord-media-cache'));
 }

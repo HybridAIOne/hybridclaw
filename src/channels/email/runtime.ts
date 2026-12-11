@@ -74,23 +74,17 @@ export type EmailMessageHandler = (
   context: EmailMessageContext,
 ) => Promise<void>;
 
-export interface EmailAttachmentSendParams {
+export interface EmailAttachmentSendParams extends EmailTextSendOptions {
   to: string;
-  agentId?: string;
   filePath: string;
   body?: string;
-  subject?: string | null;
-  cc?: string[] | null;
-  bcc?: string[] | null;
-  inReplyTo?: string | null;
-  references?: string[] | null;
   filename?: string | null;
   mimeType?: string | null;
-  metadata?: EmailDeliveryMetadata | null;
-  fromName?: string | null;
 }
 
 export interface EmailTextSendOptions {
+  /** Refuse delivery if the selected SMTP account differs from the reviewed sender. */
+  expectedFrom?: string;
   agentId?: string;
   subject?: string | null;
   cc?: string[] | null;
@@ -512,6 +506,21 @@ export function createEmailRuntime() {
     });
   };
 
+  const reviewedSendAccount = (
+    options?: EmailTextSendOptions,
+  ): EmailAccountState => {
+    const state = resolveSendAccountState(options?.agentId);
+    if (
+      options?.expectedFrom &&
+      accountKey(options.expectedFrom) !== state.account.key
+    ) {
+      throw new Error(
+        'The sending mailbox changed. Request approval again with the current address.',
+      );
+    }
+    return state;
+  };
+
   // Resolves to the address the mail went out from, which for an agent
   // without its own mailbox is the default one.
   const sendTextToAddress = async (
@@ -519,7 +528,7 @@ export function createEmailRuntime() {
     text: string,
     options?: EmailTextSendOptions,
   ): Promise<string> => {
-    const state = resolveSendAccountState(options?.agentId);
+    const state = reviewedSendAccount(options);
     await sendTextFromAccount(state, to, text, options);
     return state.account.address;
   };
@@ -527,7 +536,7 @@ export function createEmailRuntime() {
   const sendAttachmentToAddress = async (
     params: EmailAttachmentSendParams,
   ): Promise<string> => {
-    const state = resolveSendAccountState(params.agentId);
+    const state = reviewedSendAccount(params);
     await sendAttachmentFromAccount(state, params);
     return state.account.address;
   };
