@@ -25,9 +25,9 @@
 
 ### Changed
 
-- Hosted console sign-in consumes a short-lived launch grant once and binds
-  it to the destination gateway. Hosted operators must update their issuer
-  before upgrading (see below, #2423).
+- Opening a sandbox's own web console from Hy requires a single-use launch
+  grant bound to that gateway. Hy chat uses the sandbox API with a bearer
+  token and does not require a console sign-in (#2423).
 
 ### Fixed
 
@@ -45,13 +45,19 @@
 
 ### Upgrading
 
+- **Known limitation for Hy's console link:** The current HybridAI launcher
+  uses a GET redirect. Opening the sandbox console through that launcher
+  returns HTTP 405 on a v0.48.0 gateway until the issuer update below is
+  deployed. People who use Hy chat can continue without signing in to the
+  sandbox console.
 - **Hosted launch-token issuers:** Set `deployment.public_url` to the gateway's
   HTTPS URL. Before upgrading the gateway, update the issuer to submit a
   URL-encoded form to `POST /auth/callback` from the configured HTTPS HybridAI
   origin. Put the signed grant in the `token` field. Include `typ: launch`,
   the gateway origin as `aud`, the account `sub`, a unique `jti`, an `exp`
   at most five minutes ahead and the upstream session deadline in `session_exp`.
-  Hosted users must sign in again after the upgrade (#2423).
+  Existing console sessions require a fresh sign-in the next time the user
+  opens the sandbox console (#2423).
 
 ## [0.47.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.47.0) - 2026-12-08
 
