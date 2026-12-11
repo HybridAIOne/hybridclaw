@@ -114,6 +114,13 @@ jobs:
       - name: Setup Node.js workspace
         uses: ./.github/actions/setup-node-workspace
 
+      - name: Check engineering guide paths and report PR size
+        shell: bash
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(HEAD^1); fi
+          python3 scripts/check-engineering-guide.py "${args[@]}"
+
       - name: Fetch PR base for dependency policy
         if: github.event_name == 'pull_request'
         shell: bash

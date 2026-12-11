@@ -22,7 +22,7 @@ instructions. Maintainers collect these notes when preparing a release. -->
 See `AGENTS.md` §3 and §12.
 
 - Net production lines (without tests, docs, lockfiles): +X / −Y
-- Lines added to files over 1,000 lines:
+- Reason for growth in oversized files, if any (line counts appear in the CI job summary):
 - Copies of a list, map, or type removed or added:
 - Feature growing core by more than ~500 lines? Why it isn't a plugin:
 
