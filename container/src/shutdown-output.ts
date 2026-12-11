@@ -21,6 +21,10 @@ export function buildInterruptedShutdownOutput(
   };
   const openCallReason = `the agent process received ${reason} before this call returned; it may not have run, or may have run partially.`;
   return turnToolHistory
-    ? { ...output, ...turnToolHistory.interruptedOutput(openCallReason) }
+    ? {
+        ...output,
+        ...turnToolHistory.interruptedOutput(openCallReason),
+        status: 'error',
+      }
     : output;
 }
