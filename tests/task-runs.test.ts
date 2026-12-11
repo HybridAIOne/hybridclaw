@@ -292,6 +292,54 @@ test('a run that already ended keeps its outcome and is not announced again', as
   expect(notices()).toHaveLength(1);
 });
 
+test('a failed run reaches its chat once, as the routine notice', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(BASE + 30_000));
+  vi.doMock('../src/gateway/gateway-scheduled-task-service.ts', () => ({
+    runGatewayScheduledTask: async (
+      ...args: [string, string, string, number, unknown, (e: unknown) => void]
+    ) => args[5](new Error('Provider API error 504: Service unavailable.')),
+  }));
+  const { jobs, session } = await setup();
+  const { getRecentMessages } = await import('../src/memory/messages.ts');
+  const { fireDbTask } = await import('../src/scheduler/db-task-runner.ts');
+  const { runScheduledTask } = await import(
+    '../src/gateway/gateway-scheduled-dispatch.ts'
+  );
+  const taskId = jobs.createJob({
+    kind: 'scheduled_task',
+    sessionId: session.id,
+    channelId: 'web',
+    cronExpr: '*/30 * * * *',
+    title: 'Morning briefing',
+    prompt: 'Write my briefing',
+  });
+  const stored = jobs.getJob(taskId, { kind: 'scheduled_task' });
+  if (!stored) throw new Error('task missing');
+  const deps = {
+    deliverProactiveMessage: vi.fn(),
+    deliverWebhookMessage: vi.fn(),
+    resolveLastUsedDeliverableChannelId: vi.fn(() => null),
+  };
+  fireDbTask(
+    { ...stored, last_run: at(0.5), updated_at: at(0.5) },
+    BASE + HOUR / 2,
+    'Cron',
+    {},
+    (request) => runScheduledTask(request, deps),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+
+  const told = getRecentMessages(session.id, 50).filter(
+    (message) => message.user_id === 'scheduler',
+  );
+  expect(told.map((message) => message.content)).toEqual([
+    expect.stringMatching(
+      /^Your routine “Morning briefing” scheduled for .+ couldn’t finish because a service was temporarily unavailable\.$/,
+    ),
+  ]);
+});
+
 test('runs refused for lack of credit neither pause the routine nor add a routine notice', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(BASE + 30_000));
