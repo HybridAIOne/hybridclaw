@@ -300,7 +300,11 @@ export async function runIsolatedScheduledTask(params: {
       ? (webNotificationSessionOperator(taskSession.id) ?? undefined)
       : undefined,
   );
-  const endWork = beginWork(activeSessionId, runId);
+  const endWork = beginWork(
+    activeSessionId,
+    runId,
+    scopeRun?.workspaceDir ?? workspacePath,
+  );
   let toolExecutions: ToolExecution[] = [];
   try {
     const invoke = (model: string, markToolStarted?: () => void) =>

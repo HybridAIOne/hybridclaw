@@ -17,6 +17,7 @@ import { setMessageApproval } from '../memory/message-approval.js';
 import { recordTrackedDraft } from '../tracking/follow-through.js';
 import type { ArtifactMetadata } from '../types/execution.js';
 import type { Session } from '../types/session.js';
+import { MAIL_REFERENCE } from '../work/notice-mail.js';
 import { skipWorkNotification } from '../work/work-delivery.js';
 import { readWork, updateWork, type WorkRecord } from '../work/work-store.js';
 import { waitWhileAtComputer } from './computer-presence.js';
@@ -145,7 +146,7 @@ function claimNotice(work: WorkRecord, agentId: string): boolean {
   if (!work.owner || work.agentId !== agentId) return false;
   const reference = work.evidence[0]?.reference.trim() ?? '';
   if (/^event:\S+$/.test(reference)) return true;
-  if (!/^mail:[a-z][a-z0-9_-]*:[^:\s]+:\S+$/.test(reference)) return false;
+  if (!MAIL_REFERENCE.test(reference)) return false;
   // Use the verified owner and agent, independently of the task and chat IDs.
   // Store a digest so this index does not duplicate connector identifiers.
   const key = createHash('sha256')
