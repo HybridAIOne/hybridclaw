@@ -1,7 +1,7 @@
 /**
  * Stable request schemas and bounded discovery for admitted tools only.
  * Local requests choose starters; remote requests defer bulky schemas.
- * Small schemas travel with discovery; large ones require describe. Deferred
+ * Server-deferred schemas appear only on discovery; large ones require describe. Deferred
  * calls are validated and unwrap before approval/audit; unlike tools.ts this
  * module never executes actions or grants permissions.
  */
@@ -130,6 +130,7 @@ export class ToolCatalog {
     deferredTools: ReadonlySet<string>,
     isReviewedRead: (name: string) => boolean,
     maxTools = Number.POSITIVE_INFINITY,
+    serverDeferred: ReadonlySet<string> = new Set(),
   ): ToolCatalog | null {
     const names = availableTools.map((tool) => tool.function.name);
     if (!names.some((name) => deferredTools.has(name))) return null;
@@ -154,6 +155,7 @@ export class ToolCatalog {
       .filter(
         (tool) =>
           deferredTools.has(tool.function.name) &&
+          !serverDeferred.has(tool.function.name) &&
           isReviewedRead(tool.function.name),
       )
       .sort(
@@ -176,11 +178,13 @@ export class ToolCatalog {
       'Additional tools, including connected MCP servers, not exposed as direct functions',
     );
     catalog.indexDeferred = true;
+    catalog.serverDeferred = serverDeferred;
     catalog.indexBudget = MAX_SCHEMA_CHARS - directSize;
     return catalog;
   }
 
   private indexDeferred = false;
+  private serverDeferred: ReadonlySet<string> = new Set();
   private indexBudget = MAX_SCHEMA_CHARS;
 
   constructor(
@@ -263,7 +267,9 @@ export class ToolCatalog {
       budget -= summary.length + 1;
       entries.push({
         summary,
-        schema: JSON.stringify(tool.function.parameters),
+        schema: this.serverDeferred.has(tool.function.name)
+          ? ''
+          : JSON.stringify(tool.function.parameters),
         inline: false,
       });
     }
@@ -271,7 +277,11 @@ export class ToolCatalog {
       (a, b) => a.schema.length - b.schema.length,
     )) {
       const size = entry.schema.length + '\n  parameters: '.length;
-      if (entry.schema.length > MAX_INLINE_SCHEMA_CHARS || size > budget)
+      if (
+        !entry.schema ||
+        entry.schema.length > MAX_INLINE_SCHEMA_CHARS ||
+        size > budget
+      )
         continue;
       entry.inline = true;
       budget -= size;

@@ -65,3 +65,23 @@ test('bundled Booking workflow reaches the mobile prompt and worker catalog inli
   );
   expect(prompt).toContain('Keep -1.');
 });
+
+test('Hy discovers the European data workflow by task and loads its instructions on demand', async () => {
+  const runtime = await loadIsolatedSkillsRuntime(makeTempDir());
+  const file = path.join(runtime.bundledDir, 'european-data', 'SKILL.md');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.copyFileSync(new URL('../skills/european-data/SKILL.md', import.meta.url), file);
+  const skills = runtime.skills.loadSkills('hy', 'web');
+  const { buildEligibleSkillCatalog } = await import('../src/skills/skill-catalog.js');
+  const { buildSystemPromptFromHooks } = await import('../src/agent/prompt-hooks.js');
+  const { runSkillsList, setEligibleSkillsCatalog } = await import('../container/src/tools/skills-list.js');
+  const catalog = buildEligibleSkillCatalog(skills);
+  setEligibleSkillsCatalog(catalog);
+  const prompt = buildSystemPromptFromHooks({
+    agentId: 'hy', skills, runtimeInfo: { client: 'mobile', channelType: 'web' },
+  });
+  expect(prompt).toContain('european-data');
+  expect(prompt).not.toContain('hybridai__ted_search');
+  expect(JSON.parse(runSkillsList({ query: 'tenders' })).skills[0].name).toBe('european-data');
+  expect(JSON.parse(runSkillsList({ name: 'european-data' })).instructionsLoaded).toBe(false);
+});

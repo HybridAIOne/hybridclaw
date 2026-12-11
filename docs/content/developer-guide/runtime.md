@@ -1284,7 +1284,9 @@ bulky direct definitions use the catalog. The direct connector definitions and
 remaining index share a 24,000-character budget; non-connector direct tools are
 outside that budget. If names alone overflow, the directory reports the omitted
 count and leaves discovery available. The index includes complete input schemas
-up to 2,000 characters with its remaining space. `action=list` uses a separate
+up to 2,000 characters with its remaining space. An explicit MCP
+`hybridai/deferLoading` hint reserves the schema for discovery even when the
+tool is a reviewed read and the index has spare capacity. `action=list` uses a separate
 24,000-character schema budget and requires no `name` argument. The model can
 execute those tools with
 `action=call` without a separate `describe` response. Larger schemas keep the
