@@ -59,3 +59,7 @@ eval-harness/jevbench/results/
 __pycache__/
 *.py[cod]
 *$py.class
+
+# Local Stryker mutation experiment
+/.stryker-tmp/
+/reports/mutation/

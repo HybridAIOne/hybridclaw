@@ -1,0 +1,26 @@
+name: IPC validator mutation experiment
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/ipc-mutation.yml
+      - scripts/ipc-mutation/**
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3
+      - uses: ./.github/actions/setup-node-workspace
+      - run: npm --prefix scripts/ipc-mutation ci --ignore-scripts --no-audit --fund=false
+      - run: scripts/ipc-mutation/node_modules/.bin/stryker run scripts/ipc-mutation/stryker.conf.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ipc-mutation-report
+          path: reports/mutation/mutation.json
+          if-no-files-found: error

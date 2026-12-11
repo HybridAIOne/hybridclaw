@@ -8,7 +8,8 @@
     "plugins/line/package-lock.json": "e628d76d46f034c643792afc19d5f337768413a7c1996ad55bbc98b139c0aba6",
     "container/tools/package-lock.json": "91d9a3694946b36934802df597a68cce07f07cad685d0d8b4656996d9b0b096c",
     "plugins/transformers-embeddings/package-lock.json": "6628a682365b7708c491f7e6bd5c441adcf11e4afc0797af58de72d8fe00eeb5",
-    "plugins/camofox/package-lock.json": "5b217fbc53c171042aa261b97e63994e1245ecdfa6795dead85e16ab48199384"
+    "plugins/camofox/package-lock.json": "5b217fbc53c171042aa261b97e63994e1245ecdfa6795dead85e16ab48199384",
+    "scripts/ipc-mutation/package-lock.json": "6c7402086a6c3a63c9a018e4f8f6fc72b477cd5eb875d273748e89cf6b2a17aa"
   },
   "licenses": {}
 }

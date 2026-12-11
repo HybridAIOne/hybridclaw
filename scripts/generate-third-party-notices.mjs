@@ -170,6 +170,7 @@ for (const dir of componentDirs) {
         a.name.localeCompare(b.name) || a.version.localeCompare(b.version),
     );
 
+  if (!deduped.length) continue;
   components.push({
     dir,
     name: manifest.name || dir,
