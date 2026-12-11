@@ -1146,5 +1146,5 @@ The calculation runs locally and requires no brokerage credentials.
 >
 > **Multi-step flow:**
 >
-> `1. /portfolio-analysis Analysiere mein Beispieldepot: 800 EUR in einem globalen Aktien-ETF und 400 EUR in einem US-Aktien-ETF.`
+> `1. /portfolio-analysis Analysiere mein Beispieldepot: 800 EUR in einem globalen Aktien-ETF und 400 EUR in einem US-Aktien-ETF. Zeige Branchen, Länder, laufende Kosten und einen historischen Backtest in EUR mit Benchmark, Trend und größtem Rückgang.`
 > `2. Die ISINs in derselben Reihenfolge sind IE00B4L5Y983 und IE00B3XXRP09.`

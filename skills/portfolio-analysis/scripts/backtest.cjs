@@ -1,6 +1,26 @@
 // Replay starting amounts as buy-and-hold investments on common valuation dates.
 // Input levels include reinvested distributions and use the reporting currency.
-function datedLevels(points) {
+const fs = require('node:fs');
+
+function datedLevels(source) {
+  let points = source;
+  if (typeof source === 'string') {
+    const chart = JSON.parse(fs.readFileSync(source, 'utf8'));
+    if (!Array.isArray(chart.series))
+      throw new Error('Chart file has no series');
+    points = chart.series.map(({ date, value }) => ({
+      date,
+      value: value.raw,
+    }));
+    if (points.length > 1 && Number.isFinite(chart.performance?.raw)) {
+      const gain = (points.at(-1).value / points[0].value - 1) * 100;
+      // The provider rounds displayed levels. Reject a materially different return basis.
+      if (Math.abs(gain - chart.performance.raw) > 0.1)
+        throw new Error(
+          'Chart levels disagree with the published total return',
+        );
+    }
+  }
   if (!Array.isArray(points))
     throw new Error('Expected dated level observations');
   const levels = new Map();

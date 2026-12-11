@@ -119,6 +119,25 @@ test('offers command help and supports an all-cash snapshot', () => {
   });
 });
 
+test('reads downloaded total-return charts directly and checks their published return', () => {
+  const file = path.join(temp(), 'fund.json');
+  const series = [
+    { date: '2025-01-02', value: { raw: 100 } },
+    { date: '2025-01-03', value: { raw: 120 } },
+  ];
+  const input = {
+    currency: 'EUR',
+    holdings: { A: 400 },
+    backtest: { assets: { A: file } },
+  };
+  fs.writeFileSync(file, JSON.stringify({ series, performance: { raw: 20 } }));
+  const result = run(input);
+  expect(result.status, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout).backtest.portfolio.endingValue).toBe(480);
+  fs.writeFileSync(file, JSON.stringify({ series, performance: { raw: 10 } }));
+  expect(run(input).status).toBe(1);
+});
+
 test('aggregates partial country and sector data without redistributing unknown exposure or cash', () => {
   const result = run({
     ...portfolio,

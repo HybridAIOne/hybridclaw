@@ -10,6 +10,8 @@ metadata:
 
 Work from the holdings, cash and valuation date the user supplies. Keep this workflow read-only. A hypothetical trade changes a calculation only. Never submit an order or send holdings to an external service.
 
+**Once ETF identifiers are known, start a full review by reading `skills/portfolio-analysis/references/market-data.md`.** Download one distribution-adjusted chart per public ISIN, including a comparison ETF, through `http_request`. Give the saved JSON paths directly to the local helper's `backtest` field. Fetch the dated country and sector tables in the same research pass. If the benchmark series is missing, run the portfolio history alone and disclose the missing comparison.
+
 Use supplied market values in one reporting currency. For quantities or mixed currencies, use dated prices or FX rates and cite their source. When cash is unspecified, omit `cash` and report weights within the listed investments. A trade simulation requires the cash balance. The helper models long-only, unlevered holdings.
 
 ## Interpret the holdings

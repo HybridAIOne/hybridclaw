@@ -22,20 +22,12 @@ https://www.justetf.com/api/etfs/<ISIN>/performance-chart?locale=en&currency=EUR
 
 Inspect the returned dates and compare the endpoint ratio with the provider's stated performance (allow for rounded levels). Use a different distribution-adjusted source if they disagree materially. Keep repeated provider quotes for drawdown calculations, but do not use weekend carry-forwards to estimate trading-day volatility. A price series for a distributing ETF needs an explicit dividend adjustment.
 
-Combine the downloaded artifacts locally. For example, with `a.json`, `b.json` and `reference.json` in the workspace:
+Set the HTTP tool's `responseArtifact` to a JSON filename and use the exact returned paths. Give those files to the helper directly. For example:
 
 ```sh
-node - <<'JS' | node skills/portfolio-analysis/scripts/analyze.cjs -
-const fs = require('node:fs');
-function levels(file) {
-  const chart = JSON.parse(fs.readFileSync(file, 'utf8'));
-  return chart.series.map(({date, value}) => ({date, value: value.raw}));
-}
-console.log(JSON.stringify({
-  currency: 'EUR', holdings: {A: 600, B: 400},
-  backtest: {assets: {A: levels('a.json'), B: levels('b.json')}, benchmark: levels('reference.json')}
-}));
-JS
+node skills/portfolio-analysis/scripts/analyze.cjs - <<'JSON'
+{"currency":"EUR","holdings":{"A":600,"B":400},"backtest":{"assets":{"A":"a.json","B":"b.json"},"benchmark":"reference.json"}}
+JSON
 ```
 
-The simulation starts with the supplied amounts, holds units fixed, reinvests distributions within each fund and leaves cash flat. The benchmark starts at the same value. Report the date intersection, number of observations and omitted dates. Show the largest drawdown and its peak and trough dates at the supplied frequency, and the 90-, 180- and 365-day comparisons where available. Each window reports its actual starting observation. Use the full path for drawdown, not just endpoint returns. Distinguish a recent reversal from a persistent trend and describe the observed time window. A historical replay of today's allocation cannot recover personal returns without actual trades and cash flows.
+Other total-return series can be passed as arrays of `{"date":"YYYY-MM-DD","value":100}` instead of chart filenames. Omit `benchmark` if no suitable series can be obtained. The simulation starts with the supplied amounts, holds units fixed, reinvests distributions within each fund and leaves cash flat. The benchmark starts at the same value. Report the date intersection, number of observations and omitted dates. Show the largest drawdown and its peak and trough dates at the supplied frequency, and the 90-, 180- and 365-day comparisons where available. Each window reports its actual starting observation. Use the full path for drawdown, not just endpoint returns. Distinguish a recent reversal from a persistent trend and describe the observed time window. A historical replay of today's allocation cannot recover personal returns without actual trades and cash flows.
