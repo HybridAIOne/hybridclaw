@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const backtest = require('./backtest.cjs');
 
 const usage =
   'Usage: node skills/portfolio-analysis/scripts/analyze.cjs <portfolio.json | ->';
@@ -32,21 +33,23 @@ function assetName(name) {
   return name;
 }
 
+function scenarioPnl(positions, row, label) {
+  record(row, label);
+  let pnl = 0;
+  for (const [asset, value] of positions) {
+    if (value === 0) continue;
+    const change = finite(row[asset], `${label}.${asset}`);
+    if (change < -1) throw new Error(`${label}.${asset} is below -100%`);
+    pnl += value * change;
+  }
+  return finite(pnl, 'Scenario P&L');
+}
+
 // Equal-weight empirical distribution. A fractional observation at the 5%
 // boundary contributes only its share of the tail to expected shortfall.
 function historicalRisk(positions, history) {
   const losses = history
-    .map((row, i) => {
-      let loss = 0;
-      for (const [asset, value] of positions) {
-        if (value === 0) continue;
-        const change = finite(row[asset], `history[${i}].${asset}`);
-        if (change < -1)
-          throw new Error(`history[${i}].${asset} is below -100%`);
-        loss -= value * change;
-      }
-      return finite(loss, 'Scenario loss');
-    })
+    .map((row, i) => -scenarioPnl(positions, row, `history[${i}]`))
     .sort((a, b) => b - a);
   const whole = Math.floor(losses.length / 20);
   const fraction = (losses.length % 20) / 20;
@@ -61,28 +64,103 @@ function historicalRisk(positions, history) {
   };
 }
 
-function snapshot(positions, cash, history) {
+function lookThrough(positions, total, dimensions) {
+  const breakdowns = Object.create(null);
+  for (const [dimension, funds] of Object.entries(
+    record(dimensions, 'exposures'),
+  )) {
+    record(funds, dimension);
+    const amounts = new Map();
+    let unclassified = 0;
+    for (const [asset, value] of positions) {
+      if (value === 0) continue;
+      const weights = Object.hasOwn(funds, asset)
+        ? record(funds[asset], asset)
+        : {};
+      let covered = 0;
+      for (const [category, weight] of Object.entries(weights)) {
+        if (finite(weight, category) < 0 || weight > 1)
+          throw new Error('Exposure weights must be between 0 and 1');
+        covered += weight;
+        amounts.set(category, (amounts.get(category) ?? 0) + value * weight);
+      }
+      if (covered > 1 + 1e-10) throw new Error('Category weights exceed 100%');
+      unclassified += value * Math.max(0, 1 - covered);
+    }
+    breakdowns[dimension] = {
+      categories: [...amounts]
+        .sort((a, b) => b[1] - a[1])
+        .map(([name, amount]) => ({ name, amount, weight: amount / total })),
+      unclassifiedWeight: unclassified / total,
+    };
+  }
+  return breakdowns;
+}
+
+function snapshot(
+  positions,
+  cash,
+  { history, feeRates, scenarios, exposures },
+) {
   const total = finite(
-    [...positions.values()].reduce((sum, value) => sum + value, cash),
+    [...positions.values()].reduce((sum, value) => sum + value, cash ?? 0),
     'Portfolio total',
   );
   if (total <= 0)
     throw new Error('Portfolio value including cash must be positive');
-  return {
+  const result = {
     total,
-    cash,
-    cashWeight: cash / total,
+    ...(cash === undefined
+      ? { weightBasis: 'listed holdings' }
+      : { cash, cashWeight: cash / total }),
     holdings: [...positions]
       .map(([asset, value]) => ({ asset, value, weight: value / total }))
       .sort((a, b) => b.value - a.value),
     ...(history && { historicalLoss: historicalRisk(positions, history) }),
   };
+  if (feeRates !== undefined) {
+    record(feeRates, 'feeRates');
+    let annualCost = 0;
+    for (const [asset, value] of positions) {
+      if (value === 0) continue;
+      const rate = finite(feeRates[asset], `feeRates.${asset}`);
+      if (rate < 0 || rate > 1)
+        throw new Error('Fee rates must be between 0 and 1');
+      annualCost += value * rate;
+    }
+    result.annualFundCosts = { amount: annualCost, rate: annualCost / total };
+  }
+  if (exposures !== undefined)
+    result.exposures = lookThrough(positions, total, exposures);
+  if (scenarios !== undefined) {
+    result.scenarios = Object.entries(record(scenarios, 'scenarios')).map(
+      ([name, row]) => {
+        const pnl = scenarioPnl(positions, row, `scenarios.${name}`);
+        return {
+          name,
+          pnl,
+          endingValue: finite(total + pnl, 'Scenario ending value'),
+        };
+      },
+    );
+  }
+  return result;
 }
 
 function analyze(input) {
   fields(
     input,
-    ['currency', 'cash', 'holdings', 'trade', 'history'],
+    [
+      'currency',
+      'cash',
+      'holdings',
+      'trade',
+      'history',
+      'feeRates',
+      'scenarios',
+      'exposures',
+      'backtest',
+    ],
     'portfolio',
   );
   if (
@@ -91,8 +169,10 @@ function analyze(input) {
   ) {
     throw new Error('Provide one three-letter reporting currency');
   }
-  const cash = finite(input.cash, 'cash');
-  if (cash < 0) throw new Error('Cash must be nonnegative');
+  const cash =
+    input.cash === undefined ? undefined : finite(input.cash, 'cash');
+  if (cash !== undefined && cash < 0)
+    throw new Error('Cash must be nonnegative');
   const positions = new Map(Object.entries(record(input.holdings, 'holdings')));
   for (const [asset, value] of positions) {
     assetName(asset);
@@ -102,11 +182,16 @@ function analyze(input) {
   if (input.history !== undefined) {
     if (!Array.isArray(input.history) || !input.history.length)
       throw new Error('Provide at least one history row');
-    for (const row of input.history) record(row, 'history row');
   }
-  const current = snapshot(positions, cash, input.history);
+  const current = snapshot(positions, cash, input);
   const result = { currency: input.currency, current };
+  if (input.backtest !== undefined) {
+    fields(input.backtest, ['assets', 'benchmark'], 'backtest');
+    result.backtest = backtest(positions, cash, input.backtest);
+  }
   if (input.trade !== undefined) {
+    if (cash === undefined)
+      throw new Error('Provide the cash balance to model a trade');
     fields(input.trade, ['asset', 'value'], 'trade');
     const asset = assetName(input.trade.asset);
     const change = finite(input.trade.value, 'trade.value');
@@ -117,7 +202,7 @@ function analyze(input) {
       );
     }
     positions.set(asset, position);
-    result.proposed = snapshot(positions, cash - change, input.history);
+    result.proposed = snapshot(positions, cash - change, input);
   }
   return result;
 }
