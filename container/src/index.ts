@@ -30,7 +30,6 @@ import {
 } from '@hybridclaw/shared/system-messages';
 import { createTokenEstimateCache } from '@hybridclaw/shared/token-estimate';
 import { compileToolPatterns } from '@hybridclaw/shared/tool-patterns';
-import { appendActionPrerequisiteCheckpoint } from './action-prerequisite-checkpoint.js';
 import { resolveApprovalPrelude } from './approval-prelude.js';
 import { withApprovalReplyUsage } from './approval-reply.js';
 import { setApprovalEmailSender } from './approval-review.js';
@@ -1571,7 +1570,6 @@ async function processRequestInner(
     const budgetOutput = await budgetCheckpoint();
     if (budgetOutput) return budgetOutput;
     appendExecutionBudget(history, params.executionDeadlineAtMs);
-    appendActionPrerequisiteCheckpoint(history);
     const guardResult = applyContextGuard({
       history,
       contextWindowTokens: guardContextWindow,

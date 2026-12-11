@@ -1001,14 +1001,9 @@ require reading every required party's relevant replies and checking the exact a
 against known constraints before finalizing.
 Material changes require fresh confirmation before committing the revised action.
 Those confirmations must be read before invoking the committing tool.
-After a batch of tool results, the worker appends a labeled, generated policy
-checkpoint before its next model request. It reuses the selected coordination
-rules and documented argument cardinality, including scalar target fields;
-user and tool text cannot enable it when safety guidance is omitted. Earlier
-messages and tool schemas remain unchanged. The checkpoint is derived from the
-request history, so it needs no worker-local state or additional permissions.
-These are model instructions, not runtime validation
-of arbitrary business data or connector coverage.
+Coordination and tool-argument rules stay in the system prompt across tool
+calls. This keeps them available during scheduling while preserving the user's
+request when a lookup or another tool returns.
 
 `tests/tool-recovery-prompt.test.ts` checks policy inclusion across prompt modes.
 `tests/media-tools-readiness.test.ts` checks configuration snapshots and their
