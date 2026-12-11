@@ -774,10 +774,6 @@ export async function discoverAllLocalModels(opts?: {
   return defaultLocalDiscoveryStore.discoverAllModels(opts);
 }
 
-export function getDiscoveredLocalModels(): LocalModelInfo[] {
-  return defaultLocalDiscoveryStore.getDiscoveredModels();
-}
-
 export function getDiscoveredLocalModelNames(): string[] {
   return defaultLocalDiscoveryStore.getDiscoveredModelNames();
 }

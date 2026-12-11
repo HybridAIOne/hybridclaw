@@ -1,0 +1,9 @@
+{
+  "name": "hybridclaw-unused-exports-check",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "knip": "6.51.1"
+  },
+  "version": "0.0.0"
+}

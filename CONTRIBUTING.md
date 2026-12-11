@@ -126,6 +126,11 @@ Choose the smallest set of checks that actually covers your change:
 Live tests may require credentials or external services. Skip them unless your
 change needs them, and say so in the PR.
 
+To check newly unused production exports locally, install the pinned analyzer
+with `npm --prefix scripts/unused-exports ci --ignore-scripts` and run
+`npm run check:unused-exports`. After removing unused exports, pass
+`-- --prune` to trim the baseline.
+
 ## Git Hooks
 
 This repo uses Husky with a pre-commit hook that runs:
