@@ -7,17 +7,23 @@ import { SILENT_REPLY_TOKEN } from '../agent/silent-reply.js';
 import { getSessionById } from '../memory/db.js';
 import { currentTurnUser } from '../session/turn-user.js';
 import { isRecord } from '../utils/type-guards.js';
+import { verifyNoticeMail } from './notice-mail.js';
 import {
   listWork,
   readWork,
   updateWork,
+  type WorkEvidence,
   type WorkRecord,
 } from './work-store.js';
 
-const active = new Map<string, Set<string>>();
-export function beginWork(session: string, id: string): () => void {
-  const runs = active.get(session) ?? new Set<string>();
-  runs.add(id);
+const active = new Map<string, Map<string, string | undefined>>();
+export function beginWork(
+  session: string,
+  id: string,
+  workspaceRoot?: string,
+): () => void {
+  const runs = active.get(session) ?? new Map<string, string | undefined>();
+  runs.set(id, workspaceRoot);
   active.set(session, runs);
   return () => {
     runs.delete(id);
@@ -31,7 +37,7 @@ export function isWorkActive(id: string): boolean {
 /** The scheduled run working in `session` right now, when exactly one is. */
 export function currentWork(session: string): WorkRecord | null {
   const runs = active.get(session);
-  return runs?.size === 1 ? readWork([...runs][0]) : null;
+  return runs?.size === 1 ? readWork([...runs.keys()][0]) : null;
 }
 export function runWorkTool(body: unknown): {
   ok: boolean;
@@ -94,7 +100,7 @@ export function runWorkTool(body: unknown): {
     )
       throw new Error('Expected up to 20 evidence references and summaries.');
     const rationale = body.rationale.trim();
-    const evidence = body.evidence as { reference: string; summary: string }[];
+    const evidence = body.evidence as WorkEvidence[];
     // The first reason is immutable; later calls cannot rewrite why this run acted.
     if (current.rationale !== null)
       return {
@@ -105,6 +111,12 @@ export function runWorkTool(body: unknown): {
           alreadyRecorded: true,
         }),
       };
+    if (current.noticeEvidence)
+      verifyNoticeMail(
+        evidence,
+        current,
+        active.get(body.sessionId)?.get(current.id),
+      );
     updateWork(current.id, (work) => {
       work.rationale = rationale;
       work.evidence = evidence.map(({ reference, summary }) => ({
@@ -128,7 +140,8 @@ export function workPrompt(prompt: string, noticeEvidence = false): string {
     ? 'Record work only after verifying a reportable new event in this run. Put the evidence for that event first. ' +
       'For email use mail:<provider>:<account-id>:<immutable-message-id> as the reference. Use the same lowercase ' +
       'provider and stable mailbox identity across watches (the primary address if the connector uses that as its identity). ' +
-      'Use the immutable ID returned by the source, not a thread ID, subject, folder or date. Use the original mail ' +
+      'For Outlook and Gmail, use providers outlook and gmail. Copy each exact message ID from a successful connector read in this run. ' +
+      'If a result is incomplete, narrow the mailbox search before recording. Use the original mail ' +
       'as the primary evidence when other findings merely add context. For a non-mail event use event:<source-reference>. ' +
       `Never guess a missing reference. If nothing qualifies, leave the work unrecorded and return only ${SILENT_REPLY_TOKEN}.`
     : 'If no evidence is available, record an empty evidence list and state the gap in the reason.';

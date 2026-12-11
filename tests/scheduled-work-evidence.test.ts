@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { TurnToolHistory } from '../container/src/turn-tool-history.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
 const { runAgent } = vi.hoisted(() => ({ runAgent: vi.fn() }));
@@ -123,18 +124,29 @@ test('proactive checks save a mail once across tasks and stay quiet without new 
   );
   expect(wake.status).toBe('queued');
   const firstMail = 'mail:gmail:account-1:message-1';
+  const { agentWorkspaceDir } = await import('../src/infra/ipc.js');
 
   async function run(
     taskId: number,
     owner: string,
     text: string,
     reference?: string,
+    expectedRecord = true,
   ) {
     const task = jobs.getJob(taskId, { kind: 'scheduled_task' })!;
     runAgent.mockImplementationOnce(async (input) => {
       expect(input.messages.at(-1).content).toContain(
         'mail:<provider>:<account-id>:<immutable-message-id>',
       );
+      const root = agentWorkspaceDir(input.agentId);
+      const history = new TurnToolHistory(input.sessionId, root, root, input.runId);
+      history.recordAssistant({
+        role: 'assistant', content: null,
+        tool_calls: [{ id: 'list', type: 'function', function: { name: 'hybridai__google_workspace__list_messages', arguments: '{}' } }],
+      });
+      await history.checkpointExecution('list', async () => ({
+        output: JSON.stringify({ messages: [{ id: 'message-1' }, { id: 'message-2' }] }), isError: false,
+      }));
       if (reference)
         expect(
           runWorkTool({
@@ -145,7 +157,7 @@ test('proactive checks save a mail once across tasks and stay quiet without new 
               { reference, summary: 'The source requests a decision.' },
             ],
           }).ok,
-        ).toBe(true);
+        ).toBe(expectedRecord);
       return { status: 'success', result: text, toolExecutions: [] };
     });
     const onError = vi.fn();
@@ -211,6 +223,7 @@ test('proactive checks save a mail once across tasks and stay quiet without new 
         'alice',
         'This has only a thread reference.',
         'mail:gmail:account-1',
+        false,
       )
     )().status,
   ).toBe('suppressed');
