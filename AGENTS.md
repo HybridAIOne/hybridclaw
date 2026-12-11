@@ -36,7 +36,7 @@ seeded with identity, memory, and context files managed by `src/workspace.ts`.
 ```
 src/
   cli.ts                CLI entry point and command dispatch
-  types.ts              Core type definitions (ChatMessage, ContainerInput, ToolExecution, etc.)
+  types/                Gateway domain types; worker messages live in packages/contracts/src/agent-io.ts
   workspace.ts          Workspace bootstrap (SOUL.md, IDENTITY.md, USER.md, etc.)
   logger.ts             Structured logging (pino)
   tui.ts                Terminal UI
@@ -706,8 +706,8 @@ When handing off work (agent → agent or agent → maintainer), include:
 
 1. **What changed** — files touched and why.
 2. **What did not change** — scope boundaries you respected.
-3. **Size** — net production lines (without tests, docs, lockfiles), lines
-   added to files over 1,000 lines, and copies of a fact removed or added. A
+3. **Size** — net production lines (without tests, docs, lockfiles), the CI size report for
+   files over 1,000 lines, and copies of a fact removed or added. A
    feature that grows core by more than ~500 lines says why it isn't a plugin.
 4. **Validation** — which checks you ran and their results.
 5. **Skipped checks** — what you did not run and why.
@@ -727,5 +727,6 @@ When working in fast iterative mode:
 - Do not "ship and hope" on security-sensitive paths.
 - If uncertain about an internal API, search `src/` for existing usage patterns
   before guessing.
-- If uncertain about architecture, read the type definitions in `src/types.ts`
+- If uncertain about architecture, read the gateway types in `src/types/`, the wire contract in
+  `packages/contracts/src/agent-io.ts`
   and the workspace bootstrap in `src/workspace.ts` before implementing.
