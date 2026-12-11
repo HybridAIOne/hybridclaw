@@ -1,0 +1,10 @@
+{
+  "mutate": ["src/infra/ipc-output-validation.ts"],
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "node node_modules/vitest/vitest.mjs run --configLoader runner --project unit tests/ipc-output-validation.test.ts tests/ipc-file-write-context.test.ts tests/token-usage-snapshot.test.ts tests/tool-result-wire-metadata.test.ts"
+  },
+  "coverageAnalysis": "off",
+  "concurrency": 2,
+  "reporters": ["clear-text", "json"]
+}

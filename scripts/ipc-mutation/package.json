@@ -1,0 +1,9 @@
+{
+  "name": "hybridclaw-ipc-mutation-check",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@stryker-mutator/core": "10.1.1"
+  },
+  "version": "0.0.0"
+}
