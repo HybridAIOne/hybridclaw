@@ -1,10 +1,57 @@
-.frame {
-  display: block;
+.view {
   width: min(720px, 100%);
   margin-top: 8px;
+}
+
+.frame {
+  display: block;
+  width: 100%;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
+}
+
+/* Over the page, under a bar of the console's own that the view cannot draw. */
+.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+}
+
+.fullscreen .frame {
+  flex: 1;
+  min-height: 0;
+  border-radius: 0;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.84rem;
+}
+
+.barTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+
+.barClose {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 
 .bordered {

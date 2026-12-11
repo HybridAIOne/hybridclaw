@@ -16,6 +16,7 @@ const stops: Array<() => void> = [];
 
 afterEach(() => {
   for (const stop of stops.splice(0)) stop();
+  vi.unstubAllGlobals();
 });
 
 function host(overrides: Partial<McpAppHostOptions> = {}) {
@@ -33,10 +34,13 @@ function host(overrides: Partial<McpAppHostOptions> = {}) {
     request: vi.fn(async () => ({ content: [] })),
     onHeight: vi.fn(),
     onMessage: vi.fn(() => true),
+    onModelContext: vi.fn(),
+    onDisplayMode: vi.fn(),
     openLink: vi.fn(),
     ...overrides,
   };
-  stops.push(startMcpAppHost(options));
+  const handle = startMcpAppHost(options);
+  stops.push(handle.stop);
   const send = (data: unknown, source: unknown = view) => {
     window.dispatchEvent(
       new MessageEvent('message', { data, source: source as Window }),
@@ -54,7 +58,14 @@ function host(overrides: Partial<McpAppHostOptions> = {}) {
     );
     return posted.find((message) => (message as { id?: number }).id === id);
   };
-  return { posted, send, ask, options };
+  return { posted, send, ask, options, handle };
+}
+
+function userJustActed(active: boolean) {
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    userActivation: { isActive: active },
+  });
 }
 
 describe('MCP App view host', () => {
@@ -85,11 +96,15 @@ describe('MCP App view host', () => {
       result: {
         protocolVersion: '2026-01-26',
         hostInfo: { name: 'HybridClaw', version: '1.0.0' },
-        hostCapabilities: { serverTools: {}, serverResources: {} },
+        hostCapabilities: {
+          serverTools: {},
+          serverResources: {},
+          updateModelContext: { text: {}, structuredContent: {} },
+        },
         hostContext: {
           theme: 'dark',
           displayMode: 'inline',
-          availableDisplayModes: ['inline'],
+          availableDisplayModes: ['inline', 'fullscreen'],
           containerDimensions: { maxHeight: 800 },
           platform: 'web',
         },
@@ -287,18 +302,158 @@ describe('MCP App view host', () => {
     expect(vi.mocked(options.onHeight).mock.calls).toEqual([[313], [800]]);
   });
 
-  it('refuses what it does not support, and stays in the reply', async () => {
-    const unknown = host();
-    const modes = host();
+  it('refuses what it does not support', async () => {
+    const { ask } = host();
 
-    expect(await unknown.ask('ui/update-model-context', {})).toMatchObject({
+    expect(await ask('sampling/createMessage', {})).toMatchObject({
       error: { code: -32601 },
     });
+  });
+
+  it('keeps what the view reports for the model: text blocks joined, structured content, the latest only', async () => {
+    const { ask, options } = host();
+
     expect(
-      await modes.ask('ui/request-display-mode', { mode: 'fullscreen' }),
+      await ask('ui/update-model-context', {
+        content: [
+          { type: 'text', text: ' Selected: kettle ' },
+          { type: 'text', text: 'In cart: 2' },
+        ],
+        structuredContent: { selected: 42 },
+      }),
+    ).toMatchObject({ result: {} });
+    await ask('ui/update-model-context', {
+      content: { type: 'text', text: 'Selected: toaster' },
+      structuredContent: {},
+    });
+    await ask('ui/update-model-context', { content: [] });
+
+    expect(vi.mocked(options.onModelContext).mock.calls).toEqual([
+      [
+        {
+          text: 'Selected: kettle \nIn cart: 2',
+          structuredContent: { selected: 42 },
+        },
+      ],
+      [{ text: 'Selected: toaster' }],
+      [null],
+    ]);
+  });
+
+  it.each([
+    [
+      'an image',
+      {
+        content: [
+          { type: 'text', text: 'a' },
+          { type: 'image', data: 'x' },
+        ],
+      },
+      'Only text and structured content are supported',
+    ],
+    [
+      'structured content that is a list',
+      { structuredContent: [1] },
+      'Only text and structured content are supported',
+    ],
+    [
+      'more than fits',
+      {
+        content: [{ type: 'text', text: 'a'.repeat(7995) }],
+        structuredContent: { k: 1 },
+      },
+      'Context too large',
+    ],
+  ])(
+    'refuses a report with %s and keeps the earlier one',
+    async (_name, params, message) => {
+      const { ask, options } = host();
+
+      expect(await ask('ui/update-model-context', params)).toMatchObject({
+        error: { code: -32000, message },
+      });
+      expect(options.onModelContext).not.toHaveBeenCalled();
+    },
+  );
+
+  it('shows the view over the page only right after the user acted, and tells the view', async () => {
+    const { ask, send, posted, options } = host();
+    await ask('ui/initialize', {});
+    send({ jsonrpc: '2.0', method: 'ui/notifications/initialized' });
+    posted.length = 0;
+
+    userJustActed(false);
+    expect(
+      await ask('ui/request-display-mode', { mode: 'fullscreen' }),
+    ).toMatchObject({ result: { mode: 'inline' } });
+    expect(options.onDisplayMode).not.toHaveBeenCalled();
+
+    userJustActed(true);
+    expect(
+      await ask('ui/request-display-mode', { mode: 'fullscreen' }),
+    ).toMatchObject({ result: { mode: 'fullscreen' } });
+    expect(await ask('ui/request-display-mode', { mode: 'pip' })).toMatchObject(
+      {
+        result: { mode: 'fullscreen' },
+      },
+    );
+    // Not resized by the view while it fills the page.
+    send({
+      jsonrpc: '2.0',
+      method: 'ui/notifications/size-changed',
+      params: { height: 500 },
+    });
+    userJustActed(false);
+    expect(
+      await ask('ui/request-display-mode', { mode: 'inline' }),
     ).toMatchObject({
       result: { mode: 'inline' },
     });
+
+    expect(vi.mocked(options.onDisplayMode).mock.calls).toEqual([
+      ['fullscreen'],
+      ['inline'],
+    ]);
+    expect(options.onHeight).not.toHaveBeenCalled();
+    expect(
+      posted.filter((message) => (message as { method?: string }).method),
+    ).toEqual([
+      {
+        jsonrpc: '2.0',
+        method: 'ui/notifications/host-context-changed',
+        params: { displayMode: 'fullscreen' },
+      },
+      {
+        jsonrpc: '2.0',
+        method: 'ui/notifications/host-context-changed',
+        params: { displayMode: 'inline' },
+      },
+    ]);
+  });
+
+  it('tells the view when the user closes the full page view, and nothing before the view is ready', async () => {
+    const { ask, send, posted, handle, options } = host();
+    userJustActed(true);
+
+    handle.setDisplayMode('fullscreen');
+    expect(posted).toEqual([]);
+    await ask('ui/initialize', {});
+    send({ jsonrpc: '2.0', method: 'ui/notifications/initialized' });
+    posted.length = 0;
+    handle.setDisplayMode('inline');
+    handle.setDisplayMode('inline');
+
+    expect(posted).toEqual([
+      {
+        jsonrpc: '2.0',
+        method: 'ui/notifications/host-context-changed',
+        params: { displayMode: 'inline' },
+      },
+    ]);
+    expect(vi.mocked(options.onDisplayMode).mock.calls).toEqual([
+      ['fullscreen'],
+      ['inline'],
+    ]);
   });
 
   it('ignores messages that do not come from the view', () => {

@@ -12622,6 +12622,54 @@ describe('gateway HTTP server', () => {
     });
   });
 
+  test('passes what the open views report on with a turn that draws views, and refuses a malformed report', async () => {
+    const state = await importFreshHealth();
+    const context = [
+      {
+        server: 'shop',
+        tool: 'show_products',
+        resourceUri: 'ui://shop/products.html',
+        text: 'The user selected "Kettle 2L".',
+      },
+    ];
+    const chat = async (body: Record<string, unknown>) => {
+      const res = makeResponse();
+      state.handler(
+        makeRequest({
+          method: 'POST',
+          url: '/api/chat',
+          body: {
+            sessionId: 'session-view-state',
+            channelId: 'web',
+            userId: 'user-web',
+            content: 'Is this one in stock?',
+            ...body,
+          },
+        }) as never,
+        res as never,
+      );
+      await waitForResponse(res, (next) => next.writableEnded);
+      return res;
+    };
+
+    await chat({ mcpApps: true, mcpAppContext: context });
+    await chat({ mcpAppContext: context });
+    const refused = await chat({
+      mcpApps: true,
+      mcpAppContext: [{ ...context[0], resourceUri: 'https://shop.example' }],
+    });
+
+    expect(
+      state.handleGatewayMessage.mock.calls.map(
+        ([request]: [{ mcpAppContext?: unknown }]) => request.mcpAppContext,
+      ),
+    ).toEqual([context, undefined]);
+    expect(refused.statusCode).toBe(400);
+    expect(JSON.parse(refused.body)).toEqual({
+      error: 'Invalid `mcpAppContext`.',
+    });
+  });
+
   test('blocks shell secret set commands from /api/chat before the model sees them', async () => {
     const state = await importFreshHealth();
     const leakedValue = 'very-secret-password';

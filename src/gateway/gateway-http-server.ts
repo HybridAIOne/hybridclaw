@@ -20,6 +20,7 @@ import {
 import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { platformApprovalId } from '@hybridclaw/shared/connector-approval';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { parseMcpAppViewContexts } from '@hybridclaw/shared/mcp-apps';
 import {
   EML_MIME_TYPE,
   normalizeMimeType,
@@ -3493,6 +3494,12 @@ async function handleApiChat(
     });
     return;
   }
+  const mcpAppContext =
+    body.mcpApps === true ? parseMcpAppViewContexts(body.mcpAppContext) : [];
+  if (mcpAppContext === null) {
+    sendJson(res, 400, { error: 'Invalid `mcpAppContext`.' });
+    return;
+  }
 
   const content = approval
     ? approvalAnswerText(approval)
@@ -3578,6 +3585,7 @@ async function handleApiChat(
     ...(body.client === 'mobile' ? { client: body.client } : {}),
     ...(body.toolStatus === true ? { toolStatus: true } : {}),
     ...(body.mcpApps === true ? { mcpApps: true } : {}),
+    ...(mcpAppContext.length > 0 ? { mcpAppContext } : {}),
     ...(body.appNotice === true ? { appNotice: true } : {}),
   };
   if (!rejoin && approval && platformApprovalId(approval.approvalId)) {

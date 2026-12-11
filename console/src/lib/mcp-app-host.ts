@@ -6,7 +6,12 @@
  * count, and nothing it sends chooses the server or view a request is for.
  */
 import { errorMessage } from '@hybridclaw/shared/errors';
-import type { McpAppArtifact } from '@hybridclaw/shared/mcp-apps';
+import {
+  MCP_APP_CONTEXT_MAX_CHARS,
+  type McpAppArtifact,
+  type McpAppViewContext,
+  mcpAppContextSize,
+} from '@hybridclaw/shared/mcp-apps';
 import { isRecord } from '@hybridclaw/shared/primitive-values';
 
 const VIEW_PROTOCOL_VERSION = '2026-01-26';
@@ -18,6 +23,14 @@ const REQUEST_FAILED = -32000;
 const MAX_OPEN_REQUESTS = 4;
 const MESSAGE_INTERVAL_MS = 2000;
 const MAX_MESSAGE_CHARS = 4000;
+
+export type McpAppDisplayMode = 'inline' | 'fullscreen';
+
+/** What a view reports about its state for the model. */
+export type McpAppViewState = Pick<
+  McpAppViewContext,
+  'text' | 'structuredContent'
+>;
 
 export interface McpAppHostOptions {
   /** The frame's window; null while the frame is not in the page. */
@@ -43,7 +56,18 @@ export interface McpAppHostOptions {
    * taken.
    */
   onMessage: (text: string) => boolean;
+  /** What the view now reports for the model; null when it reports nothing. */
+  onModelContext: (state: McpAppViewState | null) => void;
+  /** The view is now shown over the page, or back in its reply. */
+  onDisplayMode: (mode: McpAppDisplayMode) => void;
   openLink: (url: string) => void;
+}
+
+export interface McpAppHostHandle {
+  /** Ends hosting. */
+  stop: () => void;
+  /** The user's own change of how the view is shown; the view is told. */
+  setDisplayMode: (mode: McpAppDisplayMode) => void;
 }
 
 class ViewRequestError extends Error {
@@ -68,24 +92,59 @@ function readHttpUrl(value: unknown): string | null {
 }
 
 // The spec's prose sends one content block, its SDK types a list of them.
-function readMessageText(content: unknown): string | null {
+function textBlocks(content: unknown): string[] {
   const blocks = Array.isArray(content) ? content : [content];
-  const texts = blocks.flatMap((block) =>
+  return blocks.flatMap((block) =>
     isRecord(block) && block.type === 'text' && typeof block.text === 'string'
       ? [block.text]
       : [],
   );
-  const text = texts.join('\n').trim();
+}
+
+function readMessageText(content: unknown): string | null {
+  const text = textBlocks(content).join('\n').trim();
   return text && text.length <= MAX_MESSAGE_CHARS ? text : null;
 }
 
-/** Starts hosting the view; the returned function ends it. */
-export function startMcpAppHost(options: McpAppHostOptions): () => void {
+// Text and structured content only: the model is not handed a view's images.
+function readViewState(
+  params: Record<string, unknown>,
+): McpAppViewState | null {
+  const { content, structuredContent } = params;
+  const blocks =
+    content === undefined ? [] : Array.isArray(content) ? content : [content];
+  const texts = textBlocks(blocks);
+  if (
+    texts.length !== blocks.length ||
+    (structuredContent !== undefined && !isRecord(structuredContent))
+  ) {
+    throw new ViewRequestError(
+      REQUEST_FAILED,
+      'Only text and structured content are supported',
+    );
+  }
+  const text = texts.join('\n').trim();
+  const state: McpAppViewState = {
+    ...(text ? { text } : {}),
+    ...(structuredContent && Object.keys(structuredContent).length > 0
+      ? { structuredContent }
+      : {}),
+  };
+  const size = mcpAppContextSize(state);
+  if (size > MCP_APP_CONTEXT_MAX_CHARS) {
+    throw new ViewRequestError(REQUEST_FAILED, 'Context too large');
+  }
+  return size > 0 ? state : null;
+}
+
+/** Starts hosting the view. */
+export function startMcpAppHost(options: McpAppHostOptions): McpAppHostHandle {
   let documentSent = false;
   let callSent = false;
   let stopped = false;
   let openRequests = 0;
   let lastMessageAt = Number.NEGATIVE_INFINITY;
+  let displayMode: McpAppDisplayMode = 'inline';
   const leaving = new AbortController();
 
   const post = (message: Record<string, unknown>): void => {
@@ -108,6 +167,19 @@ export function startMcpAppHost(options: McpAppHostOptions): () => void {
     }
   };
 
+  const setDisplayMode = (mode: McpAppDisplayMode): void => {
+    if (stopped || mode === displayMode) return;
+    displayMode = mode;
+    options.onDisplayMode(mode);
+    // The spec forbids sending the view anything before it reported ready.
+    if (callSent) {
+      post({
+        method: 'ui/notifications/host-context-changed',
+        params: { displayMode: mode },
+      });
+    }
+  };
+
   const answer = async (
     method: string,
     params: Record<string, unknown>,
@@ -123,11 +195,12 @@ export function startMcpAppHost(options: McpAppHostOptions): () => void {
             serverResources: {},
             logging: {},
             message: { text: {} },
+            updateModelContext: { text: {}, structuredContent: {} },
           },
           hostContext: {
             theme: options.theme(),
-            displayMode: 'inline',
-            availableDisplayModes: ['inline'],
+            displayMode,
+            availableDisplayModes: ['inline', 'fullscreen'],
             containerDimensions: { maxHeight: options.maxHeight },
             locale: navigator.language,
             timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -166,8 +239,19 @@ export function startMcpAppHost(options: McpAppHostOptions): () => void {
         lastMessageAt = performance.now();
         return {};
       }
+      case 'ui/update-model-context':
+        options.onModelContext(readViewState(params));
+        return {};
       case 'ui/request-display-mode':
-        return { mode: 'inline' };
+        // Over the page only on the user's own action: a view does not cover
+        // the chat by itself.
+        if (
+          params.mode === 'inline' ||
+          (params.mode === 'fullscreen' && navigator.userActivation?.isActive)
+        ) {
+          setDisplayMode(params.mode);
+        }
+        return { mode: displayMode };
       case 'ping':
         return {};
       default:
@@ -192,6 +276,7 @@ export function startMcpAppHost(options: McpAppHostOptions): () => void {
     }
     if (
       method === 'ui/notifications/size-changed' &&
+      displayMode === 'inline' &&
       typeof params.height === 'number' &&
       Number.isFinite(params.height)
     ) {
@@ -243,11 +328,14 @@ export function startMcpAppHost(options: McpAppHostOptions): () => void {
   };
 
   window.addEventListener('message', onMessage);
-  return () => {
-    window.removeEventListener('message', onMessage);
-    // The view is not told: its frame leaves the page before a message
-    // could reach it.
-    stopped = true;
-    leaving.abort();
+  return {
+    stop: () => {
+      window.removeEventListener('message', onMessage);
+      // The view is not told: its frame leaves the page before a message
+      // could reach it.
+      stopped = true;
+      leaving.abort();
+    },
+    setDisplayMode,
   };
 }

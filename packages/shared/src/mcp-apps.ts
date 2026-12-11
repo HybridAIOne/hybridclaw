@@ -106,6 +106,82 @@ export function parseMcpAppArtifact(value: unknown): McpAppArtifact | null {
   };
 }
 
+/**
+ * What a view reports about its state for the model
+ * (`ui/update-model-context`), with the app artifact's names for the view.
+ * A chat client sends the contexts of the views it shows with each turn.
+ */
+export interface McpAppViewContext {
+  server: string;
+  tool: string;
+  resourceUri: string;
+  text?: string;
+  structuredContent?: Record<string, unknown>;
+}
+
+// A view's script decides how much it reports; these bound what a turn adds
+// to the model's input (agent call, 2026-12-11, pending owner review).
+export const MCP_APP_CONTEXT_MAX_CHARS = 8000;
+export const MCP_APP_CONTEXT_MAX_VIEWS = 4;
+const MCP_APP_CONTEXT_MAX_NAME_CHARS = 200;
+const MCP_APP_CONTEXT_MAX_URI_CHARS = 2000;
+
+/** A context's size as the limit counts it: the text plus the object as JSON. */
+export function mcpAppContextSize(
+  context: Pick<McpAppViewContext, 'text' | 'structuredContent'>,
+): number {
+  return (
+    (context.text?.length ?? 0) +
+    (context.structuredContent
+      ? JSON.stringify(context.structuredContent).length
+      : 0)
+  );
+}
+
+function parseMcpAppViewContext(value: unknown): McpAppViewContext | null {
+  if (!isRecord(value)) return null;
+  const { server, tool, text, structuredContent } = value;
+  const resourceUri = readUiResourceUri(value.resourceUri);
+  const isName = (name: unknown): name is string =>
+    typeof name === 'string' &&
+    name.length > 0 &&
+    name.length <= MCP_APP_CONTEXT_MAX_NAME_CHARS;
+  if (!isName(server) || !isName(tool)) return null;
+  if (!resourceUri || resourceUri.length > MCP_APP_CONTEXT_MAX_URI_CHARS) {
+    return null;
+  }
+  if (text !== undefined && typeof text !== 'string') return null;
+  if (structuredContent !== undefined && !isRecord(structuredContent)) {
+    return null;
+  }
+  const context: McpAppViewContext = {
+    server,
+    tool,
+    resourceUri,
+    ...(text ? { text } : {}),
+    ...(structuredContent ? { structuredContent } : {}),
+  };
+  const size = mcpAppContextSize(context);
+  return size > 0 && size <= MCP_APP_CONTEXT_MAX_CHARS ? context : null;
+}
+
+/** The contexts a chat turn came with; `null` when the field is malformed. */
+export function parseMcpAppViewContexts(
+  value: unknown,
+): McpAppViewContext[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MCP_APP_CONTEXT_MAX_VIEWS) {
+    return null;
+  }
+  const contexts: McpAppViewContext[] = [];
+  for (const entry of value) {
+    const context = parseMcpAppViewContext(entry);
+    if (!context) return null;
+    contexts.push(context);
+  }
+  return contexts;
+}
+
 // A declared domain is copied into the policy only in this exact shape, so a
 // resource cannot add a directive, a keyword or a scheme source of its own.
 const CSP_DOMAIN = /^(https|wss):\/\/(\*\.)?[a-z0-9.-]+(:\d+)?$/i;

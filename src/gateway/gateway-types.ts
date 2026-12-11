@@ -14,6 +14,7 @@ import type { GatewayConsoleAuth } from '@hybridclaw/contracts/gateway-console-a
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
 import type { ToolCallLimits } from '@hybridclaw/contracts/tool-call-limits';
 import type { MessageEmailDraft } from '@hybridclaw/shared/email-draft';
+import type { McpAppViewContext } from '@hybridclaw/shared/mcp-apps';
 import type { BaseMessageOptions } from 'discord.js';
 import type { A2AEnvelope } from '../a2a/envelope.js';
 import type { A2AIncomingPairingRequest } from '../a2a/pairing.js';
@@ -316,6 +317,12 @@ export interface GatewayChatRequestBody {
    * is the same as for a client that has never heard of them.
    */
   mcpApps?: boolean;
+  /**
+   * What the views the client shows in this chat report about their state
+   * (`ui/update-model-context`). The agent reads it with this turn; it is not
+   * stored. Counts only with `mcpApps`.
+   */
+  mcpAppContext?: McpAppViewContext[];
 }
 
 export interface GatewayChatRequest
@@ -334,6 +341,7 @@ export interface GatewayChatRequest
   client?: GatewayChatRequestBody['client'];
   toolStatus?: GatewayChatRequestBody['toolStatus'];
   mcpApps?: GatewayChatRequestBody['mcpApps'];
+  mcpAppContext?: GatewayChatRequestBody['mcpAppContext'];
   sessionId: GatewayChatRequestBody['sessionId'];
   executionSessionId?: string;
   promptCacheKey?: string;

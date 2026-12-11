@@ -1344,11 +1344,32 @@ servers. Stdio servers are not told that views are shown, and get none.
   in the composer without sending it. The text is taken only into an empty
   composer with no file attached, at most 4000 characters, at most once in
   2 s, and the focus stays where it is; otherwise the view gets an error. A
-  view has at most 4 requests to its server open at once. Only the `inline`
-  display mode exists. `ui/update-model-context` and sampling are answered as
-  unsupported. `ui/resource-teardown` is not sent: a reply's view leaves the
-  page together with its frame, before a message could reach it. Its open
-  requests are given up instead.
+  view has at most 4 requests to its server open at once. Sampling
+  (`sampling/createMessage`) is answered as unsupported.
+  `ui/resource-teardown` is not sent: a reply's view leaves the page together
+  with its frame, before a message could reach it. Its open requests are
+  given up instead.
+- A view tells the agent its state with `ui/update-model-context`: text
+  blocks and `structuredContent`, together at most 8000 characters (the text
+  plus the object as JSON); anything else is refused and the earlier report
+  stays. Each report replaces the view's last one, and an empty one clears
+  it. The web chat keeps the report while the view is on screen and sends the
+  reports of the views it shows, at most the 4 latest, with every turn:
+  `/api/chat` takes them as `mcpAppContext`, a list of
+  `{server, tool, resourceUri, text?, structuredContent?}` whose names come
+  from the view's artifact, never from the view. The field counts only with
+  `mcpApps: true`; a malformed one is answered 400. The agent reads the
+  reports with that turn, marked as data from the tool's server and not as
+  instructions. They are not stored with the message, so history holds none
+  and the next turn carries the views' state as it is then.
+- Display modes are `inline` and `fullscreen`
+  (`ui/request-display-mode`). Fullscreen is the console's own overlay, not
+  the browser's: a bar of the console with the tool's name and a close
+  button, and the same frame below it, so the view keeps its state. A view
+  gets it only right after the user acted in the page or the view
+  (`navigator.userActivation`), and leaves it on request, by the close
+  button or by Escape. Each change is sent to the view as
+  `ui/notifications/host-context-changed`. Picture-in-picture is not offered.
 
 Provider tool caps are defined once in `container/src/tool-count-limit.ts`.
 A capped request whose tools would exceed the cap defers every MCP tool
