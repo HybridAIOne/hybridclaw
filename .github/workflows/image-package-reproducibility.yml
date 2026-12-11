@@ -1,0 +1,52 @@
+name: Image package reproducibility
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/image-package-reproducibility.yml
+
+permissions:
+  contents: read
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [gateway, agent]
+        build: [1, 2]
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - name: Build from an empty cache
+        env:
+          DOCKERFILE: ${{ matrix.image == 'agent' && 'container/Dockerfile' || 'Dockerfile' }}
+          SOURCE_DATE_EPOCH: '1704067200'
+        run: docker buildx build --platform linux/amd64 --no-cache --load -f "$DOCKERFILE" -t repro:local .
+      - name: Record installed Debian packages
+        run: |
+          docker run --rm --network none --entrypoint dpkg-query repro:local \
+            -W -f='${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n' |
+            LC_ALL=C sort > packages.tsv
+          test -s packages.tsv
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.image }}-${{ matrix.build }}
+          path: packages.tsv
+
+  compare:
+    needs: manifest
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [gateway, agent]
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: ${{ matrix.image }}-*
+      - name: Compare package versions and architectures
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: diff -u "$IMAGE-1/packages.tsv" "$IMAGE-2/packages.tsv"
