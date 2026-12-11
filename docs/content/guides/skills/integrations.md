@@ -1122,3 +1122,16 @@ a bank connector finds recurring payments.
 > `My flight from Munich to Lisbon was four hours late last month. Can I get money back?`
 >
 > `Is my electricity too expensive?`
+
+---
+
+## portfolio-analysis
+
+Compare a portfolio with a hypothetical purchase or sale. Supply current position
+values and cash in one currency. Aligned historical returns also let the skill
+estimate how much the portfolio would have lost in the worst 5% of those periods.
+The calculation runs locally and requires no brokerage credentials.
+
+> 🎯 **Try it yourself**
+>
+> `/portfolio-analysis I have EUR 200 in cash, EUR 500 in fund A and EUR 300 in fund B. How would buying another EUR 100 of A change my allocation?`

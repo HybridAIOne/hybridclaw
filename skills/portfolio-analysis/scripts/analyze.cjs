@@ -1,0 +1,139 @@
+const fs = require('node:fs');
+
+const usage =
+  'Usage: node skills/portfolio-analysis/scripts/analyze.cjs <portfolio.json | ->';
+
+function record(value, label) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`${label} must be a JSON object`);
+  }
+  return value;
+}
+
+function fields(value, allowed, label) {
+  for (const key of Object.keys(record(value, label))) {
+    if (!allowed.includes(key))
+      throw new Error(`Unknown field in ${label}: ${key}`);
+  }
+}
+
+function finite(value, label) {
+  if (!Number.isFinite(value))
+    throw new Error(`${label} must be a finite number`);
+  return value;
+}
+
+function assetName(name) {
+  if (typeof name !== 'string' || !name.trim() || name !== name.trim()) {
+    throw new Error(
+      'Provide a nonempty asset identifier without surrounding whitespace',
+    );
+  }
+  return name;
+}
+
+// Equal-weight empirical distribution. A fractional observation at the 5%
+// boundary contributes only its share of the tail to expected shortfall.
+function historicalRisk(positions, history) {
+  const losses = history
+    .map((row, i) => {
+      let loss = 0;
+      for (const [asset, value] of positions) {
+        if (value === 0) continue;
+        const change = finite(row[asset], `history[${i}].${asset}`);
+        if (change < -1)
+          throw new Error(`history[${i}].${asset} is below -100%`);
+        loss -= value * change;
+      }
+      return finite(loss, 'Scenario loss');
+    })
+    .sort((a, b) => b - a);
+  const whole = Math.floor(losses.length / 20);
+  const fraction = (losses.length % 20) / 20;
+  const tailSize = losses.length / 20;
+  const boundary = losses[whole];
+  let expectedShortfall = boundary * (fraction / tailSize);
+  for (let i = 0; i < whole; i++) expectedShortfall += losses[i] / tailSize;
+  return {
+    observations: losses.length,
+    var95: boundary,
+    expectedShortfall95: finite(expectedShortfall, 'Expected shortfall'),
+  };
+}
+
+function snapshot(positions, cash, history) {
+  const total = finite(
+    [...positions.values()].reduce((sum, value) => sum + value, cash),
+    'Portfolio total',
+  );
+  if (total <= 0)
+    throw new Error('Portfolio value including cash must be positive');
+  return {
+    total,
+    cash,
+    cashWeight: cash / total,
+    holdings: [...positions]
+      .map(([asset, value]) => ({ asset, value, weight: value / total }))
+      .sort((a, b) => b.value - a.value),
+    ...(history && { historicalLoss: historicalRisk(positions, history) }),
+  };
+}
+
+function analyze(input) {
+  fields(
+    input,
+    ['currency', 'cash', 'holdings', 'trade', 'history'],
+    'portfolio',
+  );
+  if (
+    typeof input.currency !== 'string' ||
+    !/^[A-Z]{3}$/.test(input.currency)
+  ) {
+    throw new Error('Provide one three-letter reporting currency');
+  }
+  const cash = finite(input.cash, 'cash');
+  if (cash < 0) throw new Error('Cash must be nonnegative');
+  const positions = new Map(Object.entries(record(input.holdings, 'holdings')));
+  for (const [asset, value] of positions) {
+    assetName(asset);
+    if (finite(value, asset) < 0)
+      throw new Error('Holdings must be nonnegative');
+  }
+  if (input.history !== undefined) {
+    if (!Array.isArray(input.history) || !input.history.length)
+      throw new Error('Provide at least one history row');
+    for (const row of input.history) record(row, 'history row');
+  }
+  const current = snapshot(positions, cash, input.history);
+  const result = { currency: input.currency, current };
+  if (input.trade !== undefined) {
+    fields(input.trade, ['asset', 'value'], 'trade');
+    const asset = assetName(input.trade.asset);
+    const change = finite(input.trade.value, 'trade.value');
+    const position = (positions.get(asset) ?? 0) + change;
+    if (change === 0 || position < 0 || change > cash) {
+      throw new Error(
+        'Trade must be nonzero and covered by available cash or holdings',
+      );
+    }
+    positions.set(asset, position);
+    result.proposed = snapshot(positions, cash - change, input.history);
+  }
+  return result;
+}
+
+try {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === '--help') {
+    console.log(usage);
+  } else {
+    if (args.length !== 1) throw new Error(usage);
+    const source = fs.readFileSync(args[0] === '-' ? 0 : args[0], 'utf8');
+    console.log(JSON.stringify(analyze(JSON.parse(source)), null, 2));
+  }
+} catch (error) {
+  console.error(
+    error instanceof SyntaxError ? 'Invalid portfolio JSON' : error.message,
+  );
+  process.exitCode = 1;
+}
