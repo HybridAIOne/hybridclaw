@@ -319,6 +319,50 @@ describe('Anthropic container provider', () => {
     expect((error as ProviderRequestError).status).toBe(status);
   });
 
+  test.each([
+    ['claude-opus-4-6', true],
+    ['claude-opus-4-8', true],
+    ['claude-sonnet-4-6', true],
+    ['claude-sonnet-5', true],
+    ['claude-sonnet-5-5', true],
+    ['claude-opus-5', true],
+    ['claude-opus-5-5', true],
+    ['claude-haiku-5-5', true],
+    ['claude-fable-5', true],
+    ['claude-fable-5-2', true],
+    ['claude-mythos-5-2', true],
+    ['anthropic/claude-opus-5-5', true],
+    ['claude-haiku-4-5', false],
+    ['claude-sonnet-4-5', false],
+    ['claude-opus-4-5', false],
+    ['claude-opus-50', false],
+  ])('%s gets adaptive thinking: %s', async (model, adaptive) => {
+    let body: Record<string, unknown> = {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        body = JSON.parse(String(init?.body || '{}'));
+        return new Response(
+          JSON.stringify({
+            id: 'msg_1',
+            model,
+            role: 'assistant',
+            stop_reason: 'end_turn',
+            usage: { input_tokens: 1, output_tokens: 1 },
+            content: [{ type: 'text', text: 'ok' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
+
+    await callAnthropicProvider({ ...baseArgs, model });
+
+    expect(body.thinking).toEqual(
+      adaptive ? { type: 'adaptive', display: 'summarized' } : undefined,
+    );
+  });
+
   test('keeps the message_start input and cache counts after message_delta', async () => {
     vi.stubGlobal(
       'fetch',

@@ -565,7 +565,13 @@ function buildRequestBody(
   }
 
   const model = stripAnthropicModelPrefix(args.model).toLowerCase();
-  if (/^claude-(?:sonnet-(?:4-6|5)|opus-4-(?:6|7|8))(?:$|-)/.test(model)) {
+  // Adaptive thinking: Opus 4.6–4.8, Sonnet 4.6, and the Claude 5 family.
+  // Haiku 4.5 and older take only a fixed thinking budget, so they get none.
+  if (
+    /^claude-(?:(?:opus|sonnet|fable|mythos)-5|haiku-5-5|sonnet-4-6|opus-4-[678])(?:$|-)/.test(
+      model,
+    )
+  ) {
     request.thinking = { type: 'adaptive', display: 'summarized' };
   }
 
