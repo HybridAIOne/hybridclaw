@@ -15,6 +15,24 @@ function run(input: unknown, args = ['-']) {
   });
 }
 
+test('reports weights within listed holdings when the cash balance is unknown', () => {
+  const holdings = { 'Fund A': 600, 'Fund B': 200 };
+  const result = run({ currency: 'EUR', holdings });
+  expect(result.status, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout).current).toEqual({
+    weightBasis: 'listed holdings',
+    total: 800,
+    holdings: [
+      { asset: 'Fund A', value: 600, weight: 0.75 },
+      { asset: 'Fund B', value: 200, weight: 0.25 },
+    ],
+  });
+  expect(
+    run({ currency: 'EUR', holdings, trade: { asset: 'Fund A', value: 50 } })
+      .status,
+  ).toBe(1);
+});
+
 test('reads the portfolio from a file and models a cash-funded purchase', () => {
   const file = path.join(temp(), 'portfolio.json');
   const input = JSON.stringify({
@@ -80,6 +98,7 @@ test.each([
   { holdings: { A: '500' } },
   { cash: 0, holdings: {} },
   { history: [] },
+  { cash: null },
   { trades: [{ asset: 'A', value: 1 }] },
 ])(
   'rejects unusable input without producing a partial report (%j)',

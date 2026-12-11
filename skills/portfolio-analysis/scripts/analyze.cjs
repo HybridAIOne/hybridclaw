@@ -63,15 +63,16 @@ function historicalRisk(positions, history) {
 
 function snapshot(positions, cash, history) {
   const total = finite(
-    [...positions.values()].reduce((sum, value) => sum + value, cash),
+    [...positions.values()].reduce((sum, value) => sum + value, cash ?? 0),
     'Portfolio total',
   );
   if (total <= 0)
     throw new Error('Portfolio value including cash must be positive');
   return {
     total,
-    cash,
-    cashWeight: cash / total,
+    ...(cash === undefined
+      ? { weightBasis: 'listed holdings' }
+      : { cash, cashWeight: cash / total }),
     holdings: [...positions]
       .map(([asset, value]) => ({ asset, value, weight: value / total }))
       .sort((a, b) => b.value - a.value),
@@ -91,8 +92,10 @@ function analyze(input) {
   ) {
     throw new Error('Provide one three-letter reporting currency');
   }
-  const cash = finite(input.cash, 'cash');
-  if (cash < 0) throw new Error('Cash must be nonnegative');
+  const cash =
+    input.cash === undefined ? undefined : finite(input.cash, 'cash');
+  if (cash !== undefined && cash < 0)
+    throw new Error('Cash must be nonnegative');
   const positions = new Map(Object.entries(record(input.holdings, 'holdings')));
   for (const [asset, value] of positions) {
     assetName(asset);
@@ -107,6 +110,8 @@ function analyze(input) {
   const current = snapshot(positions, cash, input.history);
   const result = { currency: input.currency, current };
   if (input.trade !== undefined) {
+    if (cash === undefined)
+      throw new Error('Provide the cash balance to model a trade');
     fields(input.trade, ['asset', 'value'], 'trade');
     const asset = assetName(input.trade.asset);
     const change = finite(input.trade.value, 'trade.value');

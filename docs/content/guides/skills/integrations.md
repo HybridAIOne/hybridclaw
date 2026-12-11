@@ -1127,11 +1127,14 @@ a bank connector finds recurring payments.
 
 ## portfolio-analysis
 
-Compare a portfolio with a hypothetical purchase or sale. Supply current position
-values and cash in one currency. Aligned historical returns also let the skill
+Analyze the investments you list in one currency. For ETFs, the skill uses public
+issuer or index sources to interpret market coverage and diversification. Supply
+cash when you want to model a purchase or sale. Aligned historical returns let it
 estimate how much the portfolio would have lost in the worst 5% of those periods.
 The calculation runs locally and requires no brokerage credentials.
 
 > 🎯 **Try it yourself**
+>
+> `/portfolio-analysis Analysiere zwei ETFs: EUR 900 in einem US-Large-Cap-ETF auf den S+P 500 und EUR 600 in einem ETF auf den EURO STOXX 50.`
 >
 > `/portfolio-analysis I have EUR 200 in cash, EUR 500 in fund A and EUR 300 in fund B. How would buying another EUR 100 of A change my allocation?`
