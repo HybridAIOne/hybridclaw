@@ -100,6 +100,11 @@ actual SKILL.md contents. The `next` call uses `read` directly when exposed, or
 `tool_catalog` when read is deferred; it is null if reading is unavailable.
 File access still passes through the normal read tool's policy and sandbox.
 
+The bundled `european-data` skill uses this path for TED tenders, GLEIF
+company and parent records, data.europa.eu dataset search, and Energy-Charts
+generation. With the HybridAI connector enabled, a request can discover the
+relevant hosted lookup and retrieve its schema through `tool_catalog`.
+
 ### Mini-skills
 
 For a copyable format, the DB example, and model-comparison guidance, see
@@ -147,6 +152,10 @@ report rules, and a prefilled handoff link in three short lines.
 - `metadata.hybridclaw.short_description`, `tags`, `related_skills`, and
   `install` feed operator-facing summaries, related-skill hints, and install
   helpers
+- On bundled skills, a tag such as `region:DE`, `region:AT` or `region:EU`
+  ties chat discovery to the corresponding public data switch on the linked
+  HybridAI account. The same region can cover several skills. Unlinked
+  installs use their own skill settings.
 - `requires.bins`, `requires.env`, `requires.node_modules`, and
   `requires.os` declare runtime prerequisites: executables on `PATH`,
   environment variables, bare Node module specifiers an agent-written script

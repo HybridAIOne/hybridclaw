@@ -35,6 +35,21 @@ vi.mock('../../api/client', () => ({
     fetchA2ADeliveryStatusMock(token, messageId),
 }));
 
+vi.mock('./mcp-app-view', () => ({
+  McpAppView: (props: {
+    artifact: ChatArtifact;
+    onMessage?: (text: string) => boolean;
+  }) => (
+    <button
+      type="button"
+      data-view={props.artifact.path}
+      onClick={() => props.onMessage?.('Book the 9 am train')}
+    >
+      view
+    </button>
+  ),
+}));
+
 vi.mock('../../lib/markdown', () => ({
   renderMarkdown: (content: string, options?: { highlight?: boolean }) =>
     renderMarkdownMock(content, options),
@@ -394,6 +409,41 @@ describe('MessageBlock artifacts', () => {
     const saved = clickSpy.mock.contexts[0] as HTMLAnchorElement;
     expect(saved.download).toBe('list.md');
     clickSpy.mockRestore();
+  });
+
+  it('draws an MCP App artifact as its view, never as a file to download', () => {
+    const onViewMessage = vi.fn(() => true);
+    render(
+      <MessageBlock
+        message={makeMessage([
+          {
+            path: '/workspace/mcp-apps/show-forecast-1a2b3c4d.json',
+            filename: 'show-forecast.json',
+            mimeType: 'application/vnd.hybridai.mcp-app+json',
+          },
+        ])}
+        token="test-token"
+        isStreaming={false}
+        onCopy={vi.fn()}
+        onEdit={vi.fn()}
+        onRegenerate={vi.fn()}
+        onApprovalAction={vi.fn()}
+        approvalBusy={false}
+        branchInfo={null}
+        onBranchNav={vi.fn()}
+        onViewMessage={onViewMessage}
+      />,
+    );
+
+    const view = screen.getByText('view');
+    fireEvent.click(view);
+
+    expect(view.dataset.view).toBe(
+      '/workspace/mcp-apps/show-forecast-1a2b3c4d.json',
+    );
+    expect(screen.queryByText('show-forecast.json')).toBeNull();
+    expect(fetchArtifactBlobMock).not.toHaveBeenCalled();
+    expect(onViewMessage).toHaveBeenCalledWith('Book the 9 am train');
   });
 
   it('renders artifact-only assistant turns without an empty text bubble', async () => {

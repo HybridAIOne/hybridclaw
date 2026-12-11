@@ -26,6 +26,8 @@ export interface McpToolDefinition {
    */
   deferLoading?: boolean;
   platformApproval?: boolean;
+  /** The MCP App view of this tool's result (`_meta.ui.resourceUri`). */
+  uiResourceUri?: string;
 }
 
 /**

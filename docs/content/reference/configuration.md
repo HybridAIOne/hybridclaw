@@ -283,7 +283,9 @@ saved revision history directly.
   requests under provider tool caps such as OpenAI's 128 definitions.
   In `full` mode, a tool whose server sets `_meta` `"hybridai/deferLoading":
   true` (HybridAI's catalog tools and rarely needed built-ins) still goes
-  behind `tool_catalog`. The other tools of a server load in the order it
+  behind `tool_catalog`. Its input schema is available on discovery and
+  stays out of the initial function definitions and catalog prompt.
+  The other tools of a server load in the order it
   lists them until their schemas in the request reach 32,000 characters
   (about 8K tokens); the tool that crosses it and every one after it go
   behind `tool_catalog` too. Deferred tools are named in the prompt with their

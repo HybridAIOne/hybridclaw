@@ -1,0 +1,18 @@
+.frame {
+  display: block;
+  width: min(720px, 100%);
+  margin-top: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+
+.bordered {
+  border: 1px solid var(--line);
+}
+
+.note {
+  margin-top: 8px;
+  font-size: 0.84rem;
+  color: var(--muted-foreground);
+}

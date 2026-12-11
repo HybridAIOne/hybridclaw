@@ -41,6 +41,22 @@ describe('collectSessionOutputs', () => {
       '/workspace/b.docx',
     ]);
   });
+
+  it("leaves out an MCP App's artifact: it is a view in its reply, not a file", () => {
+    const outputs = collectSessionOutputs([
+      message('m1', [
+        { path: '/workspace/a.pdf', filename: 'a.pdf' },
+        {
+          path: '/workspace/mcp-apps/show-forecast-1a2b3c4d.json',
+          filename: 'show-forecast.json',
+          mimeType: 'application/vnd.hybridai.mcp-app+json',
+        },
+      ]),
+    ]);
+    expect(outputs.map((artifact) => artifact.path)).toEqual([
+      '/workspace/a.pdf',
+    ]);
+  });
 });
 
 describe('SessionOutputs', () => {

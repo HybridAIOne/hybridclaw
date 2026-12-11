@@ -137,6 +137,36 @@ test('activating an agent keeps Discord and WhatsApp on the agent they answered 
   });
 });
 
+test('configuring an activated agent again keeps the edit and the default', async () => {
+  setupHome();
+
+  const { handleAgentPackageCommand } = await import(
+    '../src/cli/agent-command.ts'
+  );
+  const { getAgentById } = await import('../src/agents/agent-registry.ts');
+  const { getRuntimeConfig } = await import('../src/config/runtime-config.ts');
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+
+  for (const id of ['felix', 'sales']) {
+    await handleAgentPackageCommand([
+      'config',
+      JSON.stringify({ id, displayName: id }),
+      '--activate',
+    ]);
+  }
+  await handleAgentPackageCommand([
+    'config',
+    JSON.stringify({ id: 'felix', displayName: 'Felix Support' }),
+  ]);
+  expect(getRuntimeConfig().agents.defaultAgentId).toBe('sales');
+
+  // A later config change reloads the registry from `agents.list[]`.
+  await handleAgentPackageCommand(['activate', 'main']);
+
+  expect(getAgentById('felix')?.displayName).toBe('Felix Support');
+  expect(getRuntimeConfig().agents.defaultAgentId).toBe('main');
+});
+
 test('agent create registers an existing managed workspace', async () => {
   const homeDir = setupHome();
 

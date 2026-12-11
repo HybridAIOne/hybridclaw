@@ -37,6 +37,7 @@ export interface ConnectorDirectoryEntry {
   connected: boolean;
   /** Which account it is, when the platform says (a mailbox's address). */
   account: string | null;
+  publicDataRegion?: string;
 }
 
 function readAccount(value: unknown): string | null {
@@ -70,11 +71,14 @@ export function parseConnectorDirectory(
     const record = raw as Record<string, unknown>;
     const id = readString(record.id);
     if (!id) continue;
+    const region =
+      record.kind === 'tool' && readString(record.public_data_region);
     entries.push({
       id,
       kind: record.kind === 'tool' ? 'tool' : 'connector',
       connected: record.connected === true,
       account: readAccount(record.account),
+      ...(region ? { publicDataRegion: region } : {}),
     });
   }
   return entries;

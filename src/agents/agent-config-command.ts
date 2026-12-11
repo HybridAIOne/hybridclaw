@@ -13,7 +13,10 @@ import {
   getStoredAgentConfig,
   upsertRegisteredAgent,
 } from './agent-registry.js';
-import { activateAgentInRuntimeConfig } from './agent-runtime-config.js';
+import {
+  activateAgentInRuntimeConfig,
+  syncConfiguredAgentInRuntimeConfig,
+} from './agent-runtime-config.js';
 import {
   type AgentConfig,
   type AgentModelConfig,
@@ -566,6 +569,14 @@ export async function applyAgentConfigJson(
   const runtimeConfigChanged = options.activate
     ? activateAgentInRuntimeConfig(saved)
     : false;
+  // Without it the agent's `agents.list[]` entry, if any, would undo this
+  // edit at the next config reload.
+  if (!options.activate) {
+    syncConfiguredAgentInRuntimeConfig(saved.id, saved, {
+      route: `agent.config:${saved.id}`,
+      source: 'cli',
+    });
+  }
 
   return {
     agent: saved,

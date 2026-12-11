@@ -6,6 +6,7 @@
  * session-wide artifact index, so artifacts in unloaded history pages are
  * absent. The inline per-message artifact cards stay the primary surface.
  */
+import { MCP_APP_ARTIFACT_MIME_TYPE } from '@hybridclaw/shared/mcp-apps';
 import { useMemo, useState } from 'react';
 import type { ChatArtifact } from '../../api/chat-types';
 import { Files } from '../../components/icons';
@@ -29,6 +30,8 @@ export function collectSessionOutputs(
     const artifacts = messages[i].artifacts ?? [];
     for (let j = artifacts.length - 1; j >= 0; j--) {
       const artifact = artifacts[j];
+      // An MCP App's artifact is the view drawn in its reply, not a file.
+      if (artifact.mimeType === MCP_APP_ARTIFACT_MIME_TYPE) continue;
       if (!artifact.path || seen.has(artifact.path)) continue;
       seen.add(artifact.path);
       outputs.push(artifact as DownloadableArtifact);

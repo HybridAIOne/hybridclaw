@@ -265,6 +265,8 @@ export interface ContainerInput
   channelId: string;
   /** The app that sent the turn when it is not the browser chat. */
   client?: string;
+  /** The client draws MCP Apps: a tool call with a view adds its app artifact. */
+  mcpApps?: boolean;
   configuredDiscordChannels?: string[];
   activeMessageChannels?: string[];
   /** The email channel's From address for this agent; shown on send approvals. */

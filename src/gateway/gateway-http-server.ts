@@ -498,6 +498,12 @@ import {
 } from './interactive-escalation.js';
 import { handleLocalClassifierAdmin } from './local-classifier-admin.js';
 import {
+  handleMcpAppFrameRoute,
+  handleMcpAppRequestRoute,
+  MCP_APP_FRAME_PATH,
+  MCP_APP_REQUEST_PATH,
+} from './mcp-app-routes.js';
+import {
   consumeGatewayMediaUploadQuota,
   GATEWAY_MEDIA_UPLOAD_QUOTA_MAX_BYTES,
 } from './media-upload-quota.js';
@@ -3571,6 +3577,7 @@ async function handleApiChat(
       : {}),
     ...(body.client === 'mobile' ? { client: body.client } : {}),
     ...(body.toolStatus === true ? { toolStatus: true } : {}),
+    ...(body.mcpApps === true ? { mcpApps: true } : {}),
     ...(body.appNotice === true ? { appNotice: true } : {}),
   };
   if (!rejoin && approval && platformApprovalId(approval.approvalId)) {
@@ -10502,6 +10509,10 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         );
         return;
       }
+      if (pathname === MCP_APP_FRAME_PATH && method === 'GET') {
+        handleMcpAppFrameRoute(res, url);
+        return;
+      }
       if (pathname === '/api/artifact' && method === 'GET') {
         void handleApiArtifact(req, res, url).catch((err: unknown) => {
           if (res.writableEnded) return;
@@ -10680,6 +10691,10 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           );
           if (pathname === NOTES_PATH || pathname === NOTES_RUNTIME_PATH) {
             await handleNotesRoute(req, res, method, url);
+            return;
+          }
+          if (pathname === MCP_APP_REQUEST_PATH) {
+            await handleMcpAppRequestRoute(req, res);
             return;
           }
           if (pathname === SYSTEM_FILES_PATH) {

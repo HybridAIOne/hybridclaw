@@ -60,6 +60,8 @@ describe('HybridAI connectors MCP auto registration', () => {
         url: 'http://localhost:5000/api/v1/connectors/mcp',
         headers: {
           Authorization: 'Bearer hai-test-secret',
+          // The platform offers views only to a client that says it marks their requests.
+          'X-HybridAI-Views': 'marked',
         },
         enabled: true,
         toolBehavior: { platformApprovals: true, overrides: { web_search: 'read-only', dm__searchProducts: 'read-only', dm__getProductDetails: 'read-only', transit_routes: 'read-only' } },
@@ -106,6 +108,7 @@ describe('HybridAI connectors MCP auto registration', () => {
       url: 'https://staging.hybridai.one/api/v1/connectors/mcp',
       headers: {
         Authorization: 'Bearer hai-new-secret',
+        'X-HybridAI-Views': 'marked',
         'X-Trace': 'test',
       },
       enabled: true,
