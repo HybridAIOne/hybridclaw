@@ -4,6 +4,7 @@ description: DB trains / Bahn Zugverbindungen, Fahrplan, departure/arrival; publ
 mini: true
 metadata:
   hybridclaw:
+    tags: ["region:DE"]
     category: travel
 ---
 

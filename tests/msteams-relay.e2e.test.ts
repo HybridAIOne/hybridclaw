@@ -36,6 +36,7 @@ interface ConnectorCall {
   method: string;
   url: string;
   authorization: string;
+  activityType?: string;
   text?: string;
 }
 
@@ -95,11 +96,16 @@ function platform(
       refusedCalls.push(`${req.method} ${url}`);
       return json(res, 403, {});
     }
+    const activity = JSON.parse(body || '{}') as {
+      type?: string;
+      text?: string;
+    };
     connectorCalls.push({
       method: req.method ?? '',
       url,
       authorization: String(req.headers.authorization ?? ''),
-      text: (JSON.parse(body || '{}') as { text?: string }).text,
+      activityType: activity.type,
+      text: activity.text,
     });
     if (/\/attachments\//.test(url)) {
       // A file Teams serves only to the bot, fetched by the relay for the gateway.
@@ -289,17 +295,22 @@ describe.runIf(RUN)('Teams through a relay that owns the bot', () => {
       }
 
       expect(await relay(`${platformUrl}${RELAY_PATH}/`)).toBe(202);
+      // Teams can send the same text in a typing preview before the message.
+      const modelReplies = () =>
+        connectorCalls.filter(
+          (call) =>
+            call.method === 'POST' &&
+            call.activityType === 'message' &&
+            call.text?.includes('fake model'),
+        );
       await expect
-        .poll(
-          () => connectorCalls.find((call) => call.text?.includes('fake model')),
-          { timeout: TURN_TIMEOUT_MS, message: gatewayLog.slice(-4000) },
-        )
-        .toBeDefined();
+        .poll(modelReplies, {
+          timeout: TURN_TIMEOUT_MS,
+          message: gatewayLog.slice(-4000),
+        })
+        .toHaveLength(1);
 
-      const reply = connectorCalls.find((call) =>
-        call.text?.includes('fake model'),
-      );
-      expect(reply?.method).toBe('POST');
+      const [reply] = modelReplies();
       expect(reply?.url).toContain(
         `${RELAY_PATH}/v3/conversations/${CONVERSATION}/activities`,
       );
@@ -328,10 +339,7 @@ describe.runIf(RUN)('Teams through a relay that owns the bot', () => {
       // Once the turn is over, a later message for this chat uses the stored
       // reply address, which is still the relay.
       await expect
-        .poll(
-          () => connectorCalls.filter((call) => call.text?.includes('fake model')),
-          { timeout: TURN_TIMEOUT_MS },
-        )
+        .poll(modelReplies, { timeout: TURN_TIMEOUT_MS })
         .toHaveLength(2);
       const db = new Database(path.join(dataDir, 'data', 'hybridclaw.db'), {
         readonly: true,
