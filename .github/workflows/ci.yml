@@ -152,6 +152,11 @@ jobs:
       - name: TypeScript lint (container)
         run: npm --prefix container run lint
 
+      - name: MLX and Laya router offline tests
+        run: |
+          python3 -m unittest discover -s inference/mlx
+          python3 -m unittest discover -s plugins/laya-router/runtime
+
       - name: Synthetic conversation Gym tests (offline)
         run: node --test eval-harness/agent-gym/*.test.mjs
 
