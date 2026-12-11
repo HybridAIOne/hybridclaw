@@ -144,6 +144,11 @@ jobs:
       - name: Install Brevo plugin dependencies
         run: npm --prefix plugins/brevo-email ci --ignore-scripts --no-audit --fund=false
 
+      - name: Check for newly unused production exports
+        run: |
+          npm --prefix scripts/unused-exports ci --ignore-scripts --no-audit --fund=false
+          npm run check:unused-exports
+
       - name: Third-party notices up to date
         run: npm run notices:check
 

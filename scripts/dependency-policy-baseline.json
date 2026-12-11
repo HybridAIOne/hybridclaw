@@ -1,5 +1,6 @@
 {
   "lockfiles": {
+    "scripts/unused-exports/package-lock.json": "87fbe4060fb7a4b945f25d7b2310f4ed88922efcc2f69e55d290bdd8f1bcc878",
     "package-lock.json": "7cddc04a1b9e630b6b09ad61d187f2324ba3e42219195e12a11da7c6f335edaa",
     "npm-shrinkwrap.json": "7cddc04a1b9e630b6b09ad61d187f2324ba3e42219195e12a11da7c6f335edaa",
     "container/package-lock.json": "418b24676de95f55d42d5bf363592ed04ca272adead2e3f0ee9fe6baab8ea8e3",

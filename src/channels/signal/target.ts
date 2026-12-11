@@ -56,11 +56,3 @@ export function isSignalChannelId(value: string): boolean {
   if (!trimmed || !SIGNAL_PREFIX_RE.test(trimmed)) return false;
   return Boolean(parseSignalTarget(trimmed));
 }
-
-export function resolveSignalTargetChatType(
-  value: string,
-): 'direct' | 'group' | 'unknown' {
-  const parsed = parseSignalTarget(value);
-  if (!parsed) return 'unknown';
-  return parsed.kind === 'group' ? 'group' : 'direct';
-}
