@@ -67,3 +67,55 @@ test('failed durable consumption cannot grant replay or durable trust', () => {
   expect(fs.existsSync(path.join(dir, 'workspace.json'))).toBe(false);
   expect(fs.existsSync(`${file}.lock`)).toBe(false);
 });
+
+type Step = 'reply' | 'restart' | 'expire' | 'attempt';
+const steps: Step[] = ['reply', 'restart', 'expire', 'attempt'];
+
+// Shortest traces run first. The failing test name is the replay sequence.
+let frontier: Step[][] = [[]];
+const traces: Step[][] = [];
+for (let depth = 1; depth <= 3; depth++) {
+  frontier = frontier.flatMap(prefix => steps.map(step => [...prefix, step]));
+  traces.push(...frontier);
+}
+
+test.each(traces.map(steps => ({ name: steps.join(' → '), steps })))(
+  'one-time approval state after $name',
+  ({ steps }) => {
+    const dir = makeDir();
+    let runtime = worker(dir);
+    const request = runtime.evaluateToolCall(call);
+    if (!request.requestId || !request.expiresAtMs) throw new Error('Expected a pending approval');
+    const id = request.requestId;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(request.expiresAtMs - 1);
+    let state: 'pending' | 'granted' | 'closed' = 'pending';
+
+    // Both final attempts refer to the original action. Subsequent prompts
+    // are distinct requests and cannot revive its consumed approval.
+    for (const step of [...steps, 'attempt', 'attempt'] as const) {
+      switch (step) {
+        case 'reply': {
+          const reply = runtime.resolveApprovalResponse({ kind: 'approve', requestId: id, mode: 'once' });
+          expect(reply?.approvedRequestId).toBe(state === 'pending' ? id : undefined);
+          if (state === 'pending') state = 'granted';
+          break;
+        }
+        case 'restart':
+          runtime = worker(dir);
+          if (state === 'granted') state = 'closed';
+          break;
+        case 'expire':
+          clock.mockReturnValue(request.expiresAtMs);
+          if (state === 'pending') state = 'closed';
+          break;
+        case 'attempt':
+          expect(runtime.evaluateToolCall(call).decision).toBe(
+            state === 'granted' ? 'approved_once' : 'required',
+          );
+          if (state === 'granted') state = 'closed';
+          break;
+      }
+      expect(runtime.getPendingApprovals().some(pending => pending.id === id)).toBe(state === 'pending');
+    }
+  },
+);
