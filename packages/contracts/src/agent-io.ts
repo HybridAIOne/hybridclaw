@@ -16,6 +16,7 @@ import type { McpServerConfig } from './mcp-server-config.ts';
 import type { RuntimeProviderId } from './provider-ids.ts';
 import type { ReasoningEffort } from './reasoning-effort.ts';
 import {
+  absent,
   array,
   boolean,
   type Infer,
@@ -552,12 +553,12 @@ export type AgentErrorCode = Infer<typeof AgentErrorCodeSchema>;
  * Tool history and token usage carry their own validators in
  * packages/shared (they need Node); the gateway applies them on top.
  */
-export const ContainerOutputSchema = object({
+const replyFields = {
+  error: optional(string()),
   ...FileWriteGuardContextShape,
   ...FileWriteGuardReceiptShape,
   recovery: optional(RecoveryDispositionSchema),
   approvalReply: optional(ApprovalReplyInterpretationSchema),
-  status: literal('success', 'error'),
   result: nullable(string()),
   toolsUsed: array(string()),
   outputPresentation: optional(OutputPresentationMetadataSchema),
@@ -572,12 +573,18 @@ export const ContainerOutputSchema = object({
   steerNoteIds: optional(array(string())),
   pendingApproval: optional(PendingApprovalSchema),
   tokenUsage: optional(unchecked<TokenUsageStats>()),
-  error: optional(string()),
-  /** What kind of error, for clients that word it themselves. */
-  errorCode: optional(AgentErrorCodeSchema),
   effectiveUserPrompt: optional(string()),
   sideEffects: optional(
     object({ delegations: optional(array(DelegationSideEffectSchema)) }),
   ),
-});
+};
+
+export const ContainerOutputSchema = union(
+  object({ status: literal('success'), ...replyFields, errorCode: absent() }),
+  object({
+    status: literal('error'),
+    ...replyFields,
+    errorCode: optional(AgentErrorCodeSchema),
+  }),
+);
 export type ContainerOutput = Infer<typeof ContainerOutputSchema>;

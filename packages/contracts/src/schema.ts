@@ -82,6 +82,11 @@ export function optional<T>(inner: Schema<T>): OptionalSchema<T> {
   return { check: inner.check, optional: true };
 }
 
+/** A known field belonging exclusively to another variant of an open object. */
+export function absent(): OptionalSchema<never> {
+  return optional(schema<never>(() => false));
+}
+
 export function object<P extends Shape>(shape: P): ObjectSchema<P> {
   const fields = Object.entries(shape);
   return {

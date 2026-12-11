@@ -93,7 +93,9 @@ async function runTurns(outputs: ContainerOutput[]): Promise<ChatMessage[][]> {
   return requests;
 }
 
-function success(extra: Partial<ContainerOutput> = {}): ContainerOutput {
+function success(
+  extra: Partial<Extract<ContainerOutput, { status: 'success' }>> = {},
+): ContainerOutput {
   return {
     status: 'success',
     result: 'Done.',

@@ -37,7 +37,8 @@ test.each([
     ],
   },
   { ...valid, recovery: { kind: 'recovered' } },
-  { ...valid, errorCode: 'crashed' },
+  { ...valid, errorCode: 'busy' },
+  { ...valid, status: 'error', errorCode: 'crashed' },
   {
     ...valid,
     outputPresentation: {
@@ -57,6 +58,7 @@ test('accepts ordinary success, error, and delegation replies', () => {
       result: null,
       toolsUsed: [],
       error: 'Stopped',
+      errorCode: 'busy',
     }),
   ).toBe(true);
   expect(
