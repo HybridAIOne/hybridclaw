@@ -1,6 +1,7 @@
 /**
  * Only the RBAC-protected approval route can reach the draft adapter.
- * Tool calls, including from autonomous sessions, can queue failed validations.
+ * The model sees arithmetic only. Autonomous approvals also require the
+ * pinned shadow decision and a signed attestation over the exact preview.
  */
 import {
   fetchPublicHttps,
@@ -8,17 +9,26 @@ import {
   sendWebhookJson,
   WebhookHttpError,
 } from '@hybridaione/hybridclaw/plugin-sdk';
+import { evidenceContext } from './evidence.js';
 import { queueFailure, reviewPreview } from './exceptions.js';
-import { InvoiceError, invoiceSchema, validId } from './invoice.js';
+import {
+  arithmeticSchema,
+  InvoiceError,
+  previewAmounts,
+  validId,
+} from './invoice.js';
 import { executeOnce } from './ledger.js';
+import { registerMonitor } from './monitor.js';
+import { submission } from './release.js';
 import { registerReviewRoutes } from './review-routes.js';
+import { readPolicyFile } from './rules.js';
 
 const id = 'enterprise-transactions';
 
 function serviceToken(api, { tenantId, origin }) {
   try {
     const service = JSON.parse(
-      api.getCredential('ENTERPRISE_TRANSACTIONS_SERVICE'),
+      api.getCredential('TOOL_ONLY__ENTERPRISE_TRANSACTIONS__SERVICE'),
     );
     if (
       service?.tenantId === tenantId &&
@@ -76,28 +86,33 @@ async function readBody(req) {
   });
 }
 
-async function approve(api, body) {
+async function approve(api, body, context) {
   if (api.pluginConfig.writesEnabled !== true)
     throw new WebhookHttpError(403, 'Draft writes disabled.');
-  const preview = reviewPreview(api.pluginConfig, body.invoice);
+  const preview = reviewPreview(context, body.invoice);
   if (
-    Object.keys(body).length !== 2 ||
+    Object.keys(body).length !== (Object.hasOwn(body, 'run') ? 3 : 2) ||
     body.approvalDigest !== preview.approvalDigest
   ) {
-    queueFailure(
-      api.pluginConfig,
-      'approval_mismatch',
-      preview.invoice,
-      preview.rules,
-    );
+    queueFailure(context, 'approval_mismatch', preview.invoice, preview.rules);
     throw new WebhookHttpError(
       409,
       'Review the exact invoice and destination before approval.',
     );
   }
+  const run = submission(context, preview, body.run, () =>
+    // Bounded parsing on the gateway (2026-12-13 implementation limit).
+    readPolicyFile('enterprise-shadow-decision.json', 8 * 1024 * 1024),
+  );
+  if (!run) {
+    queueFailure(context, 'release_denied', preview.invoice, preview.rules);
+    throw new WebhookHttpError(403, 'Submission lacks valid release evidence.');
+  }
   const token = serviceToken(api, preview);
-  return executeOnce(api.pluginConfig, preview, () =>
-    createDraft(preview, token),
+  return executeOnce(
+    { ...context, run, approvalDigest: preview.approvalDigest },
+    preview,
+    () => createDraft(preview, token),
   );
 }
 
@@ -108,27 +123,35 @@ export default {
     api.registerTool({
       name: 'enterprise_invoice_preview',
       description:
-        'Validate draft invoice fields and compute line totals. Preview only. An administrator must compare the source and approve separately.',
-      parameters: invoiceSchema,
-      handler: (raw) => reviewPreview(api.pluginConfig, raw).invoice,
+        'Check arithmetic on non-sensitive quantities and prices only. Keep invoice details in the admin client.',
+      parameters: arithmeticSchema,
+      handler: previewAmounts,
     });
 
+    registerMonitor(api);
     registerReviewRoutes(api, id, readBody);
     for (const [action, handle] of Object.entries({
-      preview: (body) => reviewPreview(api.pluginConfig, body),
-      approve: (body) => approve(api, body),
+      preview: (body, context) => reviewPreview(context, body),
+      approve: (body, context) => approve(api, body, context),
     })) {
       api.registerAdminRoute({
         method: 'POST',
         path: `/api/admin/${id}/${action}`,
         rbacAction: 'admin.enterprise-transactions.approve',
-        async handler({ req, res }) {
+        async handler({ req, res, actorSha256 }) {
+          res.setHeader('Cache-Control', 'no-store');
           try {
+            if (!actorSha256)
+              throw new WebhookHttpError(
+                403,
+                'An authenticated operator is required.',
+              );
+            const context = evidenceContext(api, actorSha256);
             const body = await readBody(req).catch((error) => {
-              queueFailure(api.pluginConfig, 'invalid_request');
+              queueFailure(context, 'invalid_request');
               throw error;
             });
-            const result = await handle(body);
+            const result = await handle(body, context);
             sendWebhookJson(
               res,
               result.state && result.state !== 'confirmed' ? 409 : 200,

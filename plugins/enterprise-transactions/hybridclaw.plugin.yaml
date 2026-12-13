@@ -7,7 +7,11 @@ entrypoint: src/index.js
 requires:
   node: '>=22.23.4 <23'
 credentials:
-  - ENTERPRISE_TRANSACTIONS_SERVICE
+  - TOOL_ONLY__ENTERPRISE_TRANSACTIONS__SERVICE
+  - TOOL_ONLY__ENTERPRISE_TRANSACTIONS__EVIDENCE
+cliCommands:
+  - name: transaction-evidence
+    description: Read verified invoice case history and metrics offline.
 configSchema:
   type: object
   additionalProperties: false
@@ -26,3 +30,31 @@ configSchema:
     rulesSha256:
       type: string
       description: Lowercase SHA-256 of the reviewed enterprise-invoice-rules.json file.
+    submissionMode:
+      type: string
+      enum: [manual, autonomous]
+    responder:
+      type: string
+    traceDays:
+      type: integer
+      minimum: 1
+    metricDays:
+      type: integer
+      minimum: 1
+    thresholds:
+      type: object
+      additionalProperties: false
+      properties:
+        exceptionRate: {type: number}
+        overrideRate: {type: number}
+        autonomousSuccessRate: {type: number}
+        costMicrosUsd: {type: integer}
+    release:
+      type: object
+      additionalProperties: false
+      properties:
+        profileSha256: {type: string}
+        decisionSha256: {type: string}
+        runnerPublicKey: {type: string}
+        maxAgeMs: {type: integer}
+        expiresAt: {type: integer}

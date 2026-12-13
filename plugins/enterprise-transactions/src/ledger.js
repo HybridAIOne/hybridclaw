@@ -1,9 +1,12 @@
 /**
  * The unique, committed claim precedes I/O. There is deliberately no lease
  * or takeover. The review case commits with its claim and remains open
- * across a crash, including after a remote commit.
+ * across a crash, including after a remote commit. Claim and receipt
+ * transitions must each commit with their authenticated trace.
  */
+import { hash } from 'node:crypto';
 import { WebhookHttpError } from '@hybridaione/hybridclaw/plugin-sdk';
+import { finishEvidence } from './evidence.js';
 import { openLedger, recordCase } from './exceptions.js';
 
 export async function executeOnce(config, preview, send) {
@@ -59,13 +62,19 @@ export async function executeOnce(config, preview, send) {
     }
     const state = draftId ? 'confirmed' : 'uncertain';
     db.exec('BEGIN IMMEDIATE');
+    const completedAt = Date.now();
     const result = db
       .prepare(`
       UPDATE invoice_writes SET state = ?, draft_id = ?, updated_at = ?
       WHERE idempotency_key = ? AND state = 'claimed'
     `)
-      .run(state, draftId, Date.now(), idempotencyKey);
+      .run(state, draftId, completedAt, idempotencyKey);
     if (!result.changes) throw new Error('Claim unavailable.');
+    finishEvidence(db, config, caseId, state, {
+      completedAt,
+      dispatchState: state,
+      receiptSha256: draftId ? hash('sha256', draftId) : null,
+    });
     if (draftId)
       db.prepare(
         "UPDATE invoice_reviews SET state='confirmed' WHERE case_id=? AND state='open'",

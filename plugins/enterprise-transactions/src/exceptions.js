@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR, WebhookHttpError } from '@hybridaione/hybridclaw/plugin-sdk';
+import { beginEvidence, evidenceSchema } from './evidence.js';
 import {
   digest,
   InvoiceError,
@@ -18,6 +19,7 @@ import {
 import { evaluateRules, termDays } from './rules.js';
 
 const reasons = {
+  release_denied: 'Verify the runner attestation, release pins and coverage.',
   invalid_request: 'Check the request format.',
   invalid_invoice: 'Verify the invoice fields and totals against the source.',
   rules_unavailable: 'Check the installed rules and configured digest.',
@@ -31,10 +33,12 @@ const reasons = {
     'Reconcile with the draft service before closing. Do not retry.',
 };
 
-export function openLedger() {
+export function openLedger(readOnly = false) {
   const db = new DatabaseSync(
     path.join(DATA_DIR, 'enterprise-transactions.sqlite'),
+    { readOnly },
   );
+  if (readOnly) return db;
   try {
     db.exec(`
       -- Plugin default (2026-12-13): bound lock contention to 3s. No background retries.
@@ -49,6 +53,7 @@ export function openLedger() {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS invoice_queue ON invoice_reviews(tenant_id,state,case_id);
     `);
+    evidenceSchema(db);
     return db;
   } catch (error) {
     db.close();
@@ -74,13 +79,8 @@ export function summary(invoice) {
   };
 }
 
-export function recordCase(
-  db,
-  { tenantId, reviewOwner },
-  code,
-  invoice,
-  rules,
-) {
+export function recordCase(db, context, code, invoice, rules) {
+  const { tenantId, reviewOwner } = context;
   if (!validId(tenantId) || !validId(reviewOwner))
     throw new InvoiceError('Configure tenant and review owner.');
   const key = validId(invoice?.sourceDocumentId)
@@ -93,21 +93,28 @@ export function recordCase(
     code === 'invalid_request' ? randomUUID() : invoice,
     rules?.sha256,
   ]);
-  db.prepare(`
+  const created = Date.now();
+  const result = db
+    .prepare(`
     INSERT INTO invoice_reviews
       (case_id,tenant_id,idempotency_key,code,owner,created_at,rule_revision,rule_sha256,proposed)
     VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(case_id) DO NOTHING
-  `).run(
-    id,
-    tenantId,
-    key,
-    code,
-    reviewOwner,
-    Date.now(),
-    rules?.revision ?? null,
-    rules?.sha256 ?? null,
-    JSON.stringify(summary(invoice)),
-  );
+  `)
+    .run(
+      id,
+      tenantId,
+      key,
+      code,
+      reviewOwner,
+      created,
+      rules?.revision ?? null,
+      rules?.sha256 ?? null,
+      JSON.stringify(summary(invoice)),
+    );
+  if (!result.changes && code === 'write_unconfirmed')
+    throw new Error('Missing claim for existing case.');
+  if (result.changes)
+    beginEvidence(db, context, id, created, code, invoice, rules, key);
   return id;
 }
 
@@ -115,9 +122,11 @@ export function queueFailure(config, code, invoice, rules) {
   let db;
   try {
     db = openLedger();
+    db.exec('BEGIN IMMEDIATE');
     recordCase(db, config, code, invoice, rules);
+    db.exec('COMMIT');
   } catch {
-    // A tool caller must never receive local database errors.
+    // An admin caller must never receive local database errors.
     throw new WebhookHttpError(503, 'Review queue unavailable.');
   } finally {
     db?.close();

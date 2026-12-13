@@ -2,6 +2,7 @@
  * Gateway side of plugin admin routes: resolves the RBAC action for, and
  * dispatches, `/api/admin/<pluginId>/...` requests that no core route owns.
  *
+ * Only the authenticated operator digest is forwarded for actor attribution.
  * Both functions read the same loaded-plugin table, so the action the HTTP
  * auth gate enforces is the one the dispatched handler was registered with;
  * an unregistered path stays unmapped and is denied to scoped callers.
@@ -46,6 +47,7 @@ export async function handleGatewayPluginAdminRoute(
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
+  actorSha256?: string | null,
 ): Promise<boolean> {
   const match = matchLoadedPluginAdminRoute(req.method || 'GET', url.pathname);
   if (!match) return false;
@@ -59,7 +61,7 @@ export async function handleGatewayPluginAdminRoute(
   }
   const { entry, params } = match;
   try {
-    await entry.route.handler({ req, res, url, params });
+    await entry.route.handler({ req, res, url, params, actorSha256 });
   } catch (error) {
     if (!(error instanceof WebhookHttpError)) throw error;
     sendJson(res, error.statusCode, { error: error.message });

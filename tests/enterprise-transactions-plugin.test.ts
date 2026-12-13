@@ -1,7 +1,7 @@
 import { hash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { PluginAdminRouteRegistry } from '../src/plugins/plugin-admin-routes.js';
@@ -13,6 +13,11 @@ import type {
 import { isAdminActionAllowed } from '../src/security/admin-rbac.js';
 import { fetchPublicHttps } from '../src/security/public-https-fetch.js';
 import { stableStringify } from '../src/utils/stable-json.js';
+import {
+  actorSha256,
+  credentialFor,
+  evidencePolicy,
+} from './helpers/enterprise-evidence.js';
 import { useTempDir } from './test-utils.js';
 
 const temp = useTempDir();
@@ -74,9 +79,12 @@ beforeEach(() => {
 function load(config: Record<string, unknown> = {}, secret = credential) {
   const routes = new PluginAdminRouteRegistry();
   const tools: PluginToolDefinition[] = [];
-  const getCredential = vi.fn(() => secret);
+  const getCredential = vi.fn((key: string) => credentialFor(key, secret));
   plugin.register({
+    registerService: vi.fn(),
+    registerCliCommand: vi.fn(),
     pluginConfig: {
+      ...evidencePolicy,
       ...destination,
       writesEnabled: true,
       reviewOwner: owner,
@@ -110,6 +118,7 @@ function load(config: Record<string, unknown> = {}, secret = credential) {
       req,
       res,
       url,
+      actorSha256,
       params: match.params,
     } as unknown as Parameters<PluginAdminRouteDefinition['handler']>[0]);
     return {
@@ -134,7 +143,15 @@ test('only an admin approval route may submit a write', async () => {
   expect(tools.map((tool) => tool.name)).toEqual([
     'enterprise_invoice_preview',
   ]);
-  const preview = tools[0].handler(invoice, {} as never);
+  const preview = tools[0].handler(
+    {
+      lines: [{ quantity: line.quantity, unitPriceMinor: line.unitPriceMinor }],
+      totalMinor: invoice.totalMinor,
+    },
+    {} as never,
+  );
+  expect(() => tools[0].handler(invoice, {} as never)).toThrow();
+  expect(getCredential).not.toHaveBeenCalled();
   expect(preview).toMatchObject({ lines: [{ lineTotalMinor: 1000 }] });
   expect(() =>
     tools[0].handler({ ...invoice, approve: true }, {} as never),
@@ -175,7 +192,9 @@ test('only an admin approval route may submit a write', async () => {
     }),
   ).rejects.toMatchObject({ statusCode: 409 });
   expect(host.post).not.toHaveBeenCalled();
-  expect(getCredential).not.toHaveBeenCalled();
+  expect(getCredential).not.toHaveBeenCalledWith(
+    'TOOL_ONLY__ENTERPRISE_TRANSACTIONS__SERVICE',
+  );
 });
 
 test.each([
@@ -394,7 +413,7 @@ test('failed receipt persistence leaves a blocking claim after reopening', async
   expect(host.post).toHaveBeenCalledOnce();
 });
 
-test('invalid invoices share one protected case across tool, preview, approval and reopen', async () => {
+test('invalid invoices share one protected case across preview, approval and reopen', async () => {
   const api = load();
   const raw = { ...invoice, totalMinor: 999, privateNote: 'sensitive detail' };
   expect(() => api.tools[0].handler(raw, {} as never)).toThrow();
@@ -579,9 +598,9 @@ test('a failed case insert rolls back the claim before any adapter call', async 
       api.post('approve', await api.reviewed()),
     ).rejects.toMatchObject({ statusCode: 503 });
     expect(host.post).not.toHaveBeenCalled();
-    expect(() => api.tools[0].handler({}, {} as never)).toThrow(
-      expect.objectContaining({ statusCode: 503 }),
-    );
+    await expect(api.post('preview', {})).rejects.toMatchObject({
+      statusCode: 503,
+    });
     db.exec('DROP TRIGGER fail');
     expect((await api.post('approve', await api.reviewed())).body.state).toBe(
       'confirmed',

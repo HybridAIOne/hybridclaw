@@ -479,6 +479,8 @@ export interface PluginCliCommandDefinition {
 }
 
 export interface PluginAdminRouteContext {
+  /** Stable gateway operator digest for audit. Shared local sessions share an ID. */
+  actorSha256?: string | null;
   req: IncomingMessage;
   res: ServerResponse;
   url: URL;

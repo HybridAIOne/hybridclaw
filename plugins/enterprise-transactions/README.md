@@ -2,9 +2,10 @@
 
 This optional gateway plugin supports a single operation against an operator-run
 adapter. It creates a draft. It cannot issue, send, finalize or pay an invoice.
-The model tool `enterprise_invoice_preview` validates fields and computes line
-totals locally. Failed checks create private review cases. The tool has no
-access to service credentials or remote writes.
+The model tool `enterprise_invoice_preview` checks arithmetic on
+`{lines: [{quantity, unitPriceMinor}], totalMinor}`. It accepts no document
+IDs, customer details or line descriptions. Use the admin client for complete
+invoice validation and the review queue.
 
 ## Install from a trusted checkout
 
@@ -21,7 +22,10 @@ Before preview or approval, [deploy the pinned rule table and assign a
 review owner](REVIEW.md). The same guide covers exception handling,
 reconciliation and export of reviewed regression cases.
 
-Set the gateway secret `ENTERPRISE_TRANSACTIONS_SERVICE` in the admin credential
+[Set up the evidence key, retention, responder and submission mode](OPERATIONS.md)
+before processing invoices.
+
+Set the gateway secret `TOOL_ONLY__ENTERPRISE_TRANSACTIONS__SERVICE` in the admin credential
 store. Its value is a JSON object with `tenantId`, `origin` and `token`. Use a
 draft-only bearer token for one tenant. The first two values must exactly match
 the plugin config. Use a canonical public HTTPS origin without a trailing slash,
@@ -47,12 +51,13 @@ no separate second signer or proof of human presence.
    `/api/admin/enterprise-transactions/preview`. Compare every field, line total,
    tenant and origin in the response with the source record. Verify the customer
    belongs to the tenant and the source ID is the original business identifier.
-2. To approve, POST an object containing exactly `invoice` (the original input
+2. To approve in manual mode, POST an object containing exactly `invoice` (the original input
    below, without derived fields) and `approvalDigest` (from that preview) to
    `/api/admin/enterprise-transactions/approve`. The digest binds the reviewed
    data, destination, rule revision and file hash. The admin permission
    authorizes the operation.
-   Withhold this request to reject a proposal.
+   Withhold this request to reject a proposal. Autonomous mode requires an
+   additional [signed run and pinned release](OPERATIONS.md#admit-an-autonomous-submission).
 
 ```json
 {
