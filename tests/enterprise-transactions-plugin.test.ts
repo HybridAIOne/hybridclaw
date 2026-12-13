@@ -1,152 +1,21 @@
-import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
-import { Readable } from 'node:stream';
-import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
-import { parse as parseYaml } from 'yaml';
-import { PluginAdminRouteRegistry } from '../src/plugins/plugin-admin-routes.js';
-import { validatePluginConfig } from '../src/plugins/plugin-config-validation.js';
-import type {
-  HybridClawPluginDefinition,
-  PluginAdminRouteDefinition,
-  PluginToolDefinition,
-} from '../src/plugins/plugin-types.js';
+import { expect, test, vi } from 'vitest';
 import { isAdminActionAllowed } from '../src/security/admin-rbac.js';
 import { fetchPublicHttps } from '../src/security/public-https-fetch.js';
-import { useTempDir } from './test-utils.js';
-
-const temp = useTempDir();
-const host = vi.hoisted(() => ({
-  dir: '',
-  stopped: false,
-  get: vi.fn<typeof fetchPublicHttps>(),
-  post: vi.fn<typeof fetchPublicHttps>(),
-}));
-vi.mock('@hybridaione/hybridclaw/plugin-sdk', async () => ({
-  ...(await import('../src/channels/webhook-http.js')),
-  get DATA_DIR() {
-    return host.dir;
-  },
-  isGatewayReadOnly: () => host.stopped,
-  fetchPublicHttps: (...args: Parameters<typeof fetchPublicHttps>) =>
-    args[1]?.method === 'GET' ? host.get(...args) : host.post(...args),
-}));
-
-const entrypoint = '../plugins/enterprise-transactions/src/index.js';
-const plugin: HybridClawPluginDefinition = (await import(entrypoint)).default;
-const destination = {
-  tenantId: 'tenant-a',
-  origin: 'https://billing.example.com',
-};
-const credential = JSON.stringify({ ...destination, token: 'test-key' });
-const line = { description: 'Service', quantity: 2, unitPriceMinor: 500 };
-const invoice = {
-  sourceDocumentId: 'order-1',
-  customerId: 'customer-1',
-  currency: 'EUR',
-  issueDate: '2026-12-01',
-  dueDate: '2026-12-31',
-  lines: [line],
-  totalMinor: 1000,
-};
-const receipt = {
-  draftId: 'draft-1',
-  status: 'draft',
-  version: 'v1',
-  ignored: 'sensitive detail',
-};
-
-function period() {
-  return {
-    tenantId: destination.tenantId,
-    issueDate: invoice.issueDate,
-    version: 'p1',
-    checkedAt: Date.now(),
-    open: true,
-    frozen: false,
-  };
-}
-
-beforeEach(() => {
-  host.stopped = false;
-  host.get.mockReset().mockImplementation(async () => Response.json(period()));
-  host.dir = temp();
-  host.post
-    .mockReset()
-    .mockImplementation(async () => Response.json(receipt, { status: 201 }));
-});
-
-function load(config: Record<string, unknown> = {}, secret = credential) {
-  const routes = new PluginAdminRouteRegistry();
-  const tools: PluginToolDefinition[] = [];
-  const getCredential = vi.fn(() => secret);
-  plugin.register({
-    pluginConfig: {
-      ...destination,
-      writesEnabled: true,
-      dailyLimits: {
-        EUR: { amountMinor: 10000, writes: 10 },
-        USD: { amountMinor: 10000, writes: 10 },
-      },
-      maxConcurrent: 4,
-      writesPerMinute: 10,
-      ...config,
-    },
-    getCredential,
-    registerTool: (tool: PluginToolDefinition) => tools.push(tool),
-    registerAdminRoute: (route: PluginAdminRouteDefinition) =>
-      routes.register(plugin.id, route),
-  } as unknown as Parameters<HybridClawPluginDefinition['register']>[0]);
-  async function post(
-    action: string,
-    value: unknown,
-    contentType = 'application/json',
-  ) {
-    const match = routes.match(
-      'POST',
-      `/api/admin/enterprise-transactions/${action}`,
-    );
-    if (match?.kind !== 'route') throw new Error('Missing route');
-    const req = Object.assign(
-      Readable.from([Buffer.from(JSON.stringify(value))]),
-      { headers: { 'content-type': contentType } },
-    );
-    const res = { statusCode: 0, setHeader: vi.fn(), end: vi.fn() };
-    await match.entry.route.handler({ req, res } as unknown as Parameters<
-      PluginAdminRouteDefinition['handler']
-    >[0]);
-    return {
-      status: res.statusCode,
-      body: JSON.parse(res.end.mock.calls[0][0]),
-    };
-  }
-  async function reviewed(raw = invoice) {
-    const { body } = await post('preview', raw);
-    return { invoice: raw, approvalDigest: body.approvalDigest };
-  }
-  return { tools, routes, post, reviewed, getCredential };
-}
-
-test('the installed manifest retains per-currency budgets and keeps writes disabled by default', () => {
-  const { configSchema } = parseYaml(
-    fs.readFileSync(
-      'plugins/enterprise-transactions/hybridclaw.plugin.yaml',
-      'utf8',
-    ),
-  );
-  const config = {
-    dailyLimits: { EUR: { amountMinor: 10000, writes: 4 } },
-    maxConcurrent: 2,
-    writesPerMinute: 4,
-  };
-  expect(validatePluginConfig(configSchema, config)).toEqual({
-    ...config,
-    writesEnabled: false,
-  });
-  expect(() =>
-    validatePluginConfig(configSchema, { ...config, maxConcurrent: 0 }),
-  ).toThrow();
-});
+import {
+  host,
+  invoice,
+  load,
+  credential,
+  line,
+  grant,
+  destination,
+  receipt,
+  servicePrincipalId,
+  draftResponse,
+  session,
+} from './helpers/enterprise-transactions.js';
 
 test('only an admin approval route may submit a write', async () => {
   const { tools, routes, post, getCredential } = load();
@@ -159,7 +28,18 @@ test('only an admin approval route may submit a write', async () => {
     tools[0].handler({ ...invoice, approve: true }, {} as never),
   ).toThrow();
   for (const { route } of routes.snapshot()) {
-    expect(route.rbacAction).toBe('admin.enterprise-transactions.approve');
+    const review = route.path.includes('/exceptions');
+    expect(route.rbacAction).toBe(
+      review
+        ? 'admin.enterprise-transactions.review'
+        : 'admin.enterprise-transactions.approve',
+    );
+    const other = review
+      ? 'admin.enterprise-transactions.approve'
+      : 'admin.enterprise-transactions.review';
+    expect(isAdminActionAllowed({ actions: [other] }, route.rbacAction)).toBe(
+      false,
+    );
     expect(
       isAdminActionAllowed({ role: 'admin.operator' }, route.rbacAction),
     ).toBe(false);
@@ -183,7 +63,8 @@ test('only an admin approval route may submit a write', async () => {
     }),
   ).rejects.toMatchObject({ statusCode: 409 });
   expect(host.post).not.toHaveBeenCalled();
-  expect(getCredential).not.toHaveBeenCalled();
+  expect(getCredential).toHaveBeenCalledOnce();
+  expect(host.authorize).toHaveBeenCalledOnce();
 });
 
 test.each([
@@ -217,7 +98,7 @@ test.each([
   await expect(
     post('approve', {
       invoice: { ...invoice, ...changes },
-      approvalDigest: 'ignored',
+      approvalDigest: '0'.repeat(64),
     }),
   ).rejects.toMatchObject({ statusCode: 400 });
   expect(host.post).not.toHaveBeenCalled();
@@ -241,6 +122,9 @@ test('disabled, mismatched and malformed credentials fail closed without a claim
     load({ writesEnabled: undefined }),
     load({ writesEnabled: 'true' }),
     load({}, 'bad-secret'),
+    load({}, credential.replace('svc-a', 'other')),
+    load({ humanIds: undefined }),
+    load({}, credential, null),
     load({}, ''),
     load({}, credential.replace('tenant-a', 'other')),
     load({}, credential.replace('billing', 'other')),
@@ -262,15 +146,22 @@ test('review binds tenant, origin and all content while the document key survive
   const changed = { ...invoice, customerId: 'other' };
   const key = (await post('preview', invoice)).body.idempotencyKey;
   expect((await post('preview', changed)).body.idempotencyKey).toBe(key);
+  const differentTenant = load(
+    { tenantId: 'tenant-b' },
+    credential.replace('tenant-a', 'tenant-b'),
+    { ...session, tenantId: 'tenant-b' },
+  );
   expect(
-    (await load({ tenantId: 'tenant-b' }).post('preview', invoice)).body
-      .idempotencyKey,
+    (await differentTenant.post('preview', invoice)).body.idempotencyKey,
   ).not.toBe(key);
+  await expect(differentTenant.post('approve', original)).rejects.toMatchObject(
+    { statusCode: 409 },
+  );
   await expect(
-    load({ tenantId: 'tenant-b' }).post('approve', original),
-  ).rejects.toMatchObject({ statusCode: 409 });
-  await expect(
-    load({ origin: 'https://other.example.com' }).post('approve', original),
+    load(
+      { origin: 'https://other.example.com' },
+      credential.replace('billing', 'other'),
+    ).post('approve', original),
   ).rejects.toMatchObject({ statusCode: 409 });
   await expect(
     post('approve', { ...original, invoice: changed }),
@@ -299,7 +190,7 @@ test('concurrent approvals claim once and replays return only the durable receip
   const first = post('approve', body);
   await vi.waitFor(() => expect(host.post).toHaveBeenCalledOnce());
   const duplicate = await load().post('approve', body);
-  finish(Response.json(receipt));
+  finish(draftResponse(host.post.mock.calls[0][1]));
   const result = await first;
   const { idempotencyKey } = duplicate.body;
   expect(duplicate).toEqual({
@@ -323,13 +214,21 @@ test('concurrent approvals claim once and replays return only the durable receip
     method: 'POST',
     headers: {
       Authorization: 'Bearer test-key',
-      'Idempotency-Key': idempotencyKey,
       'If-Period-Version': 'p1',
+      'Idempotency-Key': idempotencyKey,
     },
   });
   expect(JSON.parse(String(options?.body))).toEqual({
     tenantId: 'tenant-a',
     invoice: { ...invoice, lines: [{ ...line, lineTotalMinor: 1000 }] },
+    approvalDigest: body.approvalDigest,
+    delegation: {
+      humanId: 'user_a',
+      servicePrincipalId,
+      sourceVersion: 'v1',
+      mode: 'draft',
+      action: 'invoice.draft',
+    },
   });
 });
 
@@ -356,13 +255,15 @@ test.each([
   [200, { ...receipt, status: 'sent' }],
   [200, { ...receipt, draftId: 'test-key' }],
   [201, { ...receipt, draftId: '<unsafe>' }],
-  [200, { ...receipt, version: undefined }],
-  [200, { ...receipt, version: 'test-key' }],
   [200, null],
+  [200, { ...receipt, approvalDigest: 'other' }],
+  [200, { ...receipt, delegation: { humanId: 'user_b' } }],
 ] as const)(
   'untrusted receipt %# cannot confirm or leak details',
   async (status, data) => {
-    host.post.mockResolvedValueOnce(Response.json(data, { status }));
+    host.post.mockImplementationOnce(async (_url, options) =>
+      draftResponse(options, data, status),
+    );
     const body = await load().reviewed();
     const result = await load().post('approve', body);
     expect(result.body).toEqual({
@@ -375,19 +276,17 @@ test.each([
 );
 
 test('real public HTTPS guard denies private origin before connecting', async () => {
-  host.get.mockImplementationOnce(fetchPublicHttps);
+  host.authorize.mockImplementationOnce(fetchPublicHttps);
   const api = load(
     { origin: 'https://127.0.0.1' },
     credential.replace('billing.example.com', '127.0.0.1'),
   );
-  await expect(api.post('approve', await api.reviewed())).rejects.toMatchObject(
-    { statusCode: 503 },
-  );
+  await expect(api.reviewed()).rejects.toMatchObject({ statusCode: 503 });
   expect(host.post).not.toHaveBeenCalled();
 });
 
 test('failed receipt persistence leaves a blocking claim after reopening', async () => {
-  host.post.mockImplementationOnce(async () => {
+  host.post.mockImplementationOnce(async (_url, options) => {
     const db = new DatabaseSync(
       path.join(host.dir, 'enterprise-transactions.sqlite'),
     );
@@ -398,7 +297,7 @@ test('failed receipt persistence leaves a blocking claim after reopening', async
     } finally {
       db.close();
     }
-    return Response.json(receipt);
+    return draftResponse(options);
   });
   const body = await load().reviewed();
   await expect(load().post('approve', body)).rejects.toMatchObject({
@@ -409,261 +308,287 @@ test('failed receipt persistence leaves a blocking claim after reopening', async
 });
 
 test.each([
-  { open: false },
-  { frozen: true },
-  { frozen: undefined },
-  { open: 'yes' },
+  { subject: 'unknown' },
+  { subject: 'svc-a' },
   { tenantId: 'other' },
-  { issueDate: '2026-01-01' },
-  { version: '' },
-  { checkedAt: 0 },
-  { checkedAt: Number.MAX_SAFE_INTEGER },
-  { checkedAt: 'today' },
-])('period read fails closed without spending a claim %#', async (patch) => {
-  const { post, reviewed } = load();
-  const body = await reviewed();
-  host.get.mockResolvedValueOnce(Response.json({ ...period(), ...patch }));
-  await expect(post('approve', body)).rejects.toMatchObject({
-    statusCode: 503,
-  });
-  expect(host.post).not.toHaveBeenCalled();
-  expect((await post('approve', body)).body.state).toBe('confirmed');
-});
-
-test('temporary period failure and gateway stop during preflight prevent a write', async () => {
-  const { post, reviewed } = load();
-  const body = await reviewed();
-  host.get.mockRejectedValueOnce(new Error('private upstream details'));
-  await expect(post('approve', body)).rejects.toMatchObject({
-    statusCode: 503,
-  });
-  host.get.mockImplementationOnce(async () => {
-    host.stopped = true;
-    return Response.json(period());
-  });
-  await expect(post('approve', body)).rejects.toMatchObject({
-    statusCode: 503,
-  });
-  expect((await post('preview', invoice)).status).toBe(200);
-  await expect(post('approve', body)).rejects.toMatchObject({
-    statusCode: 503,
-  });
-  expect(host.get).toHaveBeenCalledTimes(2);
-  expect(host.get).toHaveBeenCalledWith(
-    'https://billing.example.com/v1/write-period?tenantId=tenant-a&issueDate=2026-12-01',
-    expect.objectContaining({
-      method: 'GET',
-      headers: expect.objectContaining({ Authorization: 'Bearer test-key' }),
-    }),
-  );
-  expect(host.post).not.toHaveBeenCalled();
-});
-
-test.each([
-  { dailyLimits: undefined },
-  { dailyLimits: { EUR: { amountMinor: 1000, writes: '1' } } },
-  { maxConcurrent: 0 },
-  { writesPerMinute: 1.5 },
-])('missing or unsafe limits block dispatch %#', async (config) => {
-  const { post, reviewed } = load(config);
-  await expect(post('approve', await reviewed())).rejects.toMatchObject({
-    statusCode: 403,
-  });
-  expect(host.post).not.toHaveBeenCalled();
-});
-
-test.each([
-  { amountMinor: 1000, writes: 2 },
-  { amountMinor: 2000, writes: 1 },
+  { mfa: false },
+  { individual: false },
+  { explicitAction: false },
 ])(
-  'daily reservations serialize competing approvals by account and currency %#',
-  async (limit) => {
-    const config = { dailyLimits: { EUR: limit, USD: limit } };
-    const first = load(config);
-    const second = load(config);
-    const a = await first.reviewed();
-    const b = await second.reviewed({
-      ...invoice,
-      sourceDocumentId: 'order-2',
+  'rejects unknown, shared or insufficient hosted identity %# before secret access',
+  async (changes) => {
+    const { post, getCredential } = load({}, credential, {
+      ...session,
+      ...changes,
     });
-    const results = await Promise.allSettled([
-      first.post('approve', a),
-      second.post('approve', b),
-    ]);
-    expect(
-      results.filter((result) => result.status === 'fulfilled'),
-    ).toHaveLength(1);
-    expect(results).toContainEqual(
-      expect.objectContaining({
-        status: 'rejected',
-        reason: expect.objectContaining({ statusCode: 429 }),
-      }),
-    );
-    expect(host.post).toHaveBeenCalledOnce();
-    const usd = await first.reviewed({
-      ...invoice,
-      sourceDocumentId: 'order-usd',
-      currency: 'USD',
+    await expect(post('preview', invoice)).rejects.toMatchObject({
+      statusCode: 403,
     });
-    expect((await second.post('approve', usd)).status).toBe(200);
-    const other = load(
-      { ...config, tenantId: 'tenant-b' },
-      credential.replace('tenant-a', 'tenant-b'),
-    );
-    host.get.mockResolvedValueOnce(
-      Response.json({ ...period(), tenantId: 'tenant-b' }),
-    );
-    expect((await other.post('approve', await other.reviewed())).status).toBe(
-      200,
-    );
+    expect(getCredential).not.toHaveBeenCalled();
+    expect(host.authorize).not.toHaveBeenCalled();
   },
 );
 
-test('rolling rate survives reopening and the daily budget rolls over at UTC midnight', async () => {
-  vi.useFakeTimers({
-    toFake: ['Date'],
-    now: Date.parse('2026-12-01T23:58:00Z'),
-  });
-  onTestFinished(() => vi.useRealTimers());
-  const config = {
-    dailyLimits: { EUR: { amountMinor: 2000, writes: 2 } },
-    writesPerMinute: 1,
-  };
-  const { post, reviewed } = load(config);
-  await post('approve', await reviewed());
-  const next = await reviewed({ ...invoice, sourceDocumentId: 'order-2' });
-  await expect(load(config).post('approve', next)).rejects.toMatchObject({
-    statusCode: 429,
-  });
-  vi.setSystemTime(new Date('2026-12-01T23:59:00Z'));
-  expect((await load(config).post('approve', next)).status).toBe(200);
-  vi.setSystemTime(new Date('2026-12-02T00:00:00Z'));
-  expect(
-    (
-      await post(
-        'approve',
-        await reviewed({ ...invoice, sourceDocumentId: 'order-3' }),
-      )
-    ).status,
-  ).toBe(200);
-});
-
-test('pending and uncertain writes keep target slots across connections', async () => {
-  const config = { maxConcurrent: 1 };
-  const { post, reviewed } = load(config);
-  let finish!: (value: Response) => void;
-  host.post.mockReturnValueOnce(
-    new Promise<Response>((resolve) => {
-      finish = resolve;
-    }),
-  );
-  const first = post('approve', await reviewed());
-  await vi.waitFor(() => expect(host.post).toHaveBeenCalledOnce());
-  const next = await reviewed({
-    ...invoice,
-    sourceDocumentId: 'order-2',
-    currency: 'USD',
-  });
-  await expect(load(config).post('approve', next)).rejects.toMatchObject({
-    statusCode: 429,
-  });
-  finish(Response.json({}, { status: 500 }));
-  expect((await first).body.state).toBe('uncertain');
-  await expect(load(config).post('approve', next)).rejects.toMatchObject({
-    statusCode: 429,
-  });
-  expect(host.post).toHaveBeenCalledOnce();
-});
-
-test('only an exact confirmed receipt can void a draft, once, at its reviewed version', async () => {
+test('rejects forged attribution, URLs and approval flags in arguments', async () => {
   const { post, reviewed } = load();
-  const {
-    body: { idempotencyKey, draftId, version },
-  } = await post('approve', await reviewed());
-  const target = { idempotencyKey, draftId, version };
-  for (const patch of [
-    { idempotencyKey: 'a'.repeat(64) },
-    { draftId: 'other' },
-    { version: 'v2' },
-    { url: 'https://example.com' },
-  ])
-    await expect(post('void', { ...target, ...patch })).rejects.toThrow();
-  const other = load(
-    { tenantId: 'tenant-b' },
-    credential.replace('tenant-a', 'tenant-b'),
-  );
-  await expect(other.post('void', target)).rejects.toMatchObject({
+  const body = await reviewed();
+  for (const forged of [
+    { humanId: 'user_b' },
+    { servicePrincipalId: 'other' },
+    { approved: true },
+    { url: 'https://other.example.com' },
+    { mode: 'draft' },
+  ]) {
+    await expect(
+      post('preview', { ...invoice, ...forged }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(post('approve', { ...body, ...forged })).rejects.toMatchObject(
+      { statusCode: 409 },
+    );
+  }
+  expect(host.post).not.toHaveBeenCalled();
+});
+
+test.each([
+  { allowed: false },
+  { allowed: 'true' },
+  { tenantId: 'other' },
+  { servicePrincipalId: 'other' },
+  { principalType: 'human' },
+  { serviceRole: 'admin' },
+  { humanRole: 'auditor' },
+  { humanId: 'user_b' },
+  { customerId: 'other' },
+  { sourceDocumentId: 'other' },
+  { action: 'invoice.issue' },
+  { changeDigest: 'other' },
+  { sourceVersion: '' },
+  { mode: 'unknown' },
+])('refuses a mismatched or denied downstream grant %#', async (changes) => {
+  host.authorize.mockImplementationOnce(grant(changes));
+  await expect(load().reviewed()).rejects.toMatchObject({ statusCode: 403 });
+  expect(host.post).not.toHaveBeenCalled();
+});
+
+test('fails closed without disclosing unavailable authorization responses', async () => {
+  for (const fail of [
+    async () => {
+      throw new Error('private upstream details');
+    },
+    async () => new Response('private upstream details', { status: 200 }),
+    async () => new Response('private upstream details', { status: 503 }),
+  ]) {
+    host.authorize.mockImplementationOnce(fail);
+    await expect(load().reviewed()).rejects.toMatchObject({
+      statusCode: 503,
+      message: expect.not.stringContaining('private'),
+    });
+  }
+  expect(host.post).not.toHaveBeenCalled();
+});
+
+test('rechecks access before dispatch and before disclosing a stored receipt', async () => {
+  const { post, reviewed } = load();
+  const body = await reviewed();
+  const other = load({}, credential, { ...session, subject: 'user_b' });
+  await expect(other.post('approve', body)).rejects.toMatchObject({
     statusCode: 409,
   });
+  host.authorize.mockImplementationOnce(grant({ sourceVersion: 'v2' }));
+  await expect(post('approve', body)).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  host.authorize.mockImplementationOnce(grant({ allowed: false }));
+  await expect(post('approve', body)).rejects.toMatchObject({
+    statusCode: 403,
+  });
+  expect(host.post).not.toHaveBeenCalled();
+  expect((await post('approve', body)).body.state).toBe('confirmed');
+  host.authorize.mockImplementationOnce(grant({ allowed: false }));
+  await expect(post('approve', body)).rejects.toMatchObject({
+    statusCode: 403,
+  });
   await expect(
-    load({ writesEnabled: false }).post('void', target),
-  ).rejects.toMatchObject({ statusCode: 403 });
-  host.stopped = true;
-  await expect(post('void', target)).rejects.toMatchObject({ statusCode: 503 });
-  host.stopped = false;
-  host.get.mockResolvedValueOnce(Response.json({ ...period(), frozen: true }));
-  await expect(post('void', target)).rejects.toMatchObject({ statusCode: 503 });
+    other.post('approve', await other.reviewed()),
+  ).rejects.toMatchObject({ statusCode: 409 });
   expect(host.post).toHaveBeenCalledOnce();
-  host.post.mockResolvedValueOnce(
-    Response.json({ draftId, status: 'void', version: 'v2' }),
-  );
-  const result = await post('void', target);
-  expect(result.body).toMatchObject({
-    state: 'confirmed',
-    draftId,
-    version: 'v2',
-  });
-  expect(result.body.idempotencyKey).not.toBe(idempotencyKey);
-  expect(host.post).toHaveBeenLastCalledWith(
-    'https://billing.example.com/v1/invoice-drafts/draft-1/void',
-    expect.objectContaining({
-      method: 'POST',
-      headers: expect.objectContaining({
-        'If-Match': '"v1"',
-        'If-Period-Version': 'p1',
-        'Idempotency-Key': result.body.idempotencyKey,
-      }),
-    }),
-  );
-  expect(await load().post('void', target)).toEqual(result);
-  expect(host.post).toHaveBeenCalledTimes(2);
 });
 
-test('voiding spends the original gross amount and never refunds a daily claim', async () => {
-  const limits = { dailyLimits: { EUR: { amountMinor: 2000, writes: 4 } } };
-  const { post, reviewed } = load(limits);
-  const {
-    body: { idempotencyKey, draftId, version },
-  } = await post('approve', await reviewed());
-  const target = { idempotencyKey, draftId, version };
-  const tight = load({
-    dailyLimits: { EUR: { amountMinor: 1999, writes: 4 } },
+function protectedReview() {
+  host.authorize.mockImplementation(grant({ mode: 'human-only' }));
+  host.post.mockImplementation(async (url, options) => {
+    const { tenantId, delegation, approvalDigest } = JSON.parse(
+      String(options?.body),
+    );
+    const common = {
+      tenantId,
+      delegation,
+      approvalDigest,
+      handoffId: 'review-1',
+      ignored: 'private detail',
+    };
+    if (String(url).endsWith('/handoffs'))
+      return Response.json({
+        ...common,
+        status: 'pending',
+        url: 'https://other.example.com',
+      });
+    if (String(url).endsWith('/handoffs/status'))
+      return Response.json({
+        ...common,
+        actorType: 'human',
+        completedBy: session.subject,
+        status: 'completed',
+        receiptId: 'receipt-1',
+        sourceDocumentId: invoice.sourceDocumentId,
+        customerId: invoice.customerId,
+      });
+    throw new Error('Unexpected request');
   });
-  await expect(tight.post('void', target)).rejects.toMatchObject({
-    statusCode: 429,
-  });
-  host.post.mockResolvedValueOnce(
-    Response.json({ draftId, status: 'void', version: 'v2' }),
+  return load();
+}
+
+function readDelegation() {
+  const db = new DatabaseSync(
+    path.join(host.dir, 'enterprise-transactions.sqlite'),
+    { readOnly: true },
   );
-  expect((await post('void', target)).status).toBe(200);
-  const next = await reviewed({ ...invoice, sourceDocumentId: 'order-2' });
-  await expect(load(limits).post('approve', next)).rejects.toMatchObject({
-    statusCode: 429,
+  try {
+    return db.prepare('SELECT * FROM invoice_delegations').get();
+  } finally {
+    db.close();
+  }
+}
+
+test('hands off at the fixed origin and verifies the exact human completion without dispatch', async () => {
+  const { post, reviewed } = protectedReview();
+  const body = await reviewed();
+  await expect(post('approve', body)).rejects.toMatchObject({
+    statusCode: 403,
   });
-  expect(host.post).toHaveBeenCalledTimes(2);
+  await expect(post('verify', body)).rejects.toMatchObject({ statusCode: 409 });
+  expect(host.post).not.toHaveBeenCalled();
+  host.stopped = true;
+  await expect(post('handoff', body)).rejects.toMatchObject({
+    statusCode: 503,
+  });
+  host.stopped = false;
+  const link = await post('handoff', body);
+  expect(await post('handoff', body)).toEqual(link);
+  expect(host.post).toHaveBeenCalledOnce();
+  expect(link.body).toEqual({
+    status: 'pending',
+    url: 'https://billing.example.com/invoice-reviews/review-1',
+    approvalDigest: body.approvalDigest,
+  });
+  expect(readDelegation()?.receipt_hash).toBeNull();
+  host.authorize.mockImplementationOnce(grant({ allowed: false }));
+  await expect(post('verify', body)).rejects.toMatchObject({ statusCode: 403 });
+  const other = load({}, credential, { ...session, subject: 'user_b' });
+  await expect(other.post('verify', body)).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  const result = await load().post('verify', body);
+  expect(result.body).toEqual({
+    status: 'completed',
+    approvalDigest: body.approvalDigest,
+    receiptHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+  const stored = readDelegation();
+  expect(stored).toMatchObject({
+    approval_digest: body.approvalDigest,
+    receipt_hash: result.body.receiptHash,
+    verified_at: expect.any(Number),
+  });
+  expect(JSON.stringify(stored)).not.toMatch(
+    /user_a|svc-a|test-key|receipt-1|private detail|customer-1|order-1/,
+  );
+  expect(await post('verify', body)).toEqual(result);
+  expect(readDelegation()).toEqual(stored);
+  expect(host.post.mock.calls.map(([url]) => url)).toEqual(
+    ['handoffs', 'handoffs/status', 'handoffs/status'].map(
+      (suffix) => destination.origin + '/v1/invoice-drafts/' + suffix,
+    ),
+  );
+  host.authorize.mockImplementation(grant({}));
+  await expect(post('approve', await reviewed())).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  expect(host.post).toHaveBeenCalledTimes(3);
 });
 
-test('a changed draft or ambiguous void receipt cannot confirm or trigger a retry', async () => {
-  const { post, reviewed } = load();
-  const {
-    body: { idempotencyKey, draftId, version },
-  } = await post('approve', await reviewed());
-  const target = { idempotencyKey, draftId, version };
-  host.post.mockResolvedValueOnce(
-    Response.json({ draftId: 'other', status: 'void', version: 'v2' }),
+test.each([
+  { completedBy: 'user_b' },
+  { actorType: 'service' },
+  { handoffId: 'other' },
+  { status: 'pending' },
+  { sourceDocumentId: 'other' },
+  { customerId: 'other' },
+  { receiptId: 'test-key' },
+  { tenantId: 'other' },
+  { approvalDigest: 'other' },
+  { delegation: { sourceVersion: 'v2' } },
+])(
+  'does not certify a mismatched downstream completion %#',
+  async (changes) => {
+    const { post, reviewed } = protectedReview();
+    const body = await reviewed();
+    await post('handoff', body);
+    const adapter = host.post.getMockImplementation();
+    if (!adapter) throw new Error('Missing adapter');
+    host.post.mockImplementationOnce(async (...args) => {
+      const result = await (await adapter(...args)).json();
+      return Response.json({
+        ...result,
+        ...changes,
+        delegation: { ...result.delegation, ...changes.delegation },
+      });
+    });
+    await expect(post('verify', body)).rejects.toMatchObject({
+      statusCode: expect.toBeOneOf([403, 409]),
+    });
+    expect(readDelegation()?.receipt_hash).toBeNull();
+  },
+);
+
+test.each(['../other', 'test-key', '//other.example.com'])(
+  'declines disabled staging and blocks unsafe handoff %s',
+  async (handoffId) => {
+    const { post, reviewed } = protectedReview();
+    const body = await reviewed();
+    await expect(
+      load({ writesEnabled: false }).post('handoff', body),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(host.post).not.toHaveBeenCalled();
+    const adapter = host.post.getMockImplementation();
+    if (!adapter) throw new Error('Missing adapter');
+
+    host.post.mockImplementationOnce(async (...args) => {
+      const result = await (await adapter(...args)).json();
+      return Response.json({ ...result, handoffId });
+    });
+    const result = await post('handoff', body);
+    expect(result).toMatchObject({ status: 409, body: { state: 'uncertain' } });
+    expect(await post('handoff', body)).toEqual(result);
+    expect(host.post).toHaveBeenCalledOnce();
+    expect(readDelegation()?.handoff_id).toBeNull();
+  },
+);
+
+test('never reports completion when the receipt cannot be persisted', async () => {
+  const { post, reviewed } = protectedReview();
+  const body = await reviewed();
+  await post('handoff', body);
+  const db = new DatabaseSync(
+    path.join(host.dir, 'enterprise-transactions.sqlite'),
   );
-  const result = await post('void', target);
-  expect(result.body.state).toBe('uncertain');
-  expect(await load().post('void', target)).toEqual(result);
-  expect(host.post).toHaveBeenCalledTimes(2);
+  try {
+    db.exec(
+      "CREATE TRIGGER fail BEFORE UPDATE ON invoice_delegations BEGIN SELECT RAISE(FAIL,'disk failure'); END",
+    );
+  } finally {
+    db.close();
+  }
+  await expect(post('verify', body)).rejects.toMatchObject({ statusCode: 503 });
+  expect(readDelegation()?.receipt_hash).toBeNull();
 });

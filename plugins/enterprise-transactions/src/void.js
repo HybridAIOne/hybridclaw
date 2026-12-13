@@ -3,11 +3,11 @@
  * version. The adapter enforces the final compare-and-set. No arbitrary URL,
  * substitute invoice or override of changed documents is supported.
  */
-import { createHash } from 'node:crypto';
 import { WebhookHttpError } from '@hybridaione/hybridclaw/plugin-sdk';
-import { validId } from './invoice.js';
+import { checkDestination, digest, validId } from './invoice.js';
 
-export function voidRequest(db, { origin, tenantId }, body) {
+export function voidTarget({ origin, tenantId }, body) {
+  checkDestination({ origin, tenantId });
   const { idempotencyKey, draftId, version } = body;
   if (
     Object.keys(body).length !== 3 ||
@@ -20,6 +20,18 @@ export function voidRequest(db, { origin, tenantId }, body) {
       400,
       'Expected original idempotency key, draft ID and version.',
     );
+  const key = digest(['void', idempotencyKey, draftId, version]);
+  return {
+    tenantId,
+    origin,
+    original: { idempotencyKey, draftId, version },
+    idempotencyKey: key,
+    approvalDigest: key,
+  };
+}
+
+export function originalAmounts(db, { origin, tenantId, original }) {
+  const { idempotencyKey, draftId, version } = original;
   const row = db
     .prepare(`
     SELECT * FROM invoice_writes WHERE idempotency_key = ? AND tenant_id = ? AND origin = ?
@@ -27,19 +39,9 @@ export function voidRequest(db, { origin, tenantId }, body) {
   `)
     .get(idempotencyKey, tenantId, origin, draftId, version);
   if (!row) throw new WebhookHttpError(409, 'No matching confirmed draft.');
-  const key = createHash('sha256')
-    .update(JSON.stringify(['void', idempotencyKey, draftId, version]))
-    .digest('hex');
   return {
-    tenantId,
-    origin,
-    invoice: {
-      issueDate: row.issue_date,
-      currency: row.currency,
-      totalMinor: row.amount_minor,
-    },
-    original: { idempotencyKey, draftId, version },
-    idempotencyKey: key,
-    approvalDigest: key,
+    issueDate: row.issue_date,
+    currency: row.currency,
+    totalMinor: row.amount_minor,
   };
 }

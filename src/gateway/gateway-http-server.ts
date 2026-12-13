@@ -11826,7 +11826,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           }
           if (
             isAdminPath(pathname) &&
-            (await handleGatewayPluginAdminRoute(req, res, url))
+            (await handleGatewayPluginAdminRoute(req, res, url, authContext))
           ) {
             return;
           }

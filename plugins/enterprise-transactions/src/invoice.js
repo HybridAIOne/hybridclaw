@@ -63,7 +63,7 @@ export function validId(value) {
   return typeof value === 'string' && idPattern.test(value);
 }
 
-function validDate(value) {
+export function validDate(value) {
   return (
     typeof value === 'string' &&
     /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value) &&
@@ -136,7 +136,7 @@ export function validateInvoice(raw) {
   };
 }
 
-function digest(value) {
+export function digest(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
@@ -146,7 +146,7 @@ export function invoiceKey(tenantId, sourceDocumentId) {
   return digest(['invoice-draft', tenantId, sourceDocumentId]);
 }
 
-export function previewInvoice({ tenantId, origin }, raw) {
+export function checkDestination({ tenantId, origin }) {
   if (
     !validId(tenantId) ||
     typeof origin !== 'string' ||
@@ -154,6 +154,10 @@ export function previewInvoice({ tenantId, origin }, raw) {
     URL.parse(origin)?.origin !== origin
   )
     throw new InvoiceError('Configure a tenant and canonical HTTPS origin.');
+}
+
+export function previewInvoice({ tenantId, origin }, raw) {
+  checkDestination({ tenantId, origin });
   const invoice = validateInvoice(raw);
   const idempotencyKey = invoiceKey(tenantId, invoice.sourceDocumentId);
   const review = { invoice, tenantId, origin, idempotencyKey };

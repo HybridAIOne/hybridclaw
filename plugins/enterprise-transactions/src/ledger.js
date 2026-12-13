@@ -3,11 +3,10 @@
  * No lock spans a network await. A crash can strand a claim, including after
  * a remote commit, so there is no lease, automatic refund or retry.
  */
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { DATA_DIR, WebhookHttpError } from '@hybridaione/hybridclaw/plugin-sdk';
+import { WebhookHttpError } from '@hybridaione/hybridclaw/plugin-sdk';
+import { openLedger, recordCase } from './exceptions.js';
 import { checkLimits, readPeriod, requireFreshPeriod } from './guardrails.js';
-import { voidRequest } from './void.js';
+import { originalAmounts } from './void.js';
 
 function replay(db, { idempotencyKey, approvalDigest }) {
   const row = db
@@ -30,7 +29,7 @@ function reserve(db, request, config, period) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const duplicate = replay(db, request);
-    if (duplicate) return duplicate;
+    if (duplicate) return { duplicate };
     const {
       idempotencyKey,
       approvalDigest,
@@ -51,39 +50,44 @@ function reserve(db, request, config, period) {
       approvalDigest,
       now,
       now,
-      original ? 'void' : 'create',
+      original
+        ? 'void'
+        : request.delegation.mode === 'human-only'
+          ? 'handoff'
+          : 'create',
       tenantId,
       origin,
       invoice.currency,
       invoice.totalMinor,
       invoice.issueDate,
     );
+    const caseId = recordCase(
+      db,
+      config,
+      'write_unconfirmed',
+      invoice,
+      request.rules,
+      idempotencyKey,
+    );
     db.exec('COMMIT');
-    return null;
+    return { caseId };
   } finally {
     if (db.isTransaction) db.exec('ROLLBACK');
   }
 }
 
-export async function executeOnce(
-  { preview, voidReceipt, config, token },
-  send,
-) {
-  const db = new DatabaseSync(
-    path.join(DATA_DIR, 'enterprise-transactions.sqlite'),
-  );
+export async function executeOnce(config, access, send) {
+  const { preview: request, token } = access;
+  const db = openLedger();
   try {
     db.exec(`
-      PRAGMA synchronous = FULL;
-      -- 2026-12-13 implementation choice: bound writer contention to 5s, then fail closed.
-      PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS invoice_writes (
         idempotency_key TEXT PRIMARY KEY,
         payload_hash TEXT NOT NULL,
         state TEXT NOT NULL CHECK(state IN ('claimed', 'confirmed', 'uncertain')),
         draft_id TEXT,
         version TEXT,
-        operation TEXT NOT NULL CHECK(operation IN ('create','void')),
+        operation TEXT NOT NULL CHECK(operation IN ('create','void','handoff')),
         tenant_id TEXT NOT NULL,
         origin TEXT NOT NULL,
         currency TEXT NOT NULL,
@@ -98,22 +102,23 @@ export async function executeOnce(
       CREATE INDEX IF NOT EXISTS invoice_pending ON invoice_writes(origin) WHERE state <> 'confirmed';
       CREATE INDEX IF NOT EXISTS invoice_target ON invoice_writes(origin,created_at);
     `);
-    const request = preview ?? voidRequest(db, config, voidReceipt);
+    if (request.original) request.invoice = originalAmounts(db, request);
     const { idempotencyKey } = request;
     const existing = replay(db, request);
     if (existing) return existing;
     const period = await readPeriod(request, token);
-    const duplicate = reserve(db, request, config, period);
+    const { duplicate, caseId } = reserve(db, request, config, period);
     if (duplicate) return duplicate;
 
     let receipt = null;
     try {
       requireFreshPeriod(period, Date.now());
-      receipt = await send(request, token, period.version);
+      receipt = await send({ ...access, periodVersion: period.version });
     } catch {
       // Even a transport error can follow a successful remote commit.
     }
     const state = receipt ? 'confirmed' : 'uncertain';
+    db.exec('BEGIN IMMEDIATE');
     const result = db
       .prepare(`
       UPDATE invoice_writes SET state = ?, draft_id = ?, version = ?, updated_at = ?
@@ -127,7 +132,20 @@ export async function executeOnce(
         idempotencyKey,
       );
     if (!result.changes) throw new Error('Claim unavailable.');
+    if (receipt)
+      db.prepare(
+        "UPDATE invoice_reviews SET state='confirmed' WHERE case_id=? AND state='open'",
+      ).run(caseId);
+    db.exec('COMMIT');
     return { idempotencyKey, state, ...receipt };
+  } catch (error) {
+    if (
+      error instanceof WebhookHttpError &&
+      error.statusCode === 409 &&
+      !request.original
+    )
+      recordCase(db, config, 'source_conflict', request.invoice, request.rules);
+    throw error;
   } finally {
     db.close();
   }

@@ -482,6 +482,14 @@ export interface PluginAdminRouteContext {
   req: IncomingMessage;
   res: ServerResponse;
   url: URL;
+  /** Selected claims of the hosted session that passed this route's RBAC gate. */
+  hostedSession?: Readonly<{
+    subject: string;
+    tenantId: string | null;
+    individual: boolean;
+    mfa: boolean;
+    explicitAction: boolean;
+  }>;
   /** Decoded `:name` path segments. */
   params: Readonly<Record<string, string>>;
 }

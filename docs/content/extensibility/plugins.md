@@ -160,11 +160,16 @@ in a hand-edited config are dropped when the plugin loads.
   `speech.transcribe`, and `speech.detect-language` skills, so installs
   without it carry neither the tools nor the skills that call them.
 - [Enterprise Transactions](https://github.com/HybridAIOne/hybridclaw/tree/main/plugins/enterprise-transactions)
-  provides a local `enterprise_invoice_preview` tool. Only the admin approval
-  route can create a draft at the configured invoice service. A separate
-  operator route can void that exact draft at its original version. Writes
-  default to disabled. Each write requires a fresh period check and capacity
-  under the account and service limits. Uncertain writes retain their claims.
+  provides a local `enterprise_invoice_preview` tool. Drafts require individual
+  hosted MFA and downstream authorization. Protected changes must be
+  completed by that person in the business system. Voids require a grant for
+  the original draft and version. Mutations require a fresh period check and
+  available account and service capacity. Writes default
+  to disabled. The gateway records one claim per tenant and source document
+  and blocks resubmission when delivery is uncertain. Configure a pinned
+  rule table and a human review owner before previewing invoices. The
+  `admin.enterprise-transactions.review` capability grants access to the
+  exception queue and sanitized regression exports.
 - `public-warnings` provides `public_warnings` for official German warnings
   (NINA: civil protection, KATWARN, BIWAPP, DWD weather, floods, police) by
   town or district. Places the agent watches are checked every 10 minutes,
@@ -644,8 +649,16 @@ routes sit behind the gateway's normal admin authentication:
   plugin's namespace, a path core already serves, or a path that overlaps
   another registered route. A known path with another method answers 405.
 
-Handlers receive `{ req, res, url, params }`, write the
+Handlers receive `{ req, res, url, params, hostedSession }`, write the
 response themselves, and throw `WebhookHttpError` for an error status.
+
+Only a verified hosted cookie with a subject and no Authorization header
+supplies `hostedSession`. The gateway projects the signed `sub` as `subject`
+and the string `tenantId` (otherwise null). It sets `individual` for
+`accountType: "human"` with `shared: false`, `mfa` for an `amr` array
+containing `mfa`, and `explicitAction` for an `actions` array containing
+this exact route capability. Plugins requiring personal attribution should
+deny missing or insufficient claims and check object permissions separately.
 
 `api.registerCliCommand({ name, run })` adds a top-level `hybridclaw <name>`
 command that the manifest declares under `cliCommands`:
