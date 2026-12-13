@@ -171,6 +171,7 @@ import {
   readAgentScopeClaim,
   resolveAdminRbacAction,
   resolveOpenAICompatibleAccess,
+  runtimeRouteAllowsReadOnly,
 } from '../security/admin-rbac.js';
 import {
   AGENT_RUNTIME_TOKEN_CLAIMS,
@@ -193,6 +194,7 @@ import {
   revokePublicationsForApp,
   verifyPublicationToken,
 } from '../security/app-publications.js';
+import { isGatewayReadOnly } from '../security/dispatch-mode.js';
 import {
   redactCredentialSecrets,
   redactSecretsDeep,
@@ -2563,6 +2565,14 @@ function enforceAdminRouteRbac(
   const action =
     resolveAdminRbacAction(pathname, method) ??
     resolvePluginAdminRouteAction(pathname, method);
+  if (
+    action === 'agent.runtime' &&
+    !runtimeRouteAllowsReadOnly(pathname) &&
+    isGatewayReadOnly()
+  ) {
+    sendJson(res, 403, { error: 'Gateway is read-only.' });
+    return false;
+  }
   if (!action && isUnservedPluginAdminPath(pathname, method)) {
     sendJson(res, 404, { error: 'Not Found' });
     return false;

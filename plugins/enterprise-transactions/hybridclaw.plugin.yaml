@@ -2,7 +2,7 @@ id: enterprise-transactions
 name: Enterprise Transactions
 version: 0.1.0
 kind: tool
-description: Preview invoices and create drafts only through an operator approval route.
+description: Preview invoices and create or void drafts through guarded operator routes.
 entrypoint: src/index.js
 requires:
   node: '>=22.23.4 <23'
@@ -17,6 +17,22 @@ configSchema:
     origin:
       type: string
       description: Canonical HTTPS origin of the trusted draft service, without a trailing slash.
+    dailyLimits:
+      type: object
+      description: Positive integer amountMinor and writes per enabled currency, per tenant and UTC day.
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [amountMinor, writes]
+        properties:
+          amountMinor: { type: integer, minimum: 1 }
+          writes: { type: integer, minimum: 1 }
+    maxConcurrent:
+      type: integer
+      minimum: 1
+    writesPerMinute:
+      type: integer
+      minimum: 1
     writesEnabled:
       type: boolean
       default: false

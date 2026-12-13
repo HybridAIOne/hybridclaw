@@ -45,6 +45,41 @@ test.each([
   expect(handler).not.toHaveBeenCalled();
 });
 
+test('gateway read-only denies even authorized plugin commands and tools across sessions', async () => {
+  const { gatewayReadOnlyCommand } = await import(
+    '../src/security/dispatch-mode.js'
+  );
+  const { PluginManager } = await import('../src/plugins/plugin-manager.js');
+  const manager = new PluginManager();
+  vi.spyOn(manager, 'ensureInitialized').mockResolvedValue(undefined);
+  const tool = vi.fn(() => 'accepted');
+  manager.registerTool('example', {
+    name: 'example_action',
+    description: 'Example',
+    parameters: { type: 'object' },
+    handler: tool,
+  });
+  gatewayReadOnlyCommand(['on']);
+  try {
+    const { handler, result } = run({ adminActions: ['admin.channels.write'] });
+    await expect(result).resolves.toMatchObject({ kind: 'error' });
+    expect(handler).not.toHaveBeenCalled();
+    for (const sessionId of ['session-a', 'session-b']) {
+      await expect(
+        manager.executeTool({
+          sessionId,
+          channelId: 'web',
+          toolName: 'example_action',
+          args: {},
+        }),
+      ).rejects.toThrow(/read-only/);
+    }
+    expect(tool).not.toHaveBeenCalled();
+  } finally {
+    gatewayReadOnlyCommand(['off']);
+  }
+});
+
 test.each([
   { surface: 'the TUI', req: { channelId: 'tui' } },
   { surface: 'a local web session', req: { channelId: 'web' } },

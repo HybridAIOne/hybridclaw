@@ -161,9 +161,10 @@ in a hand-edited config are dropped when the plugin loads.
   without it carry neither the tools nor the skills that call them.
 - [Enterprise Transactions](https://github.com/HybridAIOne/hybridclaw/tree/main/plugins/enterprise-transactions)
   provides a local `enterprise_invoice_preview` tool. Only the admin approval
-  route can create a draft at the configured invoice service. Writes default
-  to disabled. The gateway records one claim per tenant and source document
-  and blocks resubmission when delivery is uncertain.
+  route can create a draft at the configured invoice service. A separate
+  operator route can void that exact draft at its original version. Writes
+  default to disabled. Each write requires a fresh period check and capacity
+  under the account and service limits. Uncertain writes retain their claims.
 - `public-warnings` provides `public_warnings` for official German warnings
   (NINA: civil protection, KATWARN, BIWAPP, DWD weather, floods, police) by
   town or district. Places the agent watches are checked every 10 minutes,

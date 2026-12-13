@@ -1,5 +1,5 @@
 /**
- * Only the RBAC-protected approval route can reach the draft adapter.
+ * Only the RBAC-protected approval and void routes can mutate drafts.
  * Tool calls, including from autonomous sessions, only validate input.
  */
 import {
@@ -8,6 +8,7 @@ import {
   sendWebhookJson,
   WebhookHttpError,
 } from '@hybridaione/hybridclaw/plugin-sdk';
+import { requireWritable } from './guardrails.js';
 import {
   InvoiceError,
   invoiceSchema,
@@ -40,34 +41,64 @@ function serviceToken(api, { tenantId, origin }) {
   );
 }
 
-async function createDraft(
-  { origin, tenantId, invoice, idempotencyKey },
+async function dispatchDraft(
+  { origin, tenantId, invoice, idempotencyKey, original },
   token,
+  periodVersion,
 ) {
-  const response = await fetchPublicHttps(`${origin}/v1/invoice-drafts`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      'Idempotency-Key': idempotencyKey,
+  const suffix = original ? `/${original.draftId}/void` : '';
+  const response = await fetchPublicHttps(
+    `${origin}/v1/invoice-drafts${suffix}`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'If-Period-Version': periodVersion,
+        ...(original && { 'If-Match': `"${original.version}"` }),
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify(
+        original
+          ? { tenantId, originalKey: original.idempotencyKey }
+          : { tenantId, invoice },
+      ),
+      maxBytes: 4096,
     },
-    body: JSON.stringify({ tenantId, invoice }),
-    maxBytes: 4096,
-  });
+  );
   if (![200, 201].includes(response.status)) return null;
   const receipt = await response.json();
   if (
-    receipt?.status !== 'draft' ||
+    receipt?.status !== (original ? 'void' : 'draft') ||
+    !validId(receipt.version) ||
+    receipt.version.includes(token) ||
+    (original &&
+      (original.draftId !== receipt.draftId ||
+        original.version === receipt.version)) ||
     !validId(receipt.draftId) ||
     receipt.draftId.includes(token)
   )
     return null;
-  return receipt.draftId;
+  return { draftId: receipt.draftId, version: receipt.version };
+}
+
+function writableConfig(api) {
+  if (api.pluginConfig.writesEnabled !== true)
+    throw new WebhookHttpError(403, 'Draft writes disabled.');
+  requireWritable();
+  return api.pluginConfig;
+}
+
+async function voidDraft(api, body) {
+  const config = writableConfig(api);
+  return executeOnce(
+    { voidReceipt: body, config, token: serviceToken(api, config) },
+    dispatchDraft,
+  );
 }
 
 async function approve(api, body) {
-  if (api.pluginConfig.writesEnabled !== true)
-    throw new WebhookHttpError(403, 'Draft writes disabled.');
+  const config = writableConfig(api);
   const preview = previewInvoice(api.pluginConfig, body.invoice);
   if (
     Object.keys(body).length !== 2 ||
@@ -79,7 +110,7 @@ async function approve(api, body) {
     );
   }
   const token = serviceToken(api, preview);
-  return executeOnce(preview, () => createDraft(preview, token));
+  return executeOnce({ preview, config, token }, dispatchDraft);
 }
 
 export default {
@@ -97,6 +128,7 @@ export default {
     for (const [action, handle] of Object.entries({
       preview: (body) => previewInvoice(api.pluginConfig, body),
       approve: (body) => approve(api, body),
+      void: (body) => voidDraft(api, body),
     })) {
       api.registerAdminRoute({
         method: 'POST',

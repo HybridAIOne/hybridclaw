@@ -35,6 +35,24 @@ async function setup() {
   );
   return { queue, flush };
 }
+test('a live stop holds queued rows between sends until the operator resumes', async () => {
+  const { queue, flush } = await setup();
+  const { gatewayReadOnlyCommand } = await import(
+    '../src/security/dispatch-mode.js'
+  );
+  queue.enqueueProactiveMessage('test-channel', 'Second', 'schedule:2', 100);
+  mocks.send.mockImplementation(async () => {
+    gatewayReadOnlyCommand(['on']);
+    return { status: 'sent' };
+  });
+  await flush();
+  await flush();
+  expect(mocks.send).toHaveBeenCalledOnce();
+  expect(queue.getQueuedProactiveMessageCount()).toBe(1);
+  gatewayReadOnlyCommand(['off']);
+  await flush();
+  expect(queue.getQueuedProactiveMessageCount()).toBe(0);
+});
 test('overlapping flushes deliver a selected row only once', async () => {
   const { queue, flush } = await setup();
   let release!: () => void;

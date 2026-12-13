@@ -21,6 +21,10 @@ import net from 'node:net';
 import path from 'node:path';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import {
+  isReadOnlyHttpMethod,
+  normalizeHttpMethod,
+} from '@hybridclaw/shared/http-method';
+import {
   HTTP_RESPONSE_ARTIFACT_DIR,
   HTTP_RESPONSE_ARTIFACT_PREFIX,
 } from '@hybridclaw/shared/http-response-artifacts';
@@ -57,6 +61,7 @@ import { logger } from '../logger.js';
 import { sanitizeUploadedMediaFilename } from '../media/uploaded-media-cache.js';
 import { evaluateNetworkPolicyAccess } from '../policy/network-policy.js';
 import { readPolicyState } from '../policy/policy-store.js';
+import { isGatewayReadOnly } from '../security/dispatch-mode.js';
 import {
   isReservedNonSecretRuntimeName,
   isRuntimeSecretName,
@@ -623,10 +628,7 @@ async function assertHttpRequestUrl(
 }
 
 function normalizeHttpRequestMethod(value: unknown): string {
-  const normalized = String(value || 'GET')
-    .trim()
-    .toUpperCase();
-  if (!normalized) return 'GET';
+  const normalized = normalizeHttpMethod(value);
   if (!/^[A-Z]+$/.test(normalized)) {
     throw new GatewayRequestError(400, `Invalid HTTP method: ${normalized}`);
   }
@@ -2461,6 +2463,8 @@ export async function handleApiHttpRequest(
     });
   }
 
+  if (!isReadOnlyHttpMethod(method) && isGatewayReadOnly())
+    throw new GatewayRequestError(403, 'Gateway is read-only.');
   if (tlsCertificateSha256 && url.protocol !== 'https:') {
     throw new GatewayRequestError(
       400,
