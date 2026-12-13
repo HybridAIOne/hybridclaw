@@ -28,3 +28,9 @@ configSchema:
     writesEnabled:
       type: boolean
       default: false
+    reviewOwner:
+      type: string
+      description: Named human operator ID assigned to new invoice review cases.
+    rulesSha256:
+      type: string
+      description: Lowercase SHA-256 of the reviewed enterprise-invoice-rules.json file.

@@ -164,7 +164,10 @@ in a hand-edited config are dropped when the plugin loads.
   hosted MFA and downstream authorization. Protected changes must be
   completed by that person in the business system. Writes default
   to disabled. The gateway records one claim per tenant and source document
-  and blocks resubmission when delivery is uncertain.
+  and blocks resubmission when delivery is uncertain. Configure a pinned
+  rule table and a human review owner before previewing invoices. The
+  `admin.enterprise-transactions.review` capability grants access to the
+  exception queue and sanitized regression exports.
 - `public-warnings` provides `public_warnings` for official German warnings
   (NINA: civil protection, KATWARN, BIWAPP, DWD weather, floods, police) by
   town or district. Places the agent watches are checked every 10 minutes,

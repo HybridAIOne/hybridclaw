@@ -3,7 +3,12 @@
 This optional gateway plugin supports a single operation against an operator-run
 adapter. It creates a draft. It cannot issue, send, finalize or pay an invoice.
 The model tool `enterprise_invoice_preview` validates fields and computes line
-totals locally. It has no write or credential access.
+totals locally. Failed checks create private review cases. The tool has no
+access to service credentials or remote writes.
+
+Before preview or approval, [deploy the pinned rule table and assign a
+review owner](REVIEW.md). The same guide covers exception handling,
+reconciliation and export of reviewed regression cases.
 
 ## Install from a trusted checkout
 
@@ -47,7 +52,7 @@ request requires fresh downstream authorization for the source and customer.
 2. For mode `draft`, POST an object containing exactly `invoice` (the original input
    below, without derived fields) and `approvalDigest` (from that preview) to
    `/api/admin/enterprise-transactions/approve`. The digest binds the reviewed
-   data, destination, human, principal, version and mode.
+   data, destination, rule revision and hash, human, principal, version and mode.
 3. For mode `human-only`, use the same body at `/api/admin/enterprise-transactions/handoff`.
    Follow the link to complete the change in the business system. Use
    `/api/admin/enterprise-transactions/verify` to check the downstream receipt.

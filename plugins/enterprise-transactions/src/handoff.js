@@ -4,9 +4,9 @@
  * from that system and a durable, immutable receipt for this exact review.
  */
 import { WebhookHttpError } from '@hybridaione/hybridclaw/plugin-sdk';
+import { openLedger } from './exceptions.js';
 import { requestInvoice } from './identity.js';
 import { digest, validId } from './invoice.js';
-import { openLedger } from './ledger.js';
 
 function conflict() {
   throw new WebhookHttpError(409, 'Human handoff not verified.');

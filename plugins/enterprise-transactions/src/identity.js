@@ -56,14 +56,7 @@ async function post(origin, path, token, body, key) {
   deny();
 }
 
-export async function authorizeInvoice(
-  api,
-  session,
-  review,
-  verificationDigest,
-) {
-  const { humanIds, servicePrincipalId } = api.pluginConfig;
-  const { tenantId, origin, invoice } = review;
+export function requireHuman(session, { tenantId, servicePrincipalId }) {
   const humanId = session?.subject;
   if (
     !validId(humanId) ||
@@ -72,12 +65,22 @@ export async function authorizeInvoice(
     session.tenantId !== tenantId ||
     session.individual !== true ||
     session.mfa !== true ||
-    session.explicitAction !== true ||
-    !Array.isArray(humanIds) ||
-    !humanIds.includes(humanId)
+    session.explicitAction !== true
   )
     deny();
+  return humanId;
+}
 
+export async function authorizeInvoice(
+  api,
+  session,
+  review,
+  verificationDigest,
+) {
+  const { humanIds, servicePrincipalId } = api.pluginConfig;
+  const { tenantId, origin, invoice } = review;
+  const humanId = requireHuman(session, api.pluginConfig);
+  if (!Array.isArray(humanIds) || !humanIds.includes(humanId)) deny();
   const token = serviceToken(api, review, servicePrincipalId);
   const scope = {
     tenantId,
