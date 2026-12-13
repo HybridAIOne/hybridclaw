@@ -183,7 +183,7 @@ describe('gateway plugin admin route dispatch', () => {
     );
     server = http.createServer((req, res) => {
       const url = new URL(req.url || '/', 'http://localhost');
-      void gateway.handleGatewayPluginAdminRoute(req, res, url, actorSha256).then(
+      void gateway.handleGatewayPluginAdminRoute(req, res, url, undefined, actorSha256).then(
         (handled) => {
           if (!handled) {
             res.writeHead(404);

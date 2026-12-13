@@ -29,7 +29,45 @@ vi.mock('@hybridaione/hybridclaw/plugin-sdk', async () => ({
   get DATA_DIR() {
     return host.dir;
   },
-  fetchPublicHttps: host.post,
+  isGatewayReadOnly: () => false,
+  fetchPublicHttps: async (
+    url: string,
+    options: { method: string; body: string },
+  ) => {
+    if (options.method === 'GET') {
+      const params = new URL(url).searchParams;
+      return Response.json({
+        tenantId: params.get('tenantId'),
+        issueDate: params.get('issueDate'),
+        open: true,
+        frozen: false,
+        version: 'p1',
+        checkedAt: Date.now(),
+      });
+    }
+    const body = JSON.parse(options.body);
+    if (url.endsWith('/authorize'))
+      return Response.json({
+        ...body,
+        allowed: true,
+        mode: 'draft',
+        principalType: 'service',
+        servicePrincipalId: 'svc-a',
+        serviceRole: 'invoice-drafter',
+        humanRole: 'invoice-operator',
+        sourceVersion: 'v1',
+      });
+    const response = await host.post(url, options);
+    if (!response.ok) return response;
+    const { tenantId, delegation, approvalDigest } = body;
+    return Response.json({
+      tenantId,
+      delegation,
+      approvalDigest,
+      version: 'v1',
+      ...(await response.json()),
+    });
+  },
 }));
 const entrypoint = '../plugins/enterprise-transactions/src/index.js';
 const plugin: HybridClawPluginDefinition = (await import(entrypoint)).default;
@@ -89,6 +127,11 @@ function load(
       ...evidencePolicy,
       ...destination,
       writesEnabled: true,
+      servicePrincipalId: 'svc-a',
+      humanIds: ['operator-a'],
+      dailyLimits: { EUR: { amountMinor: 10000, writes: 10 } },
+      maxConcurrent: 2,
+      writesPerMinute: 4,
       rulesSha256: sha(rules),
       reviewOwner: 'reviewer-a',
       submissionMode: 'autonomous',
@@ -105,7 +148,14 @@ function load(
     },
     logger: { error },
     getCredential: (key: string) =>
-      credentials(key, JSON.stringify({ ...destination, token: 'test-key' })),
+      credentials(
+        key,
+        JSON.stringify({
+          ...destination,
+          servicePrincipalId: 'svc-a',
+          token: 'test-key',
+        }),
+      ),
     registerTool: vi.fn(),
     registerAdminRoute: (route: PluginAdminRouteDefinition) =>
       routes.register(plugin.id, route),
@@ -138,6 +188,13 @@ function load(
       res,
       params: match.params,
       actorSha256: actor,
+      hostedSession: {
+        subject: action.startsWith('exceptions') ? 'reviewer-a' : 'operator-a',
+        tenantId: destination.tenantId,
+        individual: true,
+        mfa: true,
+        explicitAction: true,
+      },
     } as unknown as Parameters<typeof handler>[0]);
     return JSON.parse(res.end.mock.calls[0][0]);
   }
@@ -193,6 +250,9 @@ test('replays a signed receipt offline without changing the ledger, revealing cu
     approvalDigest: body.approvalDigest,
     outcome: 'confirmed',
     receiptSha256: sha('draft-a'),
+    call: 'POST /v1/invoice-drafts',
+    periodVersionSha256: sha('p1'),
+    receiptVersionSha256: sha('v1'),
     createdAt: Date.now(),
     completedAt: Date.now(),
   });

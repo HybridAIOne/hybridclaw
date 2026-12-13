@@ -103,7 +103,12 @@ export function beginEvidence(
     invoiceSha256: hash('sha256', JSON.stringify(invoice ?? null)),
     rulesSha256: rules?.sha256 ?? null,
     code,
-    ...(dispatch && { run, approvalDigest, call: 'POST /v1/invoice-drafts' }),
+    ...(dispatch && {
+      run,
+      approvalDigest,
+      call: context.call,
+      periodVersionSha256: context.periodVersionSha256,
+    }),
   });
   const row = {
     case_id: id,

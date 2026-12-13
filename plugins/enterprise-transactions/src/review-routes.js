@@ -9,6 +9,7 @@ import {
 } from '@hybridaione/hybridclaw/plugin-sdk';
 import { evidenceContext, finishEvidence } from './evidence.js';
 import { listCases, openLedger, summary } from './exceptions.js';
+import { requireHuman } from './identity.js';
 import {
   digest,
   InvoiceError,
@@ -106,7 +107,10 @@ export function registerReviewRoutes(api, id, readBody) {
       method,
       path: base + suffix,
       rbacAction: 'admin.enterprise-transactions.review',
-      async handler({ req, res, url, params, actorSha256 }) {
+      async handler({ req, res, url, params, actorSha256, hostedSession }) {
+        const human = requireHuman(hostedSession, api.pluginConfig);
+        if (human !== api.pluginConfig.reviewOwner)
+          throw new WebhookHttpError(403, 'Review owner required.');
         res.setHeader('Cache-Control', 'no-store');
         const body = method === 'POST' ? await readBody(req) : null;
         const { tenantId } = api.pluginConfig;
@@ -121,7 +125,7 @@ export function registerReviewRoutes(api, id, readBody) {
           sendWebhookJson(
             res,
             200,
-            handle(db, tenantId, { url, params, body, actorSha256 }),
+            handle(db, tenantId, { url, params, body, actorSha256, human }),
           );
         } catch (error) {
           if (error instanceof WebhookHttpError) throw error;
@@ -146,13 +150,15 @@ export function registerReviewRoutes(api, id, readBody) {
   }
 
   register('GET', '', (db, tenant, { url }) => listCases(db, tenant, url));
-  register('POST', '/:id/review', (db, tenant, { params, body, actorSha256 }) =>
-    review(
-      db,
-      find(db, tenant, params.id),
-      body,
-      evidenceContext(api, actorSha256),
-    ),
+  register(
+    'POST',
+    '/:id/review',
+    (db, tenant, { params, body, actorSha256, human }) => {
+      const row = find(db, tenant, params.id);
+      if (row.owner !== human)
+        throw new WebhookHttpError(403, 'Review owner required.');
+      return review(db, row, body, evidenceContext(api, actorSha256));
+    },
   );
   register('GET', '/:id/regression', (db, tenant, { params }) =>
     regression(find(db, tenant, params.id)),

@@ -61,6 +61,7 @@ import {
   snapshotLocalClassifiers,
 } from '../routing/local-classifiers.js';
 import { ADMIN_RBAC_ACTIONS } from '../security/admin-rbac.js';
+import { requireGatewayWrites } from '../security/dispatch-mode.js';
 import { readStoredRuntimeSecret } from '../security/runtime-secrets.js';
 import type { MediaContextItem } from '../types/container.js';
 import type { ToolExecution } from '../types/execution.js';
@@ -2110,6 +2111,7 @@ export class PluginManager {
       throw new Error(`Plugin tool "${params.toolName}" is not registered.`);
     }
 
+    requireGatewayWrites();
     const toolArgs = isRecord(params.args) ? params.args : {};
     await this.dispatchHook('pre_tool_use', {
       kind: 'tool_execution',
@@ -2142,6 +2144,7 @@ export class PluginManager {
           );
         }
       }
+      requireGatewayWrites();
       const result = normalizeToolResult(
         await entry.tool.handler(toolArgs, context),
       );

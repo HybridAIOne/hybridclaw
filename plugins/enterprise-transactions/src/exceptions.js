@@ -79,15 +79,18 @@ export function summary(invoice) {
   };
 }
 
-export function recordCase(db, context, code, invoice, rules) {
+export function recordCase(db, context, code, invoice, rules, operationKey) {
   const { tenantId, reviewOwner } = context;
   if (!validId(tenantId) || !validId(reviewOwner))
     throw new InvoiceError('Configure tenant and review owner.');
-  const key = validId(invoice?.sourceDocumentId)
-    ? invoiceKey(tenantId, invoice.sourceDocumentId)
-    : null;
+  const key =
+    operationKey ??
+    (validId(invoice?.sourceDocumentId)
+      ? invoiceKey(tenantId, invoice.sourceDocumentId)
+      : null);
   // A malformed HTTP envelope has no document to correlate across attempts.
   const id = digest([
+    ...(operationKey ? [operationKey] : []),
     tenantId,
     code,
     code === 'invalid_request' ? randomUUID() : invoice,

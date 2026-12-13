@@ -8,6 +8,7 @@ import {
   acknowledgeProactiveMessages,
   claimQueuedProactiveMessages,
 } from '../memory/db.js';
+import { isGatewayReadOnly } from '../security/dispatch-mode.js';
 import { isRecord } from '../utils/type-guards.js';
 import { readJsonBody, sendJson } from './gateway-http-utils.js';
 import {
@@ -24,6 +25,10 @@ export function handleApiProactivePull(res: ServerResponse, url: URL): void {
   }
   if (!isLocalProactivePullChannelId(channelId)) {
     sendJson(res, 400, { error: 'This channel does not use pull delivery.' });
+    return;
+  }
+  if (isGatewayReadOnly()) {
+    sendJson(res, 200, { channelId, claimToken: null, messages: [] });
     return;
   }
   const parsed = parseInt(url.searchParams.get('limit') || '20', 10);

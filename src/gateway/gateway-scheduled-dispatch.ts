@@ -17,6 +17,10 @@ import {
 import { ScheduledDeliveryLifecycle } from '../scheduler/scheduled-delivery-lifecycle.js';
 import type { SchedulerDispatchRequest } from '../scheduler/scheduler.js';
 import { noteTaskRun } from '../scheduler/task-runs.js';
+import {
+  isGatewayReadOnly,
+  requireGatewayWrites,
+} from '../security/dispatch-mode.js';
 import type { ArtifactMetadata } from '../types/execution.js';
 import type { ProactiveMessagePayload } from './fullauto-runtime.js';
 import { runGatewayScheduledTask } from './gateway-scheduled-task-service.js';
@@ -52,6 +56,7 @@ export async function runScheduledTask(
     resolveLastUsedDeliverableChannelId,
   }: ScheduledDeliveryDependencies,
 ): Promise<void> {
+  requireGatewayWrites();
   const sourceLabel =
     request.source === 'scheduled-task'
       ? `schedule:${request.resultSourceTaskId ?? request.taskId ?? 'unknown'}`
@@ -158,6 +163,7 @@ export async function runScheduledTask(
     ensureCurrentRoutine();
     if (!saved) lifecycle.prepare(saveEdition(request.taskRunId, candidate));
     const result = lifecycle.beginDelivery();
+    requireGatewayWrites();
     if (request.delivery.kind === 'webhook') {
       await deliverWebhookMessage(
         request.delivery.webhookUrl,
@@ -263,7 +269,7 @@ export async function runScheduledTask(
     const error =
       runError instanceof Error ? runError : new Error(String(runError));
     // A failed delivery already reached the target, or the target is down.
-    if (lifecycle.failureStage === 'execution') {
+    if (lifecycle.failureStage === 'execution' && !isGatewayReadOnly()) {
       await notifyRunFailure(error, {
         request,
         channelId: resolvedDeliveryChannelId,

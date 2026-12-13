@@ -2,11 +2,11 @@
  * Gateway side of plugin admin routes: resolves the RBAC action for, and
  * dispatches, `/api/admin/<pluginId>/...` requests that no core route owns.
  *
- * Only the authenticated operator digest is forwarded for actor attribution.
  * Both functions read the same loaded-plugin table, so the action the HTTP
  * auth gate enforces is the one the dispatched handler was registered with;
  * an unregistered path stays unmapped and is denied to scoped callers.
- * NOT the authenticator: callers must authenticate and enforce
+ * Only the authenticated hosted session can supply identity to handlers.
+ * Callers must authenticate and enforce
  * `resolvePluginAdminRouteAction` before `handleGatewayPluginAdminRoute`.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -47,6 +47,7 @@ export async function handleGatewayPluginAdminRoute(
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
+  auth?: { kind: string; payload: Record<string, unknown> | null },
   actorSha256?: string | null,
 ): Promise<boolean> {
   const match = matchLoadedPluginAdminRoute(req.method || 'GET', url.pathname);
@@ -60,8 +61,34 @@ export async function handleGatewayPluginAdminRoute(
     return true;
   }
   const { entry, params } = match;
+  // A master bearer can bypass cookie same-origin checks. Never attribute a
+  // mixed request to the human whose cookie travelled with it.
+  const claims =
+    auth?.kind === 'session' && req.headers.authorization === undefined
+      ? auth.payload
+      : null;
+  const hostedSession =
+    typeof claims?.sub === 'string' && claims.sub
+      ? {
+          subject: claims.sub,
+          tenantId:
+            typeof claims.tenantId === 'string' ? claims.tenantId : null,
+          individual: claims.accountType === 'human' && claims.shared === false,
+          mfa: Array.isArray(claims.amr) && claims.amr.includes('mfa'),
+          explicitAction:
+            Array.isArray(claims.actions) &&
+            claims.actions.includes(entry.route.rbacAction),
+        }
+      : undefined;
   try {
-    await entry.route.handler({ req, res, url, params, actorSha256 });
+    await entry.route.handler({
+      req,
+      res,
+      url,
+      params,
+      hostedSession,
+      actorSha256,
+    });
   } catch (error) {
     if (!(error instanceof WebhookHttpError)) throw error;
     sendJson(res, error.statusCode, { error: error.message });

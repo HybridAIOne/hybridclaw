@@ -181,7 +181,7 @@ export function invoiceKey(tenantId, sourceDocumentId) {
   return digest(['invoice-draft', tenantId, sourceDocumentId]);
 }
 
-export function previewInvoice({ tenantId, origin }, raw) {
+export function checkDestination({ tenantId, origin }) {
   if (
     !validId(tenantId) ||
     typeof origin !== 'string' ||
@@ -189,6 +189,10 @@ export function previewInvoice({ tenantId, origin }, raw) {
     URL.parse(origin)?.origin !== origin
   )
     throw new InvoiceError('Configure a tenant and canonical HTTPS origin.');
+}
+
+export function previewInvoice({ tenantId, origin }, raw) {
+  checkDestination({ tenantId, origin });
   const invoice = validateInvoice(raw);
   const idempotencyKey = invoiceKey(tenantId, invoice.sourceDocumentId);
   const review = { invoice, tenantId, origin, idempotencyKey };

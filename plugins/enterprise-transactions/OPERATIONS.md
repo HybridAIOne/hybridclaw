@@ -46,9 +46,10 @@ Choose retention and thresholds with the business owner.
   token independently. For a planned evidence key change, disable writes,
   drain claims, keep a verified archive with its key and wait out the
   metric window before switching. Never mix keys in one active window.
-- Use individual authenticated accounts or separately issued scoped API
-  tokens. A gateway token shared among people cannot establish attribution.
-  Grant only the specific review or approval capability required.
+- Use individual hosted MFA sessions with explicit tenant and action grants.
+  The gateway verifies the assigned review owner. The adapter verifies the
+  human's current access to the precise object and operation. A shared
+  gateway token cannot submit, review or reverse an invoice.
 - Keep real invoices in the privileged admin client. The model preview
   accepts only arithmetic inputs. Never place confidential values in chat.
   Disable request and response body logging at the proxy, runner and adapter.
@@ -60,7 +61,11 @@ Choose retention and thresholds with the business owner.
 Mode is operator-controlled for the whole deployment. Manual installations
 must omit `release` and grant approval only to human operators. Do not mix
 automation credentials into that deployment. Both modes require the same
-admin permission, exact reviewed digest and write switch.
+named MFA operator, downstream grant, exact reviewed digest and write switch.
+The autonomous setting requires signed proposal evidence for draft creation
+and handoff staging. The operator still submits each request. Voids carry
+their own current authorization and count as manual operations.
+A protected change still requires verified completion in the business system.
 
 1. In protected CI run the companion shadow harness with independent
    profile and signature verification. Preserve the exact stdout bytes of
@@ -120,17 +125,21 @@ Replay opens the ledger read-only and verifies the HMAC and receipt link.
 It reconstructs the recorded decision and call from digests. It never calls
 the adapter or re-runs inference. Compare the returned invoice digest against
 the compact UTF-8 JSON of the normalized invoice in preview and the receipt
-digest against SHA-256 of the UTF-8 draft ID. Use the runner's protected
+digest against SHA-256 of the UTF-8 draft ID or handoff ID. Match
+the recorded call, receipt version and period version digests to the
+adapter journal. Use the runner's protected
 index to check input and retrieved references. A missing or altered trace,
 wrong key or expired record cannot be replayed. A host compromise, deletion
 of both case and evidence, or a full database rollback requires independently
 protected backups or external checkpoints for detection.
 
+A confirmed handoff records successful staging. Verify the human completion
+receipt separately. A void records the original draft at a new version.
 Metrics cover cases created within `metricDays`. Identical repeated
 document failures count once. Malformed envelopes count separately. Pending claims are separate and trigger an alert if
 sampled. All other cases form the denominator for exceptions (anything
-except a confirmed draft) and overrides. Autonomous success divides confirmed
-autonomous drafts by completed autonomous cases, including rejected proposals
+except a confirmed dispatch) and overrides. Autonomous success divides confirmed
+autonomous submissions by completed autonomous cases, including rejected proposals
 in that mode. A zero denominator yields null. The complete mean cost is
 null if any cost is unknown. The report also shows known cost, mean among
 known cases, and missing counts. Cost alerts compare the known mean to the

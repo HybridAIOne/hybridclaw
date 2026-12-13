@@ -27,6 +27,10 @@ import { mlxRelayEntry, startMlxRelay } from '../inference/mlx-relay.js';
 import { logger } from '../logger.js';
 import { resolveDiscordMediaCacheHostDir } from '../media/media-host-path.js';
 import { resolveUploadedMediaCacheHostDir } from '../media/uploaded-media-cache.js';
+import {
+  containerDispatchDir,
+  ensureDispatchDir,
+} from '../security/dispatch-mode.js';
 import { resolveConfiguredAdditionalMounts } from '../security/mount-config.js';
 import { validateAdditionalMounts } from '../security/mount-security.js';
 import type { AdditionalMount } from '../types/security.js';
@@ -169,6 +173,8 @@ function spawnContainer(spawnRequest: WorkerSpawnRequest) {
     '-v',
     `${ipcPath}:/ipc:rw`,
     '-v',
+    `${ensureDispatchDir()}:${containerDispatchDir}:ro`,
+    '-v',
     `${mediaCacheHostPath}:${CONTAINER_DISCORD_MEDIA_CACHE_ROOT}:ro`,
     '-v',
     `${uploadedMediaCacheHostPath}:${CONTAINER_UPLOADED_MEDIA_CACHE_ROOT}:ro`,
@@ -183,6 +189,7 @@ function spawnContainer(spawnRequest: WorkerSpawnRequest) {
       TZ: resolveEffectiveTimezone(),
       HYBRIDCLAW_AGENT_WORKSPACE_ROOT: CONTAINER_WORKSPACE_ROOT,
       ...spawnRequest.workerEnv,
+      HYBRIDCLAW_DISPATCH_DIR: containerDispatchDir,
       PLAYWRIGHT_BROWSERS_PATH: '/ms-playwright',
     }).flatMap(([name, value]) => ['-e', `${name}=${value}`]),
   ];

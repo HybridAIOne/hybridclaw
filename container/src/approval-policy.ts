@@ -1,5 +1,6 @@
 /**
  * Policy enforces task permissions; read-only recognition alone grants none.
+ * Dry runs and the operator stop have priority over every form of approval.
  * Explicit learning mode observes approvals, including pinned prompts, without
  * granting trust. Mailbox sends always need consent for the exact email. Fetched-code
  * history must load and persist successfully before a download is allowed.
@@ -41,6 +42,10 @@ import {
 } from '@hybridclaw/shared/browser-stealth-policy';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import {
+  isReadOnlyHttpMethod,
+  normalizeHttpMethod,
+} from '@hybridclaw/shared/http-method';
 import { parseJsonObject } from '@hybridclaw/shared/json';
 import type { ClassifierMiddlewareSkill } from '@hybridclaw/shared/middleware-contract';
 import { applyClassifierMiddlewareSync } from '@hybridclaw/shared/middleware-runner';
@@ -90,8 +95,6 @@ import { GREP_FILE_SEARCH_REPLAN } from './bash-grep-files.js';
 import {
   inferBashHttpMethod,
   isHttpClientCommand,
-  isReadOnlyHttpMethod,
-  normalizeHttpMethod,
 } from './bash-http-method.js';
 import {
   isPipConfigDiagnostic,
@@ -118,6 +121,7 @@ import {
   classifyBrowserCheckout,
 } from './browser-checkout.js';
 import { buildConnectorApproval } from './connector-approvals.js';
+import { readOnlyDenial } from './dispatch-mode.js';
 import { guardFileWriteConflict } from './file-write-conflicts.js';
 import { classifyMcpAction } from './mcp/approval-classifier.js';
 import type { McpToolBehavior } from './mcp/types.js';
@@ -1726,16 +1730,19 @@ export const approvalRules: Record<ApprovalRuleName, ApprovalRule> = {
   // Runs on the final tier, before any trust, full-auto or prompt can let a
   // call through: a dry run changes and sends nothing, whoever trusted what.
   dry_run(context) {
-    if (!context.helpers.dryRun()) return nextRule();
-    if (context.tier === 'green' && !requireClassified(context).writeIntent) {
-      return nextRule();
-    }
+    const reason = readOnlyDenial(
+      {
+        tier: context.tier,
+        writeIntent: requireClassified(context).writeIntent,
+      },
+      context.helpers.dryRun(),
+    );
+    if (!reason) return nextRule();
     return decision(
       buildEvaluation(context, {
         decision: 'denied',
         escalationRoute: 'policy_denial',
-        reason:
-          'this is a dry run, which only reads and changes or sends nothing',
+        reason,
       }),
     );
   },
