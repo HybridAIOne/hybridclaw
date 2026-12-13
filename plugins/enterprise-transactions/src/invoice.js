@@ -140,7 +140,7 @@ function digest(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-export function invoiceKey(tenantId, sourceDocumentId) {
+function invoiceKey(tenantId, sourceDocumentId) {
   if (!validId(tenantId) || !validId(sourceDocumentId))
     throw new InvoiceError('Invalid document identity.');
   return digest(['invoice-draft', tenantId, sourceDocumentId]);
