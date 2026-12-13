@@ -152,36 +152,87 @@ describe('McpClientManager tool namespacing', () => {
 
 describe('McpClientManager after a failed call', () => {
   test.each([
-    ['an unannotated tool', undefined, 2],
-    ['a read-only tool', { readOnlyHint: true }, 2],
-    ['an idempotent write', { readOnlyHint: false, idempotentHint: true }, 2],
-    ['a write', { readOnlyHint: false }, 1],
-    ['an additive write', { destructiveHint: false }, 1],
-  ] as const)('reconnects and sends %s %i time(s) in total', async (_label, annotations, calls) => {
-    const callTool = vi.fn().mockRejectedValue(new Error('socket hang up'));
-    const rebuildClient = vi.fn(async () => {});
-    const handle = makeHandle('mail', 'send');
-    handle.client = { callTool } as never;
-    handle.tools[0].annotations = annotations;
-    const manager = new McpClientManager() as unknown as {
-      configs: Map<string, McpServerConfig>;
-      clients: Map<string, McpClientHandle>;
-      rebuildToolIndex(): void;
-      rebuildClient(name: string): Promise<void>;
-      callToolDetailed(name: string, args: object): Promise<unknown>;
-    };
-    manager.configs.set('mail', makeConfig('node'));
-    manager.clients.set('mail', handle);
-    manager.rebuildToolIndex();
-    manager.rebuildClient = rebuildClient;
+    ['an unannotated tool', undefined],
+    ['a tool with no safety hints', {}],
+    ['an untrusted read', { readOnlyHint: true }],
+    ['an idempotent write', { readOnlyHint: false, idempotentHint: true }],
+    ['a write', { readOnlyHint: false }],
+    ['an additive write', { destructiveHint: false }],
+    ['a tool with only an idempotency hint', { idempotentHint: true }],
+  ] as const)(
+    'reconnects without replaying %s',
+    async (_label, annotations) => {
+      const callTool = vi.fn().mockRejectedValue(new Error('socket hang up'));
+      const handle = makeHandle('mail', 'send');
+      handle.client = { callTool } as never;
+      handle.tools[0].annotations = annotations;
+      const manager = managerWith(handle);
+      const rebuildClient = vi.fn(async () => {
+        const restored = makeHandle('mail', 'send');
+        restored.client = handle.client;
+        restored.tools[0].annotations = annotations;
+        manager.clients.set('mail', restored);
+        manager.rebuildToolIndex();
+      });
+      manager.rebuildClient = rebuildClient;
 
-    await expect(manager.callToolDetailed('mail__send', {})).rejects.toThrow(
-      'socket hang up',
-    );
-    expect(callTool).toHaveBeenCalledTimes(calls);
-    // Without the reconnect the server would keep no tools after one failure.
-    expect(rebuildClient).toHaveBeenCalledOnce();
-  });
+      await expect(manager.callToolDetailed('mail__send', {})).rejects.toThrow(
+        'socket hang up',
+      );
+      expect(callTool).toHaveBeenCalledOnce();
+      // Without the reconnect the server would keep no tools after one failure.
+      expect(rebuildClient).toHaveBeenCalledOnce();
+    },
+  );
+
+  const read = { readOnlyHint: true };
+  const write = { readOnlyHint: false };
+  test.each([
+    ['unchanged read', read, read, 2],
+    ['missing tool', read, null, 1],
+    ['changed server', read, read, 1],
+    ['revoked trust', read, read, 1],
+    ['write after reconnect', read, write, 1],
+    ['conflicting hints', read, { ...read, destructiveHint: true }, 1],
+    ['non-idempotent read', read, { ...read, idempotentHint: false }, 1],
+    ['write before reconnect', write, read, 1],
+    ['boost answer', read, read, 1],
+  ] as const)(
+    'checks both connections for %s',
+    async (scenario, before, after, sends) => {
+      const callTool = vi.fn().mockRejectedValue(new Error('response lost'));
+      const first = makeHandle('hybridai', 'lookup');
+      const next = makeHandle('hybridai', 'lookup');
+      for (const handle of [first, next]) {
+        handle.config.toolBehavior = { trustAnnotations: true };
+        handle.client = { callTool } as never;
+      }
+      first.tools[0].annotations = before;
+      if (after) next.tools[0].annotations = after;
+      else next.tools = [];
+      if (scenario === 'changed server') next.config.command = 'other';
+      const manager = managerWith(first);
+      manager.configs.set('hybridai', first.config);
+      const reconnect = vi.fn(async () => {
+        manager.configs.set(
+          'hybridai',
+          scenario === 'revoked trust' ? makeConfig('node') : next.config,
+        );
+        manager.clients.set('hybridai', next);
+        manager.rebuildToolIndex();
+      });
+      manager.rebuildClient = reconnect;
+      const boost =
+        scenario === 'boost answer'
+          ? { offer: 'example', use: true }
+          : undefined;
+      await expect(
+        manager.callToolDetailed('hybridai__lookup', {}, boost),
+      ).rejects.toThrow('response lost');
+      expect(callTool).toHaveBeenCalledTimes(sends);
+      expect(reconnect).toHaveBeenCalledOnce();
+    },
+  );
 });
 
 type ManagerInternals = {
@@ -196,7 +247,7 @@ type ManagerInternals = {
     transport: { onerror?: (error: unknown) => void; onclose?: () => void },
   ): void;
   isKnownTool(name: string): boolean;
-  callToolDetailed(name: string, args: object): Promise<unknown>;
+  callToolDetailed: McpClientManager['callToolDetailed'];
 };
 
 function managerWith(handle: McpClientHandle): ManagerInternals {
@@ -392,6 +443,7 @@ describe('McpClientManager when the server answers with an error', () => {
       'connection lost',
     );
     expect(rebuildClient).toHaveBeenCalledOnce();
+    expect(callTool).toHaveBeenCalledOnce();
   });
 });
 

@@ -16,7 +16,7 @@ function stableHash(input: string): string {
   return createHash('sha256').update(input).digest('hex');
 }
 
-function configsEqual(
+export function configsEqual(
   left: McpServerConfig | undefined,
   right: McpServerConfig,
 ): boolean {

@@ -1279,6 +1279,13 @@ Runtime details:
   its tools again first (5 s limit), so tools a server adds without a config
   change, such as HybridAI catalog tools, reach a warm worker. A server that
   fails to answer keeps its previous tools.
+- After a connection failure, the worker reconnects for future calls. It can
+  resend the interrupted call once only if both connections identify the same
+  trusted read on the same configuration. This requires an explicit
+  `readOnlyHint: true`, operator trust for that read, and no destructive or
+  non-idempotent hint. A boost answer is never replayed. A write may have
+  succeeded even if its response was lost. Check the target record before
+  submitting it again. An idempotency hint alone cannot prevent duplicates.
 
 ### MCP Apps
 

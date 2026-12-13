@@ -68,21 +68,6 @@ const LOOKUP_KINDS: ReadonlySet<ToolKind> = new Set([
 ]);
 
 /**
- * Whether a call that may already have reached the server can be sent again.
- * Only a tool the server says writes, without calling it idempotent, is not.
- */
-export function isResendSafe(
-  annotations: ToolAnnotations | undefined,
-): boolean {
-  if (annotations?.readOnlyHint === true) return true;
-  if (annotations?.idempotentHint === true) return true;
-  return (
-    annotations?.readOnlyHint !== false &&
-    annotations?.destructiveHint === undefined
-  );
-}
-
-/**
  * Hints the server states beat guessing from the name ("execute_sql" may only
  * ever run SELECTs); hints it leaves out fall back to the name.
  */
