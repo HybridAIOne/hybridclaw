@@ -3,7 +3,8 @@
 This optional gateway plugin supports a single operation against an operator-run
 adapter. It creates a draft. It cannot issue, send, finalize or pay an invoice.
 The model tool `enterprise_invoice_preview` validates fields and computes line
-totals locally. It has no write or credential access.
+totals locally. Failed checks create private review cases. The tool has no
+access to service credentials or remote writes.
 
 ## Install from a trusted checkout
 
@@ -15,6 +16,10 @@ hybridclaw plugin install ./plugins/enterprise-transactions
 hybridclaw plugin config enterprise-transactions tenantId tenant-a
 hybridclaw plugin config enterprise-transactions origin https://billing.example.com
 ```
+
+Before preview or approval, [deploy the pinned rule table and assign a
+review owner](REVIEW.md). The same guide covers exception handling,
+reconciliation and export of reviewed regression cases.
 
 Set the gateway secret `ENTERPRISE_TRANSACTIONS_SERVICE` in the admin credential
 store. Its value is a JSON object with `tenantId`, `origin` and `token`. Use a
@@ -45,7 +50,8 @@ no separate second signer or proof of human presence.
 2. To approve, POST an object containing exactly `invoice` (the original input
    below, without derived fields) and `approvalDigest` (from that preview) to
    `/api/admin/enterprise-transactions/approve`. The digest binds the reviewed
-   data and destination. The admin permission authorizes the operation.
+   data, destination, rule revision and file hash. The admin permission
+   authorizes the operation.
    Withhold this request to reject a proposal.
 
 ```json
