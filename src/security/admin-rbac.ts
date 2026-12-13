@@ -44,6 +44,7 @@ export const PLUGIN_ADMIN_RBAC_ACTIONS = [
   'admin.distill.read',
   'admin.distill.write',
   'admin.distill.delete',
+  'admin.enterprise-transactions.approve',
 ] as const;
 
 const PLUGIN_ADMIN_NAMESPACES = new Set(

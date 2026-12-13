@@ -1,0 +1,22 @@
+id: enterprise-transactions
+name: Enterprise Transactions
+version: 0.1.0
+kind: tool
+description: Preview invoices and create drafts only through an operator approval route.
+entrypoint: src/index.js
+requires:
+  node: '>=22.23.4 <23'
+credentials:
+  - ENTERPRISE_TRANSACTIONS_SERVICE
+configSchema:
+  type: object
+  additionalProperties: false
+  properties:
+    tenantId:
+      type: string
+    origin:
+      type: string
+      description: Canonical HTTPS origin of the trusted draft service, without a trailing slash.
+    writesEnabled:
+      type: boolean
+      default: false

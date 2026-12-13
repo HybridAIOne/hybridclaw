@@ -31,6 +31,7 @@ hybridclaw plugin install twilio-voice
 hybridclaw plugin install ./plugins/vonage-voice
 hybridclaw plugin install ./plugins/published-tools
 hybridclaw plugin install ./plugins/connector-events
+hybridclaw plugin install ./plugins/enterprise-transactions
 hybridclaw plugin install managed-cloud
 hybridclaw plugin install browser-use-cloud
 hybridclaw plugin install camofox
@@ -158,6 +159,11 @@ in a hand-edited config are dropped when the plugin loads.
   The plugin ships the `image-generation`, `video-generation`,
   `speech.transcribe`, and `speech.detect-language` skills, so installs
   without it carry neither the tools nor the skills that call them.
+- [Enterprise Transactions](https://github.com/HybridAIOne/hybridclaw/tree/main/plugins/enterprise-transactions)
+  provides a local `enterprise_invoice_preview` tool. Only the admin approval
+  route can create a draft at the configured invoice service. Writes default
+  to disabled. The gateway records one claim per tenant and source document
+  and blocks resubmission when delivery is uncertain.
 - `public-warnings` provides `public_warnings` for official German warnings
   (NINA: civil protection, KATWARN, BIWAPP, DWD weather, floods, police) by
   town or district. Places the agent watches are checked every 10 minutes,
