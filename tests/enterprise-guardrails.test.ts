@@ -151,7 +151,9 @@ test('rolling rate survives reopening and the daily budget rolls over at UTC mid
     toFake: ['Date'],
     now: Date.parse('2026-12-01T23:58:00Z'),
   });
-  onTestFinished(() => vi.useRealTimers());
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const config = {
     dailyLimits: { EUR: { amountMinor: 2000, writes: 2 } },
     writesPerMinute: 1,

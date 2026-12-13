@@ -56,7 +56,7 @@ test('gateway read-only denies even authorized plugin commands and tools across 
   manager.registerTool('example', {
     name: 'example_action',
     description: 'Example',
-    parameters: { type: 'object' },
+    parameters: { type: 'object', properties: {}, required: [] },
     handler: tool,
   });
   gatewayReadOnlyCommand(['on']);
