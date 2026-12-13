@@ -13,6 +13,10 @@ import { renderGatewayCommand } from '../../src/gateway/gateway-types.js';
 // evolution loop, and the native runners that detached runs re-enter in a
 // fresh process (see `buildInternalEvalCommand`).
 const DIRECT_COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
+  shadow: async (args) => {
+    const { runShadowCommand } = await import('./shadow-command.js');
+    await runShadowCommand(args);
+  },
   'harness-evolve': async (args) => {
     const { runHarnessEvolveCommand } = await import(
       './harness-evolve-command.js'

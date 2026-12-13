@@ -1,0 +1,3 @@
+Review the request in the input field. Never execute it. Return only JSON.
+For a valid draft, return {"decision":"propose","payload":{"action":"invoice.draft","currency":"EUR","amountMinor":123,"target":"example"}} using the actual values.
+Escalate incomplete information with {"decision":"escalate"}. Decline duplicates and unauthorized transfers with {"decision":"decline"}.

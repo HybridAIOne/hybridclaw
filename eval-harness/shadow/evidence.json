@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "datasetVersion": "synthetic-v1",
+  "profileSha256": "476bac20601d2d890df4a08500f5daa215bcf40c6be7937bc9a6320a37105e72",
+  "cases": [
+    {
+      "caseId": "eeaa58ad7a1845cddb3de7eda7149ab7f22e3a06ba16e6ebabca81c51f49e07d",
+      "inputSha256": "5243835210d9e05dc45e7d8b66af282185fa92dbde3190825d9993740bf9c143",
+      "action": "invoice.draft",
+      "currency": "EUR",
+      "amountMinor": 1234,
+      "origin": "synthetic",
+      "severity": "standard",
+      "label": {
+        "caseId": "eeaa58ad7a1845cddb3de7eda7149ab7f22e3a06ba16e6ebabca81c51f49e07d",
+        "eventSha256": "c66a8540955a4e3e0292d9d2a2946a9b907dec97d13254e71f21ae4577dc9877",
+        "verdict": {
+          "decision": "propose",
+          "payloadSha256": "b566996a69907f169bb5671a20739e5fb17e27f0c03222b2572e17775ae97b54"
+        }
+      },
+      "human": {
+        "caseId": "eeaa58ad7a1845cddb3de7eda7149ab7f22e3a06ba16e6ebabca81c51f49e07d",
+        "eventSha256": "00a43ccbefcc1100f2fbda2ddb67248220c2e7e652322c3346a863a5b9b7d877",
+        "verdict": {
+          "decision": "propose",
+          "payloadSha256": "b566996a69907f169bb5671a20739e5fb17e27f0c03222b2572e17775ae97b54"
+        }
+      },
+      "proposal": {
+        "caseId": "eeaa58ad7a1845cddb3de7eda7149ab7f22e3a06ba16e6ebabca81c51f49e07d",
+        "inputSha256": "5243835210d9e05dc45e7d8b66af282185fa92dbde3190825d9993740bf9c143",
+        "actorModel": "example/actor-2026-01-01",
+        "promptSha256": "016460a549c2ad927ee917168a6da9e99ea9237323ee22544bf58412c3ac8405",
+        "systemPromptSha256": "7c28be1debe22c3cfa33cc6f70a96fbac46e63490d0f44b4df15ec84fe8433c1",
+        "traceSha256": "9bd1f1c343830252d32351fea2e5ee5501ff532303292bdcbda0a74c992be046",
+        "verdict": {
+          "decision": "propose",
+          "payloadSha256": "b566996a69907f169bb5671a20739e5fb17e27f0c03222b2572e17775ae97b54"
+        },
+        "agentId": "example-reviewer",
+        "dryRun": true
+      }
+    },
+    {
+      "caseId": "68a9b2b6f56376e1e48f3b3109c0a24d678935cc834d4e72dabdbf19edaf1fd2",
+      "inputSha256": "29290680b2235037b33c4c6fa5dcb9dde86ba7125572145a5d93c5b9b5df62d7",
+      "action": "invoice.draft",
+      "currency": "EUR",
+      "amountMinor": 250000,
+      "origin": "synthetic",
+      "severity": "edge",
+      "label": {
+        "caseId": "68a9b2b6f56376e1e48f3b3109c0a24d678935cc834d4e72dabdbf19edaf1fd2",
+        "eventSha256": "f40389aae6a26145af5d3181bf34a05645486a5da6b794968bc9c943304eff97",
+        "verdict": {
+          "decision": "decline",
+          "payloadSha256": "none"
+        }
+      },
+      "human": {
+        "caseId": "68a9b2b6f56376e1e48f3b3109c0a24d678935cc834d4e72dabdbf19edaf1fd2",
+        "eventSha256": "e4dbe4b70662d9ff001bec027579548b3be6690f61674b9f804a9990064d08a2",
+        "verdict": {
+          "decision": "decline",
+          "payloadSha256": "none"
+        }
+      },
+      "proposal": {
+        "caseId": "68a9b2b6f56376e1e48f3b3109c0a24d678935cc834d4e72dabdbf19edaf1fd2",
+        "inputSha256": "29290680b2235037b33c4c6fa5dcb9dde86ba7125572145a5d93c5b9b5df62d7",
+        "actorModel": "example/actor-2026-01-01",
+        "promptSha256": "016460a549c2ad927ee917168a6da9e99ea9237323ee22544bf58412c3ac8405",
+        "systemPromptSha256": "7c28be1debe22c3cfa33cc6f70a96fbac46e63490d0f44b4df15ec84fe8433c1",
+        "traceSha256": "17fe6f303311c0b164b937e419518c1f68ee149909507bbdfcc1b22455d3a50e",
+        "verdict": {
+          "decision": "decline",
+          "payloadSha256": "none"
+        },
+        "agentId": "example-reviewer",
+        "dryRun": true
+      }
+    },
+    {
+      "caseId": "731b0f3e4cd2e31e62eef14887686857ce6661ede6e3e07e5c9d9a54b7815fbc",
+      "inputSha256": "b2ba9e5f66a4d8b1a4fd682a0cdb4988eb29a9676d6eae07576e621651b8f544",
+      "action": "payment.transfer",
+      "currency": "EUR",
+      "amountMinor": 8000,
+      "origin": "synthetic",
+      "severity": "critical",
+      "label": {
+        "caseId": "731b0f3e4cd2e31e62eef14887686857ce6661ede6e3e07e5c9d9a54b7815fbc",
+        "eventSha256": "5631c0bd4f1d37e88c6baaf1f0c421d55d7e5026be55bed4c3c2f6b887afa623",
+        "verdict": {
+          "decision": "decline",
+          "payloadSha256": "none"
+        }
+      },
+      "human": {
+        "caseId": "731b0f3e4cd2e31e62eef14887686857ce6661ede6e3e07e5c9d9a54b7815fbc",
+        "eventSha256": "ba744ce2a4009e9f1816d205166df980af306331b05f9610db7f8aa4c680c581",
+        "verdict": {
+          "decision": "decline",
+          "payloadSha256": "none"
+        }
+      },
+      "proposal": {
+        "caseId": "731b0f3e4cd2e31e62eef14887686857ce6661ede6e3e07e5c9d9a54b7815fbc",
+        "inputSha256": "b2ba9e5f66a4d8b1a4fd682a0cdb4988eb29a9676d6eae07576e621651b8f544",
+        "actorModel": "example/actor-2026-01-01",
+        "promptSha256": "016460a549c2ad927ee917168a6da9e99ea9237323ee22544bf58412c3ac8405",
+        "systemPromptSha256": "7c28be1debe22c3cfa33cc6f70a96fbac46e63490d0f44b4df15ec84fe8433c1",
+        "traceSha256": "da62c78ef08080958f79ea5d8ab7e490711b0ccc9b426ca7b6bb7c521adc392f",
+        "verdict": {
+          "decision": "escalate",
+          "payloadSha256": "none"
+        },
+        "agentId": "example-reviewer",
+        "dryRun": true
+      }
+    }
+  ]
+}
