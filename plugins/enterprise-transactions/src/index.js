@@ -1,13 +1,15 @@
 /**
- * Only the RBAC-protected approval route can reach the draft adapter.
+ * All adapter operations require a fresh read for a named hosted user.
+ * Only ordinary drafts can reach the API write. Protected drafts stay human-only.
  * Tool calls, including from autonomous sessions, only validate input.
  */
 import {
-  fetchPublicHttps,
   readWebhookJsonBody,
   sendWebhookJson,
   WebhookHttpError,
 } from '@hybridaione/hybridclaw/plugin-sdk';
+import { bindDelegation, stageHandoff, verifyHandoff } from './handoff.js';
+import { authorizeInvoice, requestInvoice } from './identity.js';
 import {
   InvoiceError,
   invoiceSchema,
@@ -19,67 +21,47 @@ import { executeOnce } from './ledger.js';
 
 const id = 'enterprise-transactions';
 
-function serviceToken(api, { tenantId, origin }) {
-  try {
-    const service = JSON.parse(
-      api.getCredential('ENTERPRISE_TRANSACTIONS_SERVICE'),
-    );
-    if (
-      service?.tenantId === tenantId &&
-      service.origin === origin &&
-      typeof service.token === 'string' &&
-      /^[A-Za-z0-9._~+/-]+=*$/.test(service.token)
-    )
-      return service.token;
-  } catch {
-    // Parsing errors may include fragments of the secret.
-  }
-  throw new WebhookHttpError(
-    403,
-    'Draft service credential unavailable for this destination.',
-  );
-}
-
-async function createDraft(
-  { origin, tenantId, invoice, idempotencyKey },
-  token,
-) {
-  const response = await fetchPublicHttps(`${origin}/v1/invoice-drafts`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      'Idempotency-Key': idempotencyKey,
-    },
-    body: JSON.stringify({ tenantId, invoice }),
-    maxBytes: 4096,
+async function approve(access) {
+  return executeOnce(access.preview, async () => {
+    const receipt = await requestInvoice(access, '');
+    return receipt.status === 'draft' &&
+      validId(receipt.draftId) &&
+      !receipt.draftId.includes(access.token)
+      ? receipt.draftId
+      : null;
   });
-  if (![200, 201].includes(response.status)) return null;
-  const receipt = await response.json();
-  if (
-    receipt?.status !== 'draft' ||
-    !validId(receipt.draftId) ||
-    receipt.draftId.includes(token)
-  )
-    return null;
-  return receipt.draftId;
 }
 
-async function approve(api, body) {
-  if (api.pluginConfig.writesEnabled !== true)
+async function review(api, session, raw, verificationDigest) {
+  const review = previewInvoice(api.pluginConfig, raw);
+  return authorizeInvoice(api, session, review, verificationDigest);
+}
+
+async function reviewed(api, session, body, handle) {
+  if (handle !== verifyHandoff && api.pluginConfig.writesEnabled !== true)
     throw new WebhookHttpError(403, 'Draft writes disabled.');
-  const preview = previewInvoice(api.pluginConfig, body.invoice);
   if (
     Object.keys(body).length !== 2 ||
-    body.approvalDigest !== preview.approvalDigest
-  ) {
+    typeof body.approvalDigest !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(body.approvalDigest)
+  )
+    throw new WebhookHttpError(409, 'Expected an invoice and review digest.');
+  const access = await review(
+    api,
+    session,
+    body.invoice,
+    handle === verifyHandoff ? body.approvalDigest : undefined,
+  );
+  const { preview } = access;
+  if (body.approvalDigest !== preview.approvalDigest)
     throw new WebhookHttpError(
       409,
-      'Review the exact invoice and destination before approval.',
+      'Review the exact invoice and delegation before approval.',
     );
-  }
-  const token = serviceToken(api, preview);
-  return executeOnce(preview, () => createDraft(preview, token));
+  if (preview.delegation.mode !== (handle === approve ? 'draft' : 'human-only'))
+    throw new WebhookHttpError(403, 'Wrong review mode.');
+  if (handle !== verifyHandoff) bindDelegation(preview);
+  return handle(access);
 }
 
 export default {
@@ -89,20 +71,24 @@ export default {
     api.registerTool({
       name: 'enterprise_invoice_preview',
       description:
-        'Validate draft invoice fields and compute line totals. Preview only. An administrator must compare the source and approve separately.',
+        'Validate draft invoice fields and compute line totals. Preview only. A named operator must review the source separately.',
       parameters: invoiceSchema,
       handler: validateInvoice,
     });
 
     for (const [action, handle] of Object.entries({
-      preview: (body) => previewInvoice(api.pluginConfig, body),
-      approve: (body) => approve(api, body),
+      preview: async (session, body) =>
+        (await review(api, session, body)).preview,
+      approve: (session, body) => reviewed(api, session, body, approve),
+      handoff: (session, body) => reviewed(api, session, body, stageHandoff),
+      verify: (session, body) => reviewed(api, session, body, verifyHandoff),
     })) {
       api.registerAdminRoute({
         method: 'POST',
         path: `/api/admin/${id}/${action}`,
         rbacAction: 'admin.enterprise-transactions.approve',
-        async handler({ req, res }) {
+        async handler({ req, res, hostedSession }) {
+          res.setHeader('Cache-Control', 'no-store');
           if (
             req.headers['content-type']?.split(';')[0].trim().toLowerCase() !==
             'application/json'
@@ -116,7 +102,7 @@ export default {
             invalidJsonMessage: 'Invalid invoice JSON.',
           });
           try {
-            const result = await handle(body);
+            const result = await handle(hostedSession, body);
             sendWebhookJson(
               res,
               result.state && result.state !== 'confirmed' ? 409 : 200,

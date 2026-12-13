@@ -14,11 +14,15 @@ series. Install on one gateway with a persistent, private data directory.
 hybridclaw plugin install ./plugins/enterprise-transactions
 hybridclaw plugin config enterprise-transactions tenantId tenant-a
 hybridclaw plugin config enterprise-transactions origin https://billing.example.com
+hybridclaw plugin config enterprise-transactions servicePrincipalId svc-a
+hybridclaw plugin config enterprise-transactions humanIds '["user_a"]'
 ```
 
+Follow the [delegation and handoff contract](DELEGATION.md) to provision the
+service account, individual MFA sign-in, row permissions and adapter.
 Set the gateway secret `ENTERPRISE_TRANSACTIONS_SERVICE` in the admin credential
-store. Its value is a JSON object with `tenantId`, `origin` and `token`. Use a
-draft-only bearer token for one tenant. The first two values must exactly match
+store. Its JSON value contains `tenantId`, `origin`, `servicePrincipalId` and
+`token`. Use a dedicated bearer for one tenant. The first three values must match
 the plugin config. Use a canonical public HTTPS origin without a trailing slash,
 path, user info, query or fragment. Keep the token and administrator credentials
 out of workers, model inputs and generic HTTP secret routes.
@@ -31,22 +35,23 @@ flag to false and reload to stop new writes. In-flight requests may complete.
 
 ## Review and approve
 
-Use a trusted client authenticated to the gateway with
-`admin.enterprise-transactions.approve`. Both routes take POST requests with
-`Content-Type: application/json` (128 KiB limit). Full administrators, wildcard
-grants and unscoped admin sessions retain gateway-wide access. Keep those
-identities away from automation. This is a privileged operator action with
-no separate second signer or proof of human presence.
+Use a hosted individual session with explicit
+`admin.enterprise-transactions.approve` permission. All routes take same-origin
+POST requests with `Content-Type: application/json` (128 KiB limit). Every
+request requires fresh downstream authorization for the source and customer.
 
 1. POST the original document below to
    `/api/admin/enterprise-transactions/preview`. Compare every field, line total,
    tenant and origin in the response with the source record. Verify the customer
    belongs to the tenant and the source ID is the original business identifier.
-2. To approve, POST an object containing exactly `invoice` (the original input
+2. For mode `draft`, POST an object containing exactly `invoice` (the original input
    below, without derived fields) and `approvalDigest` (from that preview) to
    `/api/admin/enterprise-transactions/approve`. The digest binds the reviewed
-   data and destination. The admin permission authorizes the operation.
-   Withhold this request to reject a proposal.
+   data, destination, human, principal, version and mode.
+3. For mode `human-only`, use the same body at `/api/admin/enterprise-transactions/handoff`.
+   Follow the link to complete the change in the business system. Use
+   `/api/admin/enterprise-transactions/verify` to check the downstream receipt.
+   See [the review flow](DELEGATION.md#review-flow) for failure handling.
 
 ```json
 {
@@ -70,15 +75,12 @@ sum of quantity times unit price. Extra fields are rejected.
 
 ## Adapter and recovery contract
 
-The gateway sends only `POST /v1/invoice-drafts` with bearer authorization,
-`Idempotency-Key` and JSON `{tenantId, invoice}`. Each line includes the
-computed `lineTotalMinor`. The key is hex SHA-256 of the UTF-8 JSON array
-`["invoice-draft",tenantId,sourceDocumentId]` without whitespace. The service
-must enforce tenant, source and customer ownership, validate amounts against
-the source, enforce uniqueness atomically, and retain the key and result.
-Return HTTP 200 or 201 with JSON `{"status":"draft","draftId":"draft-1"}`
-within 4096 bytes. Only the validated ID is kept. Public DNS checks apply
-both before and during connection. Redirects fail.
+Implement the [required adapter contract](DELEGATION.md#required-adapter-contract).
+Each line includes the computed `lineTotalMinor`. The idempotency key is
+hex SHA-256 of the UTF-8 JSON array `["invoice-draft",tenantId,sourceDocumentId]`
+without whitespace. Validate amounts against the source, enforce uniqueness
+atomically and retain the key and result. Public DNS checks apply both before
+and during connection. Redirects fail.
 
 The gateway commits a unique claim to `enterprise-transactions.sqlite` in
 its data directory before dispatch. The `invoice_writes` table stores hashes,

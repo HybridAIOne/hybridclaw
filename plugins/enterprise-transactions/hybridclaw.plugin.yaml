@@ -17,6 +17,14 @@ configSchema:
     origin:
       type: string
       description: Canonical HTTPS origin of the trusted draft service, without a trailing slash.
+    servicePrincipalId:
+      type: string
+      description: Dedicated downstream service account ID bound to the tenant credential.
+    humanIds:
+      type: array
+      items:
+        type: string
+      description: Individual hosted subjects mapped to downstream user IDs in this tenant.
     writesEnabled:
       type: boolean
       default: false

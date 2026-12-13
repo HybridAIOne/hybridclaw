@@ -6,10 +6,14 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR, WebhookHttpError } from '@hybridaione/hybridclaw/plugin-sdk';
 
-export async function executeOnce({ idempotencyKey, approvalDigest }, send) {
-  const db = new DatabaseSync(
+export function openLedger() {
+  return new DatabaseSync(
     path.join(DATA_DIR, 'enterprise-transactions.sqlite'),
   );
+}
+
+export async function executeOnce({ idempotencyKey, approvalDigest }, send) {
+  const db = openLedger();
   try {
     db.exec(`
       PRAGMA synchronous = FULL;

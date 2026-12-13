@@ -160,8 +160,9 @@ in a hand-edited config are dropped when the plugin loads.
   `speech.transcribe`, and `speech.detect-language` skills, so installs
   without it carry neither the tools nor the skills that call them.
 - [Enterprise Transactions](https://github.com/HybridAIOne/hybridclaw/tree/main/plugins/enterprise-transactions)
-  provides a local `enterprise_invoice_preview` tool. Only the admin approval
-  route can create a draft at the configured invoice service. Writes default
+  provides a local `enterprise_invoice_preview` tool. Drafts require individual
+  hosted MFA and downstream authorization. Protected changes must be
+  completed by that person in the business system. Writes default
   to disabled. The gateway records one claim per tenant and source document
   and blocks resubmission when delivery is uncertain.
 - `public-warnings` provides `public_warnings` for official German warnings
@@ -643,8 +644,16 @@ routes sit behind the gateway's normal admin authentication:
   plugin's namespace, a path core already serves, or a path that overlaps
   another registered route. A known path with another method answers 405.
 
-Handlers receive `{ req, res, url, params }`, write the
+Handlers receive `{ req, res, url, params, hostedSession }`, write the
 response themselves, and throw `WebhookHttpError` for an error status.
+
+Only a verified hosted cookie with a subject and no Authorization header
+supplies `hostedSession`. The gateway projects the signed `sub` as `subject`
+and the string `tenantId` (otherwise null). It sets `individual` for
+`accountType: "human"` with `shared: false`, `mfa` for an `amr` array
+containing `mfa`, and `explicitAction` for an `actions` array containing
+this exact route capability. Plugins requiring personal attribution should
+deny missing or insufficient claims and check object permissions separately.
 
 `api.registerCliCommand({ name, run })` adds a top-level `hybridclaw <name>`
 command that the manifest declares under `cliCommands`:
