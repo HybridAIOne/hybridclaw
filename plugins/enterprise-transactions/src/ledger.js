@@ -1,18 +1,17 @@
 /**
  * The unique, committed claim precedes I/O. There is deliberately no lease
- * or takeover. A crash can strand a claim, including after a remote commit.
+ * or takeover. The review case commits with its claim and remains open
+ * across a crash, including after a remote commit.
  */
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { DATA_DIR, WebhookHttpError } from '@hybridaione/hybridclaw/plugin-sdk';
+import { WebhookHttpError } from '@hybridaione/hybridclaw/plugin-sdk';
+import { openLedger, recordCase } from './exceptions.js';
 
-export async function executeOnce({ idempotencyKey, approvalDigest }, send) {
-  const db = new DatabaseSync(
-    path.join(DATA_DIR, 'enterprise-transactions.sqlite'),
-  );
+export async function executeOnce(config, preview, send) {
+  const { idempotencyKey, approvalDigest, invoice, rules } = preview;
+  const db = openLedger();
   try {
     db.exec(`
-      PRAGMA synchronous = FULL;
+      BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS invoice_writes (
         idempotency_key TEXT PRIMARY KEY,
         payload_hash TEXT NOT NULL,
@@ -34,11 +33,15 @@ export async function executeOnce({ idempotencyKey, approvalDigest }, send) {
       const row = db
         .prepare('SELECT * FROM invoice_writes WHERE idempotency_key = ?')
         .get(idempotencyKey);
-      if (row.payload_hash !== approvalDigest)
+      if (row.payload_hash !== approvalDigest) {
+        recordCase(db, config, 'source_conflict', invoice, rules);
+        db.exec('COMMIT');
         throw new WebhookHttpError(
           409,
           'Source document already claimed with different content or destination.',
         );
+      }
+      db.exec('COMMIT');
       return {
         idempotencyKey,
         state: row.state,
@@ -46,6 +49,8 @@ export async function executeOnce({ idempotencyKey, approvalDigest }, send) {
       };
     }
 
+    const caseId = recordCase(db, config, 'write_unconfirmed', invoice, rules);
+    db.exec('COMMIT');
     let draftId = null;
     try {
       draftId = await send();
@@ -53,6 +58,7 @@ export async function executeOnce({ idempotencyKey, approvalDigest }, send) {
       // Even a transport error can follow a successful remote commit.
     }
     const state = draftId ? 'confirmed' : 'uncertain';
+    db.exec('BEGIN IMMEDIATE');
     const result = db
       .prepare(`
       UPDATE invoice_writes SET state = ?, draft_id = ?, updated_at = ?
@@ -60,6 +66,11 @@ export async function executeOnce({ idempotencyKey, approvalDigest }, send) {
     `)
       .run(state, draftId, Date.now(), idempotencyKey);
     if (!result.changes) throw new Error('Claim unavailable.');
+    if (draftId)
+      db.prepare(
+        "UPDATE invoice_reviews SET state='confirmed' WHERE case_id=? AND state='open'",
+      ).run(caseId);
+    db.exec('COMMIT');
     return { idempotencyKey, state, ...(draftId && { draftId }) };
   } finally {
     db.close();

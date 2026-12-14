@@ -1,3 +1,5 @@
+import { hash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -10,6 +12,7 @@ import type {
 } from '../src/plugins/plugin-types.js';
 import { isAdminActionAllowed } from '../src/security/admin-rbac.js';
 import { fetchPublicHttps } from '../src/security/public-https-fetch.js';
+import { stableStringify } from '../src/utils/stable-json.js';
 import { useTempDir } from './test-utils.js';
 
 const temp = useTempDir();
@@ -48,6 +51,19 @@ const receipt = {
   ignored: 'sensitive detail',
 };
 
+const owner = 'reviewer-a';
+function installTable(tenantId: string, revision = 'v1') {
+  const table = {
+    schemaVersion: 1,
+    revision,
+    tenantId,
+    rows: [{ currency: 'EUR', maxTotalMinor: 1000, maxTermDays: 30 }],
+  };
+  const raw = JSON.stringify(table, null, 2) + '\n';
+  writeFileSync(path.join(host.dir, 'enterprise-invoice-rules.json'), raw);
+  return hash('sha256', raw);
+}
+
 beforeEach(() => {
   host.dir = temp();
   host.post
@@ -60,40 +76,57 @@ function load(config: Record<string, unknown> = {}, secret = credential) {
   const tools: PluginToolDefinition[] = [];
   const getCredential = vi.fn(() => secret);
   plugin.register({
-    pluginConfig: { ...destination, writesEnabled: true, ...config },
+    pluginConfig: {
+      ...destination,
+      writesEnabled: true,
+      reviewOwner: owner,
+      rulesSha256:
+        config.rulesSha256 ??
+        installTable(String(config.tenantId ?? destination.tenantId)),
+      ...config,
+    },
     getCredential,
     registerTool: (tool: PluginToolDefinition) => tools.push(tool),
     registerAdminRoute: (route: PluginAdminRouteDefinition) =>
       routes.register(plugin.id, route),
   } as unknown as Parameters<HybridClawPluginDefinition['register']>[0]);
-  async function post(
+  async function request(
+    method: string,
     action: string,
     value: unknown,
     contentType = 'application/json',
   ) {
-    const match = routes.match(
-      'POST',
-      `/api/admin/enterprise-transactions/${action}`,
+    const url = new URL(
+      `https://gateway.example.com/api/admin/enterprise-transactions/${action}`,
     );
+    const match = routes.match(method, url.pathname);
     if (match?.kind !== 'route') throw new Error('Missing route');
     const req = Object.assign(
       Readable.from([Buffer.from(JSON.stringify(value))]),
       { headers: { 'content-type': contentType } },
     );
     const res = { statusCode: 0, setHeader: vi.fn(), end: vi.fn() };
-    await match.entry.route.handler({ req, res } as unknown as Parameters<
-      PluginAdminRouteDefinition['handler']
-    >[0]);
+    await match.entry.route.handler({
+      req,
+      res,
+      url,
+      params: match.params,
+    } as unknown as Parameters<PluginAdminRouteDefinition['handler']>[0]);
     return {
       status: res.statusCode,
       body: JSON.parse(res.end.mock.calls[0][0]),
     };
   }
+  const post = (action: string, value: unknown, contentType?: string) =>
+    request('POST', action, value, contentType);
+  const get = (action: string) => request('GET', action, null);
+  const cases = async (query = '') =>
+    (await get('exceptions' + query)).body.cases;
   async function reviewed(raw = invoice) {
     const { body } = await post('preview', raw);
     return { invoice: raw, approvalDigest: body.approvalDigest };
   }
-  return { tools, routes, post, reviewed, getCredential };
+  return { tools, routes, post, get, cases, reviewed, getCredential };
 }
 
 test('only an admin approval route may submit a write', async () => {
@@ -107,7 +140,18 @@ test('only an admin approval route may submit a write', async () => {
     tools[0].handler({ ...invoice, approve: true }, {} as never),
   ).toThrow();
   for (const { route } of routes.snapshot()) {
-    expect(route.rbacAction).toBe('admin.enterprise-transactions.approve');
+    const review = route.path.includes('/exceptions');
+    expect(route.rbacAction).toBe(
+      review
+        ? 'admin.enterprise-transactions.review'
+        : 'admin.enterprise-transactions.approve',
+    );
+    const other = review
+      ? 'admin.enterprise-transactions.approve'
+      : 'admin.enterprise-transactions.review';
+    expect(isAdminActionAllowed({ actions: [other] }, route.rbacAction)).toBe(
+      false,
+    );
     expect(
       isAdminActionAllowed({ role: 'admin.operator' }, route.rbacAction),
     ).toBe(false);
@@ -247,8 +291,10 @@ test('concurrent approvals claim once and replays return only the durable receip
   const first = post('approve', body);
   await vi.waitFor(() => expect(host.post).toHaveBeenCalledOnce());
   const duplicate = await load().post('approve', body);
+  expect(await load().cases()).toMatchObject([{ code: 'write_unconfirmed' }]);
   finish(Response.json(receipt));
   const result = await first;
+  expect(await load().cases()).toEqual([]);
   const { idempotencyKey } = duplicate.body;
   expect(duplicate).toEqual({
     status: 409,
@@ -344,5 +390,238 @@ test('failed receipt persistence leaves a blocking claim after reopening', async
     statusCode: 503,
   });
   expect((await load().post('approve', body)).body.state).toBe('claimed');
+  expect(await load().cases()).toMatchObject([{ code: 'write_unconfirmed' }]);
   expect(host.post).toHaveBeenCalledOnce();
+});
+
+test('invalid invoices share one protected case across tool, preview, approval and reopen', async () => {
+  const api = load();
+  const raw = { ...invoice, totalMinor: 999, privateNote: 'sensitive detail' };
+  expect(() => api.tools[0].handler(raw, {} as never)).toThrow();
+  await Promise.all([
+    expect(api.post('preview', raw)).rejects.toMatchObject({ statusCode: 400 }),
+    expect(api.post('approve', { invoice: raw })).rejects.toMatchObject({
+      statusCode: 400,
+    }),
+  ]);
+  const cases = await load().cases();
+  expect(cases).toHaveLength(1);
+  expect(cases[0]).toMatchObject({
+    owner,
+    code: 'invalid_invoice',
+    state: 'open',
+    before: { currency: 'EUR', totalMinor: 999 },
+    idempotency_key: (await api.post('preview', invoice)).body.idempotencyKey,
+  });
+  const persisted = readFileSync(
+    path.join(host.dir, 'enterprise-transactions.sqlite'),
+  );
+  for (const field of [
+    invoice.sourceDocumentId,
+    invoice.customerId,
+    raw.privateNote,
+    line.description,
+    'test-key',
+  ]) {
+    expect(persisted.includes(Buffer.from(field))).toBe(false);
+  }
+  expect(await load({ tenantId: 'tenant-b' }).cases()).toEqual([]);
+  expect(host.post).not.toHaveBeenCalled();
+});
+
+test('bad envelopes and missing review configuration fail before dispatch', async () => {
+  const api = load();
+  await expect(api.post('approve', [])).rejects.toMatchObject({
+    statusCode: 400,
+  });
+  expect(await api.cases()).toMatchObject([{ code: 'invalid_request' }]);
+  await expect(load({ reviewOwner: '' }).reviewed()).rejects.toMatchObject({
+    statusCode: 400,
+  });
+  expect(host.post).not.toHaveBeenCalled();
+});
+
+test('rule violations stop proposals and approvals, and a new table invalidates prior review', async () => {
+  const api = load();
+  const original = await api.reviewed();
+  const raw = { ...invoice, dueDate: '2027-01-01' };
+  expect(() => api.tools[0].handler(raw, {} as never)).toThrow();
+  await expect(
+    api.post('approve', { ...original, invoice: raw }),
+  ).rejects.toMatchObject({ statusCode: 400 });
+  const { rules } = (await api.post('preview', invoice)).body;
+  expect(await api.cases()).toMatchObject([
+    {
+      code: 'term_limit',
+      rule_revision: rules.revision,
+      rule_sha256: rules.sha256,
+    },
+  ]);
+  const rotated = load({
+    rulesSha256: installTable(destination.tenantId, 'v2'),
+  });
+  await expect(api.post('approve', original)).rejects.toMatchObject({
+    statusCode: 400,
+  });
+  await expect(rotated.post('approve', original)).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  expect(
+    (await rotated.cases()).map(({ code }: { code: string }) => code).sort(),
+  ).toEqual(['approval_mismatch', 'rules_unavailable', 'term_limit']);
+  expect(host.post).not.toHaveBeenCalled();
+});
+
+test('one owner review wins across handles and exports only sanitized regression facts', async () => {
+  const api = load();
+  await expect(
+    api.post('preview', { ...invoice, totalMinor: 999 }),
+  ).rejects.toMatchObject({ statusCode: 400 });
+  const [{ case_id: id }] = await api.cases();
+  const review = 'exceptions/' + id + '/review';
+  const exportPath = 'exceptions/' + id + '/regression';
+  const body = { reviewer: owner, action: 'override', invoice };
+  await expect(api.get(exportPath)).rejects.toMatchObject({ statusCode: 409 });
+  await expect(
+    load({ tenantId: 'tenant-b' }).post(review, body),
+  ).rejects.toMatchObject({ statusCode: 404 });
+  for (const bad of [
+    { reviewer: 'other' },
+    { reason: 'sensitive detail' },
+    { invoice: { ...invoice, sourceDocumentId: 'another' } },
+    { invoice: { ...invoice, totalMinor: 998 } },
+    { action: 'retry' },
+  ]) {
+    await expect(api.post(review, { ...body, ...bad })).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  }
+  const results = await Promise.allSettled([
+    api.post(review, body),
+    load().post(review, body),
+  ]);
+  expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+  expect(results).toContainEqual(
+    expect.objectContaining({
+      status: 'rejected',
+      reason: expect.objectContaining({ statusCode: 409 }),
+    }),
+  );
+  expect(await load().cases()).toEqual([]);
+  const [closed] = await load().cases('?state=overridden');
+  expect(closed).toMatchObject({
+    reviewer: owner,
+    before: { totalMinor: 999 },
+    after: { totalMinor: 1000 },
+  });
+  const { body: exported } = await load().get(exportPath);
+  const [{ caseId, input }] = exported.inputs;
+  expect(JSON.parse(input).before).toEqual(closed.before);
+  expect(exported.outcome).toEqual({
+    caseId,
+    inputSha256: hash('sha256', input),
+    action: 'invoice.draft',
+    currency: 'EUR',
+    amountMinor: 999,
+    origin: 'synthetic',
+    severity: 'edge',
+    human: {
+      caseId,
+      eventSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+      verdict: {
+        decision: 'propose',
+        payloadSha256: hash('sha256', stableStringify(closed.after)),
+      },
+    },
+  });
+  for (const field of [
+    owner,
+    id,
+    closed.idempotency_key,
+    invoice.sourceDocumentId,
+    invoice.customerId,
+    line.description,
+  ]) {
+    expect(JSON.stringify(exported)).not.toContain(field);
+  }
+  expect(host.post).not.toHaveBeenCalled();
+});
+
+test('uncertain writes require reconciliation and remain non-retryable after closure', async () => {
+  host.post.mockRejectedValueOnce(new Error('sensitive detail'));
+  const api = load();
+  const body = await api.reviewed();
+  await api.post('approve', body);
+  await load().post('approve', body);
+  const rows = await api.cases();
+  expect(rows).toMatchObject([{ code: 'write_unconfirmed', state: 'open' }]);
+  const review = 'exceptions/' + rows[0].case_id + '/review';
+  await expect(
+    api.post(review, { reviewer: owner, action: 'dismiss' }),
+  ).rejects.toMatchObject({ statusCode: 400 });
+  await api.post(review, { reviewer: owner, action: 'reconciled' });
+  expect((await load().post('approve', body)).body.state).toBe('uncertain');
+  expect(await api.cases()).toEqual([]);
+  expect(host.post).toHaveBeenCalledOnce();
+});
+
+test('a failed case insert rolls back the claim before any adapter call', async () => {
+  const api = load();
+  await api.cases();
+  const db = new DatabaseSync(
+    path.join(host.dir, 'enterprise-transactions.sqlite'),
+  );
+  try {
+    db.exec(
+      "CREATE TRIGGER fail BEFORE INSERT ON invoice_reviews BEGIN SELECT RAISE(FAIL,'disk failure'); END",
+    );
+    await expect(
+      api.post('approve', await api.reviewed()),
+    ).rejects.toMatchObject({ statusCode: 503 });
+    expect(host.post).not.toHaveBeenCalled();
+    expect(() => api.tools[0].handler({}, {} as never)).toThrow(
+      expect.objectContaining({ statusCode: 503 }),
+    );
+    db.exec('DROP TRIGGER fail');
+    expect((await api.post('approve', await api.reviewed())).body.state).toBe(
+      'confirmed',
+    );
+    expect(await api.cases()).toEqual([]);
+    expect(
+      db.prepare('SELECT rule_revision,rule_sha256 FROM invoice_reviews').get(),
+    ).toEqual({
+      rule_revision: 'v1',
+      rule_sha256: hash(
+        'sha256',
+        readFileSync(path.join(host.dir, 'enterprise-invoice-rules.json')),
+      ),
+    });
+  } finally {
+    db.close();
+  }
+});
+
+test('dismissals are terminal, scoped and excluded from regression export', async () => {
+  const api = load();
+  const raw = { ...invoice, currency: 'GBP' };
+  await expect(api.post('preview', raw)).rejects.toMatchObject({
+    statusCode: 400,
+  });
+  const [{ case_id: id }] = await api.cases();
+  await api.post(`exceptions/${id}/review`, {
+    action: 'dismiss',
+    reviewer: owner,
+  });
+  await expect(api.post('preview', raw)).rejects.toMatchObject({
+    statusCode: 400,
+  });
+  expect(await load().cases()).toEqual([]);
+  expect(await api.cases('?state=dismissed')).toMatchObject([{ case_id: id }]);
+  expect(await api.cases(`?state=dismissed&after=${id}`)).toEqual([]);
+  await expect(api.cases('?state=confirmed')).rejects.toMatchObject({
+    statusCode: 400,
+  });
+  await expect(api.get(`exceptions/${id}/regression`)).rejects.toMatchObject({
+    statusCode: 409,
+  });
 });
