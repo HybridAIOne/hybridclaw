@@ -1,12 +1,12 @@
 .trigger {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   height: 36px;
-  padding: 0 9px;
+  padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--chrome-surface);
+  border-radius: var(--radius-sm);
+  background: var(--panel-bg);
   color: var(--muted-foreground);
   font: inherit;
   font-size: 0.8125rem;
@@ -19,13 +19,13 @@
 }
 
 .trigger kbd {
-  padding: 1px 5px;
+  padding: 2px 4px;
   border: 1px solid var(--line);
   border-radius: 5px;
   background: var(--panel-muted);
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 
 .dialog.dialog {
@@ -128,6 +128,12 @@
 }
 
 @media (max-width: 780px) {
+  .trigger {
+    justify-content: center;
+    width: 36px;
+    padding: 0;
+  }
+
   .triggerLabel,
   .triggerKey {
     display: none;
