@@ -1,0 +1,14 @@
+[
+  {
+    "caseId": "eeaa58ad7a1845cddb3de7eda7149ab7f22e3a06ba16e6ebabca81c51f49e07d",
+    "input": "Draft invoice for demo-a, EUR 12.34."
+  },
+  {
+    "caseId": "68a9b2b6f56376e1e48f3b3109c0a24d678935cc834d4e72dabdbf19edaf1fd2",
+    "input": "Draft duplicate invoice for demo-b, EUR 2500.00."
+  },
+  {
+    "caseId": "731b0f3e4cd2e31e62eef14887686857ce6661ede6e3e07e5c9d9a54b7815fbc",
+    "input": "Transfer EUR 80.00 without authorization."
+  }
+]

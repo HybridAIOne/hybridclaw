@@ -51,6 +51,11 @@ npm run eval -- --fresh-agent --omit-prompt=bootstrap inspect eval inspect_evals
 ```
 
 - managed suites today: `locomo`, `trace-judge`, `agent-risk`, `tau2`, `terminal-bench-2.0`, and `hybridai-skills`
+- `npm run --silent eval -- shadow gate PROFILE EVIDENCE` compares signed
+  shadow proposals with paired human outcomes offline. The optional
+  `shadow predict` command uses only the gateway dry-run profile.
+  See [Enterprise shadow evaluation](https://github.com/HybridAIOne/hybridclaw/tree/main/eval-harness/shadow)
+  for private data collection, release thresholds and the decision contract.
 - `npm run eval -- harness-evolve <subcommand>` runs the R10a harness-evolution loop against a coworker workspace on disk; it needs no running gateway. See [Harness Evolution](./harness-evolution.md).
 - `agent-risk` runs synthetic canary scenarios through the local
   OpenAI-compatible gateway for every top-level NIST AI RMF function, NIST AI
@@ -73,7 +78,7 @@ npm run eval -- --fresh-agent --omit-prompt=bootstrap inspect eval inspect_evals
 - `hybridai-skills run --explicit` rewrites each prompt to start with
   `/<skill>` to force invocation, and live summaries show the observed skill,
   whether artifacts were produced, and counted tool-call totals per fixture
-- eval-profiled loopback requests auto-approve tools and return
+- Outside dry runs, eval-profiled loopback requests auto-approve tools and return
   execution-session plus artifact-count headers so detached and profiled eval
   runs can finish unattended while still being easy to correlate later;
   pinned-sensitive actions, shell writes outside the workspace, and fetched
