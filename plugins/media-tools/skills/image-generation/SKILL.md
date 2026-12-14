@@ -20,20 +20,21 @@ or describe an existing image.
 
 ## Edits
 
-1. Use the source image's known file path. For uploads, check the current
-   turn's `ImageMediaPaths` or the available entries under Earlier Attachments.
-   Ask for the image again if its file is unavailable.
-2. With `hybridai__image_generate`, check that the tool advertises
-   `image_base64`. Set it to `<file-base64:/path/to/source.png>` using the
-   actual source path, and use `prompt` for the requested changes. The
-   runtime sends the original file bytes.
-3. With the local `image_generate` tool from `media-tools`, pass the source
-   path in `image`, or use `images` for multiple reference paths. It accepts
-   workspace paths, media cache paths, and safe current-turn Discord CDN URLs.
-4. Always supply the source to the editing tool. For precise markups that
-   must preserve the surrounding pixels, use an available local image editor
-   to draw on a copy of the source and verify the result. If no available
-   editing method accepts the source, report that limitation.
+Always supply the source image and describe the changes in `prompt`.
+
+- For a previous `hybridai__image_generate` result, pass its exact URL in
+  `image_url` when the tool offers that field. Skip the download.
+- For uploads, find the file in `ImageMediaPaths` or Earlier Attachments.
+  If the hosted tool offers `image_base64`, set it to
+  `<file-base64:/path/to/source.png>` using the actual path. Supply only
+  one source field.
+- With local `image_generate`, pass the source in `image` or multiple
+  references in `images`. It accepts workspace paths, media cache paths,
+  and safe current-turn Discord CDN URLs.
+
+For precise markups that must preserve surrounding pixels, use an available
+local editor on a copy and verify the result. If the source is unavailable,
+ask for the image again. If no available editor accepts it, say so.
 
 ## New images
 
