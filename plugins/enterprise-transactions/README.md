@@ -2,9 +2,10 @@
 
 This optional gateway plugin can create and void its own drafts through an
 operator-run adapter. It cannot issue, send, finalize or pay an invoice.
-The model tool `enterprise_invoice_preview` validates fields and computes line
-totals locally. Failed checks create private review cases. The tool has no
-access to service credentials or remote writes.
+The model tool `enterprise_invoice_preview` checks arithmetic on
+`{lines: [{quantity, unitPriceMinor}], totalMinor}`. It accepts no document
+IDs, customer details or line descriptions. Use the admin client for complete
+invoice validation and the review queue.
 
 Before preview or approval, [deploy the pinned rule table and assign a
 review owner](REVIEW.md). The same guide covers exception handling,
@@ -23,9 +24,12 @@ hybridclaw plugin config enterprise-transactions servicePrincipalId svc-a
 hybridclaw plugin config enterprise-transactions humanIds '["user_a"]'
 ```
 
+[Set up the evidence key, retention, responder and submission mode](OPERATIONS.md)
+before processing invoices.
+
 Follow the [delegation and handoff contract](DELEGATION.md) to provision the
 service account, individual MFA sign-in, row permissions and adapter.
-Set the gateway secret `ENTERPRISE_TRANSACTIONS_SERVICE` in the admin credential
+Set the gateway secret `TOOL_ONLY__ENTERPRISE_TRANSACTIONS__SERVICE` in the admin credential
 store. Its JSON value contains `tenantId`, `origin`, `servicePrincipalId` and
 `token`. Use a dedicated bearer for one tenant. The first three values must match
 the plugin config. Use a canonical public HTTPS origin without a trailing slash,
@@ -59,6 +63,13 @@ flag to false and reload to stop new writes. In-flight requests may complete.
 
 ## Review and approve
 
+The two-field approval and staging requests below apply to manual submissions.
+In autonomous submission mode, include the [signed run](OPERATIONS.md#admit-an-autonomous-submission)
+as a third field on approval and staging. Verification always uses two fields.
+Voids are manual reversals. Every mode requires an individual operator and
+a downstream grant.
+
+
 Use a hosted individual session with explicit
 `admin.enterprise-transactions.approve` permission. All routes take same-origin
 POST requests with `Content-Type: application/json` (128 KiB limit). Every
@@ -68,7 +79,7 @@ request requires fresh downstream authorization for the source and customer.
    `/api/admin/enterprise-transactions/preview`. Compare every field, line total,
    tenant and origin in the response with the source record. Verify the customer
    belongs to the tenant and the source ID is the original business identifier.
-2. For mode `draft`, POST an object containing exactly `invoice` (the original input
+2. For mode `draft`, in manual mode POST an object containing exactly `invoice` (the original input
    below, without derived fields) and `approvalDigest` (from that preview) to
    `/api/admin/enterprise-transactions/approve`. The digest binds the reviewed
    data, destination, rule revision and hash, human, principal, version and mode.

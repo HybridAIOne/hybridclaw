@@ -1,6 +1,7 @@
 /**
  * A business document has one key even if the draft changes. The review
  * digest binds every normalized field and the destination.
+ * Only numeric quantities and amounts cross the model preview boundary.
  * Neither value authorizes a write.
  */
 import { createHash } from 'node:crypto';
@@ -44,6 +45,26 @@ export const invoiceSchema = objectSchema({
   lines: { type: 'array', minItems: 1, maxItems: 100, items: lineSchema },
   totalMinor: amount,
 });
+
+export const arithmeticSchema = objectSchema({
+  lines: {
+    ...invoiceSchema.properties.lines,
+    items: objectSchema({ quantity: amount, unitPriceMinor: amount }),
+  },
+  totalMinor: amount,
+});
+
+export function previewAmounts(raw) {
+  requireFields(raw, arithmeticSchema);
+  return {
+    lines: validateLines(
+      raw.lines,
+      raw.totalMinor,
+      arithmeticSchema.properties.lines,
+    ),
+    totalMinor: raw.totalMinor,
+  };
+}
 
 export class InvoiceError extends Error {}
 
@@ -93,7 +114,23 @@ export function validateInvoice(raw) {
     throw new InvoiceError('Unsupported currency.');
   if (!validDate(issueDate) || !validDate(dueDate) || dueDate < issueDate)
     throw new InvoiceError('Invalid invoice dates.');
-  const limits = invoiceSchema.properties.lines;
+  const items = validateLines(
+    lines,
+    totalMinor,
+    invoiceSchema.properties.lines,
+  );
+  return {
+    sourceDocumentId,
+    customerId,
+    currency,
+    issueDate,
+    dueDate,
+    lines: items,
+    totalMinor,
+  };
+}
+
+function validateLines(lines, totalMinor, limits) {
   if (
     !Array.isArray(lines) ||
     lines.length < limits.minItems ||
@@ -103,14 +140,15 @@ export function validateInvoice(raw) {
   let sum = 0;
   const items = [];
   for (const line of lines) {
-    requireFields(line, lineSchema);
+    requireFields(line, limits.items);
     const { description, quantity, unitPriceMinor } = line;
     if (
-      typeof description !== 'string' ||
-      description.length > lineSchema.properties.description.maxLength ||
-      !description ||
-      description.trim() !== description ||
-      /\p{C}|\p{Zl}|\p{Zp}/u.test(description)
+      limits.items === lineSchema &&
+      (typeof description !== 'string' ||
+        description.length > lineSchema.properties.description.maxLength ||
+        !description ||
+        description.trim() !== description ||
+        /\p{C}|\p{Zl}|\p{Zp}/u.test(description))
     )
       throw new InvoiceError('Invalid line description.');
     if (!positive(quantity) || !positive(unitPriceMinor))
@@ -121,19 +159,16 @@ export function validateInvoice(raw) {
     sum += lineTotalMinor;
     if (!positive(sum))
       throw new InvoiceError('Invoice amount exceeds safe integer range.');
-    items.push({ description, quantity, unitPriceMinor, lineTotalMinor });
+    items.push({
+      ...(limits.items === lineSchema && { description }),
+      quantity,
+      unitPriceMinor,
+      lineTotalMinor,
+    });
   }
   if (totalMinor !== sum)
     throw new InvoiceError('Invoice total does not match lines.');
-  return {
-    sourceDocumentId,
-    customerId,
-    currency,
-    issueDate,
-    dueDate,
-    lines: items,
-    totalMinor,
-  };
+  return items;
 }
 
 export function digest(value) {

@@ -48,6 +48,7 @@ export async function handleGatewayPluginAdminRoute(
   res: ServerResponse,
   url: URL,
   auth?: { kind: string; payload: Record<string, unknown> | null },
+  actorSha256?: string | null,
 ): Promise<boolean> {
   const match = matchLoadedPluginAdminRoute(req.method || 'GET', url.pathname);
   if (!match) return false;
@@ -80,7 +81,14 @@ export async function handleGatewayPluginAdminRoute(
         }
       : undefined;
   try {
-    await entry.route.handler({ req, res, url, params, hostedSession });
+    await entry.route.handler({
+      req,
+      res,
+      url,
+      params,
+      hostedSession,
+      actorSha256,
+    });
   } catch (error) {
     if (!(error instanceof WebhookHttpError)) throw error;
     sendJson(res, error.statusCode, { error: error.message });

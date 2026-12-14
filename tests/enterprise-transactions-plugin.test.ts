@@ -22,7 +22,15 @@ test('only an admin approval route may submit a write', async () => {
   expect(tools.map((tool) => tool.name)).toEqual([
     'enterprise_invoice_preview',
   ]);
-  const preview = tools[0].handler(invoice, {} as never);
+  const preview = tools[0].handler(
+    {
+      lines: [{ quantity: line.quantity, unitPriceMinor: line.unitPriceMinor }],
+      totalMinor: invoice.totalMinor,
+    },
+    {} as never,
+  );
+  expect(() => tools[0].handler(invoice, {} as never)).toThrow();
+  expect(getCredential).not.toHaveBeenCalled();
   expect(preview).toMatchObject({ lines: [{ lineTotalMinor: 1000 }] });
   expect(() =>
     tools[0].handler({ ...invoice, approve: true }, {} as never),
@@ -63,7 +71,9 @@ test('only an admin approval route may submit a write', async () => {
     }),
   ).rejects.toMatchObject({ statusCode: 409 });
   expect(host.post).not.toHaveBeenCalled();
-  expect(getCredential).toHaveBeenCalledOnce();
+  expect(
+    getCredential.mock.calls.filter(([name]) => name.endsWith('__SERVICE')),
+  ).toHaveLength(1);
   expect(host.authorize).toHaveBeenCalledOnce();
 });
 

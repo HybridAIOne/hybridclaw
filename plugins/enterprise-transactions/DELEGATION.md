@@ -13,7 +13,7 @@ the tenant and verified in a test environment.
 2. Use stable, tenant-local, opaque IDs for people and the service account.
    Configure `servicePrincipalId` and an explicit `humanIds` allowlist in
    plugin config. Pin that same service ID alongside `tenantId`, `origin`
-   and `token` in the gateway credential `ENTERPRISE_TRANSACTIONS_SERVICE`.
+   and `token` in the gateway credential `TOOL_ONLY__ENTERPRISE_TRANSACTIONS__SERVICE`.
    Keep the bearer out of plugin config and agent environments.
 3. Provision each person separately with the downstream `invoice-operator`
    role and row permissions. Configure the trusted hosted launch issuer to

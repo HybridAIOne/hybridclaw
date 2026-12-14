@@ -363,7 +363,7 @@ import {
 import { GatewayLocalModelService } from './gateway-local-model-service.js';
 import { getGatewayAdminLogs } from './gateway-log-service.js';
 import {
-  handleGatewayPluginAdminRoute,
+  handleGatewayPluginAdminRoute as handlePluginRoute,
   isUnservedPluginAdminPath,
   resolvePluginAdminRouteAction,
 } from './gateway-plugin-admin-routes.js';
@@ -11826,7 +11826,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
           }
           if (
             isAdminPath(pathname) &&
-            (await handleGatewayPluginAdminRoute(req, res, url, authContext))
+            (await handlePluginRoute(req, res, url, authContext, operatorId))
           ) {
             return;
           }

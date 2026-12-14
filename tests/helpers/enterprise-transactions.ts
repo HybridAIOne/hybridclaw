@@ -11,6 +11,11 @@ import type {
 } from '../../src/plugins/plugin-types.js';
 import { fetchPublicHttps } from '../../src/security/public-https-fetch.js';
 import { useTempDir } from '../test-utils.js';
+import {
+  actorSha256,
+  credentialFor,
+  evidencePolicy,
+} from './enterprise-evidence.js';
 const temp = useTempDir();
 const host = vi.hoisted(() => ({
   dir: '',
@@ -146,9 +151,12 @@ function load(
 ) {
   const routes = new PluginAdminRouteRegistry();
   const tools: PluginToolDefinition[] = [];
-  const getCredential = vi.fn(() => secret);
+  const getCredential = vi.fn((name: string) => credentialFor(name, secret));
   plugin.register({
+    registerService: vi.fn(),
+    registerCliCommand: vi.fn(),
     pluginConfig: {
+      ...evidencePolicy,
       ...destination,
       servicePrincipalId,
       humanIds: ['user_a', 'user_b'],
@@ -192,6 +200,7 @@ function load(
       res,
       url,
       params: match.params,
+      actorSha256,
       hostedSession:
         action.startsWith('exceptions') && hostedSession === session
           ? {

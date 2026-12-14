@@ -27,7 +27,6 @@ import {
   isRuntimeSecretName,
   listStoredRuntimeSecretNames,
   normalizeRuntimeSecretInputValue,
-  readStoredRuntimeSecret,
   runtimeSecretsPath,
   saveNamedRuntimeSecrets,
 } from '../security/runtime-secrets.js';
@@ -169,7 +168,7 @@ export async function handleSecretCommand(args: string[]): Promise<void> {
       throw new Error('Usage: `hybridclaw secret status <name>`');
     }
     assertSecretName(secretName);
-    const stored = readStoredRuntimeSecret(secretName);
+    const stored = listStoredRuntimeSecretNames().includes(secretName);
     console.log(`Name: ${secretName}`);
     console.log(`Stored: ${stored ? 'yes' : 'no'}`);
     console.log(`Path: ${runtimeSecretsPath()}`);

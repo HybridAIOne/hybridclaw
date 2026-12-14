@@ -3,8 +3,10 @@
  * No lock spans a network await. A crash can strand a claim, including after
  * a remote commit, so there is no lease, automatic refund or retry.
  */
+import { hash } from 'node:crypto';
 import { WebhookHttpError } from '@hybridaione/hybridclaw/plugin-sdk';
-import { openLedger, recordCase } from './exceptions.js';
+import { finishEvidence } from './evidence.js';
+import { openLedger, queueFailure, recordCase } from './exceptions.js';
 import { checkLimits, readPeriod, requireFreshPeriod } from './guardrails.js';
 import { originalAmounts } from './void.js';
 
@@ -63,7 +65,16 @@ function reserve(db, request, config, period) {
     );
     const caseId = recordCase(
       db,
-      config,
+      {
+        ...config,
+        approvalDigest,
+        periodVersionSha256: hash('sha256', period.version),
+        call: original
+          ? 'POST /v1/invoice-drafts/{draftId}/void'
+          : request.delegation.mode === 'human-only'
+            ? 'POST /v1/invoice-drafts/handoffs'
+            : 'POST /v1/invoice-drafts',
+      },
       'write_unconfirmed',
       invoice,
       request.rules,
@@ -119,6 +130,7 @@ export async function executeOnce(config, access, send) {
     }
     const state = receipt ? 'confirmed' : 'uncertain';
     db.exec('BEGIN IMMEDIATE');
+    const completedAt = Date.now();
     const result = db
       .prepare(`
       UPDATE invoice_writes SET state = ?, draft_id = ?, version = ?, updated_at = ?
@@ -128,10 +140,16 @@ export async function executeOnce(config, access, send) {
         state,
         receipt?.draftId ?? null,
         receipt?.version ?? null,
-        Date.now(),
+        completedAt,
         idempotencyKey,
       );
     if (!result.changes) throw new Error('Claim unavailable.');
+    finishEvidence(db, config, caseId, state, {
+      completedAt,
+      dispatchState: state,
+      receiptSha256: receipt ? hash('sha256', receipt.draftId) : null,
+      receiptVersionSha256: receipt ? hash('sha256', receipt.version) : null,
+    });
     if (receipt)
       db.prepare(
         "UPDATE invoice_reviews SET state='confirmed' WHERE case_id=? AND state='open'",
@@ -144,7 +162,7 @@ export async function executeOnce(config, access, send) {
       error.statusCode === 409 &&
       !request.original
     )
-      recordCase(db, config, 'source_conflict', request.invoice, request.rules);
+      queueFailure(config, 'source_conflict', request.invoice, request.rules);
     throw error;
   } finally {
     db.close();

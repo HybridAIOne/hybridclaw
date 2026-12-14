@@ -16,7 +16,7 @@ function deny() {
 function serviceToken(api, { tenantId, origin }, servicePrincipalId) {
   try {
     const service = JSON.parse(
-      api.getCredential('ENTERPRISE_TRANSACTIONS_SERVICE'),
+      api.getCredential('TOOL_ONLY__ENTERPRISE_TRANSACTIONS__SERVICE'),
     );
     if (
       service?.tenantId === tenantId &&
@@ -81,16 +81,21 @@ export function requireHuman(session, { tenantId, servicePrincipalId }) {
   return humanId;
 }
 
+export function invoiceOperator(session, config) {
+  const humanId = requireHuman(session, config);
+  if (!Array.isArray(config.humanIds) || !config.humanIds.includes(humanId))
+    deny();
+  return humanId;
+}
+
 export async function authorizeInvoice(
   api,
-  session,
+  humanId,
   review,
   verificationDigest,
 ) {
-  const { humanIds, servicePrincipalId } = api.pluginConfig;
+  const { servicePrincipalId } = api.pluginConfig;
   const { tenantId, origin, invoice, original } = review;
-  const humanId = requireHuman(session, api.pluginConfig);
-  if (!Array.isArray(humanIds) || !humanIds.includes(humanId)) deny();
   const token = serviceToken(api, review, servicePrincipalId);
   const scope = {
     tenantId,
