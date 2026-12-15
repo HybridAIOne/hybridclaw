@@ -6139,7 +6139,12 @@ async function handleApiAdminEmailConfigFetch(
   }
 
   const handlesPayload = handlesResult.payload as {
-    handles?: Array<{ id?: string; handle?: string; status?: string }>;
+    handles?: Array<{
+      id?: number | string;
+      handle?: string;
+      persona_id?: string | null;
+      status?: string;
+    }>;
   };
   const handles = Array.isArray(handlesPayload?.handles)
     ? handlesPayload.handles
@@ -6154,7 +6159,10 @@ async function handleApiAdminEmailConfigFetch(
   const requestedHandleId = (url.searchParams.get('handleId') || '').trim();
   const activeHandle = requestedHandleId
     ? handles.find(
-        (h) => h.id === requestedHandleId || h.handle === requestedHandleId,
+        (h) =>
+          h.persona_id === requestedHandleId ||
+          String(h.id ?? '') === requestedHandleId ||
+          h.handle === requestedHandleId,
       )
     : handles.find((h) => h.status === 'active') || handles[0];
 
@@ -6173,7 +6181,7 @@ async function handleApiAdminEmailConfigFetch(
     return;
   }
 
-  const handleId = activeHandle.id || activeHandle.handle;
+  const handleId = String(activeHandle.id ?? '') || activeHandle.handle;
 
   if (!handleId) {
     res.setHeader('Cache-Control', 'no-store');

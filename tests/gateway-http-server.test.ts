@@ -9742,7 +9742,7 @@ describe('gateway HTTP server', () => {
     });
   });
 
-  test('fetches HybridAI mailbox credentials for a requested handle', async () => {
+  test('fetches HybridAI mailbox credentials for the requested agent', async () => {
     const previousApiKey = process.env.HYBRIDAI_API_KEY;
     process.env.HYBRIDAI_API_KEY = 'hai-test-token';
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
@@ -9753,15 +9753,20 @@ describe('gateway HTTP server', () => {
           headers: new Headers({ 'content-type': 'application/json' }),
           json: async () => ({
             handles: [
-              { id: 'main-bot', handle: 'main', status: 'active' },
-              { id: 'support-bot', handle: 'support', status: 'active' },
+              { id: 1, handle: 'main', persona_id: 'main', status: 'active' },
+              {
+                id: 2,
+                handle: 'support',
+                persona_id: 'support-agent',
+                status: 'active',
+              },
             ],
           }),
         };
       }
       if (
         url ===
-        'https://hybridai.one/api/v1/agent-handles/support-bot/mailbox/credentials'
+        'https://hybridai.one/api/v1/agent-handles/2/mailbox/credentials'
       ) {
         expect(init?.method).toBe('POST');
         expect((init?.headers as Record<string, string>).Authorization).toBe(
@@ -9788,7 +9793,7 @@ describe('gateway HTTP server', () => {
     try {
       const state = await importFreshHealth();
       const req = makeRequest({
-        url: '/api/admin/email-config/fetch?handleId=support-bot',
+        url: '/api/admin/email-config/fetch?handleId=support-agent',
       });
       const res = makeResponse();
 
@@ -9797,7 +9802,7 @@ describe('gateway HTTP server', () => {
 
       expect(res.statusCode).toBe(200);
       expect(JSON.parse(res.body)).toMatchObject({
-        handleId: 'support-bot',
+        handleId: '2',
         credentials: {
           email: 'support@example.com',
           imap_host: 'imap.example.com',
@@ -9823,7 +9828,9 @@ describe('gateway HTTP server', () => {
           status: 200,
           headers: new Headers({ 'content-type': 'application/json' }),
           json: async () => ({
-            handles: [{ id: 'main-bot', handle: 'main', status: 'active' }],
+            handles: [
+              { id: 1, handle: 'main', persona_id: 'main', status: 'active' },
+            ],
           }),
         };
       }
