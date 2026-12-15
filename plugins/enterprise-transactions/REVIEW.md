@@ -43,12 +43,11 @@ A previously claimed source remains protected across policy changes.
 
 ## Work the queue
 
-Grant `admin.enterprise-transactions.review` only to the reviewer. Approval
-alone grants no review access. Full admins and wildcard grants retain access.
-The reviewer field acknowledges the owner recorded at failure time. The
-gateway enforces the capability, but cannot independently attest that a
-particular person controls a shared admin credential. Use individual accounts
-and protect session and access logs.
+Grant `admin.enterprise-transactions.review` to the named review owner.
+All queue routes require a hosted, individual MFA session with that explicit
+permission and the matching tenant and owner. Shared administrator tokens,
+wildcard-only grants and a reviewer field alone cannot authorize a review.
+Resolve outstanding cases before rotating the queue owner.
 
 Use a trusted authenticated client under
 `/api/admin/enterprise-transactions/exceptions`. POSTs require JSON.

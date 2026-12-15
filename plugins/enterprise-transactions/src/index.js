@@ -1,65 +1,36 @@
 /**
- * Only the RBAC-protected approval route can reach the draft adapter.
- * Tool calls, including from autonomous sessions, can queue failed validations.
+ * All adapter operations require a fresh read for a named hosted user.
+ * Only ordinary drafts can reach the API write. Protected drafts stay human-only.
+ * The model only sees arithmetic. Signed proposal evidence never grants access.
  */
 import {
-  fetchPublicHttps,
   readWebhookJsonBody,
   sendWebhookJson,
   WebhookHttpError,
 } from '@hybridaione/hybridclaw/plugin-sdk';
+import { evidenceContext } from './evidence.js';
 import { queueFailure, reviewPreview } from './exceptions.js';
-import { InvoiceError, invoiceSchema, validId } from './invoice.js';
+import { requireWritable } from './guardrails.js';
+import { bindDelegation, stageHandoff, verifyHandoff } from './handoff.js';
+import {
+  authorizeInvoice,
+  invoiceOperator,
+  requestInvoice,
+} from './identity.js';
+import {
+  arithmeticSchema,
+  InvoiceError,
+  previewAmounts,
+  validId,
+} from './invoice.js';
 import { executeOnce } from './ledger.js';
+import { registerMonitor } from './monitor.js';
+import { submission } from './release.js';
 import { registerReviewRoutes } from './review-routes.js';
+import { readPolicyFile } from './rules.js';
+import { voidTarget } from './void.js';
 
 const id = 'enterprise-transactions';
-
-function serviceToken(api, { tenantId, origin }) {
-  try {
-    const service = JSON.parse(
-      api.getCredential('ENTERPRISE_TRANSACTIONS_SERVICE'),
-    );
-    if (
-      service?.tenantId === tenantId &&
-      service.origin === origin &&
-      typeof service.token === 'string' &&
-      /^[A-Za-z0-9._~+/-]+=*$/.test(service.token)
-    )
-      return service.token;
-  } catch {
-    // Parsing errors may include fragments of the secret.
-  }
-  throw new WebhookHttpError(
-    403,
-    'Draft service credential unavailable for this destination.',
-  );
-}
-
-async function createDraft(
-  { origin, tenantId, invoice, idempotencyKey },
-  token,
-) {
-  const response = await fetchPublicHttps(`${origin}/v1/invoice-drafts`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      'Idempotency-Key': idempotencyKey,
-    },
-    body: JSON.stringify({ tenantId, invoice }),
-    maxBytes: 4096,
-  });
-  if (![200, 201].includes(response.status)) return null;
-  const receipt = await response.json();
-  if (
-    receipt?.status !== 'draft' ||
-    !validId(receipt.draftId) ||
-    receipt.draftId.includes(token)
-  )
-    return null;
-  return receipt.draftId;
-}
 
 async function readBody(req) {
   if (
@@ -76,29 +47,104 @@ async function readBody(req) {
   });
 }
 
-async function approve(api, body) {
+async function dispatchDraft(access) {
+  const { original } = access.preview;
+  const path = original ? `/${original.draftId}/void` : '';
+  const receipt = await requestInvoice(access, path);
+  if (
+    receipt.status !== (original ? 'void' : 'draft') ||
+    !validId(receipt.draftId) ||
+    !validId(receipt.version) ||
+    receipt.draftId.includes(access.token) ||
+    receipt.version.includes(access.token) ||
+    (original &&
+      (receipt.draftId !== original.draftId ||
+        receipt.version === original.version))
+  )
+    return null;
+  return { draftId: receipt.draftId, version: receipt.version };
+}
+
+function requireWrites(api) {
   if (api.pluginConfig.writesEnabled !== true)
     throw new WebhookHttpError(403, 'Draft writes disabled.');
-  const preview = reviewPreview(api.pluginConfig, body.invoice);
+  requireWritable();
+}
+
+async function voidDraft(api, humanId, body, context) {
+  requireWrites(api);
+  const target = voidTarget(api.pluginConfig, body);
+  const access = await authorizeInvoice(api, humanId, target);
+  return executeOnce(
+    {
+      ...context,
+      submissionMode: 'manual',
+      run: { mode: 'manual', costMicrosUsd: null },
+    },
+    access,
+    dispatchDraft,
+  );
+}
+
+async function reviewed(api, humanId, body, handle, context) {
+  if (handle !== verifyHandoff) requireWrites(api);
+  const proposed = reviewPreview(context, body.invoice);
   if (
-    Object.keys(body).length !== 2 ||
-    body.approvalDigest !== preview.approvalDigest
+    Object.keys(body).length !==
+      (handle !== verifyHandoff && Object.hasOwn(body, 'run') ? 3 : 2) ||
+    typeof body.approvalDigest !== 'string' ||
+    !/^[a-f0-9]{64}$/.test(body.approvalDigest)
   ) {
     queueFailure(
-      api.pluginConfig,
+      context,
       'approval_mismatch',
-      preview.invoice,
-      preview.rules,
+      proposed.invoice,
+      proposed.rules,
     );
+    throw new WebhookHttpError(409, 'Expected an invoice and review digest.');
+  }
+  const access = await authorizeInvoice(
+    api,
+    humanId,
+    proposed,
+    handle === verifyHandoff ? body.approvalDigest : undefined,
+  );
+  const { preview } = access;
+  if (body.approvalDigest !== preview.approvalDigest) {
+    queueFailure(context, 'approval_mismatch', preview.invoice, preview.rules);
     throw new WebhookHttpError(
       409,
-      'Review the exact invoice and destination before approval.',
+      'Review the exact invoice and delegation before approval.',
     );
   }
-  const token = serviceToken(api, preview);
-  return executeOnce(api.pluginConfig, preview, () =>
-    createDraft(preview, token),
+  if (
+    preview.delegation.mode !==
+    (handle === dispatchDraft ? 'draft' : 'human-only')
+  )
+    throw new WebhookHttpError(403, 'Wrong review mode.');
+  if (handle === verifyHandoff) return verifyHandoff(access);
+  const run = submission(context, preview, body.run, () =>
+    // Bounded parsing on the gateway (2026-12-13 implementation limit).
+    readPolicyFile('enterprise-shadow-decision.json', 8 * 1024 * 1024),
   );
+  if (!run) {
+    queueFailure(context, 'release_denied', preview.invoice, preview.rules);
+    throw new WebhookHttpError(403, 'Submission lacks valid release evidence.');
+  }
+  const result = await executeOnce(
+    { ...context, run },
+    access,
+    async (write) => {
+      bindDelegation(preview);
+      return handle(write);
+    },
+  );
+  if (handle !== stageHandoff || result.state !== 'confirmed') return result;
+  return {
+    status: 'pending',
+    approvalDigest: preview.approvalDigest,
+    url: `${preview.origin}/invoice-reviews/${result.draftId}`,
+  };
 }
 
 export default {
@@ -108,27 +154,44 @@ export default {
     api.registerTool({
       name: 'enterprise_invoice_preview',
       description:
-        'Validate draft invoice fields and compute line totals. Preview only. An administrator must compare the source and approve separately.',
-      parameters: invoiceSchema,
-      handler: (raw) => reviewPreview(api.pluginConfig, raw).invoice,
+        'Check arithmetic on non-sensitive quantities and prices only. Keep invoice details in the admin client.',
+      parameters: arithmeticSchema,
+      handler: previewAmounts,
     });
 
+    registerMonitor(api);
     registerReviewRoutes(api, id, readBody);
     for (const [action, handle] of Object.entries({
-      preview: (body) => reviewPreview(api.pluginConfig, body),
-      approve: (body) => approve(api, body),
+      preview: async (humanId, body, context) =>
+        (await authorizeInvoice(api, humanId, reviewPreview(context, body)))
+          .preview,
+      approve: (humanId, body, context) =>
+        reviewed(api, humanId, body, dispatchDraft, context),
+      void: (humanId, body, context) => voidDraft(api, humanId, body, context),
+      handoff: (humanId, body, context) =>
+        reviewed(api, humanId, body, stageHandoff, context),
+      verify: (humanId, body, context) =>
+        reviewed(api, humanId, body, verifyHandoff, context),
     })) {
       api.registerAdminRoute({
         method: 'POST',
         path: `/api/admin/${id}/${action}`,
         rbacAction: 'admin.enterprise-transactions.approve',
-        async handler({ req, res }) {
+        async handler({ req, res, hostedSession, actorSha256 }) {
+          res.setHeader('Cache-Control', 'no-store');
           try {
+            if (!actorSha256)
+              throw new WebhookHttpError(
+                403,
+                'An authenticated operator is required.',
+              );
+            const humanId = invoiceOperator(hostedSession, api.pluginConfig);
+            const context = evidenceContext(api, actorSha256);
             const body = await readBody(req).catch((error) => {
-              queueFailure(api.pluginConfig, 'invalid_request');
+              queueFailure(context, 'invalid_request');
               throw error;
             });
-            const result = await handle(body);
+            const result = await handle(humanId, body, context);
             sendWebhookJson(
               res,
               result.state && result.state !== 'confirmed' ? 409 : 200,

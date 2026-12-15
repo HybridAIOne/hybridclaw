@@ -160,13 +160,19 @@ in a hand-edited config are dropped when the plugin loads.
   `speech.transcribe`, and `speech.detect-language` skills, so installs
   without it carry neither the tools nor the skills that call them.
 - [Enterprise Transactions](https://github.com/HybridAIOne/hybridclaw/tree/main/plugins/enterprise-transactions)
-  provides a local `enterprise_invoice_preview` tool. Only the admin approval
-  route can create a draft at the configured invoice service. Writes default
+  provides a local `enterprise_invoice_preview` tool. Drafts require individual
+  hosted MFA and downstream authorization. Protected changes must be
+  completed by that person in the business system. Voids require a grant for
+  the original draft and version. Mutations require a fresh period check and
+  available account and service capacity. Writes default
   to disabled. The gateway records one claim per tenant and source document
   and blocks resubmission when delivery is uncertain. Configure a pinned
   rule table and a human review owner before previewing invoices. The
   `admin.enterprise-transactions.review` capability grants access to the
-  exception queue and sanitized regression exports.
+  exception queue and sanitized regression exports. The model tool accepts
+  numeric arithmetic only. Configure the [evidence policy and operator alerts](https://github.com/HybridAIOne/hybridclaw/blob/main/plugins/enterprise-transactions/OPERATIONS.md)
+  before processing invoices. Operators can run `hybridclaw transaction-evidence metrics`
+  or `hybridclaw transaction-evidence replay <case-id>` offline.
 - `public-warnings` provides `public_warnings` for official German warnings
   (NINA: civil protection, KATWARN, BIWAPP, DWD weather, floods, police) by
   town or district. Places the agent watches are checked every 10 minutes,
@@ -403,6 +409,16 @@ through `api.getCredential(...)`; undeclared process environment values are not
 exposed. Use `requires.env` when the plugin must not load without the value, and
 use `credentials` when the value is optional but should still be readable from
 `/secret` or the process environment.
+
+Names starting with `TOOL_ONLY__` are reserved for encrypted plugin credentials.
+For example, only the plugin `test-plugin` with `TOOL_ONLY__TEST_PLUGIN__SERVICE`
+in `credentials` can resolve that name with `api.getCredential`. The plugin
+ID must be lowercase alphanumeric segments separated by single dashes.
+The key uses its uppercase ID with dashes converted to underscores between
+two double-underscore delimiters. Generic store reads, secret references,
+browser injection, other plugins and environment fallback cannot resolve
+these values. Names and status remain visible to operators. This separates
+host capabilities from worker sinks. Trusted plugins still run as host code.
 
 ## Runtime API
 
@@ -646,8 +662,16 @@ routes sit behind the gateway's normal admin authentication:
   plugin's namespace, a path core already serves, or a path that overlaps
   another registered route. A known path with another method answers 405.
 
-Handlers receive `{ req, res, url, params }`, write the
+Handlers receive `{ req, res, url, params, hostedSession }`, write the
 response themselves, and throw `WebhookHttpError` for an error status.
+
+Only a verified hosted cookie with a subject and no Authorization header
+supplies `hostedSession`. The gateway projects the signed `sub` as `subject`
+and the string `tenantId` (otherwise null). It sets `individual` for
+`accountType: "human"` with `shared: false`, `mfa` for an `amr` array
+containing `mfa`, and `explicitAction` for an `actions` array containing
+this exact route capability. Plugins requiring personal attribution should
+deny missing or insufficient claims and check object permissions separately.
 
 `api.registerCliCommand({ name, run })` adds a top-level `hybridclaw <name>`
 command that the manifest declares under `cliCommands`:

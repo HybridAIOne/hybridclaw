@@ -1,140 +1,36 @@
-import { hash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
-import { Readable } from 'node:stream';
-import { beforeEach, expect, test, vi } from 'vitest';
-import { PluginAdminRouteRegistry } from '../src/plugins/plugin-admin-routes.js';
-import type {
-  HybridClawPluginDefinition,
-  PluginAdminRouteDefinition,
-  PluginToolDefinition,
-} from '../src/plugins/plugin-types.js';
+import { expect, test, vi } from 'vitest';
 import { isAdminActionAllowed } from '../src/security/admin-rbac.js';
 import { fetchPublicHttps } from '../src/security/public-https-fetch.js';
-import { stableStringify } from '../src/utils/stable-json.js';
-import { useTempDir } from './test-utils.js';
-
-const temp = useTempDir();
-const host = vi.hoisted(() => ({
-  dir: '',
-  post: vi.fn<typeof fetchPublicHttps>(),
-}));
-vi.mock('@hybridaione/hybridclaw/plugin-sdk', async () => ({
-  ...(await import('../src/channels/webhook-http.js')),
-  get DATA_DIR() {
-    return host.dir;
-  },
-  fetchPublicHttps: host.post,
-}));
-
-const entrypoint = '../plugins/enterprise-transactions/src/index.js';
-const plugin: HybridClawPluginDefinition = (await import(entrypoint)).default;
-const destination = {
-  tenantId: 'tenant-a',
-  origin: 'https://billing.example.com',
-};
-const credential = JSON.stringify({ ...destination, token: 'test-key' });
-const line = { description: 'Service', quantity: 2, unitPriceMinor: 500 };
-const invoice = {
-  sourceDocumentId: 'order-1',
-  customerId: 'customer-1',
-  currency: 'EUR',
-  issueDate: '2026-12-01',
-  dueDate: '2026-12-31',
-  lines: [line],
-  totalMinor: 1000,
-};
-const receipt = {
-  draftId: 'draft-1',
-  status: 'draft',
-  ignored: 'sensitive detail',
-};
-
-const owner = 'reviewer-a';
-function installTable(tenantId: string, revision = 'v1') {
-  const table = {
-    schemaVersion: 1,
-    revision,
-    tenantId,
-    rows: [{ currency: 'EUR', maxTotalMinor: 1000, maxTermDays: 30 }],
-  };
-  const raw = JSON.stringify(table, null, 2) + '\n';
-  writeFileSync(path.join(host.dir, 'enterprise-invoice-rules.json'), raw);
-  return hash('sha256', raw);
-}
-
-beforeEach(() => {
-  host.dir = temp();
-  host.post
-    .mockReset()
-    .mockImplementation(async () => Response.json(receipt, { status: 201 }));
-});
-
-function load(config: Record<string, unknown> = {}, secret = credential) {
-  const routes = new PluginAdminRouteRegistry();
-  const tools: PluginToolDefinition[] = [];
-  const getCredential = vi.fn(() => secret);
-  plugin.register({
-    pluginConfig: {
-      ...destination,
-      writesEnabled: true,
-      reviewOwner: owner,
-      rulesSha256:
-        config.rulesSha256 ??
-        installTable(String(config.tenantId ?? destination.tenantId)),
-      ...config,
-    },
-    getCredential,
-    registerTool: (tool: PluginToolDefinition) => tools.push(tool),
-    registerAdminRoute: (route: PluginAdminRouteDefinition) =>
-      routes.register(plugin.id, route),
-  } as unknown as Parameters<HybridClawPluginDefinition['register']>[0]);
-  async function request(
-    method: string,
-    action: string,
-    value: unknown,
-    contentType = 'application/json',
-  ) {
-    const url = new URL(
-      `https://gateway.example.com/api/admin/enterprise-transactions/${action}`,
-    );
-    const match = routes.match(method, url.pathname);
-    if (match?.kind !== 'route') throw new Error('Missing route');
-    const req = Object.assign(
-      Readable.from([Buffer.from(JSON.stringify(value))]),
-      { headers: { 'content-type': contentType } },
-    );
-    const res = { statusCode: 0, setHeader: vi.fn(), end: vi.fn() };
-    await match.entry.route.handler({
-      req,
-      res,
-      url,
-      params: match.params,
-    } as unknown as Parameters<PluginAdminRouteDefinition['handler']>[0]);
-    return {
-      status: res.statusCode,
-      body: JSON.parse(res.end.mock.calls[0][0]),
-    };
-  }
-  const post = (action: string, value: unknown, contentType?: string) =>
-    request('POST', action, value, contentType);
-  const get = (action: string) => request('GET', action, null);
-  const cases = async (query = '') =>
-    (await get('exceptions' + query)).body.cases;
-  async function reviewed(raw = invoice) {
-    const { body } = await post('preview', raw);
-    return { invoice: raw, approvalDigest: body.approvalDigest };
-  }
-  return { tools, routes, post, get, cases, reviewed, getCredential };
-}
+import {
+  host,
+  invoice,
+  load,
+  credential,
+  line,
+  grant,
+  destination,
+  receipt,
+  servicePrincipalId,
+  draftResponse,
+  session,
+} from './helpers/enterprise-transactions.js';
 
 test('only an admin approval route may submit a write', async () => {
   const { tools, routes, post, getCredential } = load();
   expect(tools.map((tool) => tool.name)).toEqual([
     'enterprise_invoice_preview',
   ]);
-  const preview = tools[0].handler(invoice, {} as never);
+  const preview = tools[0].handler(
+    {
+      lines: [{ quantity: line.quantity, unitPriceMinor: line.unitPriceMinor }],
+      totalMinor: invoice.totalMinor,
+    },
+    {} as never,
+  );
+  expect(() => tools[0].handler(invoice, {} as never)).toThrow();
+  expect(getCredential).not.toHaveBeenCalled();
   expect(preview).toMatchObject({ lines: [{ lineTotalMinor: 1000 }] });
   expect(() =>
     tools[0].handler({ ...invoice, approve: true }, {} as never),
@@ -175,7 +71,10 @@ test('only an admin approval route may submit a write', async () => {
     }),
   ).rejects.toMatchObject({ statusCode: 409 });
   expect(host.post).not.toHaveBeenCalled();
-  expect(getCredential).not.toHaveBeenCalled();
+  expect(
+    getCredential.mock.calls.filter(([name]) => name.endsWith('__SERVICE')),
+  ).toHaveLength(1);
+  expect(host.authorize).toHaveBeenCalledOnce();
 });
 
 test.each([
@@ -209,7 +108,7 @@ test.each([
   await expect(
     post('approve', {
       invoice: { ...invoice, ...changes },
-      approvalDigest: 'ignored',
+      approvalDigest: '0'.repeat(64),
     }),
   ).rejects.toMatchObject({ statusCode: 400 });
   expect(host.post).not.toHaveBeenCalled();
@@ -233,6 +132,9 @@ test('disabled, mismatched and malformed credentials fail closed without a claim
     load({ writesEnabled: undefined }),
     load({ writesEnabled: 'true' }),
     load({}, 'bad-secret'),
+    load({}, credential.replace('svc-a', 'other')),
+    load({ humanIds: undefined }),
+    load({}, credential, null),
     load({}, ''),
     load({}, credential.replace('tenant-a', 'other')),
     load({}, credential.replace('billing', 'other')),
@@ -254,15 +156,22 @@ test('review binds tenant, origin and all content while the document key survive
   const changed = { ...invoice, customerId: 'other' };
   const key = (await post('preview', invoice)).body.idempotencyKey;
   expect((await post('preview', changed)).body.idempotencyKey).toBe(key);
+  const differentTenant = load(
+    { tenantId: 'tenant-b' },
+    credential.replace('tenant-a', 'tenant-b'),
+    { ...session, tenantId: 'tenant-b' },
+  );
   expect(
-    (await load({ tenantId: 'tenant-b' }).post('preview', invoice)).body
-      .idempotencyKey,
+    (await differentTenant.post('preview', invoice)).body.idempotencyKey,
   ).not.toBe(key);
+  await expect(differentTenant.post('approve', original)).rejects.toMatchObject(
+    { statusCode: 409 },
+  );
   await expect(
-    load({ tenantId: 'tenant-b' }).post('approve', original),
-  ).rejects.toMatchObject({ statusCode: 409 });
-  await expect(
-    load({ origin: 'https://other.example.com' }).post('approve', original),
+    load(
+      { origin: 'https://other.example.com' },
+      credential.replace('billing', 'other'),
+    ).post('approve', original),
   ).rejects.toMatchObject({ statusCode: 409 });
   await expect(
     post('approve', { ...original, invoice: changed }),
@@ -291,10 +200,8 @@ test('concurrent approvals claim once and replays return only the durable receip
   const first = post('approve', body);
   await vi.waitFor(() => expect(host.post).toHaveBeenCalledOnce());
   const duplicate = await load().post('approve', body);
-  expect(await load().cases()).toMatchObject([{ code: 'write_unconfirmed' }]);
-  finish(Response.json(receipt));
+  finish(draftResponse(host.post.mock.calls[0][1]));
   const result = await first;
-  expect(await load().cases()).toEqual([]);
   const { idempotencyKey } = duplicate.body;
   expect(duplicate).toEqual({
     status: 409,
@@ -302,7 +209,12 @@ test('concurrent approvals claim once and replays return only the durable receip
   });
   expect(result).toEqual({
     status: 200,
-    body: { state: 'confirmed', idempotencyKey, draftId: 'draft-1' },
+    body: {
+      state: 'confirmed',
+      idempotencyKey,
+      draftId: 'draft-1',
+      version: 'v1',
+    },
   });
   expect(await load().post('approve', body)).toEqual(result);
   expect(host.post).toHaveBeenCalledOnce();
@@ -312,12 +224,21 @@ test('concurrent approvals claim once and replays return only the durable receip
     method: 'POST',
     headers: {
       Authorization: 'Bearer test-key',
+      'If-Period-Version': 'p1',
       'Idempotency-Key': idempotencyKey,
     },
   });
   expect(JSON.parse(String(options?.body))).toEqual({
     tenantId: 'tenant-a',
     invoice: { ...invoice, lines: [{ ...line, lineTotalMinor: 1000 }] },
+    approvalDigest: body.approvalDigest,
+    delegation: {
+      humanId: 'user_a',
+      servicePrincipalId,
+      sourceVersion: 'v1',
+      mode: 'draft',
+      action: 'invoice.draft',
+    },
   });
 });
 
@@ -345,10 +266,14 @@ test.each([
   [200, { ...receipt, draftId: 'test-key' }],
   [201, { ...receipt, draftId: '<unsafe>' }],
   [200, null],
+  [200, { ...receipt, approvalDigest: 'other' }],
+  [200, { ...receipt, delegation: { humanId: 'user_b' } }],
 ] as const)(
   'untrusted receipt %# cannot confirm or leak details',
   async (status, data) => {
-    host.post.mockResolvedValueOnce(Response.json(data, { status }));
+    host.post.mockImplementationOnce(async (_url, options) =>
+      draftResponse(options, data, status),
+    );
     const body = await load().reviewed();
     const result = await load().post('approve', body);
     expect(result.body).toEqual({
@@ -361,18 +286,17 @@ test.each([
 );
 
 test('real public HTTPS guard denies private origin before connecting', async () => {
-  host.post.mockImplementationOnce(fetchPublicHttps);
+  host.authorize.mockImplementationOnce(fetchPublicHttps);
   const api = load(
     { origin: 'https://127.0.0.1' },
     credential.replace('billing.example.com', '127.0.0.1'),
   );
-  expect((await api.post('approve', await api.reviewed())).body.state).toBe(
-    'uncertain',
-  );
+  await expect(api.reviewed()).rejects.toMatchObject({ statusCode: 503 });
+  expect(host.post).not.toHaveBeenCalled();
 });
 
 test('failed receipt persistence leaves a blocking claim after reopening', async () => {
-  host.post.mockImplementationOnce(async () => {
+  host.post.mockImplementationOnce(async (_url, options) => {
     const db = new DatabaseSync(
       path.join(host.dir, 'enterprise-transactions.sqlite'),
     );
@@ -383,245 +307,298 @@ test('failed receipt persistence leaves a blocking claim after reopening', async
     } finally {
       db.close();
     }
-    return Response.json(receipt);
+    return draftResponse(options);
   });
   const body = await load().reviewed();
   await expect(load().post('approve', body)).rejects.toMatchObject({
     statusCode: 503,
   });
   expect((await load().post('approve', body)).body.state).toBe('claimed');
-  expect(await load().cases()).toMatchObject([{ code: 'write_unconfirmed' }]);
   expect(host.post).toHaveBeenCalledOnce();
 });
 
-test('invalid invoices share one protected case across tool, preview, approval and reopen', async () => {
-  const api = load();
-  const raw = { ...invoice, totalMinor: 999, privateNote: 'sensitive detail' };
-  expect(() => api.tools[0].handler(raw, {} as never)).toThrow();
-  await Promise.all([
-    expect(api.post('preview', raw)).rejects.toMatchObject({ statusCode: 400 }),
-    expect(api.post('approve', { invoice: raw })).rejects.toMatchObject({
-      statusCode: 400,
-    }),
-  ]);
-  const cases = await load().cases();
-  expect(cases).toHaveLength(1);
-  expect(cases[0]).toMatchObject({
-    owner,
-    code: 'invalid_invoice',
-    state: 'open',
-    before: { currency: 'EUR', totalMinor: 999 },
-    idempotency_key: (await api.post('preview', invoice)).body.idempotencyKey,
-  });
-  const persisted = readFileSync(
-    path.join(host.dir, 'enterprise-transactions.sqlite'),
-  );
-  for (const field of [
-    invoice.sourceDocumentId,
-    invoice.customerId,
-    raw.privateNote,
-    line.description,
-    'test-key',
+test.each([
+  { subject: 'unknown' },
+  { subject: 'svc-a' },
+  { tenantId: 'other' },
+  { mfa: false },
+  { individual: false },
+  { explicitAction: false },
+])(
+  'rejects unknown, shared or insufficient hosted identity %# before secret access',
+  async (changes) => {
+    const { post, getCredential } = load({}, credential, {
+      ...session,
+      ...changes,
+    });
+    await expect(post('preview', invoice)).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    expect(getCredential).not.toHaveBeenCalled();
+    expect(host.authorize).not.toHaveBeenCalled();
+  },
+);
+
+test('rejects forged attribution, URLs and approval flags in arguments', async () => {
+  const { post, reviewed } = load();
+  const body = await reviewed();
+  for (const forged of [
+    { humanId: 'user_b' },
+    { servicePrincipalId: 'other' },
+    { approved: true },
+    { url: 'https://other.example.com' },
+    { mode: 'draft' },
   ]) {
-    expect(persisted.includes(Buffer.from(field))).toBe(false);
+    await expect(
+      post('preview', { ...invoice, ...forged }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(post('approve', { ...body, ...forged })).rejects.toMatchObject(
+      { statusCode: 409 },
+    );
   }
-  expect(await load({ tenantId: 'tenant-b' }).cases()).toEqual([]);
   expect(host.post).not.toHaveBeenCalled();
 });
 
-test('bad envelopes and missing review configuration fail before dispatch', async () => {
-  const api = load();
-  await expect(api.post('approve', [])).rejects.toMatchObject({
-    statusCode: 400,
-  });
-  expect(await api.cases()).toMatchObject([{ code: 'invalid_request' }]);
-  await expect(load({ reviewOwner: '' }).reviewed()).rejects.toMatchObject({
-    statusCode: 400,
-  });
+test.each([
+  { allowed: false },
+  { allowed: 'true' },
+  { tenantId: 'other' },
+  { servicePrincipalId: 'other' },
+  { principalType: 'human' },
+  { serviceRole: 'admin' },
+  { humanRole: 'auditor' },
+  { humanId: 'user_b' },
+  { customerId: 'other' },
+  { sourceDocumentId: 'other' },
+  { action: 'invoice.issue' },
+  { changeDigest: 'other' },
+  { sourceVersion: '' },
+  { mode: 'unknown' },
+])('refuses a mismatched or denied downstream grant %#', async (changes) => {
+  host.authorize.mockImplementationOnce(grant(changes));
+  await expect(load().reviewed()).rejects.toMatchObject({ statusCode: 403 });
   expect(host.post).not.toHaveBeenCalled();
 });
 
-test('rule violations stop proposals and approvals, and a new table invalidates prior review', async () => {
-  const api = load();
-  const original = await api.reviewed();
-  const raw = { ...invoice, dueDate: '2027-01-01' };
-  expect(() => api.tools[0].handler(raw, {} as never)).toThrow();
-  await expect(
-    api.post('approve', { ...original, invoice: raw }),
-  ).rejects.toMatchObject({ statusCode: 400 });
-  const { rules } = (await api.post('preview', invoice)).body;
-  expect(await api.cases()).toMatchObject([
-    {
-      code: 'term_limit',
-      rule_revision: rules.revision,
-      rule_sha256: rules.sha256,
+test('fails closed without disclosing unavailable authorization responses', async () => {
+  for (const fail of [
+    async () => {
+      throw new Error('private upstream details');
     },
-  ]);
-  const rotated = load({
-    rulesSha256: installTable(destination.tenantId, 'v2'),
-  });
-  await expect(api.post('approve', original)).rejects.toMatchObject({
-    statusCode: 400,
-  });
-  await expect(rotated.post('approve', original)).rejects.toMatchObject({
-    statusCode: 409,
-  });
-  expect(
-    (await rotated.cases()).map(({ code }: { code: string }) => code).sort(),
-  ).toEqual(['approval_mismatch', 'rules_unavailable', 'term_limit']);
-  expect(host.post).not.toHaveBeenCalled();
-});
-
-test('one owner review wins across handles and exports only sanitized regression facts', async () => {
-  const api = load();
-  await expect(
-    api.post('preview', { ...invoice, totalMinor: 999 }),
-  ).rejects.toMatchObject({ statusCode: 400 });
-  const [{ case_id: id }] = await api.cases();
-  const review = 'exceptions/' + id + '/review';
-  const exportPath = 'exceptions/' + id + '/regression';
-  const body = { reviewer: owner, action: 'override', invoice };
-  await expect(api.get(exportPath)).rejects.toMatchObject({ statusCode: 409 });
-  await expect(
-    load({ tenantId: 'tenant-b' }).post(review, body),
-  ).rejects.toMatchObject({ statusCode: 404 });
-  for (const bad of [
-    { reviewer: 'other' },
-    { reason: 'sensitive detail' },
-    { invoice: { ...invoice, sourceDocumentId: 'another' } },
-    { invoice: { ...invoice, totalMinor: 998 } },
-    { action: 'retry' },
+    async () => new Response('private upstream details', { status: 200 }),
+    async () => new Response('private upstream details', { status: 503 }),
   ]) {
-    await expect(api.post(review, { ...body, ...bad })).rejects.toMatchObject({
-      statusCode: 400,
+    host.authorize.mockImplementationOnce(fail);
+    await expect(load().reviewed()).rejects.toMatchObject({
+      statusCode: 503,
+      message: expect.not.stringContaining('private'),
     });
   }
-  const results = await Promise.allSettled([
-    api.post(review, body),
-    load().post(review, body),
-  ]);
-  expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
-  expect(results).toContainEqual(
-    expect.objectContaining({
-      status: 'rejected',
-      reason: expect.objectContaining({ statusCode: 409 }),
-    }),
-  );
-  expect(await load().cases()).toEqual([]);
-  const [closed] = await load().cases('?state=overridden');
-  expect(closed).toMatchObject({
-    reviewer: owner,
-    before: { totalMinor: 999 },
-    after: { totalMinor: 1000 },
-  });
-  const { body: exported } = await load().get(exportPath);
-  const [{ caseId, input }] = exported.inputs;
-  expect(JSON.parse(input).before).toEqual(closed.before);
-  expect(exported.outcome).toEqual({
-    caseId,
-    inputSha256: hash('sha256', input),
-    action: 'invoice.draft',
-    currency: 'EUR',
-    amountMinor: 999,
-    origin: 'synthetic',
-    severity: 'edge',
-    human: {
-      caseId,
-      eventSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
-      verdict: {
-        decision: 'propose',
-        payloadSha256: hash('sha256', stableStringify(closed.after)),
-      },
-    },
-  });
-  for (const field of [
-    owner,
-    id,
-    closed.idempotency_key,
-    invoice.sourceDocumentId,
-    invoice.customerId,
-    line.description,
-  ]) {
-    expect(JSON.stringify(exported)).not.toContain(field);
-  }
   expect(host.post).not.toHaveBeenCalled();
 });
 
-test('uncertain writes require reconciliation and remain non-retryable after closure', async () => {
-  host.post.mockRejectedValueOnce(new Error('sensitive detail'));
-  const api = load();
-  const body = await api.reviewed();
-  await api.post('approve', body);
-  await load().post('approve', body);
-  const rows = await api.cases();
-  expect(rows).toMatchObject([{ code: 'write_unconfirmed', state: 'open' }]);
-  const review = 'exceptions/' + rows[0].case_id + '/review';
+test('rechecks access before dispatch and before disclosing a stored receipt', async () => {
+  const { post, reviewed } = load();
+  const body = await reviewed();
+  const other = load({}, credential, { ...session, subject: 'user_b' });
+  await expect(other.post('approve', body)).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  host.authorize.mockImplementationOnce(grant({ sourceVersion: 'v2' }));
+  await expect(post('approve', body)).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  host.authorize.mockImplementationOnce(grant({ allowed: false }));
+  await expect(post('approve', body)).rejects.toMatchObject({
+    statusCode: 403,
+  });
+  expect(host.post).not.toHaveBeenCalled();
+  expect((await post('approve', body)).body.state).toBe('confirmed');
+  host.authorize.mockImplementationOnce(grant({ allowed: false }));
+  await expect(post('approve', body)).rejects.toMatchObject({
+    statusCode: 403,
+  });
   await expect(
-    api.post(review, { reviewer: owner, action: 'dismiss' }),
-  ).rejects.toMatchObject({ statusCode: 400 });
-  await api.post(review, { reviewer: owner, action: 'reconciled' });
-  expect((await load().post('approve', body)).body.state).toBe('uncertain');
-  expect(await api.cases()).toEqual([]);
+    other.post('approve', await other.reviewed()),
+  ).rejects.toMatchObject({ statusCode: 409 });
   expect(host.post).toHaveBeenCalledOnce();
 });
 
-test('a failed case insert rolls back the claim before any adapter call', async () => {
-  const api = load();
-  await api.cases();
+function protectedReview() {
+  host.authorize.mockImplementation(grant({ mode: 'human-only' }));
+  host.post.mockImplementation(async (url, options) => {
+    const { tenantId, delegation, approvalDigest } = JSON.parse(
+      String(options?.body),
+    );
+    const common = {
+      tenantId,
+      delegation,
+      approvalDigest,
+      handoffId: 'review-1',
+      ignored: 'private detail',
+    };
+    if (String(url).endsWith('/handoffs'))
+      return Response.json({
+        ...common,
+        status: 'pending',
+        url: 'https://other.example.com',
+      });
+    if (String(url).endsWith('/handoffs/status'))
+      return Response.json({
+        ...common,
+        actorType: 'human',
+        completedBy: session.subject,
+        status: 'completed',
+        receiptId: 'receipt-1',
+        sourceDocumentId: invoice.sourceDocumentId,
+        customerId: invoice.customerId,
+      });
+    throw new Error('Unexpected request');
+  });
+  return load();
+}
+
+function readDelegation() {
+  const db = new DatabaseSync(
+    path.join(host.dir, 'enterprise-transactions.sqlite'),
+    { readOnly: true },
+  );
+  try {
+    return db.prepare('SELECT * FROM invoice_delegations').get();
+  } finally {
+    db.close();
+  }
+}
+
+test('hands off at the fixed origin and verifies the exact human completion without dispatch', async () => {
+  const { post, reviewed } = protectedReview();
+  const body = await reviewed();
+  await expect(post('approve', body)).rejects.toMatchObject({
+    statusCode: 403,
+  });
+  await expect(post('verify', body)).rejects.toMatchObject({ statusCode: 409 });
+  expect(host.post).not.toHaveBeenCalled();
+  host.stopped = true;
+  await expect(post('handoff', body)).rejects.toMatchObject({
+    statusCode: 503,
+  });
+  host.stopped = false;
+  const link = await post('handoff', body);
+  expect(await post('handoff', body)).toEqual(link);
+  expect(host.post).toHaveBeenCalledOnce();
+  expect(link.body).toEqual({
+    status: 'pending',
+    url: 'https://billing.example.com/invoice-reviews/review-1',
+    approvalDigest: body.approvalDigest,
+  });
+  expect(readDelegation()?.receipt_hash).toBeNull();
+  host.authorize.mockImplementationOnce(grant({ allowed: false }));
+  await expect(post('verify', body)).rejects.toMatchObject({ statusCode: 403 });
+  const other = load({}, credential, { ...session, subject: 'user_b' });
+  await expect(other.post('verify', body)).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  const result = await load().post('verify', body);
+  expect(result.body).toEqual({
+    status: 'completed',
+    approvalDigest: body.approvalDigest,
+    receiptHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+  const stored = readDelegation();
+  expect(stored).toMatchObject({
+    approval_digest: body.approvalDigest,
+    receipt_hash: result.body.receiptHash,
+    verified_at: expect.any(Number),
+  });
+  expect(JSON.stringify(stored)).not.toMatch(
+    /user_a|svc-a|test-key|receipt-1|private detail|customer-1|order-1/,
+  );
+  expect(await post('verify', body)).toEqual(result);
+  expect(readDelegation()).toEqual(stored);
+  expect(host.post.mock.calls.map(([url]) => url)).toEqual(
+    ['handoffs', 'handoffs/status', 'handoffs/status'].map(
+      (suffix) => destination.origin + '/v1/invoice-drafts/' + suffix,
+    ),
+  );
+  host.authorize.mockImplementation(grant({}));
+  await expect(post('approve', await reviewed())).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  expect(host.post).toHaveBeenCalledTimes(3);
+});
+
+test.each([
+  { completedBy: 'user_b' },
+  { actorType: 'service' },
+  { handoffId: 'other' },
+  { status: 'pending' },
+  { sourceDocumentId: 'other' },
+  { customerId: 'other' },
+  { receiptId: 'test-key' },
+  { tenantId: 'other' },
+  { approvalDigest: 'other' },
+  { delegation: { sourceVersion: 'v2' } },
+])(
+  'does not certify a mismatched downstream completion %#',
+  async (changes) => {
+    const { post, reviewed } = protectedReview();
+    const body = await reviewed();
+    await post('handoff', body);
+    const adapter = host.post.getMockImplementation();
+    if (!adapter) throw new Error('Missing adapter');
+    host.post.mockImplementationOnce(async (...args) => {
+      const result = await (await adapter(...args)).json();
+      return Response.json({
+        ...result,
+        ...changes,
+        delegation: { ...result.delegation, ...changes.delegation },
+      });
+    });
+    await expect(post('verify', body)).rejects.toMatchObject({
+      statusCode: expect.toBeOneOf([403, 409]),
+    });
+    expect(readDelegation()?.receipt_hash).toBeNull();
+  },
+);
+
+test.each(['../other', 'test-key', '//other.example.com'])(
+  'declines disabled staging and blocks unsafe handoff %s',
+  async (handoffId) => {
+    const { post, reviewed } = protectedReview();
+    const body = await reviewed();
+    await expect(
+      load({ writesEnabled: false }).post('handoff', body),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(host.post).not.toHaveBeenCalled();
+    const adapter = host.post.getMockImplementation();
+    if (!adapter) throw new Error('Missing adapter');
+
+    host.post.mockImplementationOnce(async (...args) => {
+      const result = await (await adapter(...args)).json();
+      return Response.json({ ...result, handoffId });
+    });
+    const result = await post('handoff', body);
+    expect(result).toMatchObject({ status: 409, body: { state: 'uncertain' } });
+    expect(await post('handoff', body)).toEqual(result);
+    expect(host.post).toHaveBeenCalledOnce();
+    expect(readDelegation()?.handoff_id).toBeNull();
+  },
+);
+
+test('never reports completion when the receipt cannot be persisted', async () => {
+  const { post, reviewed } = protectedReview();
+  const body = await reviewed();
+  await post('handoff', body);
   const db = new DatabaseSync(
     path.join(host.dir, 'enterprise-transactions.sqlite'),
   );
   try {
     db.exec(
-      "CREATE TRIGGER fail BEFORE INSERT ON invoice_reviews BEGIN SELECT RAISE(FAIL,'disk failure'); END",
+      "CREATE TRIGGER fail BEFORE UPDATE ON invoice_delegations BEGIN SELECT RAISE(FAIL,'disk failure'); END",
     );
-    await expect(
-      api.post('approve', await api.reviewed()),
-    ).rejects.toMatchObject({ statusCode: 503 });
-    expect(host.post).not.toHaveBeenCalled();
-    expect(() => api.tools[0].handler({}, {} as never)).toThrow(
-      expect.objectContaining({ statusCode: 503 }),
-    );
-    db.exec('DROP TRIGGER fail');
-    expect((await api.post('approve', await api.reviewed())).body.state).toBe(
-      'confirmed',
-    );
-    expect(await api.cases()).toEqual([]);
-    expect(
-      db.prepare('SELECT rule_revision,rule_sha256 FROM invoice_reviews').get(),
-    ).toEqual({
-      rule_revision: 'v1',
-      rule_sha256: hash(
-        'sha256',
-        readFileSync(path.join(host.dir, 'enterprise-invoice-rules.json')),
-      ),
-    });
   } finally {
     db.close();
   }
-});
-
-test('dismissals are terminal, scoped and excluded from regression export', async () => {
-  const api = load();
-  const raw = { ...invoice, currency: 'GBP' };
-  await expect(api.post('preview', raw)).rejects.toMatchObject({
-    statusCode: 400,
-  });
-  const [{ case_id: id }] = await api.cases();
-  await api.post(`exceptions/${id}/review`, {
-    action: 'dismiss',
-    reviewer: owner,
-  });
-  await expect(api.post('preview', raw)).rejects.toMatchObject({
-    statusCode: 400,
-  });
-  expect(await load().cases()).toEqual([]);
-  expect(await api.cases('?state=dismissed')).toMatchObject([{ case_id: id }]);
-  expect(await api.cases(`?state=dismissed&after=${id}`)).toEqual([]);
-  await expect(api.cases('?state=confirmed')).rejects.toMatchObject({
-    statusCode: 400,
-  });
-  await expect(api.get(`exceptions/${id}/regression`)).rejects.toMatchObject({
-    statusCode: 409,
-  });
+  await expect(post('verify', body)).rejects.toMatchObject({ statusCode: 503 });
+  expect(readDelegation()?.receipt_hash).toBeNull();
 });

@@ -6,6 +6,7 @@
  * line, so `| tr -d` or wget's `-T` timeout is not a body or an upload. NOT
  * the network policy itself: `approval-policy.ts` matches the method to rules.
  */
+import { isReadOnlyHttpMethod } from '@hybridclaw/shared/http-method';
 import { commandProgram } from './bash-commands.js';
 
 // curl's short options that take a value (curl 8 manual). The value ends a
@@ -87,15 +88,4 @@ export function inferBashHttpMethod(commands: string[][]): string {
     if (!isReadOnlyHttpMethod(method)) return method;
   }
   return 'GET';
-}
-
-export function normalizeHttpMethod(value: unknown): string {
-  const normalized = String(value || 'GET')
-    .trim()
-    .toUpperCase();
-  return normalized || 'GET';
-}
-
-export function isReadOnlyHttpMethod(method: string): boolean {
-  return ['GET', 'HEAD', 'OPTIONS'].includes(normalizeHttpMethod(method));
 }
