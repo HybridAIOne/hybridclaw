@@ -169,7 +169,10 @@ describe('gateway plugin admin route dispatch', () => {
     server = null;
   });
 
-  async function serveDemoPlugin(handler: PluginAdminRouteDefinition['handler']) {
+  async function serveDemoPlugin(
+    handler: PluginAdminRouteDefinition['handler'],
+    actorSha256?: string,
+  ) {
     const { getPluginManager } = await import(
       '../src/plugins/plugin-manager.js'
     );
@@ -180,7 +183,7 @@ describe('gateway plugin admin route dispatch', () => {
     );
     server = http.createServer((req, res) => {
       const url = new URL(req.url || '/', 'http://localhost');
-      void gateway.handleGatewayPluginAdminRoute(req, res, url).then(
+      void gateway.handleGatewayPluginAdminRoute(req, res, url, undefined, actorSha256).then(
         (handled) => {
           if (!handled) {
             res.writeHead(404);
@@ -211,6 +214,17 @@ describe('gateway plugin admin route dispatch', () => {
     expect(
       gateway.resolvePluginAdminRouteAction('/api/admin/demo', 'GET'),
     ).toBeNull();
+  });
+
+  test('forwards only the gateway-provided actor digest for attribution', async () => {
+    const actor = 'a'.repeat(64);
+    const { base } = await serveDemoPlugin(({ res, actorSha256 }) => {
+      res.end(actorSha256);
+    }, actor);
+    const response = await fetch(`${base}/api/admin/demo/items/1`, {
+      headers: { 'X-Actor-Sha256': 'b'.repeat(64) },
+    });
+    expect(await response.text()).toBe(actor);
   });
 
   test('passes params to the handler and maps WebhookHttpError to its status', async () => {

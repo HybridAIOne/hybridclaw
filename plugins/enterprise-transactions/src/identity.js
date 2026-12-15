@@ -16,7 +16,7 @@ function deny() {
 function serviceToken(api, { tenantId, origin }, servicePrincipalId) {
   try {
     const service = JSON.parse(
-      api.getCredential('ENTERPRISE_TRANSACTIONS_SERVICE'),
+      api.getCredential('TOOL_ONLY__ENTERPRISE_TRANSACTIONS__SERVICE'),
     );
     if (
       service?.tenantId === tenantId &&
@@ -32,7 +32,15 @@ function serviceToken(api, { tenantId, origin }, servicePrincipalId) {
   deny();
 }
 
-async function post(origin, path, token, body, key) {
+async function post(
+  origin,
+  path,
+  token,
+  body,
+  key,
+  periodVersion,
+  draftVersion,
+) {
   try {
     const response = await fetchPublicHttps(
       `${origin}/v1/invoice-drafts${path}`,
@@ -41,6 +49,8 @@ async function post(origin, path, token, body, key) {
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
+          ...(periodVersion && { 'If-Period-Version': periodVersion }),
+          ...(draftVersion && { 'If-Match': '"' + draftVersion + '"' }),
           ...(key && { 'Idempotency-Key': key }),
         },
         body: JSON.stringify(body),
@@ -71,23 +81,37 @@ export function requireHuman(session, { tenantId, servicePrincipalId }) {
   return humanId;
 }
 
+export function invoiceOperator(session, config) {
+  const humanId = requireHuman(session, config);
+  if (!Array.isArray(config.humanIds) || !config.humanIds.includes(humanId))
+    deny();
+  return humanId;
+}
+
 export async function authorizeInvoice(
   api,
-  session,
+  humanId,
   review,
   verificationDigest,
 ) {
-  const { humanIds, servicePrincipalId } = api.pluginConfig;
-  const { tenantId, origin, invoice } = review;
-  const humanId = requireHuman(session, api.pluginConfig);
-  if (!Array.isArray(humanIds) || !humanIds.includes(humanId)) deny();
+  const { servicePrincipalId } = api.pluginConfig;
+  const { tenantId, origin, invoice, original } = review;
   const token = serviceToken(api, review, servicePrincipalId);
   const scope = {
     tenantId,
     humanId,
-    action: 'invoice.draft',
-    sourceDocumentId: invoice.sourceDocumentId,
-    customerId: invoice.customerId,
+    ...(original
+      ? {
+          action: 'invoice.void',
+          draftId: original.draftId,
+          draftVersion: original.version,
+          originalKey: original.idempotencyKey,
+        }
+      : {
+          action: 'invoice.draft',
+          sourceDocumentId: invoice.sourceDocumentId,
+          customerId: invoice.customerId,
+        }),
     changeDigest: review.approvalDigest,
     ...(verificationDigest && { verificationDigest }),
   };
@@ -99,6 +123,8 @@ export async function authorizeInvoice(
     grant.principalType !== 'service' ||
     grant.serviceRole !== 'invoice-drafter' ||
     grant.humanRole !== 'invoice-operator' ||
+    (original &&
+      (grant.sourceVersion !== original.version || grant.mode !== 'draft')) ||
     !validId(grant.sourceVersion) ||
     grant.sourceVersion.includes(token) ||
     !['draft', 'human-only'].includes(grant.mode) ||
@@ -117,7 +143,11 @@ export async function authorizeInvoice(
   return { preview: { ...review, delegation, approvalDigest }, token };
 }
 
-export async function requestInvoice({ preview, token }, path, handoffId) {
+export async function requestInvoice(
+  { preview, token, periodVersion },
+  path,
+  handoffId,
+) {
   const {
     origin,
     tenantId,
@@ -134,9 +164,15 @@ export async function requestInvoice({ preview, token }, path, handoffId) {
       tenantId,
       delegation,
       approvalDigest,
-      ...(handoffId ? { handoffId } : { invoice }),
+      ...(preview.original
+        ? { originalKey: preview.original.idempotencyKey }
+        : handoffId
+          ? { handoffId }
+          : { invoice }),
     },
     handoffId ? undefined : idempotencyKey,
+    periodVersion,
+    preview.original?.version,
   );
   if (
     result?.approvalDigest !== approvalDigest ||

@@ -2,7 +2,8 @@
  * Plugin capabilities preserve immutable registration snapshots. Routing and
  * phone-channel (`voice.*`) settings are read explicitly from live
  * configuration so saved edits apply on the next turn or call; plugins never
- * receive a mutable reference to gateway configuration.
+ * receive a mutable reference to gateway configuration. Tool-only credentials
+ * require an explicit manifest declaration and never fall back to the environment.
  */
 import path from 'node:path';
 import { readString } from '@hybridclaw/shared/primitive-values';
@@ -38,6 +39,7 @@ import {
   queueConnectorSourceChange,
 } from '../scheduler/connector-events.js';
 import { readStoredRuntimeSecret } from '../security/runtime-secrets.js';
+import { isToolCredential } from '../security/tool-credentials.js';
 import { parseSessionKey } from '../session/session-key.js';
 import type { McpServerConfig } from '../types/models.js';
 import { formatTextForVoice } from '../voice/text.js';
@@ -303,6 +305,11 @@ export function createPluginApi(params: {
         !declaredCredentials.has(normalized)
       ) {
         return undefined;
+      }
+      if (isToolCredential(normalized)) {
+        return declaredCredentials.has(normalized)
+          ? (readStoredRuntimeSecret(normalized, params.pluginId) ?? undefined)
+          : undefined;
       }
       // Declared credentials follow core's runtime-secret rule: the encrypted
       // store wins over the process environment, so a rotated `/secret set`

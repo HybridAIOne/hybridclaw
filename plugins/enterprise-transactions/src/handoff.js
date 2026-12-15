@@ -76,7 +76,7 @@ export function bindDelegation({
 
 export async function stageHandoff(access) {
   const { preview, token } = access;
-  const { origin, approvalDigest } = preview;
+  const { approvalDigest } = preview;
   const result = await requestInvoice(access, '/handoffs');
   const { handoffId } = result;
   if (
@@ -94,11 +94,7 @@ export async function stageHandoff(access) {
       .run(handoffId, approvalDigest, handoffId);
     if (!saved.changes) conflict();
   });
-  return {
-    status: 'pending',
-    approvalDigest,
-    url: `${origin}/invoice-reviews/${handoffId}`,
-  };
+  return { draftId: handoffId, version: preview.delegation.sourceVersion };
 }
 
 export async function verifyHandoff(access) {

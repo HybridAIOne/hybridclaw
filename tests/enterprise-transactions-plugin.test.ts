@@ -22,7 +22,15 @@ test('only an admin approval route may submit a write', async () => {
   expect(tools.map((tool) => tool.name)).toEqual([
     'enterprise_invoice_preview',
   ]);
-  const preview = tools[0].handler(invoice, {} as never);
+  const preview = tools[0].handler(
+    {
+      lines: [{ quantity: line.quantity, unitPriceMinor: line.unitPriceMinor }],
+      totalMinor: invoice.totalMinor,
+    },
+    {} as never,
+  );
+  expect(() => tools[0].handler(invoice, {} as never)).toThrow();
+  expect(getCredential).not.toHaveBeenCalled();
   expect(preview).toMatchObject({ lines: [{ lineTotalMinor: 1000 }] });
   expect(() =>
     tools[0].handler({ ...invoice, approve: true }, {} as never),
@@ -63,7 +71,9 @@ test('only an admin approval route may submit a write', async () => {
     }),
   ).rejects.toMatchObject({ statusCode: 409 });
   expect(host.post).not.toHaveBeenCalled();
-  expect(getCredential).toHaveBeenCalledOnce();
+  expect(
+    getCredential.mock.calls.filter(([name]) => name.endsWith('__SERVICE')),
+  ).toHaveLength(1);
   expect(host.authorize).toHaveBeenCalledOnce();
 });
 
@@ -199,7 +209,12 @@ test('concurrent approvals claim once and replays return only the durable receip
   });
   expect(result).toEqual({
     status: 200,
-    body: { state: 'confirmed', idempotencyKey, draftId: 'draft-1' },
+    body: {
+      state: 'confirmed',
+      idempotencyKey,
+      draftId: 'draft-1',
+      version: 'v1',
+    },
   });
   expect(await load().post('approve', body)).toEqual(result);
   expect(host.post).toHaveBeenCalledOnce();
@@ -209,6 +224,7 @@ test('concurrent approvals claim once and replays return only the durable receip
     method: 'POST',
     headers: {
       Authorization: 'Bearer test-key',
+      'If-Period-Version': 'p1',
       'Idempotency-Key': idempotencyKey,
     },
   });
@@ -462,7 +478,14 @@ test('hands off at the fixed origin and verifies the exact human completion with
   });
   await expect(post('verify', body)).rejects.toMatchObject({ statusCode: 409 });
   expect(host.post).not.toHaveBeenCalled();
+  host.stopped = true;
+  await expect(post('handoff', body)).rejects.toMatchObject({
+    statusCode: 503,
+  });
+  host.stopped = false;
   const link = await post('handoff', body);
+  expect(await post('handoff', body)).toEqual(link);
+  expect(host.post).toHaveBeenCalledOnce();
   expect(link.body).toEqual({
     status: 'pending',
     url: 'https://billing.example.com/invoice-reviews/review-1',
@@ -538,26 +561,29 @@ test.each([
   },
 );
 
-test('declines staging while disabled and rejects unsafe handoff identifiers', async () => {
-  const { post, reviewed } = protectedReview();
-  const body = await reviewed();
-  await expect(
-    load({ writesEnabled: false }).post('handoff', body),
-  ).rejects.toMatchObject({ statusCode: 403 });
-  expect(host.post).not.toHaveBeenCalled();
-  const adapter = host.post.getMockImplementation();
-  if (!adapter) throw new Error('Missing adapter');
-  for (const handoffId of ['../other', 'test-key', '//other.example.com']) {
+test.each(['../other', 'test-key', '//other.example.com'])(
+  'declines disabled staging and blocks unsafe handoff %s',
+  async (handoffId) => {
+    const { post, reviewed } = protectedReview();
+    const body = await reviewed();
+    await expect(
+      load({ writesEnabled: false }).post('handoff', body),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(host.post).not.toHaveBeenCalled();
+    const adapter = host.post.getMockImplementation();
+    if (!adapter) throw new Error('Missing adapter');
+
     host.post.mockImplementationOnce(async (...args) => {
       const result = await (await adapter(...args)).json();
       return Response.json({ ...result, handoffId });
     });
-    await expect(post('handoff', body)).rejects.toMatchObject({
-      statusCode: 409,
-    });
+    const result = await post('handoff', body);
+    expect(result).toMatchObject({ status: 409, body: { state: 'uncertain' } });
+    expect(await post('handoff', body)).toEqual(result);
+    expect(host.post).toHaveBeenCalledOnce();
     expect(readDelegation()?.handoff_id).toBeNull();
-  }
-});
+  },
+);
 
 test('never reports completion when the receipt cannot be persisted', async () => {
   const { post, reviewed } = protectedReview();

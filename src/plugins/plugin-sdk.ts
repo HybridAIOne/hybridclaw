@@ -83,6 +83,7 @@ export {
   loadConfidentialRules,
   ruleHasContent,
 } from '../security/confidential-rules.js';
+export { isGatewayReadOnly } from '../security/dispatch-mode.js';
 export { fetchPublicHttps } from '../security/public-https-fetch.js';
 export { isSkillContentEntry } from '../skills/skills-guard-structure.js';
 export type { StoredMessage } from '../types/session.js';

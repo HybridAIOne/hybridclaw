@@ -7,6 +7,7 @@ import {
   sendWebhookJson,
   WebhookHttpError,
 } from '@hybridaione/hybridclaw/plugin-sdk';
+import { evidenceContext, finishEvidence } from './evidence.js';
 import { listCases, openLedger, summary } from './exceptions.js';
 import { requireHuman } from './identity.js';
 import {
@@ -16,7 +17,7 @@ import {
   validateInvoice,
 } from './invoice.js';
 
-function review(db, row, body) {
+function review(db, row, body, context) {
   const override = body.action === 'override';
   const reconcile = row.code === 'write_unconfirmed';
   if (row.state !== 'open')
@@ -46,6 +47,8 @@ function review(db, row, body) {
     }
   }
   const state = override ? 'overridden' : 'dismissed';
+  const reviewedAt = Date.now();
+  db.exec('BEGIN IMMEDIATE');
   const result = db
     .prepare(`
     UPDATE invoice_reviews SET state=?, reviewer=?, reviewed_at=?, corrected=?
@@ -54,12 +57,19 @@ function review(db, row, body) {
     .run(
       state,
       body.reviewer,
-      Date.now(),
+      reviewedAt,
       corrected,
       row.tenant_id,
       row.case_id,
     );
   if (!result.changes) throw new WebhookHttpError(409, 'Case already closed.');
+  if (row.created_at > context.metricCutoff)
+    finishEvidence(db, context, row.case_id, state, {
+      reviewedAt,
+      reviewerSha256: context.actorSha256,
+      correctedSha256: corrected ? hash('sha256', corrected) : null,
+    });
+  db.exec('COMMIT');
   return { state };
 }
 
@@ -97,7 +107,7 @@ export function registerReviewRoutes(api, id, readBody) {
       method,
       path: base + suffix,
       rbacAction: 'admin.enterprise-transactions.review',
-      async handler({ req, res, url, params, hostedSession }) {
+      async handler({ req, res, url, params, actorSha256, hostedSession }) {
         const human = requireHuman(hostedSession, api.pluginConfig);
         if (human !== api.pluginConfig.reviewOwner)
           throw new WebhookHttpError(403, 'Review owner required.');
@@ -106,11 +116,16 @@ export function registerReviewRoutes(api, id, readBody) {
         const { tenantId } = api.pluginConfig;
         let db;
         try {
+          if (!actorSha256)
+            throw new WebhookHttpError(
+              403,
+              'An authenticated operator is required.',
+            );
           db = openLedger();
           sendWebhookJson(
             res,
             200,
-            handle(db, tenantId, { url, params, body, human }),
+            handle(db, tenantId, { url, params, body, actorSha256, human }),
           );
         } catch (error) {
           if (error instanceof WebhookHttpError) throw error;
@@ -135,12 +150,16 @@ export function registerReviewRoutes(api, id, readBody) {
   }
 
   register('GET', '', (db, tenant, { url }) => listCases(db, tenant, url));
-  register('POST', '/:id/review', (db, tenant, { params, body, human }) => {
-    const row = find(db, tenant, params.id);
-    if (row.owner !== human)
-      throw new WebhookHttpError(403, 'Review owner required.');
-    return review(db, row, body);
-  });
+  register(
+    'POST',
+    '/:id/review',
+    (db, tenant, { params, body, actorSha256, human }) => {
+      const row = find(db, tenant, params.id);
+      if (row.owner !== human)
+        throw new WebhookHttpError(403, 'Review owner required.');
+      return review(db, row, body, evidenceContext(api, actorSha256));
+    },
+  );
   register('GET', '/:id/regression', (db, tenant, { params }) =>
     regression(find(db, tenant, params.id)),
   );

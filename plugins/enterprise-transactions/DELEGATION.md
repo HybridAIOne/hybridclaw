@@ -13,7 +13,7 @@ the tenant and verified in a test environment.
 2. Use stable, tenant-local, opaque IDs for people and the service account.
    Configure `servicePrincipalId` and an explicit `humanIds` allowlist in
    plugin config. Pin that same service ID alongside `tenantId`, `origin`
-   and `token` in the gateway credential `ENTERPRISE_TRANSACTIONS_SERVICE`.
+   and `token` in the gateway credential `TOOL_ONLY__ENTERPRISE_TRANSACTIONS__SERVICE`.
    Keep the bearer out of plugin config and agent environments.
 3. Provision each person separately with the downstream `invoice-operator`
    role and row permissions. Configure the trusted hosted launch issuer to
@@ -52,7 +52,7 @@ records, issue a review digest, submit a change or verify completion.
 ## Required adapter contract
 
 Use authenticated JSON POSTs relative to `/v1/invoice-drafts`. Successful
-reads return HTTP 200. Creation and staging also accept 201. Responses
+reads return HTTP 200. Creation, voiding and staging also accept 201. Responses
 must fit in 4096 bytes. IDs and source versions use the invoice identifier
 format. Reject unknown operations and fail closed on inaccessible records.
 
@@ -67,12 +67,18 @@ format. Reject unknown operations and fail closed on inaccessible records.
   or `mode: "human-only"`. When `verificationDigest` is present, check
   current access to that historical review, return its **original** version
   and mode and include the same verification digest.
+- For a void, `/authorize` receives `action: "invoice.void"`, `draftId`,
+  `draftVersion` and `originalKey` in place of the draft action and source
+  and customer IDs. Require explicit permission on the draft. Return the
+  same fields and grant attributes with `sourceVersion` equal to the original
+  draft version. Deny protected changes. Require the exact version, grant and
+  [period checks](README.md#adapter-and-recovery-contract) at dispatch.
 - The base path creates only a permitted draft. `/handoffs` only stages a
   review. Both receive `Idempotency-Key` plus `tenantId`, normalized `invoice`,
   `delegation` and `approvalDigest`. Bind the key across both operations.
   Atomically recheck identity, row access, policy, content and version at
   mutation time. Refuse mismatches, including a protected API draft. Return
-  `status: "draft"` with `draftId` or `status: "pending"` with `handoffId`.
+  `status: "draft"` with `draftId` and `version` or `status: "pending"` with `handoffId`.
 - `/handoffs/status` receives `handoffId` in place of the invoice. Read the
   immutable completion event under fresh access checks. Report completion
   with `status: "completed"`, `actorType: "human"`, actual `completedBy`,
@@ -80,7 +86,8 @@ format. Reject unknown operations and fail closed on inaccessible records.
   All three operations must return the actual stored `tenantId`,
   `delegation` and `approvalDigest`. Never simply reflect the request.
 
-The change digest hashes the normalized review in `src/invoice.js`. The
+The draft change digest binds the normalized review to the pinned rules.
+For a void, hash the JSON array `["void",originalKey,draftId,draftVersion]`. The
 approval digest hashes JSON `[changeDigest, delegation]` with SHA-256, using
 the ordered fields `servicePrincipalId`, `humanId`, `action`, `sourceVersion`,
 `mode`. Neither digest is a bearer credential. A compromised adapter or

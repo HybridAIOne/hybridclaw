@@ -16,7 +16,7 @@ import {
   session,
 } from './helpers/enterprise-transactions.js';
 
-test('invalid invoices share one protected case across tool, preview, approval and reopen', async () => {
+test('invalid invoices share one protected case across preview, approval and reopen', async () => {
   const api = load();
   const raw = { ...invoice, totalMinor: 999, privateNote: 'sensitive detail' };
   expect(() => api.tools[0].handler(raw, {} as never)).toThrow();
@@ -201,9 +201,9 @@ test('a failed case insert rolls back the claim before any adapter call', async 
       api.post('approve', await api.reviewed()),
     ).rejects.toMatchObject({ statusCode: 503 });
     expect(host.post).not.toHaveBeenCalled();
-    expect(() => api.tools[0].handler({}, {} as never)).toThrow(
-      expect.objectContaining({ statusCode: 503 }),
-    );
+    await expect(api.post('preview', {})).rejects.toMatchObject({
+      statusCode: 503,
+    });
     db.exec('DROP TRIGGER fail');
     expect((await api.post('approve', await api.reviewed())).body.state).toBe(
       'confirmed',

@@ -65,6 +65,27 @@ test('a disconnected pull retains its message and redelivers after expiry across
   ).toBe(0);
   expect(queue.getQueuedProactiveMessageCount()).toBe(0);
 });
+test('a read-only pull leaves the queued message unclaimed', async () => {
+  const { queue } = await setup();
+  const { gatewayReadOnlyCommand } = await import(
+    '../src/security/dispatch-mode.js'
+  );
+  const { handleApiProactivePull } = await import(
+    '../src/gateway/proactive-pull.js'
+  );
+  gatewayReadOnlyCommand(['on']);
+  const pull = response();
+  handleApiProactivePull(
+    pull.res,
+    new URL('http://example.com/api/proactive/pull?channelId=tui'),
+  );
+  expect(pull.result().payload).toMatchObject({
+    claimToken: null,
+    messages: [],
+  });
+  expect(queue.claimQueuedProactiveMessages('tui')).toHaveLength(1);
+});
+
 test('HTTP pull and acknowledgement retain data until the client handles it', async () => {
   const { queue } = await setup();
   const handlers = await import('../src/gateway/proactive-pull.js');

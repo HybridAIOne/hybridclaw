@@ -11,9 +11,16 @@ import type {
 } from '../../src/plugins/plugin-types.js';
 import { fetchPublicHttps } from '../../src/security/public-https-fetch.js';
 import { useTempDir } from '../test-utils.js';
+import {
+  actorSha256,
+  credentialFor,
+  evidencePolicy,
+} from './enterprise-evidence.js';
 const temp = useTempDir();
 const host = vi.hoisted(() => ({
   dir: '',
+  stopped: false,
+  get: vi.fn<typeof fetchPublicHttps>(),
   authorize: vi.fn<typeof fetchPublicHttps>(),
   post: vi.fn<typeof fetchPublicHttps>(),
 }));
@@ -22,10 +29,13 @@ vi.mock('@hybridaione/hybridclaw/plugin-sdk', async () => ({
   get DATA_DIR() {
     return host.dir;
   },
+  isGatewayReadOnly: () => host.stopped,
   fetchPublicHttps: (...args: Parameters<typeof fetchPublicHttps>) =>
-    String(args[0]).endsWith('/authorize')
-      ? host.authorize(...args)
-      : host.post(...args),
+    args[1]?.method === 'GET'
+      ? host.get(...args)
+      : String(args[0]).endsWith('/authorize')
+        ? host.authorize(...args)
+        : host.post(...args),
 }));
 
 const entrypoint = '../../plugins/enterprise-transactions/src/index.js';
@@ -60,6 +70,7 @@ const invoice = {
 const receipt = {
   draftId: 'draft-1',
   status: 'draft',
+  version: 'v1',
   ignored: 'sensitive detail',
 };
 
@@ -100,14 +111,32 @@ function installTable(tenantId: string, revision = 'v1') {
     schemaVersion: 1,
     revision,
     tenantId,
-    rows: [{ currency: 'EUR', maxTotalMinor: 1000, maxTermDays: 30 }],
+    rows: ['EUR', 'USD'].map((currency) => ({
+      currency,
+      maxTotalMinor: 1000,
+      maxTermDays: 30,
+    })),
   };
   const raw = JSON.stringify(table, null, 2) + '\n';
   writeFileSync(path.join(host.dir, 'enterprise-invoice-rules.json'), raw);
   return hash('sha256', raw);
 }
 
+export function period() {
+  return {
+    tenantId: destination.tenantId,
+    issueDate: invoice.issueDate,
+    version: 'p1',
+    checkedAt: Date.now(),
+    open: true,
+    frozen: false,
+  };
+}
+
 beforeEach(() => {
+  host.stopped = false;
+  host.get.mockReset().mockImplementation(async () => Response.json(period()));
+
   host.authorize.mockReset().mockImplementation(grant());
   host.dir = temp();
   host.post
@@ -122,13 +151,23 @@ function load(
 ) {
   const routes = new PluginAdminRouteRegistry();
   const tools: PluginToolDefinition[] = [];
-  const getCredential = vi.fn(() => secret);
+  const getCredential = vi.fn((name: string) => credentialFor(name, secret));
   plugin.register({
+    registerService: vi.fn(),
+    registerCliCommand: vi.fn(),
     pluginConfig: {
+      ...evidencePolicy,
       ...destination,
       servicePrincipalId,
       humanIds: ['user_a', 'user_b'],
       writesEnabled: true,
+      dailyLimits: {
+        EUR: { amountMinor: 10000, writes: 10 },
+        USD: { amountMinor: 10000, writes: 10 },
+      },
+      maxConcurrent: 4,
+      writesPerMinute: 10,
+
       reviewOwner: owner,
       rulesSha256:
         config.rulesSha256 ??
@@ -161,6 +200,7 @@ function load(
       res,
       url,
       params: match.params,
+      actorSha256,
       hostedSession:
         action.startsWith('exceptions') && hostedSession === session
           ? {

@@ -8,14 +8,14 @@ import path from 'node:path';
 import { DATA_DIR } from '@hybridaione/hybridclaw/plugin-sdk';
 import { invoiceSchema, validDate, validId } from './invoice.js';
 
-function readTable() {
+export function readPolicyFile(filename, limit) {
   const fd = openSync(
-    path.join(DATA_DIR, 'enterprise-invoice-rules.json'),
+    path.join(DATA_DIR, filename),
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   );
   try {
     const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > 16384) return null;
+    if (!stat.isFile() || stat.size > limit) return null;
     const bytes = Buffer.alloc(stat.size + 1);
     if (readSync(fd, bytes) !== stat.size) return null;
     return bytes.subarray(0, stat.size);
@@ -59,7 +59,7 @@ export function termDays({ issueDate, dueDate }) {
 export function evaluateRules({ tenantId, rulesSha256 }, invoice) {
   let table;
   try {
-    const bytes = readTable();
+    const bytes = readPolicyFile('enterprise-invoice-rules.json', 16384);
     if (
       !bytes ||
       createHash('sha256').update(bytes).digest('hex') !== rulesSha256

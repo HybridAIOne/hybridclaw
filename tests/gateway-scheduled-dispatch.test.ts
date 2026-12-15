@@ -26,6 +26,33 @@ function dependencies() {
   return { deliverProactiveMessage: vi.fn(async () => ({ status: 'delivered' as const })), deliverWebhookMessage: vi.fn(), resolveLastUsedDeliverableChannelId: vi.fn(() => null) };
 }
 
+test('a stop blocks scheduled webhooks and results already in progress', async () => {
+  const { gatewayReadOnlyCommand } = await import(
+    '../src/security/dispatch-mode.js'
+  );
+  const deps = dependencies();
+  const job = {
+    ...request(),
+    delivery: {
+      kind: 'webhook' as const,
+      webhookUrl: 'https://example.com/notify',
+    },
+  };
+  onTestFinished(() => gatewayReadOnlyCommand(['off']));
+  mocks.run.mockImplementationOnce(
+    async (_session, _channel, _prompt, _task, onResult) => {
+      gatewayReadOnlyCommand(['on']);
+      await onResult({ text: 'Ready', artifacts: [] });
+    },
+  );
+  await expect(runScheduledTask(job, deps)).rejects.toThrow(/read-only/);
+  await expect(
+    runScheduledTask({ ...job, actionKind: 'system_event' }, deps),
+  ).rejects.toThrow(/read-only/);
+  expect(deps.deliverWebhookMessage).not.toHaveBeenCalled();
+  expect(mocks.run).toHaveBeenCalledOnce();
+});
+
 test('web scheduled turns reuse the persisted message instead of entering the undeliverable queue', async () => {
   const deps = dependencies();
   await runScheduledTask(request(), deps);

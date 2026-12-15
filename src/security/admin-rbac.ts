@@ -154,20 +154,30 @@ export type AdminRbacAction = (typeof ADMIN_RBAC_ACTIONS)[number];
 // The routes agent tools call back into (all POST). The agent runtime's own
 // credential claims only `agent.runtime`, so this list is everything a
 // worker, task container, or skill script can reach on the gateway.
+// HTTP checks the outgoing verb separately. All mixed-effect callbacks
+// stay closed, including callbacks from already-running skill scripts.
+const READ_ONLY_CALLBACKS: ReadonlySet<string> = new Set([
+  '/api/browser/take-over/status',
+  '/api/cost-estimate',
+  '/api/http/request',
+]);
+
+export function runtimeRouteAllowsReadOnly(pathname: string): boolean {
+  return READ_ONLY_CALLBACKS.has(pathname);
+}
+
 const AGENT_RUNTIME_ROUTES: ReadonlySet<string> = new Set([
+  ...READ_ONLY_CALLBACKS,
   NOTES_RUNTIME_PATH,
   '/api/browser/payment-card',
   '/api/browser/sign-in',
   '/api/browser/take-over',
   '/api/browser/take-over/close',
-  '/api/browser/take-over/status',
   '/api/browser/tool',
   '/api/call-user',
-  '/api/cost-estimate',
   '/api/delegate',
   '/api/device-data',
   '/api/discord/action',
-  '/api/http/request',
   '/api/interactive-escalations',
   '/api/message/action',
   '/api/plugin/tool',
