@@ -40,7 +40,6 @@ async function runScopedTurn(params: {
     username: 'user_a',
     content: params.content ?? 'How is the pipeline?',
     model: 'test-model',
-    chatbotId: 'bot-1',
     ...(params.allowedTools ? { allowedTools: params.allowedTools } : {}),
     ...(params.instructions ? { instructions: params.instructions } : {}),
   });

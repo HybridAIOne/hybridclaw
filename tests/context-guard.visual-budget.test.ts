@@ -138,8 +138,6 @@ test('keeps every durable visual reference in the existing handoff', async () =>
       model: 'example-text',
       baseUrl: 'https://example.com/v1',
       apiKey: 'test-key',
-      chatbotId: '',
-      enableRag: false,
       messages,
       requestHeaders: undefined,
       maxTokens: undefined,

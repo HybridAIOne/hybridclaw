@@ -59,9 +59,7 @@ import {
   resolveAgentForRequest,
 } from '../agents/agent-registry.js';
 import {
-  type AgentProxyConfig,
   DEFAULT_AGENT_ID,
-  normalizeAgentProxyConfig,
   resolveSnakeCamelAlias,
 } from '../agents/agent-types.js';
 import {
@@ -407,7 +405,6 @@ import {
   getGatewayAdminEmailFolder,
   getGatewayAdminEmailMailbox,
   getGatewayAdminEmailMessage,
-  getGatewayAdminHybridAIBots,
   getGatewayAdminJobsContext,
   getGatewayAdminMcp,
   getGatewayAdminMcpOAuthStatus,
@@ -3571,8 +3568,6 @@ async function handleApiChat(
     agentId: target.agentId ?? undefined,
     ...(body.scope !== undefined ? { scope: body.scope } : {}),
     ...(agentScope !== null ? { allowedAgentIds: agentScope } : {}),
-    chatbotId: body.chatbotId,
-    enableRag: body.enableRag,
     model: body.model,
     reasoningEffort: body.reasoningEffort,
     ...(body.appBuild ? { appBuild: true } : {}),
@@ -5277,10 +5272,7 @@ type ApiAdminAgentPayloadBody = {
   model?: unknown;
   skills?: unknown;
   tools?: unknown;
-  chatbotId?: unknown;
-  enableRag?: unknown;
   archived?: unknown;
-  proxy?: unknown;
   role?: unknown;
   reportsTo?: unknown;
   reports_to?: unknown;
@@ -5298,10 +5290,7 @@ type ApiAdminAgentPayload = {
   model?: string | null;
   skills?: string[] | null;
   tools?: string[] | null;
-  chatbotId?: string | null;
-  enableRag?: boolean | null;
   archived?: boolean;
-  proxy?: AgentProxyConfig | null;
   role?: string | null;
   reportsTo?: string | null;
   delegatesTo?: string[] | null;
@@ -5449,14 +5438,6 @@ function normalizeApiAdminNullableStringAlias(
   );
 }
 
-function normalizeApiAdminAgentProxy(
-  value: unknown,
-): AgentProxyConfig | null | undefined {
-  if (value === undefined) return undefined;
-  if (value === null || value === '') return null;
-  return normalizeAgentProxyConfig(value, 'proxy') ?? null;
-}
-
 async function readApiAdminAgentPayload(
   req: IncomingMessage,
   options?: { requireId?: boolean },
@@ -5474,15 +5455,7 @@ async function readApiAdminAgentPayload(
     model: normalizeApiAdminNullableString(body.model),
     skills: normalizeApiAdminAgentStringArray('skills', body.skills),
     tools: normalizeApiAdminAgentStringArray('tools', body.tools),
-    chatbotId: normalizeApiAdminNullableString(body.chatbotId),
-    enableRag:
-      typeof body.enableRag === 'boolean'
-        ? body.enableRag
-        : body.enableRag === null
-          ? null
-          : undefined,
     archived: typeof body.archived === 'boolean' ? body.archived : undefined,
-    proxy: normalizeApiAdminAgentProxy(body.proxy),
     role: normalizeApiAdminNullableString(body.role),
     reportsTo: normalizeApiAdminNullableStringAlias(
       body,
@@ -5527,9 +5500,6 @@ async function handleApiAdminAgentCollectionResource(
           model: payload.model,
           skills: payload.skills,
           tools: payload.tools,
-          chatbotId: payload.chatbotId,
-          enableRag: payload.enableRag,
-          proxy: payload.proxy,
           role: payload.role,
           reportsTo: payload.reportsTo,
           delegatesTo: payload.delegatesTo,
@@ -5568,10 +5538,7 @@ async function handleApiAdminAgentResource(
           model: payload.model,
           skills: payload.skills,
           tools: payload.tools,
-          chatbotId: payload.chatbotId,
-          enableRag: payload.enableRag,
           archived: payload.archived,
-          proxy: payload.proxy,
           role: payload.role,
           reportsTo: payload.reportsTo,
           delegatesTo: payload.delegatesTo,
@@ -5731,56 +5698,6 @@ async function handleApiAdminAgents(
       });
       return;
   }
-}
-
-async function handleApiAdminHybridAIBots(
-  res: ServerResponse,
-  method: string,
-  url: URL,
-): Promise<void> {
-  if (method !== 'GET') {
-    sendMethodNotAllowed(res);
-    return;
-  }
-  try {
-    sendJson(
-      res,
-      200,
-      await getGatewayAdminHybridAIBots({
-        baseUrl: normalizeApiAdminHybridAIBaseUrl(url),
-      }),
-    );
-  } catch (error) {
-    if (error instanceof GatewayRequestError) {
-      sendJson(res, error.statusCode, { error: error.message });
-      return;
-    }
-    sendJson(res, 502, {
-      error: errorMessage(error),
-    });
-  }
-}
-
-function normalizeApiAdminHybridAIBaseUrl(url: URL): string | undefined {
-  const raw = url.searchParams.get('baseUrl');
-  if (raw === null) return undefined;
-  const normalized = raw.trim();
-  if (!normalized) return undefined;
-  let parsed: URL;
-  try {
-    parsed = new URL(normalized);
-  } catch {
-    throw new GatewayRequestError(400, 'baseUrl must be a valid HTTPS URL.');
-  }
-  if (parsed.protocol !== 'https:') {
-    throw new GatewayRequestError(400, 'baseUrl must use HTTPS.');
-  }
-  parsed.pathname = parsed.pathname.replace(/\/+$/g, '');
-  parsed.username = '';
-  parsed.password = '';
-  parsed.search = '';
-  parsed.hash = '';
-  return parsed.toString().replace(/\/+$/g, '');
 }
 
 async function handleApiAdminTeamStructure(
@@ -8461,8 +8378,6 @@ async function runLiveAppBridgeTool(params: {
     sessionId: runSession.id,
     agentId: resolved.agentId,
     model: resolved.model,
-    chatbotId: resolved.chatbotId,
-    enableRag: runSession.enable_rag === 1,
     channelId: 'web',
     messages: [
       {
@@ -9895,7 +9810,6 @@ async function handleApiAppGenerate(
     agentId?: unknown;
     model?: unknown;
     sessionId?: unknown;
-    chatbotId?: unknown;
   };
   const description = readString(body.description);
   if (!description) {
@@ -9913,9 +9827,6 @@ async function handleApiAppGenerate(
     agentId,
     ...(typeof body.model === 'string' && body.model.trim()
       ? { model: body.model.trim() }
-      : {}),
-    ...(typeof body.chatbotId === 'string' && body.chatbotId.trim()
-      ? { chatbotId: body.chatbotId.trim() }
       : {}),
   });
   const app = createApp({
@@ -10984,10 +10895,6 @@ export function startGatewayHttpServer(): GatewayHttpServer {
             )
               return;
             await handleApiAdminAgents(req, res, url);
-            return;
-          }
-          if (pathname === '/api/admin/hybridai/bots') {
-            await handleApiAdminHybridAIBots(res, method, url);
             return;
           }
           if (pathname === '/api/admin/agent-scoreboard' && method === 'GET') {

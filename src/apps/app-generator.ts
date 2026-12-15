@@ -34,7 +34,6 @@ export interface GenerateAppParams {
   category?: string | null;
   agentId?: string;
   model?: string;
-  chatbotId?: string | null;
 }
 
 export interface GeneratedApp {
@@ -108,8 +107,6 @@ export async function generateApp(
     task: 'second_opinion',
     ...(params.agentId ? { agentId: params.agentId } : {}),
     ...(params.model ? { fallbackModel: params.model } : {}),
-    ...(params.chatbotId ? { fallbackChatbotId: params.chatbotId } : {}),
-    fallbackEnableRag: false,
     maxTokens: APP_GENERATION_MAX_TOKENS,
     messages: [
       { role: 'system', content: SYSTEM_PROMPT },

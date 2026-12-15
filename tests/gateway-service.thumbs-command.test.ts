@@ -135,7 +135,6 @@ test('thumbs command forwards a Teams rating under the member email', async () =
   const { db, handleGatewayCommand, session } = await setup();
   expect(session.id).toMatch(/^sess_/);
   db.updateSessionModel(session.id, 'hybridai/gpt-5');
-  db.updateSessionChatbot(session.id, 'bot-teams');
   const { observeChannelUser } = await import(
     '../src/memory/channel-users.js'
   );
@@ -164,7 +163,6 @@ test('thumbs command forwards a Teams rating under the member email', async () =
     RequestInit & { body: string },
   ];
   expect(JSON.parse(request.body)).toMatchObject({
-    chatbot_id: 'bot-teams',
     rating: 'up',
     external_user_id: 'pat@example.com',
   });

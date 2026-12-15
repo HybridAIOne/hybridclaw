@@ -50,7 +50,6 @@ test.each(['hybridai', 'vllm'] as const)(
       baseUrl: 'http://127.0.0.1:1234/v1',
       apiKey: 'test-key',
       model: 'sample-model',
-      chatbotId: 'sample-bot',
       messages,
       tools: [],
     };

@@ -302,7 +302,7 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
           trustModelAcceptedAt: '2026-10-08T00:00:00Z',
           trustModelVersion: '2026-02-28',
         },
-        hybridai: { baseUrl: fake.url, defaultChatbotId: 'bot-e2e' },
+        hybridai: { baseUrl: fake.url },
         voice: {
           enabled: true,
           provider: 'twilio',

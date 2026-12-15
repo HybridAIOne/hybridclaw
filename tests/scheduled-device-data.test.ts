@@ -24,7 +24,7 @@ async function load() {
     cronExpr: '*/30 * * * *', prompt: 'Prepare a brief', ownerUserId,
   });
   const run = (taskId: number, prompt = 'Prepare a brief', agentId = 'main') => runner.runIsolatedScheduledTask({
-    taskId, prompt, agentId, channelId: 'web', chatbotId: 'test', model: 'gpt-4o-mini',
+    taskId, prompt, agentId, channelId: 'web', model: 'gpt-4o-mini',
     sessionId: 'scheduled-test',
       taskOwner: { userId: 'alice', sessionId: session.id }, onResult: vi.fn(), onError: vi.fn(),
   });

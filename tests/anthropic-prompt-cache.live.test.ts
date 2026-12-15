@@ -36,8 +36,6 @@ liveTest(
       baseUrl: 'https://api.anthropic.com/v1',
       apiKey: ANTHROPIC_API_KEY,
       model,
-      chatbotId: '',
-      enableRag: false,
       requestHeaders: {
         'anthropic-version': '2023-06-01',
       },

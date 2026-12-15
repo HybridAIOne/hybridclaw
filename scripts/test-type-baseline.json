@@ -15,8 +15,8 @@
   "tests/agent-addressing.test.ts": ["2339-f7bdf8f9719ea223"],
   "tests/agent-budget-boundary.test.ts": ["18048-58ed8892af64aad5"],
   "tests/agent-registry.test.ts": [
-    "2740-088b05504ccd9692",
-    "2740-088b05504ccd9692"
+    "2740-d5747a7601dc62a9",
+    "2740-d5747a7601dc62a9"
   ],
   "tests/anomaly-trace-judge.test.ts": [
     "2322-752187433dae31f2",
@@ -290,9 +290,9 @@
     "2322-03cb3a62a31ab4ce",
     "2322-03cb3a62a31ab4ce",
     "2322-03cb3a62a31ab4ce",
+    "2322-3b0ef54849ab1f6b",
     "2322-74c6be679d54f88f",
     "2322-9095cb7476a47c1b",
-    "2322-97a8c10eb5252602",
     "2322-a59ef6025037477b",
     "2322-c17948b7a7e8d6ef",
     "2322-e1490fef7acfdf43",
@@ -459,8 +459,8 @@
   "tests/fullauto-lifecycle.test.ts": ["2322-e4094fcfc9e242a0"],
   "tests/gateway-agent-cards.test.ts": [
     "2322-a7fb9bac3b2db354",
-    "2739-ad8cdc1ff76d862a",
-    "2739-ed578908682d9a71"
+    "2739-a14bfa86d8d5d717",
+    "2739-ad8cdc1ff76d862a"
   ],
   "tests/gateway-chat-approval-review.test.ts": [
     "2345-43fd2e47918336d8",
@@ -473,12 +473,12 @@
     "2353-afbc2737d3a0c83c"
   ],
   "tests/gateway-chat-queue.creation.test.ts": [
-    "2345-0f2ea98649d8dd16",
-    "2345-3dca80a421b5e43d",
-    "2345-859747993d8a808a",
-    "2345-94dd83dd4be0e342",
-    "2345-9b9f707e1881dbd1",
-    "2345-c99c6e5dd68aba87"
+    "2345-4cc9880005ccc333",
+    "2345-9804017ebb9addd8",
+    "2345-bece58f3eef66ae7",
+    "2345-c97a54f8e90af908",
+    "2345-e6a2b43090d31752",
+    "2345-ef684ec3f6d80d9a"
   ],
   "tests/gateway-chat-service.append-only-prompt.test.ts": [
     "2305-11724bf92c537418",
@@ -531,10 +531,11 @@
     "2339-d164ed0470b22788",
     "2339-d164ed0470b22788",
     "2345-03deb5cfb6e6619d",
-    "2345-06912b030da92abc",
+    "2345-16d99ff3b85a76aa",
     "2345-22eb8080b52c03ea",
     "2345-288e7aebf2470204",
     "2345-520b7ebf9b9ff965",
+    "2345-56fae370c350794e",
     "2345-6d486535147068d9",
     "2345-6eafe2f5e93e5303",
     "2345-70214ea80b5669ca",
@@ -544,7 +545,6 @@
     "2345-79bc7102e64fd96b",
     "2345-7a9ce83c6a85197f",
     "2345-825ebaa2d64566df",
-    "2345-8cf5920a4c77deb3",
     "2345-9065bbfe7004f43d",
     "2345-94b733f5a3e90722",
     "2345-972899a6174f994f",
@@ -636,7 +636,7 @@
     "2353-6f81facfdcbc6600",
     "2353-a18368dc6f060bdb",
     "2554-fe118cb1c0e3f2d4",
-    "2740-dbe73813f7c6f18c"
+    "2740-c7be7eed888de256"
   ],
   "tests/gateway-pending-approvals.test.ts": [
     "2345-164eb3904a4d6024",
@@ -649,11 +649,6 @@
     "2345-e8f3ff68ff52f1b8"
   ],
   "tests/gateway-plugin-npm-approval.test.ts": ["2353-0cefb59b0e9ad999"],
-  "tests/gateway-proxy-agent.test.ts": [
-    "2352-cdf68bb6a6153dd7",
-    "2493-00aa04282c049d77",
-    "2493-049ce144f61f5b6e"
-  ],
   "tests/gateway-restart.test.ts": [
     "2322-857ad17d69d6bd25",
     "2322-857ad17d69d6bd25",
@@ -696,7 +691,7 @@
     "7006-dc701095ac5c7bfa",
     "7006-dc701095ac5c7bfa"
   ],
-  "tests/gateway-service.budget-hard-stop.test.ts": ["2345-6cefd1452e01f9e7"],
+  "tests/gateway-service.budget-hard-stop.test.ts": ["2345-1436b2362e512528"],
   "tests/gateway-service.earlier-attachments.test.ts": [
     "2305-11724bf92c537418",
     "2550-3d1b2b0910dffaac",
@@ -704,10 +699,10 @@
   ],
   "tests/gateway-service.fullauto.test.ts": ["2349-8188c6b8e004dad5"],
   "tests/gateway-service.memory-citations.test.ts": [
-    "2345-cdbd8aacf9d2e66b",
-    "2345-cdbd8aacf9d2e66b",
-    "2345-cdbd8aacf9d2e66b",
-    "2345-e9693fc70acda01a"
+    "2345-263da7e14d5e9240",
+    "2345-e1624ae15bf36c5e",
+    "2345-e1624ae15bf36c5e",
+    "2345-e1624ae15bf36c5e"
   ],
   "tests/gateway-service.plugins.test.ts": [
     "2322-113607e6fd2663a3",
@@ -826,12 +821,12 @@
   ],
   "tests/goal-manager.test.ts": [
     "2322-de4c6874d3678532",
-    "2741-c090d2d5158aba37",
-    "2741-c090d2d5158aba37",
-    "2741-c090d2d5158aba37",
-    "2741-c090d2d5158aba37"
+    "2741-98d673be45bc2d40",
+    "2741-98d673be45bc2d40",
+    "2741-98d673be45bc2d40",
+    "2741-98d673be45bc2d40"
   ],
-  "tests/goal-runtime.test.ts": ["2741-04460e417ae0172f"],
+  "tests/goal-runtime.test.ts": ["2741-aef2554f76feb216"],
   "tests/heartbeat.test.ts": ["2322-5d1e84d532c85e84", "2322-5d1e84d532c85e84"],
   "tests/homematic-skill.test.ts": [
     "2339-8c1ac06119dd65e9",
@@ -905,7 +900,7 @@
     "7016-a84bf28e1554475e",
     "7016-e3e1bca184815765"
   ],
-  "tests/hybridai-stream-finalization.test.ts": ["2345-0f1f3bdd62ad1506"],
+  "tests/hybridai-stream-finalization.test.ts": ["2345-42caa2f782871909"],
   "tests/imessage.bluebubbles.test.ts": [
     "7053-0b0c565d28576d24",
     "7053-0b0c565d28576d24",
@@ -941,7 +936,7 @@
     "7006-7fdb0117c32a2c97",
     "7006-7fdb0117c32a2c97"
   ],
-  "tests/ipc.test.ts": ["2322-792988f0ae693356", "2345-72f4d66829075706"],
+  "tests/ipc.test.ts": ["2322-792988f0ae693356", "2345-0fe2646e3ef4ec0d"],
   "tests/langfuse-skill.test.ts": ["2339-41e7ba6440ce69e8"],
   "tests/laya-router-plugin.test.ts": [
     "7016-0c01ea36241d5ac1",
@@ -971,29 +966,29 @@
   ],
   "tests/local-browser-provider.test.ts": ["2322-cc9fa33be9366900"],
   "tests/local-container-providers.test.ts": [
-    "1360-bce58b4ef4949db2",
+    "1360-00c05cae33939212",
     "2339-e6267b3a18c2dc49",
-    "2345-0a613b33d1efe5c6",
-    "2345-1072b28cac697734",
-    "2345-10e1aaae7c7580a5",
-    "2345-1e3cfa367fefbc03",
-    "2345-40b9dd29a55ed6df",
-    "2345-4448a9c370674eb9",
-    "2345-4ebc8a41ea420199",
-    "2345-6d41863dd7e003f2",
-    "2345-71f7d2f673f4050b",
-    "2345-7573e23b26e146b3",
-    "2345-808519539a933158",
-    "2345-8f3cc363c53297d3",
-    "2345-9ab32a48450c2ee6",
-    "2345-a0dc2ae8a5f1438b",
-    "2345-a5267422aca6b947",
-    "2345-a87bf5cafa0aaa07",
-    "2345-b345f75d8c9b6249",
-    "2345-b7ec761fa86b576e",
-    "2345-c59dbd93d6b19b4d",
-    "2345-e1ae25bd4606c1ca",
-    "2345-e1c70bd8a57d0e71",
+    "2345-1c6eab3ada7739db",
+    "2345-1f9023a9afd38bf3",
+    "2345-34783abe88217fb0",
+    "2345-39aeea0277fe32e6",
+    "2345-45a95c35d1e7970c",
+    "2345-46265f5c2b39174d",
+    "2345-4923da9564c9bfa5",
+    "2345-5033f50c280e6b18",
+    "2345-7914942a42791454",
+    "2345-8a236ba511696a6e",
+    "2345-8f9d164ae50582a8",
+    "2345-92333c1e0685d473",
+    "2345-9a9ba093dd6f11b4",
+    "2345-a19a7c08fd127f05",
+    "2345-ab7ebb99df5e0b84",
+    "2345-ae11f7650706d270",
+    "2345-c80ed817471190d3",
+    "2345-da125e51889d2f59",
+    "2345-f313d56bdbd96f5c",
+    "2345-f879de52f48c472d",
+    "2345-fba4d4b70032294a",
     "2493-00aa04282c049d77"
   ],
   "tests/local-discovery.test.ts": [
@@ -1004,8 +999,8 @@
     "2493-00aa04282c049d77"
   ],
   "tests/local-provider-final-authority.test.ts": [
-    "2345-8fdcbce049b349b1",
-    "2345-984442b75f9a8fd7"
+    "2345-108516df74229aa5",
+    "2345-a7cbc8f929af22bd"
   ],
   "tests/locomo-native.test.ts": [
     "2322-3b536cf001ec5f2b",
@@ -1110,16 +1105,16 @@
     "7016-1f12c03794cd5ef3",
     "7016-1f12c03794cd5ef3"
   ],
-  "tests/memory-compaction.test.ts": ["2322-4f4ca5531b6c9d1c"],
+  "tests/memory-compaction.test.ts": ["2322-4dd4c8d1d5efdf74"],
   "tests/memory-flush.test.ts": ["2550-489fdd4c0d74c38d"],
   "tests/memory-service.compaction-router.test.ts": [
-    "2322-4f4ca5531b6c9d1c",
+    "2322-4dd4c8d1d5efdf74",
     "2322-5bb403105aad6a0f",
     "2741-1b1e301d9ddde4c3",
     "2749-94cf1dc10ad3a8ca"
   ],
   "tests/memory-service.test.ts": [
-    "2322-4f6a6789e3c1b5cb",
+    "2322-4155d01db3737fdb",
     "2322-5bb403105aad6a0f",
     "2322-5bb403105aad6a0f",
     "2322-5bb403105aad6a0f",
@@ -1216,7 +1211,6 @@
   ],
   "tests/office-unpack.test.ts": ["7016-b890c4250642338f"],
   "tests/onboarding.test.ts": [
-    "2554-ecb51f063dd077a4",
     "2554-ecb51f063dd077a4",
     "2554-ecb51f063dd077a4",
     "2554-ecb51f063dd077a4",
@@ -1363,10 +1357,6 @@
   "tests/reply-fetch-guard.test.ts": [
     "2352-a5413c2c478375ce",
     "2352-d69781cc96ff174d"
-  ],
-  "tests/response-ratings.test.ts": [
-    "2322-98b80ca5af314ddf",
-    "2322-98b80ca5af314ddf"
   ],
   "tests/runtime-config.migration-logging.test.ts": [
     "2322-4e51aca0f490eaf9",
@@ -1567,7 +1557,7 @@
     "2739-4f32a0a72dee2259",
     "2739-f599c6bc6ea3b867"
   ],
-  "tests/vision-snapshot-handoff.test.ts": ["2345-842cf5c04f633bec"],
+  "tests/vision-snapshot-handoff.test.ts": ["2345-1aabb241de4b6be9"],
   "tests/visual-content-fallback.test.ts": ["2345-1ba3fbffcca5652c"],
   "tests/voice-plugin-session-keys.test.ts": [
     "7016-25b2bdf510aae67f",

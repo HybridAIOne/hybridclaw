@@ -31,8 +31,6 @@ const baseArgs = {
   baseUrl: 'https://api.anthropic.com/v1',
   apiKey: 'test-key',
   model: 'anthropic/claude-sonnet-4-6',
-  chatbotId: '',
-  enableRag: false,
   requestHeaders: { 'anthropic-version': '2023-06-01' },
   messages,
   tools,

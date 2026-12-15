@@ -169,7 +169,6 @@ export interface TaskModelPolicy {
   modelBehavior?: ModelBehavior;
   thinkingFormat?: 'qwen';
   model: string;
-  chatbotId?: string;
   maxTokens?: number;
   error?: string;
 }
@@ -228,8 +227,6 @@ export interface ContainerInput
   requestId?: string;
   agentId?: string;
   messages: ChatMessage[];
-  chatbotId: string;
-  enableRag: boolean;
   apiKey: string;
   /**
    * Per-worker secret that authenticates later IPC inputs. Delivered only in

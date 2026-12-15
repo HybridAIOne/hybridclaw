@@ -85,7 +85,6 @@ export async function runIsolatedScheduledTask(params: {
   taskOwner?: SchedulerDispatchRequest['taskOwner'];
   prompt: string;
   channelId: string;
-  chatbotId: string;
   model: string;
   modelPinned?: boolean;
   reasoningEffort?: import('@hybridclaw/contracts/reasoning-effort').ReasoningEffort;
@@ -109,7 +108,6 @@ export async function runIsolatedScheduledTask(params: {
     taskOwner,
     prompt: storedPrompt,
     channelId,
-    chatbotId,
     agentId,
     sessionId,
     sessionKey,
@@ -254,7 +252,6 @@ export async function runIsolatedScheduledTask(params: {
     currentUserContent: prompt,
     runtimeInfo: {
       channel: getChannel('scheduler'),
-      chatbotId,
       model,
       defaultModel: model,
       channelType: 'scheduler',
@@ -312,8 +309,6 @@ export async function runIsolatedScheduledTask(params: {
         sessionId: activeSessionId,
         runId,
         messages,
-        chatbotId,
-        enableRag: false,
         reasoningEffort: params.reasoningEffort,
         model,
         routedModel: Boolean(ladder || params.modelPinned),
@@ -332,7 +327,6 @@ export async function runIsolatedScheduledTask(params: {
       ? await executeModelRouting({
           ladder,
           agentId,
-          chatbotId,
           invoke: (_runtime, selected, markToolStarted) =>
             invoke(selected, markToolStarted),
         })

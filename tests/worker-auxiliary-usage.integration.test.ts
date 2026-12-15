@@ -175,8 +175,6 @@ async function fixture(
     baseUrl,
     apiKey: 'test-key',
     model: 'vllm/primary-model',
-    chatbotId: '',
-    enableRag: false,
     channelId: 'web',
     skipContainerSystemPrompt: true,
     approvalMode: 'full',
@@ -198,7 +196,6 @@ async function fixture(
               baseUrl,
               apiKey: 'test-key',
               model: 'vllm/helper-model',
-              chatbotId: '',
             },
           },
         }

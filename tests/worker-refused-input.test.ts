@@ -102,8 +102,6 @@ function mockRunnerDeps(workers: FakeWorker[]) {
       provider: 'hybridai',
       apiKey: '',
       baseUrl: 'https://hybridai.one',
-      chatbotId: 'bot-a',
-      enableRag: false,
       requestHeaders: {},
       agentId: 'main',
       isLocal: false,
@@ -144,8 +142,6 @@ function turn(content: string) {
   return {
     sessionId: 'session-idle',
     messages: [{ role: 'user' as const, content }],
-    chatbotId: 'bot-a',
-    enableRag: false,
     model: 'gpt-5',
     agentId: 'main',
     channelId: 'tui',

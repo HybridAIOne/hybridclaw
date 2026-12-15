@@ -27,7 +27,6 @@ import type {
 import type {
   AgentBudgetCurrency,
   AgentBudgetUnit,
-  AgentProxyConversationScope,
 } from '../agents/agent-types.js';
 import type {
   AgentTeamStructureDiff,
@@ -265,10 +264,8 @@ export interface GatewayChatRequestBody {
   agentId?: string | null;
   /** The scope a new chat starts in; a session never changes scope. */
   scope?: string | null;
-  chatbotId?: string | null;
   model?: string | null;
   reasoningEffort?: ReasoningEffort;
-  enableRag?: boolean;
   /**
    * Marks an Apps-builder conversation. HTML artifacts are captured into the
    * gallery for every chat, but `appBuild` also captures inline HTML from the
@@ -381,10 +378,8 @@ export interface GatewayChatRequest
    */
   allowedAgentIds?: string[];
   addressEnvelope?: GatewayAddressEnvelope;
-  chatbotId?: GatewayChatRequestBody['chatbotId'];
   model?: GatewayChatRequestBody['model'];
   reasoningEffort?: GatewayChatRequestBody['reasoningEffort'];
-  enableRag?: GatewayChatRequestBody['enableRag'];
   promptMode?: PromptMode;
   includePromptParts?: PromptPartName[];
   omitPromptParts?: PromptPartName[];
@@ -641,7 +636,6 @@ export interface GatewayStatus
   activeContainers: number;
   defaultAgentId: string;
   defaultModel: string;
-  ragDefault: boolean;
   fullAuto?: {
     activeSessions: number;
   };
@@ -782,11 +776,8 @@ export interface GatewayAdminSession {
   guildId: string | null;
   channelId: string;
   agentId: string;
-  chatbotId: string | null;
-  effectiveChatbotId: string | null;
   model: string | null;
   effectiveModel: string;
-  ragEnabled: boolean;
   messageCount: number;
   summary: string | null;
   compactionCount: number;
@@ -1043,8 +1034,6 @@ export interface GatewayLogicalAgentCard {
   id: string;
   name: string | null;
   model: string | null;
-  chatbotId: string | null;
-  enableRag: boolean | null;
   workspace: string | null;
   workspacePath: string;
   sessionCount: number;
@@ -1474,17 +1463,6 @@ export interface GatewayAdminAgentMarkdownRevision {
   source: 'save' | 'restore';
 }
 
-export interface GatewayAdminAgentProxyConfig {
-  kind: 'hybridai';
-  baseUrl: string;
-  chatbotId: string;
-  apiKey: {
-    source: 'store';
-    id: string;
-  };
-  conversationScope?: AgentProxyConversationScope;
-}
-
 export interface GatewayAdminAgent {
   id: string;
   archived: boolean;
@@ -1496,9 +1474,6 @@ export interface GatewayAdminAgent {
   model: string | null;
   skills: string[] | null;
   tools: string[] | null;
-  chatbotId: string | null;
-  enableRag: boolean | null;
-  proxy?: GatewayAdminAgentProxyConfig | null;
   role: string | null;
   reportsTo: string | null;
   delegatesTo: string[] | null;
@@ -1510,17 +1485,6 @@ export interface GatewayAdminAgent {
 
 export interface GatewayAdminAgentsResponse {
   agents: GatewayAdminAgent[];
-}
-
-export interface GatewayAdminHybridAIBot {
-  id: string;
-  name: string;
-  description?: string;
-  model?: string;
-}
-
-export interface GatewayAdminHybridAIBotsResponse {
-  bots: GatewayAdminHybridAIBot[];
 }
 
 export interface GatewayAdminTeamStructureRevision {

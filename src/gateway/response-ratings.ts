@@ -2,10 +2,10 @@
  * Response ratings attribute feedback to the submitting user, while the rated
  * agent remains subject metadata. Unlike the audit reader, this service knows
  * who performed the action; it does not infer actors from response ownership.
- * Forwarding requires an explicit bot association; global defaults are not ownership.
+ * Ratings are forwarded to HybridAI's feedback endpoint for the account that
+ * owns the configured API key.
  */
 
-import { findAgentConfig } from '../agents/agent-registry.js';
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import {
   getHybridAIApiKey,
@@ -60,29 +60,6 @@ const HYBRIDAI_CHAT_FEEDBACK_URL = `${normalizeBaseUrl(
 const HYBRIDAI_DATA_CONTROLS_URL = `${normalizeBaseUrl(
   HYBRIDAI_BASE_URL,
 )}/v1/account/data-controls`;
-
-function findRatedAgentConfig(agentId: string | null | undefined) {
-  if (!agentId?.trim()) return null;
-  try {
-    return findAgentConfig(agentId) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function resolveHybridAIChatFeedbackBotId(
-  target: Pick<ResponseRatingTarget, 'agent_id' | 'chatbot_id'>,
-): string {
-  // A proxy agent's answers come from its upstream chatbot, so feedback has
-  // to land there rather than on the session's (usually unset) chatbot.
-  const agent = findRatedAgentConfig(target.agent_id);
-  return (
-    agent?.proxy?.chatbotId?.trim() ||
-    target.chatbot_id?.trim() ||
-    agent?.chatbotId?.trim() ||
-    ''
-  );
-}
 
 function resolveHybridAIChatFeedbackUserId(
   operatorUserId: string,
@@ -144,10 +121,8 @@ async function forwardHybridAIChatFeedbackForRating(input: {
     return;
   }
 
-  const chatbotId = resolveHybridAIChatFeedbackBotId(input.target);
-  if (!chatbotId) return;
   // The phone app's user rates their own assistant; HybridAI gets the rating
-  // only with their consent, unlike a workspace's ratings of its own bot.
+  // only with their consent, unlike a workspace's ratings of its own agents.
   if (
     input.sourceSurface === 'mobile' &&
     !(await hasHybridAIProductImprovementConsent(apiKey))
@@ -159,7 +134,6 @@ async function forwardHybridAIChatFeedbackForRating(input: {
   if (deviceDataExcludesImprovement(input.target.agent_id)) return;
   const agentId = input.target.agent_id?.trim();
   const payload = {
-    chatbot_id: chatbotId,
     browser_id: resolveHybridAIChatFeedbackBrowserId(input.sessionId),
     rating: input.rating,
     user_message: input.target.user_content ?? '',

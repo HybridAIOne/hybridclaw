@@ -7,7 +7,7 @@ import { useCleanMocks, useTempDir } from './test-utils.ts';
 const makeTempDir = useTempDir('hybridclaw-response-ratings-');
 const { setupHome } = setupGatewayTest({
   tempHomePrefix: 'hybridclaw-response-ratings-home-',
-  envVars: ['HYBRIDAI_BASE_URL', 'HYBRIDAI_CHATBOT_ID'],
+  envVars: ['HYBRIDAI_BASE_URL'],
 });
 
 useCleanMocks({
@@ -26,13 +26,10 @@ async function setup(options?: {
   apiKey?: string;
   authenticated?: boolean;
   hybridAIBaseUrl?: string;
-  hybridAIChatbotId?: string;
-  chatbotId?: string | null;
   model?: string;
 }) {
   setupHome({
     HYBRIDAI_BASE_URL: options?.hybridAIBaseUrl ?? '',
-    HYBRIDAI_CHATBOT_ID: options?.hybridAIChatbotId ?? '',
   });
   const recordAuditEvent = vi.fn();
   const recordSkillFeedbackForObservation = vi.fn();
@@ -66,9 +63,6 @@ async function setup(options?: {
     options?.agentId ?? 'main',
   );
   dbModule.updateSessionModel(session.id, options?.model ?? 'hybridai/gpt-5');
-  if (options?.chatbotId !== undefined) {
-    dbModule.updateSessionChatbot(session.id, options.chatbotId);
-  }
   const userMessageId = dbModule.storeMessage(
     session.id,
     'user_a',
@@ -287,7 +281,6 @@ describe('response ratings', () => {
     vi.stubGlobal('fetch', fetchMock);
     const service = await setup({
       apiKey: 'hai-feedback-test-key',
-      chatbotId: 'bot-feedback',
     });
 
     const result = service.submitResponseRating({
@@ -331,7 +324,6 @@ describe('response ratings', () => {
       RequestInit & { body: string },
     ];
     expect(JSON.parse(request.body)).toEqual({
-      chatbot_id: 'bot-feedback',
       browser_id: service.sessionId,
       rating: 'down',
       user_message: 'Hello',
@@ -445,7 +437,6 @@ describe('response ratings', () => {
     const service = await setup({
       apiKey: 'hai-feedback-test-key',
       hybridAIBaseUrl: 'https://hybridai.example/',
-      chatbotId: 'bot-feedback',
     });
 
     service.submitResponseRating({
@@ -467,7 +458,6 @@ describe('response ratings', () => {
       'Content-Type': 'application/json',
     });
     expect(JSON.parse(request.body)).toEqual({
-      chatbot_id: 'bot-feedback',
       browser_id: service.sessionId,
       rating: 'up',
       user_message: 'Hello',
@@ -476,69 +466,15 @@ describe('response ratings', () => {
     });
   });
 
-  test('forwards proxy agent ratings to the upstream chatbot', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 201,
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const service = await setup({
-      apiKey: 'hai-feedback-test-key',
-      hybridAIBaseUrl: 'https://hybridai.example/',
-      chatbotId: null,
-    });
-    const { updateRuntimeConfig } = await import(
-      '../src/config/runtime-config.js'
-    );
-    const { initAgentRegistry } = await import(
-      '../src/agents/agent-registry.js'
-    );
-    const proxy = {
-      kind: 'hybridai',
-      baseUrl: 'https://app.hybridai.one',
-      chatbotId: 'bot-upstream',
-      apiKey: '<secret:HYBRIDAI_API_KEY>',
-    };
-    updateRuntimeConfig((draft) => {
-      draft.agents.list = [{ id: 'main', proxy }];
-    });
-    initAgentRegistry({ list: [{ id: 'main', proxy }] });
-
-    service.submitResponseRating({
-      sessionId: service.sessionId,
-      messageId: service.assistantMessageId,
-      operatorUserId: 'operator-a',
-      rating: 'down',
-      comment: 'Expected 200',
-      sourceSurface: 'msteams',
-    });
-
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    const [, request] = fetchMock.mock.calls[0] as [
-      string,
-      RequestInit & { body: string },
-    ];
-    expect(JSON.parse(request.body)).toMatchObject({
-      chatbot_id: 'bot-upstream',
-      rating: 'down',
-      better_response: 'Expected 200',
-    });
-  });
-
   test.each([
     ['operator-a', 'operator-a'],
     ['entra-a', 'member@example.com'],
-  ])('forwards %s Teams ratings to the agent bot as %s', async (operatorUserId, externalUserId) => {
+  ])('forwards %s Teams ratings as %s', async (operatorUserId, externalUserId) => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201 });
     vi.stubGlobal('fetch', fetchMock);
     const service = await setup({
       apiKey: 'hai-feedback-test-key',
-      chatbotId: null,
     });
-    const { initAgentRegistry } = await import(
-      '../src/agents/agent-registry.js'
-    );
-    initAgentRegistry({ list: [{ id: 'main', chatbotId: 'bot-agent' }] });
     const { observeChannelUser } = await import(
       '../src/memory/channel-users.js'
     );
@@ -564,12 +500,11 @@ describe('response ratings', () => {
       RequestInit & { body: string },
     ];
     expect(JSON.parse(request.body)).toMatchObject({
-      chatbot_id: 'bot-agent',
       external_user_id: externalUserId,
     });
   });
 
-  test('forwards non-HybridAI model ratings when a HybridAI bot is active', async () => {
+  test('forwards non-HybridAI model ratings to the HybridAI account', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 201,
@@ -577,7 +512,6 @@ describe('response ratings', () => {
     vi.stubGlobal('fetch', fetchMock);
     const service = await setup({
       apiKey: 'hai-feedback-test-key',
-      chatbotId: 'bot-feedback',
       model: 'vllm/Qwen/Qwen3.6-27B-FP8',
     });
 
@@ -594,43 +528,11 @@ describe('response ratings', () => {
       RequestInit & { body: string },
     ];
     expect(JSON.parse(request.body)).toMatchObject({
-      chatbot_id: 'bot-feedback',
       rating: 'up',
       user_message: 'Hello',
       bot_response: '[main] Hi there',
     });
   });
-
-  test.each([null, '', '   '])(
-    'keeps ratings local when session bot id is %j despite global defaults',
-    async (chatbotId) => {
-      const fetchMock = vi.fn();
-      vi.stubGlobal('fetch', fetchMock);
-      const service = await setup({
-        apiKey: 'hai-feedback-test-key',
-        hybridAIChatbotId: 'bot-unrelated',
-        chatbotId,
-      });
-      service.submitResponseRating({
-        sessionId: service.sessionId,
-        messageId: service.assistantMessageId,
-        operatorUserId: 'operator-a',
-        rating: 'down',
-        comment: 'Expected a different answer',
-      });
-
-      expect(fetchMock).not.toHaveBeenCalled();
-      expect(
-        service.getResponseRatingsForMessages({
-          sessionId: service.sessionId,
-          messageIds: [service.assistantMessageId],
-          operatorUserId: 'operator-a',
-        }),
-      ).toEqual(new Map([[service.assistantMessageId, 'down']]));
-      expect(service.recordAuditEvent).toHaveBeenCalled();
-      expect(service.recordSkillFeedbackForObservation).toHaveBeenCalled();
-    },
-  );
 
   test.each([
     ['no consent', { ok: true, status: 200, json: { product_improvement: false } }],
@@ -647,7 +549,6 @@ describe('response ratings', () => {
       const service = await setup({
         apiKey: 'hai-feedback-test-key',
         hybridAIBaseUrl: 'https://hybridai.example/',
-        chatbotId: 'bot-feedback',
       });
 
       service.submitResponseRating({
@@ -681,7 +582,6 @@ describe('response ratings', () => {
     const service = await setup({
       apiKey: 'hai-feedback-test-key',
       hybridAIBaseUrl: 'https://hybridai.example/',
-      chatbotId: 'bot-feedback',
     });
 
     service.submitResponseRating({
@@ -705,25 +605,7 @@ describe('response ratings', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const service = await setup({ chatbotId: 'bot-feedback' });
-    service.submitResponseRating({
-      sessionId: service.sessionId,
-      messageId: service.assistantMessageId,
-      operatorUserId: 'operator-a',
-      rating: 'up',
-    });
-
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  test('does not forward without a bot id', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 201,
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    const service = await setup({ apiKey: 'hai-feedback-test-key' });
+    const service = await setup();
     service.submitResponseRating({
       sessionId: service.sessionId,
       messageId: service.assistantMessageId,
@@ -744,7 +626,6 @@ describe('response ratings', () => {
     const service = await setup({
       apiKey: 'hai-feedback-test-key',
       authenticated: false,
-      chatbotId: 'bot-feedback',
     });
     service.submitResponseRating({
       sessionId: service.sessionId,
@@ -814,7 +695,6 @@ describe('response ratings', () => {
     vi.stubGlobal('fetch', fetchMock);
     const service = await setup({
       apiKey: 'hai-feedback-test-key',
-      chatbotId: 'bot-feedback',
     });
 
     service.submitResponseRating({
@@ -834,7 +714,6 @@ test.each(['health', 'contacts'])(
     const service = await setup({
       agentId: 'hy',
       apiKey: 'test-key',
-      chatbotId: 'bot_a',
     });
     const device = await import('../src/gateway/device-data.js');
     const privacy = await import('../src/memory/device-data-privacy.js');
@@ -874,7 +753,6 @@ test.each(['main', 'sales-companion', 'leap-coach'])(
     const service = await setup({
       agentId,
       apiKey: 'test-key',
-      chatbotId: 'bot_a',
     });
     const device = await import('../src/gateway/device-data.js');
     device.writeDeviceSources('user_a', { health: 'Daily steps: 5000' });

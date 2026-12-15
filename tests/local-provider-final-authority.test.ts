@@ -85,7 +85,6 @@ async function respond(
     baseUrl: 'http://127.0.0.1:1234/v1',
     apiKey: 'test-key',
     model: 'sample-model',
-    chatbotId: '',
     isLocal: true,
     modelBehavior: { thinkingFormat: 'qwen' as const },
     thinkingFormat: 'qwen' as const,

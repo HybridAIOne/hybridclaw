@@ -17,8 +17,6 @@ async function call(body: string) {
     baseUrl: 'https://example.com',
     apiKey: 'test-key',
     model: 'test-model',
-    chatbotId: 'test-bot',
-    enableRag: false,
     messages: [],
     tools: [],
     onTextDelta: () => {},

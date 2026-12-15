@@ -53,7 +53,6 @@ test('resolveAgentForRequest prefers request, then session, then configured defa
   updateRuntimeConfig((draft) => {
     draft.agents.defaultAgentId = 'research';
     draft.agents.defaults = {
-      chatbotId: 'bot-default',
     };
     draft.agents.list = [
       {
@@ -67,14 +66,12 @@ test('resolveAgentForRequest prefers request, then session, then configured defa
         model: {
           primary: 'ollama/llama3.2',
         },
-        chatbotId: 'bot-research',
       },
     ];
   });
   initAgentRegistry({
     defaultAgentId: 'research',
     defaults: {
-      chatbotId: 'bot-default',
     },
     list: [
       {
@@ -88,7 +85,6 @@ test('resolveAgentForRequest prefers request, then session, then configured defa
         model: {
           primary: 'ollama/llama3.2',
         },
-        chatbotId: 'bot-research',
       },
     ],
   });
@@ -106,9 +102,7 @@ test('resolveAgentForRequest prefers request, then session, then configured defa
     guild_id: null,
     channel_id: 'tui',
     agent_id: 'research',
-    chatbot_id: null,
     model: null,
-    enable_rag: 1,
     message_count: 0,
     session_summary: null,
     summary_updated_at: null,
@@ -125,13 +119,11 @@ test('resolveAgentForRequest prefers request, then session, then configured defa
   expect(resolveAgentForRequest({ session })).toEqual({
     agentId: 'research',
     model: 'ollama/llama3.2',
-    chatbotId: 'bot-research',
   });
 
   expect(resolveAgentForRequest()).toEqual({
     agentId: 'research',
     model: 'ollama/llama3.2',
-    chatbotId: 'bot-research',
   });
 
   expect(
@@ -139,12 +131,10 @@ test('resolveAgentForRequest prefers request, then session, then configured defa
       agentId: 'main',
       session,
       model: 'anthropic/claude-3-7-sonnet',
-      chatbotId: '',
     }),
   ).toEqual({
     agentId: 'main',
     model: 'anthropic/claude-3-7-sonnet',
-    chatbotId: '',
   });
 });
 
@@ -249,31 +239,19 @@ test('config sync preserves database-only agent settings across registry reloads
   // Simulate runtime edits (gateway console) that persist only to the DB.
   upsertRegisteredAgent({
     ...getStoredAgentConfig('gateway')!,
-    chatbotId: 'bot-gateway',
-    proxy: {
-      kind: 'hybridai',
-      baseUrl: 'https://hybridai.example',
-      chatbotId: 'bot-proxy',
-      apiKey: { source: 'store', id: 'HYBRIDAI_API_KEY' },
-    },
+    role: 'Gateway operator',
   });
   upsertRegisteredAgent({
     ...getStoredAgentConfig('main')!,
-    chatbotId: 'bot-main',
+    role: 'Main operator',
   });
 
   // Simulate a gateway restart: the registry re-initializes from the same
-  // runtime config, which does not mention proxy or chatbotId.
+  // runtime config, which does not mention the role.
   initAgentRegistry({ list: configuredList });
 
-  expect(getAgentById('gateway')?.proxy).toEqual(
-    expect.objectContaining({
-      kind: 'hybridai',
-      chatbotId: 'bot-proxy',
-    }),
-  );
-  expect(getAgentById('gateway')?.chatbotId).toBe('bot-gateway');
-  expect(getAgentById('main')?.chatbotId).toBe('bot-main');
+  expect(getAgentById('gateway')?.role).toBe('Gateway operator');
+  expect(getAgentById('main')?.role).toBe('Main operator');
 
   // Config-specified values still win over stored ones on reload.
   initAgentRegistry({
@@ -283,22 +261,20 @@ test('config sync preserves database-only agent settings across registry reloads
     ],
   });
   expect(getAgentById('gateway')?.model).toBe('gpt-5.2');
-  expect(getAgentById('gateway')?.proxy).toEqual(
-    expect.objectContaining({ chatbotId: 'bot-proxy' }),
-  );
+  expect(getAgentById('gateway')?.role).toBe('Gateway operator');
 
   // A reload whose config omits the main agent seeds it from the stored row
   // instead of resetting it.
   initAgentRegistry({
     list: [{ id: 'gateway', name: 'Gateway Agent', model: 'gpt-5.2' }],
   });
-  expect(getAgentById('main')?.chatbotId).toBe('bot-main');
+  expect(getAgentById('main')?.role).toBe('Main operator');
 
   // Explicit clears through the registry API still remove the setting.
-  const { proxy: _cleared, ...storedWithoutProxy } =
+  const { role: _cleared, ...storedWithoutRole } =
     getStoredAgentConfig('gateway')!;
-  upsertRegisteredAgent(storedWithoutProxy);
-  expect(getAgentById('gateway')?.proxy).toBeUndefined();
+  upsertRegisteredAgent(storedWithoutRole);
+  expect(getAgentById('gateway')?.role).toBeUndefined();
 });
 
 test('agent skill allowlists persist through runtime config normalization and the registry', async () => {

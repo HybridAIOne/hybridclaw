@@ -79,7 +79,6 @@ test.each([
       taskId,
       prompt,
       channelId: 'web',
-      chatbotId: '',
       model: 'gpt-4o-mini',
       agentId: session.agent_id,
       sessionId: session.id,

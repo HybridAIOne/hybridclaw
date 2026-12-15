@@ -23,8 +23,6 @@ async function resolveHuggingFaceRuntimeCredentials(
       required: true,
     }),
     baseUrl: normalizeBaseUrl(HUGGINGFACE_BASE_URL),
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId,
     isLocal: false,

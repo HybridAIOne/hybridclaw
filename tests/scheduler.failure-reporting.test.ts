@@ -60,7 +60,7 @@ test('one-shot tasks whose run fails are preserved with the failure reason', asy
   });
 
   const runner = vi.fn(async () => {
-    throw new Error('No chatbot configured for model "gpt-4.1-mini"');
+    throw new Error('Model "gpt-4.1-mini" is not available');
   });
   scheduler.startScheduler(runner);
   await vi.advanceTimersByTimeAsync(0);
@@ -71,7 +71,7 @@ test('one-shot tasks whose run fails are preserved with the failure reason', asy
   expect(task).toMatchObject({
     enabled: 1,
     last_status: 'error',
-    last_error: 'No chatbot configured for model "gpt-4.1-mini"',
+    last_error: 'Model "gpt-4.1-mini" is not available',
     consecutive_errors: 1,
   });
   expect(task?.last_run).toBeTruthy();
@@ -81,7 +81,7 @@ test('one-shot tasks whose run fails are preserved with the failure reason', asy
   );
   expect(adminJob).toMatchObject({
     lastStatus: 'error',
-    lastError: 'No chatbot configured for model "gpt-4.1-mini"',
+    lastError: 'Model "gpt-4.1-mini" is not available',
     consecutiveErrors: 1,
   });
 });

@@ -99,8 +99,6 @@ function buildResolvedContext(params: {
   baseUrl: string;
   apiKey: string;
   model: string;
-  chatbotId: string;
-  enableRag: boolean;
   requestHeaders?: Record<string, string>;
   maxTokens?: number;
   discoveredMaxTokens?: number;
@@ -115,8 +113,6 @@ function buildResolvedContext(params: {
     baseUrl: params.baseUrl.trim(),
     apiKey: params.apiKey.trim(),
     model: params.model.trim(),
-    chatbotId: params.chatbotId.trim(),
-    enableRag: params.enableRag,
     requestHeaders: params.requestHeaders ? { ...params.requestHeaders } : {},
     maxTokens: normalizeMaxTokens(params.maxTokens) ?? providerMaxTokens,
   };
@@ -128,8 +124,6 @@ async function resolveContextFromModel(params: {
   task: AuxiliaryTextTask;
   model: string;
   agentId?: string;
-  chatbotId?: string;
-  enableRag: boolean;
   maxTokens?: number;
   expectedProvider?: RuntimeProvider;
 }): Promise<AuxiliaryTextCallContext> {
@@ -139,8 +133,6 @@ async function resolveContextFromModel(params: {
   }
   const resolved = await resolveModelRuntimeCredentials({
     model,
-    chatbotId: params.chatbotId,
-    enableRag: params.enableRag,
     agentId: params.agentId,
   });
   if (
@@ -158,8 +150,6 @@ async function resolveContextFromModel(params: {
     baseUrl: resolved.baseUrl,
     apiKey: resolved.apiKey,
     model: resolved.model || model,
-    chatbotId: resolved.chatbotId,
-    enableRag: resolved.enableRag,
     requestHeaders: resolved.requestHeaders,
     maxTokens: params.maxTokens,
     discoveredMaxTokens: resolved.maxTokens,
@@ -195,8 +185,6 @@ async function resolveExplicitTextCallContext(
     task: params.task,
     model,
     agentId: params.agentId,
-    chatbotId: params.fallbackChatbotId,
-    enableRag: false,
     maxTokens: params.maxTokens,
     expectedProvider:
       providerSelection === 'auto'
@@ -263,7 +251,6 @@ async function collectRemoteFallbacks(params: {
         task: params.params.task,
         model: candidate.model,
         agentId: params.params.agentId,
-        enableRag: false,
         maxTokens,
         expectedProvider: candidate.provider,
       });
@@ -327,8 +314,6 @@ async function resolveSessionFallbackContext(params: {
     task: params.params.task,
     model,
     agentId: params.params.agentId,
-    chatbotId: params.params.fallbackChatbotId,
-    enableRag: params.params.fallbackEnableRag ?? false,
     maxTokens: resolveFallbackMaxTokens(params.params, params.maxTokens),
   });
 }
@@ -468,8 +453,6 @@ async function collectLocalFallbacks(params: {
         task: params.params.task,
         model: candidate.model,
         agentId: params.params.agentId,
-        chatbotId: params.params.fallbackChatbotId,
-        enableRag: params.params.fallbackEnableRag ?? false,
         maxTokens,
         expectedProvider: candidate.expectedProvider,
       });
@@ -609,7 +592,6 @@ async function resolveTaskOverrideTextCallContext(
 ): Promise<AuxiliaryTextCallContext | null> {
   const taskOverride = await resolveTaskModelPolicy(params.task, {
     agentId: params.agentId,
-    chatbotId: params.fallbackChatbotId,
     sessionModel: params.fallbackModel,
   });
   if (!taskOverride) return null;
@@ -628,8 +610,6 @@ async function resolveTaskOverrideTextCallContext(
     baseUrl: taskOverride.baseUrl?.trim() ?? '',
     apiKey: taskOverride.apiKey?.trim() ?? '',
     model: taskOverride.model.trim(),
-    chatbotId: taskOverride.chatbotId?.trim() ?? '',
-    enableRag: false,
     requestHeaders: taskOverride.requestHeaders,
     maxTokens: requestedMaxTokens ?? taskOverride.maxTokens,
   });

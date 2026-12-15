@@ -42,14 +42,12 @@ async function fixture(pages = [3, 7], images = ['cGFnZS0z', 'cGFnZS03']) {
     baseUrl: 'https://example.com/v1',
     apiKey: 'test-key',
     model: 'openrouter/example/text-model',
-    chatbotId: '',
   });
   const visionPolicy = {
     provider: 'openrouter' as const,
     baseUrl: 'https://example.com/v1',
     apiKey: 'test-key',
     model: 'openrouter/example/image-model',
-    chatbotId: '',
   };
   setTaskModelPolicies({ vision: visionPolicy });
   tools.setMediaContext([], [], true, false);
@@ -86,8 +84,6 @@ test('a text-only primary gets an actionable durable reference for its configure
       baseUrl: 'https://example.com/v1',
       apiKey: 'test-key',
       model: 'openrouter/example/text-model',
-      chatbotId: '',
-      enableRag: false,
       requestHeaders: undefined,
       maxTokens: undefined,
       isLocal: false,
@@ -204,7 +200,6 @@ test('an image snapshot remains usable after worker modules are replaced', async
     baseUrl: 'https://example.com/v1',
     apiKey: 'test-key',
     model: 'openrouter/example/image-model',
-    chatbotId: '',
   });
   tools.setMediaContext([], [], true, false);
   const result = await tools.executeToolWithMetadata(

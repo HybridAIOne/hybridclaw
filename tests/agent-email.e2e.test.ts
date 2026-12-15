@@ -235,7 +235,6 @@ test('agent email flow sends mail, acts on inbound mail, and replies in-thread',
       ) => {
         const result = await handleGatewayMessage({
           agentId: context.agentId,
-          chatbotId: 'bot-test',
           content,
           guildId,
           channelId,

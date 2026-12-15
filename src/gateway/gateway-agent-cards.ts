@@ -435,9 +435,6 @@ export function mapLogicalAgentCard(params: {
     id: resolved.id,
     name: resolved.name || null,
     model: resolveAgentModel(resolved) || null,
-    chatbotId: resolved.chatbotId || null,
-    enableRag:
-      typeof resolved.enableRag === 'boolean' ? resolved.enableRag : null,
     workspace: resolved.workspace || null,
     workspacePath: path.resolve(agentWorkspaceDir(resolved.id)),
     sessionCount: sessions.length,

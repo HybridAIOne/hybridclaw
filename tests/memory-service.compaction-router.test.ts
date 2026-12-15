@@ -9,9 +9,7 @@ function makeSession(partial?: Partial<Session>): Session {
     guild_id: null,
     channel_id: 'channel:test',
     agent_id: 'main',
-    chatbot_id: 'bot-1',
     model: 'gpt-5-nano',
-    enable_rag: 1,
     message_count: 0,
     session_summary: null,
     summary_updated_at: null,
@@ -129,8 +127,6 @@ test('MemoryService routes compaction prompts through the compression auxiliary 
     agentId: 'main',
     sessionId: 'session:test',
     fallbackModel: 'gpt-5-nano',
-    fallbackChatbotId: 'bot-1',
-    fallbackEnableRag: true,
     messages: [
       { role: 'system', content: 'Compress this session.' },
       { role: 'user', content: 'Here is the transcript.' },

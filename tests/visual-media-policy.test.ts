@@ -45,7 +45,6 @@ test.each([
     baseUrl: 'https://openrouter.ai/api/v1',
     apiKey: 'test-key',
     model: 'openrouter/example/text-model',
-    chatbotId: '',
   });
   setTaskModelPolicies({
     vision: {
@@ -53,7 +52,6 @@ test.each([
       baseUrl: 'https://openrouter.ai/api/v1',
       apiKey: 'test-key',
       model: 'openrouter/example/image-model',
-      chatbotId: '',
     },
   });
   setMediaContext([], [], allowed, primaryVision);

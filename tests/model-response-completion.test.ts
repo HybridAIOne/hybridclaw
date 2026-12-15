@@ -65,7 +65,6 @@ test.each(['vision', 'compression'] as const)(
       baseUrl: 'http://127.0.0.1:1234',
       apiKey: 'test-key',
       model: 'sample-model',
-      chatbotId: '',
       isLocal: true,
     };
     const promise =

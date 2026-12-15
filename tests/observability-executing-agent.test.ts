@@ -106,7 +106,6 @@ test.each([
     userId: 'user_a',
     username: 'User',
     model: 'hybridai/gpt-5-mini',
-    chatbotId: 'bot_a',
     content: 'Check the notes.',
     client: 'mobile' as const,
   };

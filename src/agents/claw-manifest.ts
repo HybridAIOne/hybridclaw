@@ -43,7 +43,6 @@ export interface ClawManifest {
   agent?: {
     model?: AgentModelConfig;
     skills?: string[];
-    enableRag?: boolean;
   };
   skills?: {
     bundled?: string[];
@@ -354,9 +353,6 @@ export function validateClawManifest(
     agent = {
       ...(model ? { model } : {}),
       ...(skills !== undefined ? { skills } : {}),
-      ...(typeof input.agent.enableRag === 'boolean'
-        ? { enableRag: input.agent.enableRag }
-        : {}),
     };
   }
 

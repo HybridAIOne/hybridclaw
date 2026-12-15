@@ -116,8 +116,6 @@ export function buildWorkerInput(
     requestId,
     agentId,
     messages,
-    chatbotId: modelRuntime.chatbotId,
-    enableRag: modelRuntime.enableRag,
     apiKey: modelRuntime.apiKey,
     baseUrl: context.mapHostUrl(modelRuntime.baseUrl),
     provider: modelRuntime.provider,

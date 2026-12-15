@@ -39,7 +39,7 @@ import { createHostedWebSessionSchema } from '../hosted-web-sessions.js';
 import { createProactiveClaimSchema } from '../proactive-queue-schema.js';
 import { createSemanticMemoryIndexes } from '../semantic-memory-index.js';
 
-export const DATABASE_SCHEMA_VERSION = 85;
+export const DATABASE_SCHEMA_VERSION = 86;
 const AGENT_CANONICAL_ID_COLLISION_LIMIT = 20;
 const AUDIT_ACTOR_MIGRATION_BATCH_SIZE = 500;
 const ACTOR_ID_MAX_LENGTH =
@@ -914,6 +914,47 @@ function addColumnIfMissing(params: {
       'Migrated table: added column',
     );
   }
+}
+
+function dropColumnIfExists(params: {
+  database: Database.Database;
+  table: string;
+  column: string;
+  quiet: boolean;
+}): void {
+  if (!tableExists(params.database, params.table)) return;
+  if (!columnExists(params.database, params.table, params.column)) return;
+  params.database.exec(
+    `ALTER TABLE ${params.table} DROP COLUMN ${params.column}`,
+  );
+  if (!params.quiet) {
+    logger.info(
+      { table: params.table, column: params.column },
+      'Migrated table: dropped column',
+    );
+  }
+}
+
+// HybridAI chatbots, their RAG toggle and chatbot proxy agents are gone; the
+// columns that stored them go with them.
+const RETIRED_CHATBOT_COLUMNS = [
+  ['sessions', 'chatbot_id'],
+  ['sessions', 'enable_rag'],
+  ['agents', 'chatbot_id'],
+  ['agents', 'enable_rag'],
+  ['agents', 'proxy'],
+  ['request_log', 'chatbot_id'],
+] as const;
+
+function dropRetiredChatbotColumns(
+  database: Database.Database,
+  quiet: boolean,
+): void {
+  database.transaction(() => {
+    for (const [table, column] of RETIRED_CHATBOT_COLUMNS) {
+      dropColumnIfExists({ database, table, column, quiet });
+    }
+  })();
 }
 
 function ensureMigrationTable(database: Database.Database): void {
@@ -4120,6 +4161,14 @@ export function runMigrations(
   if (currentVersion < 85) {
     createHostedLaunchGrantSchema(database);
     recordMigration(database, 85, 'Consume hosted console launch grants once');
+  }
+  if (currentVersion < 86) {
+    dropRetiredChatbotColumns(database, quiet);
+    recordMigration(
+      database,
+      86,
+      'Drop HybridAI chatbot, RAG and proxy columns',
+    );
   }
   setSchemaVersion(database, DATABASE_SCHEMA_VERSION);
   if (!quiet && currentVersion < DATABASE_SCHEMA_VERSION) {

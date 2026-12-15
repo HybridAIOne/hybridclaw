@@ -96,8 +96,6 @@ test.each(['active', 'expired'] as const)(
     runtime.enqueueDelegationBatchFromSideEffects({
       parentSessionId: 'parent',
       channelId: 'openai',
-      chatbotId: '',
-      enableRag: false,
       agentId: 'main',
       parentDepth: 0,
       executionDeadlineAtMs: deadline,
@@ -185,7 +183,6 @@ test.each(['waiting', 'queued'] as const)(
       username: 'pat',
       content: 'Read synthetic notes.',
       model: 'test-model',
-      chatbotId: '',
     });
     if (mode === 'queued') await enqueueMock.mock.calls[0][0].run();
     expect(

@@ -28,7 +28,6 @@ import type {
 import {
   agentCvEquals,
   agentEscalationTargetEquals,
-  agentProxyConfigEquals,
   DEFAULT_AGENT_ID,
   resolveConfiguredDefaultAgentId,
 } from './agent-types.js';
@@ -58,8 +57,6 @@ function sameAgentConfig(a: AgentConfig | undefined, b: AgentConfig): boolean {
     sameStringArray(a.skills, b.skills) &&
     sameStringArray(a.tools, b.tools) &&
     a.workspace === b.workspace &&
-    a.chatbotId === b.chatbotId &&
-    a.enableRag === b.enableRag &&
     a.onboarding === b.onboarding &&
     a.owner === b.owner &&
     a.role === b.role &&
@@ -67,8 +64,7 @@ function sameAgentConfig(a: AgentConfig | undefined, b: AgentConfig): boolean {
     sameStringArray(a.delegatesTo, b.delegatesTo) &&
     sameStringArray(a.peers, b.peers) &&
     agentCvEquals(a.cv, b.cv) &&
-    agentEscalationTargetEquals(a.escalationTarget, b.escalationTarget) &&
-    agentProxyConfigEquals(a.proxy, b.proxy)
+    agentEscalationTargetEquals(a.escalationTarget, b.escalationTarget)
   );
 }
 

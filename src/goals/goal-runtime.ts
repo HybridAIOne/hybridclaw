@@ -33,9 +33,7 @@ export interface GoalContinuationContext {
   guildId: string | null;
   userId: string;
   username: string | null;
-  chatbotId?: string | null;
   model?: string | null;
-  enableRag?: boolean;
   onProactiveMessage?: GatewayChatRequest['onProactiveMessage'];
 }
 
@@ -244,9 +242,7 @@ export async function maybeContinueGoalAfterTurn(params: {
     | 'guildId'
     | 'userId'
     | 'username'
-    | 'chatbotId'
     | 'model'
-    | 'enableRag'
     | 'onProactiveMessage'
     | 'abortSignal'
   >;
@@ -309,7 +305,6 @@ export async function maybeContinueGoalAfterTurn(params: {
     agentId: goal.targetAgentId || params.session.agent_id,
     session: memoryService.getSessionById(params.session.id) ?? params.session,
     model: params.req.model,
-    chatbotId: params.req.chatbotId,
   });
   const verdict = await judgeGoalCompletion({
     sessionId: params.session.id,
@@ -335,7 +330,6 @@ export async function maybeContinueGoalAfterTurn(params: {
       assistantResponse,
     }),
     fallbackModel: judgeRuntime.model,
-    fallbackChatbotId: judgeRuntime.chatbotId,
   });
   const updated = recordThreadGoalTurn({
     threadId,
@@ -424,9 +418,7 @@ export async function maybeContinueGoalAfterTurn(params: {
       guildId: params.req.guildId,
       userId: params.req.userId,
       username: params.req.username ?? null,
-      chatbotId: params.req.chatbotId ?? params.session.chatbot_id,
       model: params.req.model ?? params.session.model,
-      enableRag: params.req.enableRag ?? params.session.enable_rag === 1,
       onProactiveMessage: params.req.onProactiveMessage,
     },
   });

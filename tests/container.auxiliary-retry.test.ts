@@ -23,7 +23,6 @@ const fallbackContext = {
   baseUrl: 'https://example.com/v1',
   apiKey: 'test-key',
   model: 'openrouter/example/vision-model',
-  chatbotId: '',
 };
 const reply = (finishReason = 'stop') =>
   Response.json({
@@ -221,7 +220,6 @@ test.each(['web_extract', 'compression'] as const)(
           baseUrl: 'https://example.com/helper/v1',
           apiKey: 'test-auxiliary-key',
           model: 'openrouter/example/selected-model',
-          chatbotId: '',
           maxTokens: 128,
         },
       },

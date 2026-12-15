@@ -43,7 +43,6 @@ test.each([
     vi.stubEnv('HOME', temp());
     vi.stubEnv('HYBRIDCLAW_DISABLE_CONFIG_WATCHER', '1');
     vi.stubEnv('HYBRIDAI_API_KEY', '');
-    vi.stubEnv('HYBRIDAI_CHATBOT_ID', '');
     const db = await import('../src/memory/db.js');
     const { buildSessionKey } = await import('../src/session/session-key.js');
     const { handleGatewayMessage } = await import(
@@ -78,7 +77,6 @@ test.each([
       userId: 'user_a',
       content: 'Prepare a fixture reply.',
       model: 'hybridai/gpt-5-mini',
-      chatbotId: 'test-bot',
       sessionMode: 'resume' as const,
       workspacePathOverride: temp(),
     };
@@ -129,7 +127,6 @@ test.each(['workspace', 'auto-reset'] as const)(
     vi.stubEnv('HOME', temp());
     vi.stubEnv('HYBRIDCLAW_DISABLE_CONFIG_WATCHER', '1');
     vi.stubEnv('HYBRIDAI_API_KEY', '');
-    vi.stubEnv('HYBRIDAI_CHATBOT_ID', '');
     const db = await import('../src/memory/db.js');
     const { DB_PATH } = await import('../src/config/config.js');
     const { updateRuntimeConfig } = await import(
@@ -191,7 +188,6 @@ test.each(['workspace', 'auto-reset'] as const)(
       userId: 'user_a',
       content: 'Continue the fixture.',
       model: 'hybridai/gpt-5-mini',
-      chatbotId: 'test-bot',
       sessionMode: 'resume' as const,
       workspacePathOverride: mode === 'auto-reset' ? temp() : undefined,
     };

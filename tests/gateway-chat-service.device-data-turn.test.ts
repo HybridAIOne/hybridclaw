@@ -73,7 +73,6 @@ test('the tool reads the user’s data when the turn moves to another instance',
     operatorId: 'verified-operator',
     username: 'web',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     content: 'What is on my calendar?',
   });
 

@@ -45,7 +45,6 @@ for (const config of cases) {
       const context = {
         ...config,
         apiKey: config.apiKey!,
-        chatbotId: '',
         maxTokens: 1024,
         requestHeaders:
           config.provider === 'anthropic'

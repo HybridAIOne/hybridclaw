@@ -125,8 +125,6 @@ test('a warm local-spawned worker gates navigation when the request selects camo
     baseUrl: modelUrl,
     provider: 'hybridai',
     model: 'test-model',
-    chatbotId: 'test-bot',
-    enableRag: false,
     channelId: 'web',
     allowedTools: ['browser_navigate'],
     gatewayBaseUrl: gatewayUrl,

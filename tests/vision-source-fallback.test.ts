@@ -44,7 +44,6 @@ async function fixture(retryEnabled = false) {
     baseUrl: 'https://model.example.com/v1',
     apiKey: 'test-key',
     model: 'openrouter/example/image-model',
-    chatbotId: '',
   };
   setModelContext(policy);
   setTaskModelPolicies({ vision: policy });

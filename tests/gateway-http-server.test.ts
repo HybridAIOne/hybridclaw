@@ -839,19 +839,13 @@ async function importFreshHealth(options?: {
       session?: {
         agent_id?: string | null;
         model?: string | null;
-        chatbot_id?: string | null;
       } | null;
       model?: string | null;
-      chatbotId?: string | null;
     }) => ({
       agentId:
         params?.agentId?.trim() || params?.session?.agent_id?.trim() || 'main',
       model:
         params?.model?.trim() || params?.session?.model?.trim() || 'gpt-5',
-      chatbotId:
-        params?.chatbotId?.trim() ||
-        params?.session?.chatbot_id?.trim() ||
-        'bot_1',
     }),
   );
   const getSessionById = vi.fn((sessionId: string) => ({
@@ -860,8 +854,6 @@ async function importFreshHealth(options?: {
     main_session_key: sessionId,
     agent_id: 'main',
     model: 'gpt-5',
-    chatbot_id: 'bot_1',
-    enable_rag: 1,
     show_mode: 'all',
   }));
   const getOrCreateSession = vi.fn((sessionId: string) => ({
@@ -870,8 +862,6 @@ async function importFreshHealth(options?: {
     main_session_key: sessionId,
     agent_id: 'main',
     model: 'gpt-5',
-    chatbot_id: 'bot_1',
-    enable_rag: 1,
   }));
   const storeMessage = vi.fn(() => 1);
   const setMessageActivityTrace = vi.fn();
@@ -884,8 +874,6 @@ async function importFreshHealth(options?: {
     provider: 'hybridai' as const,
     apiKey: 'test-key',
     baseUrl: 'https://hybridai.one',
-    chatbotId: 'bot_1',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
   }));
@@ -1662,8 +1650,6 @@ async function importFreshHealth(options?: {
         id: 'main',
         name: 'Main Agent',
         model: 'gpt-5',
-        chatbotId: null,
-        enableRag: true,
         workspace: null,
         workspacePath: '/tmp/main/workspace',
         sessionCount: 1,
@@ -1786,8 +1772,6 @@ async function importFreshHealth(options?: {
     name: agentId === 'writer' ? 'Writer' : 'Main Agent',
     model: agentId === 'writer' ? null : 'gpt-5',
     skills: null,
-    chatbotId: null,
-    enableRag: agentId === 'writer' ? null : true,
     workspace: null,
     workspacePath: `/tmp/${agentId}/workspace`,
     markdownFiles: getTestAdminAgentMarkdownFiles(agentId),
@@ -1799,25 +1783,9 @@ async function importFreshHealth(options?: {
         name: 'Main Agent',
         model: 'gpt-5',
         skills: null,
-        chatbotId: null,
-        enableRag: true,
         workspace: null,
         workspacePath: '/tmp/main/workspace',
         markdownFiles: mainAdminAgentMarkdownFiles,
-      },
-    ],
-  }));
-  const getGatewayAdminHybridAIBots = vi.fn(async () => ({
-    bots: [
-      {
-        id: 'bot-support',
-        name: 'Support Bot',
-        description: 'Handles support requests',
-        model: 'gpt-5',
-      },
-      {
-        id: 'bot-research',
-        name: 'Research Bot',
       },
     ],
   }));
@@ -2252,15 +2220,6 @@ async function importFreshHealth(options?: {
       name?: string | null;
       model?: string | null;
       skills?: string[] | null;
-      chatbotId?: string | null;
-      enableRag?: boolean | null;
-      proxy?: {
-        kind: 'hybridai';
-        baseUrl: string;
-        chatbotId: string;
-        apiKey: { source: 'store'; id: string };
-        conversationScope?: 'channel' | 'user';
-      } | null;
       workspace?: string | null;
     }) => ({
       agent: {
@@ -2268,10 +2227,6 @@ async function importFreshHealth(options?: {
         name: payload.name || null,
         model: payload.model || null,
         skills: payload.skills ?? null,
-        chatbotId: payload.chatbotId || null,
-        enableRag:
-          typeof payload.enableRag === 'boolean' ? payload.enableRag : null,
-        ...(payload.proxy ? { proxy: payload.proxy } : {}),
         workspace: payload.workspace || null,
         workspacePath: '/tmp/main/workspace',
         markdownFiles: mainAdminAgentMarkdownFiles,
@@ -2285,15 +2240,6 @@ async function importFreshHealth(options?: {
         name?: string | null;
         model?: string | null;
         skills?: string[] | null;
-        chatbotId?: string | null;
-        enableRag?: boolean | null;
-        proxy?: {
-          kind: 'hybridai';
-          baseUrl: string;
-          chatbotId: string;
-          apiKey: { source: 'store'; id: string };
-          conversationScope?: 'channel' | 'user';
-        } | null;
         workspace?: string | null;
       },
     ) => ({
@@ -2302,10 +2248,6 @@ async function importFreshHealth(options?: {
         name: payload.name || null,
         model: payload.model || null,
         skills: payload.skills ?? null,
-        chatbotId: payload.chatbotId || null,
-        enableRag:
-          typeof payload.enableRag === 'boolean' ? payload.enableRag : null,
-        ...(payload.proxy ? { proxy: payload.proxy } : {}),
         workspace: payload.workspace || null,
         workspacePath: `/tmp/${agentId}/workspace`,
         markdownFiles:
@@ -2787,7 +2729,6 @@ async function importFreshHealth(options?: {
     getGatewayAgents,
     getGatewayA2AAgentCard,
     getGatewayAdminAgents,
-    getGatewayAdminHybridAIBots,
     getGatewayAdminAgentMarkdownFile,
     getGatewayAdminAgentMarkdownRevision,
     getGatewayAdminApprovals,
@@ -3074,7 +3015,6 @@ async function importFreshHealth(options?: {
     getGatewayAdminEmailMessage,
     getGatewayAgents,
     getGatewayAdminAgents,
-    getGatewayAdminHybridAIBots,
     getGatewayAdminAgentMarkdownFile,
     getGatewayAdminAgentMarkdownRevision,
     getGatewayAdminTeamStructure,
@@ -10169,8 +10109,6 @@ describe('gateway HTTP server', () => {
           name: 'Main Agent',
           model: 'gpt-5',
           skills: null,
-          chatbotId: null,
-          enableRag: true,
           workspace: null,
           workspacePath: '/tmp/main/workspace',
           markdownFiles: [
@@ -10189,36 +10127,6 @@ describe('gateway HTTP server', () => {
               sizeBytes: null,
             },
           ],
-        },
-      ],
-    });
-  });
-
-  test('returns HybridAI bots for authorized admin API requests', async () => {
-    const state = await importFreshHealth();
-    const req = makeRequest({
-      url: '/api/admin/hybridai/bots?baseUrl=https%3A%2F%2Fuser%3Apass%40hybridai.one%2F%3Fdebug%3D1%23token',
-    });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
-    await settle();
-
-    expect(state.getGatewayAdminHybridAIBots).toHaveBeenCalledWith({
-      baseUrl: 'https://hybridai.one',
-    });
-    expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body)).toEqual({
-      bots: [
-        {
-          id: 'bot-support',
-          name: 'Support Bot',
-          description: 'Handles support requests',
-          model: 'gpt-5',
-        },
-        {
-          id: 'bot-research',
-          name: 'Research Bot',
         },
       ],
     });
@@ -10248,23 +10156,6 @@ describe('gateway HTTP server', () => {
       name: 'GitHub',
       ok: true,
       message: 'GitHub is connected.',
-    });
-  });
-
-  test('rejects non-HTTPS HybridAI bot base URLs', async () => {
-    const state = await importFreshHealth();
-    const req = makeRequest({
-      url: '/api/admin/hybridai/bots?baseUrl=http%3A%2F%2Fhybridai.one',
-    });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
-    await settle();
-
-    expect(state.getGatewayAdminHybridAIBots).not.toHaveBeenCalled();
-    expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body)).toEqual({
-      error: 'baseUrl must use HTTPS.',
     });
   });
 
@@ -10305,9 +10196,6 @@ describe('gateway HTTP server', () => {
       name: undefined,
       model: undefined,
       skills: ['draft-outline', 'copy-edit'],
-      chatbotId: undefined,
-      enableRag: undefined,
-      proxy: undefined,
       role: undefined,
       reportsTo: undefined,
       delegatesTo: undefined,
@@ -10321,8 +10209,6 @@ describe('gateway HTTP server', () => {
         name: null,
         model: null,
         skills: ['draft-outline', 'copy-edit'],
-        chatbotId: null,
-        enableRag: null,
         workspace: null,
         workspacePath: '/tmp/main/workspace',
         markdownFiles: [
@@ -10378,9 +10264,6 @@ describe('gateway HTTP server', () => {
       model: null,
       skills: null,
       tools: null,
-      chatbotId: null,
-      enableRag: null,
-      proxy: null,
       role: null,
       reportsTo: null,
       delegatesTo: null,
@@ -10411,8 +10294,6 @@ describe('gateway HTTP server', () => {
         name: null,
         model: null,
         skills: null,
-        chatbotId: null,
-        enableRag: null,
         workspace: null,
         workspacePath: '/tmp/writer/workspace',
         markdownFiles: [
@@ -10458,88 +10339,6 @@ describe('gateway HTTP server', () => {
     expect(res.statusCode).toBe(200);
   });
 
-  test('passes HybridAI proxy config through admin agent update requests', async () => {
-    const state = await importFreshHealth();
-    const req = makeRequest({
-      method: 'PUT',
-      url: '/api/admin/agents/writer',
-      headers: {
-        'content-type': 'application/json',
-      },
-      body: {
-        proxy: {
-          kind: 'hybridai',
-          baseUrl: 'https://user:pass@hybridai.example.com///?debug=true#token',
-          chatbotId: 'support-bot',
-          apiKey: '<secret:HYBRIDAI_PROXY_KEY>',
-          conversationScope: 'user',
-        },
-      },
-    });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
-    await settle();
-
-    expect(state.updateGatewayAdminAgent).toHaveBeenCalledWith('writer', {
-      name: undefined,
-      model: undefined,
-      skills: undefined,
-      chatbotId: undefined,
-      enableRag: undefined,
-      archived: undefined,
-      proxy: {
-        kind: 'hybridai',
-        baseUrl: 'https://hybridai.example.com',
-        chatbotId: 'support-bot',
-        apiKey: { source: 'store', id: 'HYBRIDAI_PROXY_KEY' },
-        conversationScope: 'user',
-      },
-      role: undefined,
-      reportsTo: undefined,
-      delegatesTo: undefined,
-      peers: undefined,
-      workspace: undefined,
-    });
-    expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body).agent.proxy).toEqual({
-      kind: 'hybridai',
-      baseUrl: 'https://hybridai.example.com',
-      chatbotId: 'support-bot',
-      apiKey: { source: 'store', id: 'HYBRIDAI_PROXY_KEY' },
-      conversationScope: 'user',
-    });
-  });
-
-  test('rejects non-HTTPS HybridAI proxy URLs in admin agent updates', async () => {
-    const state = await importFreshHealth();
-    const req = makeRequest({
-      method: 'PUT',
-      url: '/api/admin/agents/writer',
-      headers: {
-        'content-type': 'application/json',
-      },
-      body: {
-        proxy: {
-          kind: 'hybridai',
-          baseUrl: 'http://hybridai.example.com',
-          chatbotId: 'support-bot',
-          apiKey: '<secret:HYBRIDAI_PROXY_KEY>',
-        },
-      },
-    });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
-    await settle();
-
-    expect(state.updateGatewayAdminAgent).not.toHaveBeenCalled();
-    expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body)).toEqual({
-      error: 'proxy.baseUrl must use HTTPS.',
-    });
-  });
-
   test('returns the selected admin agent markdown file', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({
@@ -10561,8 +10360,6 @@ describe('gateway HTTP server', () => {
         name: 'Main Agent',
         model: 'gpt-5',
         skills: null,
-        chatbotId: null,
-        enableRag: true,
         workspace: null,
         workspacePath: '/tmp/main/workspace',
         markdownFiles: [
@@ -10644,8 +10441,6 @@ describe('gateway HTTP server', () => {
         name: 'Main Agent',
         model: 'gpt-5',
         skills: null,
-        chatbotId: null,
-        enableRag: true,
         workspace: null,
         workspacePath: '/tmp/main/workspace',
         markdownFiles: [
@@ -10763,8 +10558,6 @@ describe('gateway HTTP server', () => {
         name: 'Writer',
         model: null,
         skills: null,
-        chatbotId: null,
-        enableRag: null,
         workspace: null,
         workspacePath: '/tmp/writer/workspace',
         markdownFiles: [
@@ -10833,8 +10626,6 @@ describe('gateway HTTP server', () => {
         name: 'Writer',
         model: null,
         skills: null,
-        chatbotId: null,
-        enableRag: null,
         workspace: null,
         workspacePath: '/tmp/writer/workspace',
         markdownFiles: [
@@ -13130,20 +12921,12 @@ describe('gateway HTTP server', () => {
     state.handleGatewayCommand.mockImplementation(
       async (request: { args: string[]; sessionId: string }) => {
         seenSessionIds.push(request.sessionId);
-        if (request.args[0] === 'bot') {
-          return {
-            kind: 'info' as const,
-            title: 'Bot',
-            text: 'bot details',
-            sessionId: 'session-web-info-new',
-          };
-        }
         if (request.args[0] === 'model') {
           return {
             kind: 'info' as const,
             title: 'Model',
             text: 'model details',
-            sessionId: request.sessionId,
+            sessionId: 'session-web-info-new',
           };
         }
         return {
@@ -13173,13 +12956,11 @@ describe('gateway HTTP server', () => {
     expect(seenSessionIds).toEqual([
       'session-web-info',
       'session-web-info-new',
-      'session-web-info-new',
     ]);
     expect(JSON.parse(res.body)).toMatchObject({
       status: 'success',
       sessionId: 'session-web-info-new',
       result: [
-        '**Bot**\nbot details',
         '**Model**\nmodel details',
         '**Runtime Status**\nstatus details',
       ].join('\n\n'),
@@ -13222,7 +13003,7 @@ describe('gateway HTTP server', () => {
       {
         sessionId: 'session-web-empty',
         channelId: 'web',
-        slashCommands: [['bot', 'info'], ['model', 'info'], ['status']],
+        slashCommands: [['model', 'info'], ['status']],
       },
       'Expanded web slash commands produced no visible output',
     );

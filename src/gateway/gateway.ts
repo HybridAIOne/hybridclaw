@@ -619,7 +619,6 @@ async function main(): Promise<void> {
     }
 
     const shouldRestart =
-      next.hybridai.defaultChatbotId !== prev.hybridai.defaultChatbotId ||
       next.heartbeat.intervalMs !== prev.heartbeat.intervalMs ||
       next.heartbeat.enabled !== prev.heartbeat.enabled;
     if (shouldRestart) {
@@ -627,7 +626,6 @@ async function main(): Promise<void> {
         {
           heartbeatEnabled: next.heartbeat.enabled,
           heartbeatIntervalMs: next.heartbeat.intervalMs,
-          heartbeatAgentId: next.hybridai.defaultChatbotId || 'default',
         },
         'Config changed, restarting heartbeat',
       );

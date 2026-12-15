@@ -88,7 +88,6 @@ describe('mapLogicalAgentCard', () => {
       id: 'main',
       name: 'Main Agent',
       model: 'gpt-5',
-      enableRag: true,
     };
     resolveAgentConfigMock.mockReturnValue(agent);
     resolveAgentModelMock.mockReturnValue('gpt-5');
@@ -208,9 +207,7 @@ describe('mapLogicalAgentCard', () => {
         guild_id: null,
         channel_id: 'local',
         agent_id: 'main',
-        chatbot_id: null,
         model: 'gpt-5',
-        enable_rag: 0,
         message_count: 2,
         session_summary: null,
         summary_updated_at: null,

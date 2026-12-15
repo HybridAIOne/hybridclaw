@@ -16,9 +16,7 @@ export interface Session {
   guild_id: string | null;
   channel_id: string;
   agent_id: string;
-  chatbot_id: string | null;
   model: string | null;
-  enable_rag: number;
   message_count: number;
   session_summary: string | null;
   summary_updated_at: string | null;

@@ -61,8 +61,6 @@ test.each<[string, number | null]>([
         provider: 'ollama' as const,
         apiKey: '',
         baseUrl: 'http://127.0.0.1:11434',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: true,
@@ -90,7 +88,6 @@ test.each<[string, number | null]>([
     task: 'compression',
     agentId: 'main',
     fallbackModel: 'ollama/qwen3',
-    fallbackChatbotId: '',
     fallbackMaxTokens: 128,
     messages: [{ role: 'user', content: 'Summarize this.' }],
   });

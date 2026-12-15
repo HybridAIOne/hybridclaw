@@ -62,7 +62,6 @@ test.each([
     userId: 'user_a',
     content: 'Do you remember my preferences?',
     model: 'test-model',
-    chatbotId: 'test-bot',
     onToolProgress,
   };
   const result = await handleGatewayMessage(request);
@@ -148,7 +147,6 @@ test.each([
     userId: 'user_a',
     content: 'Hello',
     model: 'test-model',
-    chatbotId: 'test-bot',
     onToolProgress,
   });
 
@@ -235,7 +233,6 @@ test('handleGatewayMessage extracts cited memory references from the model respo
     username: 'alice',
     content: 'What do you remember about my writing preferences?',
     model: 'test-model',
-    chatbotId: 'bot-1',
     onToolProgress: (event) => progressEvents.push(event),
   });
 

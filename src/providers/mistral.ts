@@ -20,8 +20,6 @@ async function resolveMistralRuntimeCredentials(
     model: params.model,
     apiKey: readApiKeyForOpenAICompatProvider('mistral', { required: true }),
     baseUrl: normalizeBaseUrl(MISTRAL_BASE_URL),
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId,
     isLocal: false,

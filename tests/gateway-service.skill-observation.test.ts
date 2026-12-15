@@ -83,7 +83,6 @@ test('handleGatewayMessage records observations for implicitly activated single-
       username: 'alice',
       content: 'Where is the ISS right now?',
       model: 'test-model',
-      chatbotId: 'bot-1',
       agentId: 'agent-alice',
     });
   } finally {
@@ -175,7 +174,6 @@ test('handleGatewayMessage does not attribute ambiguous read-only skill explorat
     username: 'alice',
     content: 'Help with a file and the ISS.',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');
@@ -208,7 +206,6 @@ test('handleGatewayMessage does not request text streaming when no text callback
     username: 'alice',
     content: 'Say hi',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');
@@ -241,7 +238,6 @@ test('handleGatewayMessage can auto-approve tools for eval requests without enab
     username: 'terminal-bench-native',
     content: 'Write the file.',
     model: 'test-model',
-    chatbotId: 'bot-1',
     autoApproveTools: true,
     neverAutoApproveTools: [],
     promptMode: 'none',
@@ -292,7 +288,6 @@ test('handleGatewayMessage uses gateway system prompt mode defaults for containe
       username: 'alice',
       content: 'Hi!',
       model: 'test-model',
-      chatbotId: 'bot-1',
     });
 
     expect(result.status).toBe('success');
@@ -338,7 +333,6 @@ test('handleGatewayMessage uses gateway tools mode defaults for tool ablation', 
       username: 'alice',
       content: 'Hi!',
       model: 'test-model',
-      chatbotId: 'bot-1',
     });
 
     expect(result.status).toBe('success');

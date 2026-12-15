@@ -79,8 +79,6 @@ async function loadRunner(params: {
       provider: 'hybridai' as const,
       apiKey: 'test-key',
       baseUrl: 'http://localhost:4000/v1',
-      chatbotId: 'bot-a',
-      enableRag: false,
       requestHeaders: {},
       agentId: 'main',
       isLocal: false,
@@ -124,8 +122,6 @@ function request(sessionId: string, extra: Record<string, unknown> = {}) {
   return {
     sessionId,
     messages: [{ role: 'user' as const, content: 'hello' }],
-    chatbotId: 'bot-a',
-    enableRag: false,
     model: 'gpt-5',
     agentId: 'main',
     channelId: 'tui',

@@ -74,7 +74,7 @@ export function resolveTextChannelSlashCommands(
   }
 
   if (parsed.cmd === 'info') {
-    return [['bot', 'info'], ['model', 'info'], ['status']];
+    return [['model', 'info'], ['status']];
   }
 
   const args = mapTuiSlashCommandToGatewayArgs(parsed.parts);

@@ -70,7 +70,6 @@ async function loadContext(budgetCostUsd: number, source: string) {
     content: 'keep going',
     agentId: 'main',
     model: 'test-model',
-    chatbotId: 'test-bot',
     source,
   });
   return {

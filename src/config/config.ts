@@ -356,9 +356,7 @@ export let EMAIL_MEDIA_MAX_MB = 20;
 export let HYBRIDAI_BASE_URL = DEFAULT_RUNTIME_CONFIG.hybridai.baseUrl;
 export let HYBRIDAI_MODEL = 'gpt-4.1-mini';
 export let HYBRIDAI_ONBOARDING_MODEL = '';
-export let HYBRIDAI_CHATBOT_ID = '';
 export let HYBRIDAI_MAX_TOKENS = 4_096;
-export let HYBRIDAI_ENABLE_RAG = false;
 export let CODEX_BASE_URL = CODEX_DEFAULT_BASE_URL;
 export let OPENAI_ENABLED = false;
 export let OPENAI_BASE_URL = DEFAULT_RUNTIME_CONFIG.openai.baseUrl;
@@ -918,15 +916,10 @@ function applyRuntimeConfig(config: RuntimeConfig): void {
   );
   HYBRIDAI_MODEL = config.hybridai.defaultModel;
   HYBRIDAI_ONBOARDING_MODEL = config.hybridai.onboardingModel;
-  HYBRIDAI_CHATBOT_ID =
-    process.env.HYBRIDAI_CHATBOT_ID?.trim() ||
-    '' ||
-    config.hybridai.defaultChatbotId;
   HYBRIDAI_MAX_TOKENS = Math.max(
     256,
     Math.min(32_768, config.hybridai.maxTokens),
   );
-  HYBRIDAI_ENABLE_RAG = config.hybridai.enableRag;
   CODEX_BASE_URL = config.codex.baseUrl;
   OPENAI_ENABLED = config.openai.enabled;
   OPENAI_BASE_URL = config.openai.baseUrl;

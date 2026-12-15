@@ -23,7 +23,6 @@ let currentModelContext: AuxiliaryTaskContext = {
   baseUrl: '',
   apiKey: '',
   model: '',
-  chatbotId: '',
 };
 let currentTaskModelPolicies: TaskModelPolicies | undefined;
 
@@ -51,7 +50,6 @@ export function setModelContext(context: AuxiliaryTaskContext): void {
     baseUrl: normalizeBaseUrl(context.baseUrl),
     apiKey: context.apiKey.trim(),
     model: context.model.trim(),
-    chatbotId: context.chatbotId.trim(),
     requestHeaders: { ...context.requestHeaders },
     maxTokens:
       typeof context.maxTokens === 'number' &&

@@ -384,8 +384,6 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
     const poolGeneration = warmPool.generation;
     const {
       sessionId,
-      chatbotId,
-      enableRag,
       model = HYBRIDAI_MODEL,
       agentId = DEFAULT_AGENT_ID,
       onTextDelta,
@@ -407,13 +405,10 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
     });
     const modelRuntime = await resolveModelRuntimeCredentials({
       model,
-      chatbotId,
-      enableRag,
       agentId,
     });
     const taskModels = await resolveTaskModelPolicies({
       agentId,
-      chatbotId: modelRuntime.chatbotId,
       sessionModel: modelRuntime.model || model,
     });
     const runtimeEnv = readStoredRuntimeEnv();

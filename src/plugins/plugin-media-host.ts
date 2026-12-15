@@ -95,13 +95,12 @@ export function createPluginMediaHost(session: {
       return fetchPublicHttpsBuffer(url, fetchOptions);
     },
     async getSessionModelCredentials(sessionId: string) {
-      const { agentId, model, chatbotId } = resolveAgentForRequest({
+      const { agentId, model } = resolveAgentForRequest({
         agentId: session.resolveAgentId(sessionId),
         session: sessionId ? (getSessionById(sessionId) ?? null) : null,
       });
       const resolved = await resolveModelRuntimeCredentials({
         model,
-        chatbotId,
         agentId,
       });
       return {

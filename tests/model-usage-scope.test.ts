@@ -31,7 +31,6 @@ const context = (model = 'vllm/primary-model') => ({
   model,
   baseUrl: 'http://127.0.0.1:1234/v1',
   apiKey: 'test-key',
-  chatbotId: '',
   messages: [{ role: 'user' as const, content: 'private-prompt-marker' }],
   tools: [],
 });

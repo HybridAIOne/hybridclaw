@@ -51,7 +51,6 @@ test('the real worker sends unchanged PNG bytes with PNG MIME despite a JPEG fil
             baseUrl: `http://127.0.0.1:${vision.port}/v1`,
             apiKey: 'test-key',
             model: 'openrouter/example/image-model',
-            chatbotId: '',
           },
         },
       },
