@@ -135,11 +135,10 @@ async function forwardHybridAIChatFeedbackForRating(input: {
   const agentId = input.target.agent_id?.trim();
   const payload = {
     browser_id: resolveHybridAIChatFeedbackBrowserId(input.sessionId),
+    ...(agentId ? { agent_id: agentId } : {}),
     rating: input.rating,
     user_message: input.target.user_content ?? '',
-    bot_response: agentId
-      ? `[${agentId}] ${input.target.assistant_content}`
-      : input.target.assistant_content,
+    bot_response: input.target.assistant_content,
     external_user_id: resolveHybridAIChatFeedbackUserId(
       input.operatorUserId,
       input.sourceSurface,

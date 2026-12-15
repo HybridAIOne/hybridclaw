@@ -325,9 +325,10 @@ describe('response ratings', () => {
     ];
     expect(JSON.parse(request.body)).toEqual({
       browser_id: service.sessionId,
+      agent_id: 'main',
       rating: 'down',
       user_message: 'Hello',
-      bot_response: '[main] Hi there',
+      bot_response: 'Hi there',
       external_user_id: 'operator-a',
       better_response: 'Correct answer is: 200',
     });
@@ -459,9 +460,10 @@ describe('response ratings', () => {
     });
     expect(JSON.parse(request.body)).toEqual({
       browser_id: service.sessionId,
+      agent_id: 'main',
       rating: 'up',
       user_message: 'Hello',
-      bot_response: '[main] Hi there',
+      bot_response: 'Hi there',
       external_user_id: 'operator-a',
     });
   });
@@ -528,9 +530,10 @@ describe('response ratings', () => {
       RequestInit & { body: string },
     ];
     expect(JSON.parse(request.body)).toMatchObject({
+      agent_id: 'main',
       rating: 'up',
       user_message: 'Hello',
-      bot_response: '[main] Hi there',
+      bot_response: 'Hi there',
     });
   });
 
