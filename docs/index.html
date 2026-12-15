@@ -953,11 +953,6 @@
         <p>Run HybridClaw in a managed, secured cloud container — no local setup, always-on, ready in seconds.</p>
       </div>
       <div class="hybridai-feat">
-        <div class="hybridai-feat-icon">&#x1f50d;</div>
-        <h4>RAG Retrieval</h4>
-        <p>Ground answers in your organization’s knowledge for higher relevance and confidence.</p>
-      </div>
-      <div class="hybridai-feat">
         <div class="hybridai-feat-icon">&#x1f4c4;</div>
         <h4>Document Intelligence</h4>
         <p>Turn internal documents into practical, searchable context your digital coworker can use.</p>
@@ -1434,8 +1429,8 @@
       <p>HybridClaw instances can pair through <code>/admin/federation?tab=peers</code>, store peer trust, inspect fleet topology, receive signed JSON-RPC Agent Card envelopes, preserve recipient ownership, and expose inbound coordination through read-only admin inboxes.</p>
     </div>
     <div class="feature-card">
-      <h3 style="color: var(--accent-1);">Proxy Agents &amp; Addressing</h3>
-      <p>Per-agent proxy config can forward conversations to hosted HybridAI chatbots with SecretRef-backed keys and scoped conversation ids, while web chat and chat channels support explicit agent mentions, autocomplete, avatar-backed pills, and stable addressed-agent routing.</p>
+      <h3 style="color: var(--accent-1);">Agent Addressing</h3>
+      <p>Web chat and chat channels support explicit agent mentions, autocomplete, avatar-backed pills, and stable addressed-agent routing.</p>
     </div>
     <div class="feature-card">
       <h3 style="color: var(--accent-1);">Authenticated Browser Sessions</h3>
@@ -1455,7 +1450,7 @@
     </div>
     <div class="feature-card">
       <h3 style="color: var(--accent-1);">Runtime Self-Awareness</h3>
-      <p>Prompt assembly now injects runtime metadata (version, UTC date, model/default model, chatbot/channel/guild IDs, node/OS/host/workspace) so answers stay aligned to the active runtime state.</p>
+      <p>Prompt assembly now injects runtime metadata (version, UTC date, model/default model, channel/guild IDs, node/OS/host/workspace) so answers stay aligned to the active runtime state.</p>
     </div>
     <div class="feature-card">
       <h3 style="color: var(--accent-1);">Web Routing Intelligence</h3>
@@ -1791,8 +1786,8 @@ window.switchQsTab = (tab) => {
       <div class="faq-a">A configurable periodic poll (default every 30 minutes) where the agent wakes up, checks its HEARTBEAT.md file for tasks, and proactively reaches out if something needs attention. Silent acknowledgments are discarded to avoid noise.</div>
     </div>
     <div class="faq-item">
-      <div class="faq-q">Can different Discord channels use different bots?</div>
-      <div class="faq-a">Yes. Each channel is its own session, so it can use different chatbot/model/RAG settings and can also bind to a different agent workspace with <code>/agent switch</code>. You can control reply activation per channel with <code>/channel-mode</code> and guild policy via <code>/channel-policy</code>.</div>
+      <div class="faq-q">Can different Discord channels use different agents or models?</div>
+      <div class="faq-a">Yes. Each channel is its own session, so it can use a different model and can also bind to a different agent workspace with <code>/agent switch</code>. You can control reply activation per channel with <code>/channel-mode</code> and guild policy via <code>/channel-policy</code>.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">How do I allow free-response in only one Discord channel?</div>
@@ -1808,7 +1803,7 @@ window.switchQsTab = (tab) => {
     </div>
     <div class="faq-item">
       <div class="faq-q">What is HybridAI?</div>
-      <div class="faq-a">HybridAI is the bot platform that powers HybridClaw. It provides managed chatbots with document knowledge bases, retrieval-augmented generation (RAG), and multi-model support through an OpenAI-compatible API. You create and configure bots on the HybridAI platform, then connect them to HybridClaw.</div>
+      <div class="faq-a">HybridAI is the optional platform layer around HybridClaw. It provides managed access to current models through an OpenAI-compatible API, plus managed cloud deployment, shared cloud memory, and hosted email addresses for agents. Connect it with a HybridAI API key.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">What AI models does it support?</div>

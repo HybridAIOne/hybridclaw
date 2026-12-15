@@ -345,7 +345,6 @@ subsystems. Template extractions already exist for every shape needed:
 `gateway-build-diagnostics.ts` (4596–4712 + git-short cache, ~137) ·
 `gateway-memory-reports.ts` (2958–3229, 272) ·
 `gateway-trace-export.ts` (2471–2657, 3230–3269, ~227) ·
-`gateway-hybridai-bots.ts` (2652–2867 incl. `resolveGatewayChatbotId`, 216) ·
 `gateway-mcp-config.ts` (4381–4496, 116) ·
 `gateway-secret-routes.ts` (4180–4299, 120) ·
 `gateway-model-format.ts` (2193–2264, 4300–4363, ~136).

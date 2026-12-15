@@ -260,7 +260,7 @@ saved revision history directly.
   Webchat read-aloud falls back to this base URL and key for authenticated,
   non-retained OpenAI TTS requests.
 - `HYBRIDAI_FALLBACK_CHAIN` accepts a JSON array of fallback entries with
-  `model`, optional `baseUrl`, `keyEnv`, `chatbotId`, and `agentId`. Gateway
+  `model`, optional `baseUrl`, `keyEnv`, and `agentId`. Gateway
   model calls use the chain for auth and rate-limit failures, then cool down
   the primary provider before returning to it.
 - `anthropic.*` for first-class Anthropic provider enablement, base URL,
@@ -333,7 +333,7 @@ saved revision history directly.
   linked. Set bindings with
   `hybridclaw agent bind <agent-id> <channel>...`
 - `agents.list[].extends` names a parent agent. Model, skills, tools, local
-  and MCP tool modes, chatbot ID, RAG, web search, proxy, budget, and A2A
+  and MCP tool modes, web search, budget, and A2A
   exposure resolve from the parent whenever the child leaves them unset, at
   read time, so editing the parent changes every child at once. Identity,
   display name, workspace, archived state, and org-chart links never inherit.
@@ -342,15 +342,9 @@ saved revision history directly.
   that a channel user is assigned to is that person's personal agent: only
   their own chat reaches it, and `@name`, `@team`, `@all` and `/agent` in other
   chats skip it.
-- `agents.list[].proxy` for agents that forward their turns to a hosted
-  HybridAI chatbot instead of running the local agent loop. Proxy agents
-  require `kind: "hybridai"`, an HTTPS `baseUrl`, `chatbotId`, and a
-  SecretRef-backed `apiKey`; `conversationScope` can be `channel` or `user`.
-  Proxied turns are still recorded in the local session, so `/thumbs` and
-  channel reactions rate them and the feedback is forwarded to that chatbot.
-  Other ratings are forwarded only when the session has an explicit chatbot ID;
-  unlinked local agents keep ratings locally. Global model and observability
-  bot defaults do not determine feedback ownership.
+- Response ratings from `/thumbs`, web chat, and channel reactions are stored
+  locally and, when HybridAI credentials are configured, forwarded to
+  HybridAI's feedback endpoint, scoped to the account that owns the API key.
 - `agents.list[].skills` and `agents.list[].tools` restrict which skills that
   agent may load and which tools it may call. Omit either key to leave the
   agent unrestricted, including for skills and tools installed later; an empty

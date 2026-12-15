@@ -756,8 +756,6 @@ Core details:
   configuration should use `{ "source": "store", "id": "SECRET_NAME" }`;
   legacy Browser Use Cloud env refs are migrated to stored refs.
 - Some settings still require restart, such as bind host and port.
-- A default HybridAI chatbot is optional, set with `hybridai.defaultChatbotId`.
-  Without one, HybridAI calls run on the model alone; RAG needs a chatbot.
 - Agents are configured under `agents.defaults` and `agents.list`. Sessions bind
   to an agent, and that agent owns the workspace under
   `~/.hybridclaw/data/agents/<workspace>/workspace/`.
@@ -1963,7 +1961,7 @@ runtime flow:
 - `reset` stages a pending confirmation containing the current agent workspace
   path.
 - `reset yes` stops any in-flight execution, clears session history, resets
-  per-session model/chatbot overrides plus RAG to defaults, and removes the
+  per-session model overrides to defaults, and removes the
   current agent workspace.
 - If a workspace has been recreated before the next turn, HybridClaw drops
   stale transcript history for that session so conversation state stays aligned
@@ -1981,8 +1979,7 @@ A remote acknowledgement lost after acceptance remains an uncertain delivery.
 
 HybridClaw now distinguishes between agents and sessions explicitly:
 
-- an **agent** owns a workspace, optional default model, optional default
-  chatbot, and durable memory
+- an **agent** owns a workspace, optional default model, and durable memory
 - a **session** is a channel/client conversation handle that binds to an agent
 - changing the model/provider for a session does not change the workspace
   unless the session is switched to a different agent

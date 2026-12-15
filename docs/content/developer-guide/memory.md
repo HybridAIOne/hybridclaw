@@ -24,11 +24,6 @@ through the per-turn dynamic context block, some are injected through memory
 recall, and some remain storage-only until a later consolidation or recall
 step.
 
-New sessions inherit their agent's `enableRag` setting, or
-`hybridai.enableRag` (default `false`) when the agent sets none. Existing
-session settings remain session-specific; creating a session does not replace
-an agent-level choice with the global default.
-
 Tool history preserves `is_error` on failed and unexecuted calls, including
 Anthropic `tool_result` error flags. OpenAI-shaped providers convey failures
 through result text. Pending approvals and policy denials are not counted in
@@ -288,8 +283,8 @@ layer that helps those sessions remember each other.
 
 Cloud memory sync is an optional layer that shares memory across HybridClaw
 installations through the HybridAI cloud. It activates only when
-`HYBRIDAI_API_KEY`, `HYBRIDAI_BASE_URL`, and `HYBRIDAI_CHATBOT_ID` are all
-configured; `HYBRIDAI_BASE_URL` must use HTTPS. When any of these are missing,
+`HYBRIDAI_API_KEY` and `HYBRIDAI_BASE_URL` are both configured;
+`HYBRIDAI_BASE_URL` must use HTTPS. When either is missing,
 the layer stays disabled and nothing leaves the host.
 
 When enabled, each sync:
@@ -302,7 +297,7 @@ Cached shared memory is injected into prompt assembly alongside the local
 bootstrap files, with per-file truncation. Syncs run when a conversation
 context is built (rate-limited to once per minute per agent) and periodically
 every five minutes from the gateway; periodic runs are serialized so cycles
-never overlap. If the cloud reports the feature disabled for the chatbot, the
+never overlap. If the cloud reports the feature disabled for the account, the
 local cache is cleared.
 
 In the admin console agent file editor, shared installation and company memory
