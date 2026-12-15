@@ -511,7 +511,7 @@ test('archives agents without deleting their admin record and omits them from se
   );
 });
 
-test('lists personal agents for admins but not in the agent selector', async () => {
+test('the agent selector lists a child agent unless someone is assigned to it', async () => {
   setupHome();
 
   const { initDatabase } = await import('../src/memory/db.ts');
@@ -519,22 +519,37 @@ test('lists personal agents for admins but not in the agent selector', async () 
   const { createPersonalAgent } = await import(
     '../src/agents/personal-agent.ts'
   );
-  const { getGatewayAdminAgents, getGatewayAgentList } = await import(
-    '../src/gateway/gateway-service.ts'
+  const { observeChannelUser, setChannelUserAgent } = await import(
+    '../src/memory/channel-users.ts'
   );
+  const {
+    createGatewayAdminAgent,
+    getGatewayAdminAgents,
+    getGatewayAgentList,
+    updateGatewayAdminAgent,
+  } = await import('../src/gateway/gateway-service.ts');
 
+  createGatewayAdminAgent({ id: 'main-fast', name: 'Main Fast' });
+  updateGatewayAdminAgent('main-fast', { extends: 'main' });
   const personal = createPersonalAgent({
     parentAgentId: 'main',
     handle: 'Ada',
     displayName: 'Main · Ada',
     userMarkdown: '# USER.md\n',
   });
+  const ada = {
+    channelKind: 'msteams',
+    tenantId: 'tenant-1',
+    userId: 'user-1',
+  } as const;
+  observeChannelUser({ ...ada, displayName: 'Ada', isMessage: true });
+  setChannelUserAgent(ada, personal.id);
 
-  expect(getGatewayAdminAgents().agents.map((agent) => agent.id)).toContain(
-    personal.id,
+  expect(getGatewayAdminAgents().agents.map((agent) => agent.id)).toEqual(
+    expect.arrayContaining(['main-fast', personal.id]),
   );
   const listed = (await getGatewayAgentList()).agents.map((agent) => agent.id);
-  expect(listed).toContain('main');
+  expect(listed).toEqual(expect.arrayContaining(['main', 'main-fast']));
   expect(listed).not.toContain(personal.id);
 });
 
