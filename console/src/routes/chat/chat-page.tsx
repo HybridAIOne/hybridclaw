@@ -110,7 +110,6 @@ const ERROR_BANNER_FADE_MS = 200;
 const BOOTSTRAP_AUTOSTART_THINKING_ID = 'bootstrap-autostart-thinking';
 const BOOTSTRAP_AUTOSTART_REFETCH_MS = 1500;
 const APPROVAL_EXPIRY_TICK_MS = 30_000;
-const DEFAULT_EMPTY_CHAT_HEADER = 'Ready to claw through your to-do list?';
 type RecentChatScope = 'user' | 'all';
 
 const AGENT_QUERY_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -655,11 +654,12 @@ export function ChatPage() {
     historyQuery.data?.agentId?.trim().toLowerCase() ||
     appStatusQuery.data?.defaultAgentId?.trim().toLowerCase() ||
     DEFAULT_AGENT_ID;
+  const activeAgent = agentOptions.find(
+    (agent) => agent.id.toLowerCase() === effectiveAgentId,
+  );
   const emptyChatHeader =
-    agentOptions
-      .find((agent) => agent.id.toLowerCase() === effectiveAgentId)
-      ?.emptyChatHeader?.trim() || DEFAULT_EMPTY_CHAT_HEADER;
-
+    activeAgent?.emptyChatHeader?.trim() ||
+    `Chat with ${activeAgent?.name?.trim() || 'HybridClaw'}`;
   const voiceSession = useVoiceSession({
     sessionId,
     agentId: effectiveAgentId,

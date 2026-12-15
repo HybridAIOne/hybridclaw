@@ -86,7 +86,6 @@ function AppSidebarGroup(props: { group: SidebarNavGroup }) {
           onClick={() => setOpen((value) => !value)}
         >
           <span>{props.group.label}</span>
-          <span className={styles.groupToggleDivider} />
           <ChevronDown
             className={cx(
               styles.groupToggleIcon,

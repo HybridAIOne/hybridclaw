@@ -33,14 +33,6 @@
   overflow-x: hidden;
 }
 
-.chatSidebarHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 4px;
-}
-
 .chatSidebarContent {
   display: flex;
   flex-direction: column;
@@ -50,52 +42,38 @@
 }
 
 .newChatButton {
-  appearance: none;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
+  min-height: 36px;
+  margin-top: 2px;
+  padding: 8px;
   border: none;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
+  font-size: 0.875rem;
   font-weight: 500;
-  padding: 18px 8px;
-  border-radius: var(--radius-sm);
+  line-height: 20px;
   cursor: pointer;
-  transition: background 0.12s;
-  text-align: left;
+  transition: background-color 120ms ease;
 }
 
 .newChatButton:hover {
-  background: var(--chat-hover-bg);
-}
-
-.newChatButton > span:first-child {
-  font-size: 1.25rem;
-  line-height: 1;
-  width: 20px;
-  display: inline-flex;
-  justify-content: center;
+  background: var(--nav-hover);
 }
 
 .navLinkIcon {
-  align-items: center;
+  display: inline-flex;
   color: var(--muted-foreground);
 }
 
 .navLinkIcon svg {
-  width: 18px;
-  height: 18px;
-}
-
-.navButtonActive,
-.navButtonActive .navLinkIcon {
-  color: var(--primary);
-}
-
-.navButtonActive {
-  background: var(--chat-hover-bg);
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
 }
 
 .appPreviewDialog {
@@ -159,13 +137,10 @@
 }
 
 .sidebarLabel {
-  margin: 12px 0 4px;
-  padding: 0 6px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.7rem;
+  padding: 0 4px;
+  font-size: 0.8125rem;
   color: var(--muted-foreground);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .sidebarListHeader {
@@ -177,46 +152,31 @@
 
 .sidebarScopeToggle {
   display: inline-flex;
-  align-items: center;
   padding: 2px;
-  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
-  background: var(--muted);
+  background: var(--chat-hover-bg);
 }
 
 .sidebarScopeButton {
-  appearance: none;
   border: 0;
-  border-radius: calc(var(--radius-sm) - 2px);
+  border-radius: 6px;
   background: transparent;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1;
-  padding: 5px 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 16px;
+  padding: 4px 8px;
   cursor: pointer;
-  transition:
-    background 120ms ease,
-    color 120ms ease,
-    box-shadow 120ms ease;
 }
 
-.sidebarScopeButton:hover {
+.sidebarScopeButton:hover,
+.sidebarScopeButtonActive {
   color: var(--text);
 }
 
 .sidebarScopeButtonActive {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-weight: 700;
-  box-shadow:
-    0 1px 2px rgb(15 23 42 / 18%),
-    0 0 0 1px color-mix(in srgb, var(--primary) 70%, var(--background));
-}
-
-.sidebarScopeButtonActive:hover {
-  color: var(--primary-foreground);
+  background: var(--panel-bg);
 }
 
 .sessionList {
@@ -230,7 +190,7 @@
 
 .sessionItemRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 30px;
+  grid-template-columns: minmax(0, 1fr) 32px;
   align-items: center;
   border-radius: var(--radius-sm);
   transition: background 0.12s;
@@ -260,17 +220,8 @@
 }
 
 .sessionItemPending {
-  animation: sessionPulse 1s ease-in-out infinite;
-}
-
-@keyframes sessionPulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
+  cursor: progress;
+  opacity: 0.7;
 }
 
 .sessionTitle {
@@ -282,8 +233,20 @@
   text-overflow: ellipsis;
 }
 
+.navButtonActive,
+.navButtonActive .navLinkIcon,
+.sessionItemActive .sessionTitle {
+  color: var(--accent-foreground);
+}
+
+.navButtonActive,
+.sessionItemRow:has(.sessionItemActive) {
+  background: var(--accent-soft);
+}
+
 .sessionTime {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
 
@@ -293,11 +256,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.sessionItemActive .sessionTitle,
-.sessionItemActive .sessionSnippet {
-  color: var(--primary);
 }
 
 .sessionDeleteButton {
@@ -350,7 +308,7 @@
 }
 
 .sidebarSearchWrap {
-  padding: 10px 0 4px;
+  padding: 12px 0 0;
 }
 
 .sidebarSearch {
@@ -360,7 +318,8 @@
   background: var(--panel-bg);
   color: var(--text);
   font: inherit;
-  padding: 9px 11px;
+  font-size: 0.875rem;
+  padding: 8px 12px;
 }
 
 .sidebarSearch::placeholder {
@@ -374,15 +333,15 @@
 }
 
 .sidebarStatus {
-  padding: 6px 10px;
-  font-size: 0.82rem;
+  padding: 4px;
+  font-size: 0.8125rem;
   color: var(--muted-foreground);
 }
 
 /* Desktop-only collapsed rail — mobile uses a Sheet without this attribute. */
 aside[data-state="collapsed"] .newChatButton {
   justify-content: center;
-  padding: 10px 8px;
+  padding: 8px;
   gap: 0;
 }
 
@@ -401,7 +360,7 @@ aside[data-state="collapsed"] .chatSidebarContent {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 12px;
   padding: 24px 24px 0;
   flex-shrink: 0;
   min-width: 0;
@@ -556,22 +515,21 @@ aside[data-state="collapsed"] .chatSidebarContent {
 }
 
 .emptyState {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  flex: 1 1 auto;
+  margin: auto auto 0;
   min-height: 0;
-  padding: 48px 24px;
+  max-width: 100%;
+  padding: 0 24px 24px;
+  overflow-y: auto;
 }
 
 .greeting {
-  font-size: clamp(1.6rem, 3vw, 2.2rem);
-  font-weight: 700;
-  color: var(--muted-foreground);
+  margin: 0;
+  font-size: clamp(1.5rem, 2vw, 2rem);
+  font-weight: 500;
   text-align: center;
-  letter-spacing: -0.02em;
-  line-height: 1.3;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
 }
 
 .messageBlock {
@@ -613,7 +571,7 @@ aside[data-state="collapsed"] .chatSidebarContent {
 }
 
 .jumpToLatest:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -1584,6 +1542,11 @@ aside[data-state="collapsed"] .chatSidebarContent {
   overflow: hidden;
 }
 
+.emptyState ~ .composerWrapper {
+  margin: 0 auto auto;
+  width: min(100%, 832px);
+}
+
 .composer {
   display: flex;
   flex-direction: column;
@@ -1595,8 +1558,11 @@ aside[data-state="collapsed"] .chatSidebarContent {
   border: 1px solid var(--line-strong);
   border-radius: 16px;
   background: var(--panel-bg);
-  box-shadow: var(--shadow-raised);
-  transition: border-color 0.15s;
+  transition: border-color 120ms ease;
+}
+
+.composer:focus-within {
+  border-color: var(--ring);
 }
 
 .queuedList {
@@ -1688,7 +1654,8 @@ aside[data-state="collapsed"] .chatSidebarContent {
 .composerLeftActions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -1809,11 +1776,14 @@ aside[data-state="collapsed"] .chatSidebarContent {
     color 0.12s;
 }
 
+.newChatButton:focus-visible,
+.sidebarScopeButton:focus-visible,
+.sessionItem:focus-visible,
 .attachButton:focus-visible,
 .dictationButton:focus-visible,
 .voiceModeButton:focus-visible,
 .sendButton:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -1918,11 +1888,10 @@ aside[data-state="collapsed"] .chatSidebarContent {
   background: transparent;
   color: var(--muted-foreground);
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 36px;
   padding: 0 16px;
-  outline: none;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1933,11 +1902,15 @@ aside[data-state="collapsed"] .chatSidebarContent {
 }
 
 .composerPill:hover:not(:disabled):not([data-disabled]),
-.composerPill:focus,
 .composerPill:focus-within,
 .composerPill[data-state="open"] {
   background: var(--chat-hover-bg);
   color: var(--text);
+}
+
+.composerPill:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .composerPill:disabled,
@@ -2040,9 +2013,14 @@ aside[data-state="collapsed"] .chatSidebarContent {
   font-size: 0.9rem;
 }
 
-.sendButton:hover:not(:disabled) {
-  background: var(--chat-hover-bg);
-  color: var(--text);
+.sendButton:not(:disabled, .stopping) {
+  background: var(--primary);
+  border-color: transparent;
+  color: var(--primary-foreground);
+}
+
+.sendButton:hover:not(:disabled, .stopping) {
+  background: color-mix(in srgb, var(--primary) 88%, var(--text));
 }
 
 .sendButton:disabled {
@@ -2253,7 +2231,13 @@ aside[data-state="collapsed"] .chatSidebarContent {
 
   .chatTopbar {
     width: 100vw;
-    padding: 8px 16px 0;
+    gap: 8px;
+    padding: 8px 12px 0;
+  }
+
+  .emptyState {
+    margin-block: auto;
+    padding-bottom: var(--chat-composer-height, 132px);
   }
 
   .messageArea {
@@ -2307,8 +2291,27 @@ aside[data-state="collapsed"] .chatSidebarContent {
     padding: 0 12px;
   }
 
-  .emptyState h1 {
-    font-size: 1.2rem;
+  .composer {
+    padding: 12px;
+  }
+
+  .composerActions {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .composerLeftActions {
+    display: contents;
+  }
+
+  .composerActions .composerPill {
+    padding-inline: 8px;
+    gap: 4px;
+    max-width: 100%;
+  }
+
+  .composerRightActions {
+    margin-left: auto;
   }
 }
 
@@ -2319,10 +2322,6 @@ aside[data-state="collapsed"] .chatSidebarContent {
 
   .traceSummaryLive,
   .traceDotRunning {
-    animation: none;
-  }
-
-  .sessionItemPending {
     animation: none;
   }
 
