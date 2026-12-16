@@ -639,11 +639,14 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
       // Before anything else can run: a note from here on is refused.
       params.steerInbox?.close();
       const timedOut = isTimedOutAgentOutput(output);
+      // Stderr can retire the worker. Only withdrawing the unread file
+      // after exit can authorize replay, and a gateway stop wins the race.
       if (
         !isNewWorker &&
         !timedOut &&
         !abortSignal?.aborted &&
-        entry.lifecycle.terminalError &&
+        entry.lifecycle.exitedWithoutStop &&
+        warmPool.generation === poolGeneration &&
         withdrawUnreadInput(entry.ipcSessionId)
       ) {
         attempt.inputRefused = true;

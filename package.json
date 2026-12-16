@@ -1,6 +1,6 @@
 {
   "name": "@hybridaione/hybridclaw",
-  "version": "0.48.0",
+  "version": "0.49.1",
   "type": "module",
   "description": "Enterprise-ready self-hosted AI assistant runtime with sandboxed execution, secure credentials, approvals, and memory",
   "license": "MIT",
@@ -102,6 +102,7 @@
     "test:watch": "vitest --configLoader runner --project unit",
     "test:integration": "vitest run --configLoader runner --project integration --passWithNoTests",
     "test:e2e": "vitest run --configLoader runner --project e2e --passWithNoTests",
+    "verify:teams-app": "node --import tsx scripts/verify-teams-app.ts",
     "test:install-e2e": "vitest run --configLoader runner --project install-e2e",
     "test:console": "npm --workspace console run test",
     "audit:dependencies": "node ./scripts/audit-dependencies.mjs",

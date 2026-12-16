@@ -43,6 +43,7 @@ Commands:
   hybridclaw gateway restart [--foreground] [--debug] [--log-requests] [--debug-model-responses] [--system-prompt=<parts|none>] [--tools=full|none] [--no-tools] [--sandbox=container|host]
   hybridclaw gateway stop
   hybridclaw gateway status
+  hybridclaw gateway read-only on|off|status
   hybridclaw gateway sessions [active|clear-active|prune --older-than <duration> [--dry-run|--confirm]]
   hybridclaw gateway bot info
   hybridclaw gateway voice [info|call <e164-number>]

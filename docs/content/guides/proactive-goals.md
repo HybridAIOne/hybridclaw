@@ -22,6 +22,26 @@ only completed when there is evidence its outcome was reached.
 Tracking items continue to monitor and speak only when there is news. Goals
 without scheduled check-ins do not acquire a background schedule.
 
+## Personal follow-ups in Hy
+
+When fresh information could help with a decision, Hy can offer one check
+before the deadline. For example, if you are choosing between two evening
+classes, Hy can offer to check for open seats before registration closes.
+Accept the offer, ask directly or give a standing instruction that covers it.
+Mentioning an interest alone gives no permission to schedule work.
+
+Hy checks for existing plans and uses the regular scheduler for a one-time
+check. You can change the time or cancel in chat. Ongoing goals and watches
+keep their existing check-ins. A follow-up runs separately and the result
+goes to your main chat when available, otherwise to the original chat.
+
+Hy is instructed to check memory and later messages for changes, verify
+current facts and leave external actions for you to approve. Ask for a report
+to hear about missing evidence too, or set a condition to hear only when it
+is met. The model decides when to offer a check and whether the evidence
+qualifies. The scheduler suppresses a pending result if you cancel or move
+the check during research.
+
 ## Proactive preferences
 
 Each agent workspace contains `PROACTIVE_PREFERENCES.md`, editable alongside

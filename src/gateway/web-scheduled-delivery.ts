@@ -14,6 +14,7 @@ import { setMessageEmailDraft } from '../memory/db.js';
 import { claimMemoryValue } from '../memory/kv.js';
 import { memoryService } from '../memory/memory-service.js';
 import { setMessageApproval } from '../memory/message-approval.js';
+import { isGatewayReadOnly } from '../security/dispatch-mode.js';
 import { recordTrackedDraft } from '../tracking/follow-through.js';
 import type { ArtifactMetadata } from '../types/execution.js';
 import type { Session } from '../types/session.js';
@@ -165,6 +166,7 @@ export function deliverWebScheduledMessage(
 ):
   | { status: 'delivered'; messageId: number }
   | { status: 'suppressed'; messageId?: never } {
+  if (isGatewayReadOnly()) return { status: 'suppressed' };
   const text = typeof message === 'string' ? message : message.text;
   const session = memoryService.getSessionById(sessionId);
   if (session?.channel_id !== 'web')

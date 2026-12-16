@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { AGENT_LIFECYCLE } from '@hybridclaw/contracts/agent-io';
 import { afterEach, expect, test, vi } from 'vitest';
 
 const ORIGINAL_HOME = process.env.HOME;
@@ -50,7 +51,7 @@ function makeFakeChildProcess(
       recordColdStartSample(currentTime() - inputWrittenAt);
       proc.stderr.emit(
         'data',
-        Buffer.from('[hybridclaw-agent] agent request start\n'),
+        Buffer.from(`${AGENT_LIFECYCLE.requestStart}\n`),
       );
       notifyRequestStart();
     });
@@ -74,7 +75,7 @@ function makeFakeChildProcess(
     readyForInput = true;
     proc.stderr.emit(
       'data',
-      Buffer.from('[hybridclaw-agent] ready for input\n'),
+      Buffer.from(`${AGENT_LIFECYCLE.ready}\n`),
     );
     maybeStartRequest();
   });

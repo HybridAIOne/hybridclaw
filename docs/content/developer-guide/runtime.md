@@ -165,6 +165,49 @@ Audit appends separate an unterminated tail from the next record without
 removing bytes. A damaged fragment remains visible to chain verification; a
 new acknowledged record is never merged into that fragment.
 
+## Emergency read-only mode
+
+Run these commands as the gateway's local operator, using the same runtime
+home (`HYBRIDCLAW_DATA_DIR`, default `~/.hybridclaw`). No chat command,
+approval reply, agent token or remote admin route changes this switch.
+
+```sh
+hybridclaw gateway read-only on
+hybridclaw gateway read-only status
+# After inspecting pending approvals, scheduled jobs and queued deliveries
+hybridclaw gateway read-only off
+```
+
+The mode persists in `dispatch/read-only` across restarts. A new installation
+starts with `off`. Missing or unreadable state inside the control directory,
+or any value other than the exact string `off`, blocks writes. Protect this
+directory with the same care as the gateway's credentials. Only the local
+CLI should replace the file. Keep the directory itself in place and out of
+writable mounts. A worker sees the directory through a read-only Docker bind
+or the host runner's environment. Deploy the matching worker image with the
+gateway. Old workers lack this live check.
+
+Workers use the dry-run test for each tool before trust and approval overrides
+and repeat it after delays and hooks. Only green calls without write intent
+can proceed, including local file reads. The gateway also refuses plugin tools
+and plugin commands (their effects are opaque), mutating HTTP proxy requests,
+mixed-effect worker callbacks (even for their read subcommands),
+scheduled execution and result delivery, and proactive dispatch. Queued
+proactive rows wait for resume. Scheduled attempts can fail and remain subject
+to the scheduler's retry policy. Check them before lifting the stop.
+Ordinary chat history, accounting, audit records and replies continue.
+The enterprise transactions plugin separately checks the switch before
+adapter writes, including voids. Its invoice-specific limits and period checks
+do not apply to other tools.
+
+The switch cannot recall requests past their last check or stop processes
+already running. It relies on the existing tool classifier and honest HTTP
+read semantics. It cannot contain a compromised host, arbitrary code running
+as the gateway user (including host-mode shells and installed plugins),
+independent services, external clients or other gateway homes. Use Docker
+isolation, revoke downstream credentials or stop affected services when
+stronger containment is needed.
+
 ## Worker State
 
 Each worker turn checkpoints model-call metadata before a request starts and
@@ -303,13 +346,18 @@ ownership and request leases. `container-runner.ts` and `host-runner.ts` only
 define how a worker starts, stops, reports memory and sees host URLs; the env
 both modes give a worker is built once in `src/infra/worker-env.ts`. Stop and
 exit are terminal for reuse; a late readiness marker or request finalizer
-cannot revive a stopped process or release a newer request. A worker that
-prints its shutting-down line (for example after its own idle deadline) is
-`retiring`: it gets no further turns, but a gateway stop still signals it. If a
-worker exits with the turn's `input.json` still unread, the turn never reached
-it; the gateway withdraws the file and runs the turn once on a fresh worker. A
-turn the worker had already read is never replayed. Host workers that ignore
-SIGTERM for 10 seconds get SIGKILL, the grace `docker stop` gives containers. A
+cannot revive a stopped process or release a newer request.
+
+`AGENT_LIFECYCLE` in `packages/contracts/src/agent-io.ts` defines the stderr
+signals for readiness, request start and shutdown. Shutdown puts the worker
+in `retiring`. It gets no further turns, but a gateway stop still signals it.
+None of these observations authorizes a retry. The worker unlinks `input.json`
+when it takes a follow-up. Only after the worker exits and the gateway
+successfully withdraws the unread file can it send that turn once to a fresh
+worker. A gateway stop, cancellation or timeout prevents that retry.
+
+Host workers that ignore SIGTERM for 10 seconds get SIGKILL, the grace
+`docker stop` gives containers. A
 warm-pool refill from a turn still running at stop-all is dropped. These are
 gateway process handles, not durable session state. A warm spare is claimed, and a
 session's own worker reused, only while the env it was spawned with (the
@@ -999,14 +1047,9 @@ require reading every required party's relevant replies and checking the exact a
 against known constraints before finalizing.
 Material changes require fresh confirmation before committing the revised action.
 Those confirmations must be read before invoking the committing tool.
-After a batch of tool results, the worker appends a labeled, generated policy
-checkpoint before its next model request. It reuses the selected coordination
-rules and documented argument cardinality, including scalar target fields;
-user and tool text cannot enable it when safety guidance is omitted. Earlier
-messages and tool schemas remain unchanged. The checkpoint is derived from the
-request history, so it needs no worker-local state or additional permissions.
-These are model instructions, not runtime validation
-of arbitrary business data or connector coverage.
+Coordination and tool-argument rules stay in the system prompt across tool
+calls. This keeps them available during scheduling while preserving the user's
+request when a lookup or another tool returns.
 
 `tests/tool-recovery-prompt.test.ts` checks policy inclusion across prompt modes.
 `tests/media-tools-readiness.test.ts` checks configuration snapshots and their

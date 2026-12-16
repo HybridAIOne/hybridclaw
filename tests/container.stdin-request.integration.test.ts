@@ -5,13 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, expect, test } from 'vitest';
+import { AGENT_LIFECYCLE } from '@hybridclaw/contracts/agent-io';
 import { encodeWarmWorkerFrame } from '@hybridclaw/shared/warm-worker-frame';
 import type {
   ChatMessage,
   ContainerInput,
   ContainerOutput,
 } from '../container/src/types.js';
-import { AGENT_READY_FOR_INPUT_LINE } from '../src/infra/warm-runner-utils.js';
 
 let child: ChildProcess | null = null;
 let server: http.Server | null = null;
@@ -107,7 +107,7 @@ async function startWorker(): Promise<{
   });
   // The agent starts reading stdin right after announcing readiness.
   const readyDeadline = Date.now() + 20_000;
-  while (!stderr.includes(AGENT_READY_FOR_INPUT_LINE)) {
+  while (!stderr.includes(AGENT_LIFECYCLE.ready)) {
     if (Date.now() > readyDeadline || worker.exitCode !== null) {
       throw new Error(`Worker never became ready: ${stderr}`);
     }

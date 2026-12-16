@@ -95,6 +95,8 @@ test('hostRunner strips ambient credentials from the host agent process env', as
     '../src/security/agent-runtime-token.js'
   );
   expect(env?.HYBRIDCLAW_AGENT_SANDBOX_MODE).toBe('host');
+  const { ensureDispatchDir } = await import('../src/security/dispatch-mode.js');
+  expect(env?.HYBRIDCLAW_DISPATCH_DIR).toBe(ensureDispatchDir());
   expect(env?.HYBRIDCLAW_GATEWAY_TOKEN).toBe(
     deriveAgentRuntimeToken('gateway-secret'),
   );

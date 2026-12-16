@@ -1,3 +1,4 @@
+import { AGENT_LIFECYCLE } from '@hybridclaw/contracts/agent-io';
 import { WorkerLifecycle } from '../src/infra/worker-lifecycle.js';
 import { expect, test, vi } from 'vitest';
 import { WarmProcessPool } from '../src/infra/warm-process-pool.js';
@@ -11,6 +12,7 @@ import {
   IDLE_SESSION_EVICTION_MIN_AGE_MS,
   maintainWarmPool,
   observeAgentLifecycleLine,
+  retryRefusedInputOnce,
   type MemorySample,
   type WarmRunnerEntry,
   type WarmRunnerHealthEntry,
@@ -200,31 +202,35 @@ test('observes readiness and records cold-start from agent request start', () =>
   entry.pendingColdStartProbeStartedAt = 1_000;
 
   nowSpy.mockReturnValue(1_050);
-  expect(
-    observeAgentLifecycleLine(
-      entry,
-      '[hybridclaw-agent] ready for input',
-      warmPool,
-    ),
-  ).toBe(true);
+  const observe = (line: string) => observeAgentLifecycleLine(entry, line, warmPool);
+  expect(observe(`${AGENT_LIFECYCLE.ready} extra`)).toBe(false);
+  expect(entry.lifecycle.readyForInputAt).toBeNull();
+  expect(observe(AGENT_LIFECYCLE.ready)).toBe(true);
   expect(entry.lifecycle.readyForInputAt).toBe(1_050);
 
   nowSpy.mockReturnValue(1_125);
-  expect(
-    observeAgentLifecycleLine(
-      entry,
-      '[hybridclaw-agent] agent request start',
-      warmPool,
-    ),
-  ).toBe(true);
+  expect(observe(`${AGENT_LIFECYCLE.requestStart} extra`)).toBe(false);
+  expect(observe(AGENT_LIFECYCLE.requestStart)).toBe(true);
   expect(entry.pendingColdStartProbeStartedAt).toBeNull();
   expect(warmPool.coldStartP95Ms()).toBe(125);
   expect(notify).toHaveBeenCalledTimes(2);
-  expect(observeAgentLifecycleLine(entry, 'ordinary stderr', warmPool)).toBe(
-    false,
-  );
+  expect(observe('ordinary stderr')).toBe(false);
+  expect(observe(`${AGENT_LIFECYCLE.shutdownPrefix} (SIGTERM)`)).toBe(false);
+  expect(entry.lifecycle.phase).toBe('retiring');
+  expect(entry.lifecycle.terminalError).toBeNull();
 
   nowSpy.mockRestore();
+});
+
+test('a second refusal ends the turn without a third attempt', async () => {
+  let calls = 0;
+  const result = await retryRefusedInputOnce('session', async attempt => {
+    if (++calls > 2) throw new Error('unexpected replay');
+    expect(attempt.inputRefused).toBe(false);
+    attempt.inputRefused = true;
+    return { status: 'error', result: null, error: String(calls), toolsUsed: [] };
+  });
+  expect(result.error).toBe('2');
 });
 
 test('enforces memory pressure by stopping selected warm entries', () => {
@@ -410,7 +416,7 @@ test('collectIdleSessionEvictions skips busy entries', () => {
       makeHealthEntry({
         id: 's1',
         lastUsedAt: 0,
-        activity: { notify: vi.fn() } as WorkerLifecycle['activity'],
+        activity: { lastActivityMs: 0, notify: vi.fn() },
       }),
     ],
   ]);

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "revision": "example-v1",
+  "tenantId": "tenant-demo",
+  "rows": [
+    {
+      "currency": "EUR",
+      "maxTotalMinor": 250000,
+      "maxTermDays": 30
+    },
+    {
+      "currency": "USD",
+      "maxTotalMinor": 100000,
+      "maxTermDays": 14
+    }
+  ]
+}

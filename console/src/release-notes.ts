@@ -1,10 +1,9 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.48.0',
+  version: '0.49.1',
   highlights: [
-    'Open interactive MCP Apps in web chat',
-    'Backtest ETF portfolios against a benchmark',
-    'Look up public data by region',
-    'See one notice per failed routine',
+    'Ask Hy to check once before a deadline',
+    'Get an alert only if your condition is met',
+    'Cancel or reschedule a check in chat',
   ],
 } as const;
 

@@ -1,5 +1,5 @@
 /**
- * One argument-cardinality rule for initial prompts and runtime checkpoints.
+ * The system prompt explains scalar and batch targets for tool calls.
  * This is model guidance, not a tool schema validator or authorization rule.
  */
 export const TOOL_ARGUMENT_CARDINALITY: string =

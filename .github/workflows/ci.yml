@@ -162,7 +162,13 @@ jobs:
         run: npm run lint
 
       - name: Root test fixture types
-        run: npm run typecheck:tests
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(--base "$BASE_SHA"); fi
+          npm run typecheck:tests -- "${args[@]}"
 
       - name: TypeScript lint (container)
         run: npm --prefix container run lint
@@ -238,9 +244,14 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Console e2e (browser against a local gateway)
-        env:
-          HYBRIDCLAW_RUN_CONSOLE_E2E: '1'
-        run: npx vitest run --project e2e tests/console-admin.e2e.test.ts
+        run: npm run verify:teams-app -- --all-console
+
+      - name: Upload Teams app evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: teams-app
+          path: output/playwright/teams-app/
+          if-no-files-found: error
 
       - name: Browser provider plugins e2e (real gateways, local pool and API fakes)
         env:

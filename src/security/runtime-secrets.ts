@@ -1,6 +1,7 @@
 /**
  * Credential storage derives provider keys from the canonical provider catalog.
  * Non-provider secrets retain their explicit allowlist; unknown names stay separate.
+ * Tool-only entries are visible by name, and readable only by the owning plugin.
  * Unlike provider authentication, this owns encrypted storage and file permissions.
  */
 import {
@@ -18,6 +19,7 @@ import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { PROVIDER_META } from '../providers/provider-meta.js';
 import { isRecord } from '../utils/type-guards.js';
 import { migrateLegacySecretFile } from './runtime-secrets-migration.js';
+import { canReadCredential, omitToolSecrets } from './tool-credentials.js';
 
 export const RUNTIME_SECRETS_FILE = 'credentials.json';
 export const RUNTIME_MASTER_KEY_FILE = 'credentials.master.key';
@@ -819,15 +821,15 @@ export function runtimeSecretsPath(): string {
 
 export function readStoredRuntimeSecret(
   secretKey: RuntimeSecretName,
+  pluginId = '',
 ): string | null {
   if (!isRuntimeSecretName(secretKey)) return null;
-  const value = readStoredRuntimeSecrets()[secretKey];
-  return value?.trim() || null;
+  if (!canReadCredential(secretKey, pluginId)) return null;
+  return new SecretStore().readAll()[secretKey]?.trim() || null;
 }
 
 export function readStoredRuntimeSecrets(): RuntimeSecrets {
-  const store = new SecretStore();
-  return { ...store.readAll() };
+  return omitToolSecrets(new SecretStore().readAll());
 }
 
 export function normalizeRuntimeSecretInputValue(raw: string): string {
@@ -880,7 +882,7 @@ export function migrateLegacyRuntimeSecretsFile(): boolean {
 }
 
 export function listStoredRuntimeSecretNames(): string[] {
-  return Object.keys(readStoredRuntimeSecrets()).sort((left, right) =>
+  return Object.keys(new SecretStore().readAll()).sort((left, right) =>
     left.localeCompare(right),
   );
 }

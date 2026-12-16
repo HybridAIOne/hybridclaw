@@ -35,6 +35,11 @@ test('containerRunner injects the gateway runtime env into the docker launch', a
     `TZ=${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
   );
   expect(runArgs).toContain('HYBRIDCLAW_AGENT_SANDBOX_MODE=container');
+  const { containerDispatchDir, ensureDispatchDir } = await import(
+    '../src/security/dispatch-mode.js'
+  );
+  expect(runArgs).toContain(`${ensureDispatchDir()}:${containerDispatchDir}:ro`);
+  expect(runArgs).toContain(`HYBRIDCLAW_DISPATCH_DIR=${containerDispatchDir}`);
 });
 
 test('containerRunner stages the container node_modules symlink before the docker launch', async () => {

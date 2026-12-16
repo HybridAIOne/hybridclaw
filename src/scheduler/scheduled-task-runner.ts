@@ -4,6 +4,11 @@ import {
   buildConversationContext,
   feedEditionInput,
 } from '../agent/conversation.js';
+import {
+  hasFollowUpMarker,
+  isPersonalFollowUp,
+  PERSONAL_FOLLOW_UP_RUN,
+} from '../agent/routine-prompt.js';
 import { isSilentReply } from '../agent/silent-reply.js';
 import {
   emitToolExecutionAuditEvents,
@@ -74,6 +79,7 @@ import {
   dbTaskLabel,
   type SchedulerDispatchRequest,
 } from './scheduler.js';
+import { taskRevision } from './task-revision.js';
 import { noteTaskRun } from './task-runs.js';
 
 // One day (engineering choice, 2026-10-03): background work must not use an old phone snapshot.
@@ -157,10 +163,25 @@ export async function runIsolatedScheduledTask(params: {
     taskSession?.agent_id === agentId
       ? task.owner_user_id
       : undefined);
+  // The cron wrapper prefixes the title, preserving the second line. The
+  // original check can disappear while the gateway prepares the session.
+  const followUp = !params.approver && task && isPersonalFollowUp(task);
+  const withdrawn =
+    !params.approver &&
+    taskOwner &&
+    channelId === 'web' &&
+    hasFollowUpMarker(storedPrompt) &&
+    (!task || (params.taskRunId && !task.last_run));
+  if (withdrawn || (followUp && !owner)) {
+    noteTaskRun(params.taskRunId, { skipped: true });
+    return;
+  }
   // The work tool only answers a verified owner, so only their runs are told to use it.
   const taskPrompt = params.approver
     ? storedPrompt
-    : trackedTaskPrompt(taskId, storedPrompt);
+    : followUp
+      ? `${storedPrompt}\n\n${PERSONAL_FOLLOW_UP_RUN}`
+      : trackedTaskPrompt(taskId, storedPrompt);
   const noticePrompt = task?.event_parent_id
     ? getJob(task.event_parent_id, { kind: 'scheduled_task' })?.prompt
     : task?.prompt;
@@ -478,7 +499,14 @@ export async function runIsolatedScheduledTask(params: {
           approval,
           owner,
         );
-      if (isSilentReply(shown.content)) {
+      // The user can cancel or move a check while its research is running.
+      const current = followUp
+        ? getJob(taskId, { kind: 'scheduled_task' })
+        : null;
+      if (
+        isSilentReply(shown.content) ||
+        (followUp && (!current || taskRevision(current) !== taskRevision(task)))
+      ) {
         noteTaskRun(params.taskRunId, { skipped: true });
       } else {
         await onResult({

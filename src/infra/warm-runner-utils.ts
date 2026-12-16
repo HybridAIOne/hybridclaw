@@ -6,6 +6,7 @@
  */
 import type { ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { AGENT_LIFECYCLE } from '@hybridclaw/contracts/agent-io';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { encodeWarmWorkerFrame } from '@hybridclaw/shared/warm-worker-frame';
 import type { ExecutorSessionHealthSnapshot } from '../agent/executor-types.js';
@@ -15,6 +16,7 @@ import type { ContainerInput, ContainerOutput } from '../types/container.js';
 import type { McpServerConfig } from '../types/models.js';
 import { containerBootstrapScriptPath } from './install-root.js';
 import {
+  AGENT_OUTPUT_TIMEOUT_PREFIX,
   cleanupHealthIpc,
   ensureSessionDirs,
   readHealthOutput,
@@ -27,13 +29,6 @@ import {
 } from './warm-process-pool.js';
 import type { WorkerLifecycle } from './worker-lifecycle.js';
 
-export const AGENT_OUTPUT_TIMEOUT_PREFIX =
-  'Timeout waiting for agent output after ';
-export const AGENT_READY_FOR_INPUT_LINE = '[hybridclaw-agent] ready for input';
-export const AGENT_REQUEST_START_LINE =
-  '[hybridclaw-agent] agent request start';
-// Printed by `shutdownAgentProcess` (container/src/index.ts) before teardown.
-export const AGENT_SHUTTING_DOWN_PREFIX = '[hybridclaw-agent] shutting down';
 export const IDLE_TIMEOUT_MS = 300_000;
 export const STDERR_HISTORY_LIMIT = 20;
 export const MEMORY_SAMPLE_TTL_MS = 5_000;
@@ -244,11 +239,11 @@ export function observeAgentLifecycleLine<T extends WarmRunnerEntry>(
   line: string,
   warmPool: WarmProcessPool<T>,
 ): boolean {
-  if (line === AGENT_READY_FOR_INPUT_LINE) {
+  if (line === AGENT_LIFECYCLE.ready) {
     entry.lifecycle.ready(Date.now());
     return true;
   }
-  if (line === AGENT_REQUEST_START_LINE) {
+  if (line === AGENT_LIFECYCLE.requestStart) {
     const startedAt = entry.pendingColdStartProbeStartedAt;
     if (startedAt != null) {
       warmPool.recordColdStart(Date.now() - startedAt);
@@ -258,7 +253,7 @@ export function observeAgentLifecycleLine<T extends WarmRunnerEntry>(
     return true;
   }
   // Kept in the stderr history: it explains the exit that follows.
-  if (line.startsWith(AGENT_SHUTTING_DOWN_PREFIX)) entry.lifecycle.retire();
+  if (line.startsWith(AGENT_LIFECYCLE.shutdownPrefix)) entry.lifecycle.retire();
   return false;
 }
 

@@ -6,11 +6,13 @@
  * historical calls never grant permissions or approvals; replay never repeats side effects.
  * Tool reviews retain full user text; bounded output excerpts are not review intent.
  * Incomplete loop exits report failure while retaining completed effects and usage.
+ * An operator stop can supersede an approval up to tool dispatch.
  */
 
 import './node-version-guard.js';
 
 import path from 'node:path';
+import { AGENT_LIFECYCLE } from '@hybridclaw/contracts/agent-io';
 import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import type { BoostAnswer, BoostOffer } from '@hybridclaw/shared/boost-offer';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
@@ -30,7 +32,6 @@ import {
 } from '@hybridclaw/shared/system-messages';
 import { createTokenEstimateCache } from '@hybridclaw/shared/token-estimate';
 import { compileToolPatterns } from '@hybridclaw/shared/tool-patterns';
-import { appendActionPrerequisiteCheckpoint } from './action-prerequisite-checkpoint.js';
 import { resolveApprovalPrelude } from './approval-prelude.js';
 import { withApprovalReplyUsage } from './approval-reply.js';
 import { setApprovalEmailSender } from './approval-review.js';
@@ -53,6 +54,7 @@ import {
 } from './chat-segments.js';
 import { connectorApprovalOutput } from './connector-approval-output.js';
 import { applyContextGuard } from './context-guard.js';
+import { readOnlyDenial } from './dispatch-mode.js';
 import {
   appendExecutionBudget,
   checkpointExecutionBudget,
@@ -355,7 +357,7 @@ function shutdownAgentProcess(
   finalOutput?: ContainerOutput,
 ): Promise<never> {
   return startShutdown(async () => {
-    console.error(`[hybridclaw-agent] shutting down (${reason})`);
+    console.error(`${AGENT_LIFECYCLE.shutdownPrefix} (${reason})`);
     await cancelBashProcesses();
     await resetPersistentBashSessions();
     await cleanupAllBrowserSessions().catch((error) => {
@@ -800,11 +802,12 @@ async function executePreparedToolCall(
 
   // Only a dry run lets a denied call get here; it reports the refusal.
   const denied = approval.decision === 'denied';
-  const blockedReason = denied
+  let blockedReason = denied
     ? approval.reason
     : await runBeforeToolHooks(toolName, argsJson);
   // Last await before the tool runs: a stop in the delay or hooks cancels it.
   await haltIfShuttingDown();
+  blockedReason ||= readOnlyDenial(approval);
   const loopGuard = blockedReason
     ? { stuck: false as const }
     : detectToolCallLoop(toolCallHistory, toolName, argsJson);
@@ -1233,7 +1236,7 @@ async function processRequestInner(
   const isBlockedTool = compileToolPatterns(params.blockedTools);
   setSkillDiscoveryTools(availableTools, tools);
   const processStartedAt = Date.now();
-  console.error('[hybridclaw-agent] agent request start');
+  console.error(AGENT_LIFECYCLE.requestStart);
   await emitRuntimeEvent({
     event: 'before_agent_start',
     messageCount: messages.length,
@@ -1557,7 +1560,6 @@ async function processRequestInner(
     const budgetOutput = await budgetCheckpoint();
     if (budgetOutput) return budgetOutput;
     appendExecutionBudget(history, params.executionDeadlineAtMs);
-    appendActionPrerequisiteCheckpoint(history);
     const guardResult = applyContextGuard({
       history,
       contextWindowTokens: guardContextWindow,
@@ -2437,9 +2439,8 @@ async function main(): Promise<void> {
   console.error(
     `[hybridclaw-agent] started, idle timeout ${IDLE_TIMEOUT_MS}ms`,
   );
-  // This marks runtime process readiness only. Request-specific MCP, plugin,
-  // media, and model setup still runs after input and before agent start.
-  console.error('[hybridclaw-agent] ready for input');
+  // Process readiness precedes per-request MCP, plugin, media and model setup.
+  console.error(AGENT_LIFECYCLE.ready);
   process.once('SIGINT', () => {
     writeInterruptedShutdownOutput('SIGINT');
     void shutdownAgentProcess(0, 'SIGINT');

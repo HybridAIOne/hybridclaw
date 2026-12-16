@@ -9,7 +9,7 @@ import {
   getAvailablePort,
   waitForHealth,
 } from './helpers/docker-test-setup.js';
-import { lastWorkflowMessage, startScriptedModelServer } from './helpers/scripted-model-server.js';
+import { startScriptedModelServer } from './helpers/scripted-model-server.js';
 import { createHostedLaunchForm, HOSTED_TEST_AUDIENCE, HOSTED_TEST_ISSUER } from './helpers/hosted-launch.js';
 import { cleanupTrackedTempDirs } from './test-utils.js';
 
@@ -235,7 +235,7 @@ function writeNeighbourPlugin(dataDir: string, id: string, manifest: string) {
 async function startCoworkerAgentModel() {
   return startScriptedModelServer(
     (body) => {
-      const last = lastWorkflowMessage(body);
+      const last = body.messages.at(-1);
       if (!body.tools?.length) return { role: 'assistant', content: 'ok' };
       if (last?.role === 'tool') {
         return { role: 'assistant', content: String(last.content) };

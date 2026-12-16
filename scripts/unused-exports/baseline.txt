@@ -600,10 +600,6 @@ src/infra/host-runtime-setup.ts#HostRuntimeSetupError
 src/infra/host-runtime-setup.ts#resolveHostRuntimeCommand
 src/infra/install-root.ts#findNearestPackageRoot
 src/infra/warm-process-pool.ts#IDLE_SWEEP_INTERVAL_MS
-src/infra/warm-runner-utils.ts#AGENT_OUTPUT_TIMEOUT_PREFIX
-src/infra/warm-runner-utils.ts#AGENT_READY_FOR_INPUT_LINE
-src/infra/warm-runner-utils.ts#AGENT_REQUEST_START_LINE
-src/infra/warm-runner-utils.ts#AGENT_SHUTTING_DOWN_PREFIX
 src/infra/warm-runner-utils.ts#IDLE_SESSION_EVICTION_MIN_AGE_MS
 src/infra/warm-runner-utils.ts#MEMORY_SAMPLE_TTL_MS
 src/infra/warm-runner-utils.ts#STDERR_HISTORY_LIMIT

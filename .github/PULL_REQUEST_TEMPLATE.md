@@ -69,8 +69,8 @@ npm run test:unit
 - [ ] Templates or workspace bootstrap files changed
 - [ ] No docs or config impact
 
-If `templates/` changed, confirm whether `src/workspace.ts` and the related
-tests were updated.
+If `templates/` changed, confirm the bootstrap inventory and tests match
+(`AGENTS.md` §7.5).
 
 ## Risk Notes
 

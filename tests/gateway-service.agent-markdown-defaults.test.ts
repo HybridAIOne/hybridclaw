@@ -7,6 +7,21 @@ const { setupHome } = setupGatewayTest({
   tempHomePrefix: 'hybridclaw-agent-markdown-defaults-',
 });
 
+test('accounts for every shipped Markdown file exactly once', async () => {
+  setupHome();
+  const { WORKSPACE_BOOTSTRAP_FILES, WORKSPACE_TEMPLATES_DIR } = await import(
+    '../src/workspace-templates.js'
+  );
+  const documents = ['README.md', 'TASK_IDEAS.md'];
+  const shipped = fs
+    .readdirSync(WORKSPACE_TEMPLATES_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .map((entry) => entry.name);
+  expect([...WORKSPACE_BOOTSTRAP_FILES, ...documents].sort()).toEqual(
+    shipped.sort(),
+  );
+});
+
 test('returns shipped defaults without changing workspace content and preserves revisions when saved', async () => {
   setupHome();
   const { agentWorkspaceDir } = await import('../src/infra/ipc.js');

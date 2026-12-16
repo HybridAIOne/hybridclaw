@@ -2,6 +2,74 @@
 
 ## Unreleased
 
+## [0.49.1](https://github.com/HybridAIOne/hybridclaw/tree/v0.49.1) - 2026-12-16
+
+### Added
+
+- Hy can offer a [one-time check](docs/content/guides/proactive-goals.md#personal-follow-ups-in-hy)
+  before a decision. Ask directly, accept an offer or give a standing
+  instruction. Choose a report or ask Hy to alert you only if a condition
+  is met. If you cancel or reschedule during the check, the scheduler
+  discards the old result and keeps any new time (#2499).
+
+### Fixed
+
+- If a worker exits before reading a follow-up, the gateway keeps stopped
+  or expired requests from restarting on a replacement worker (#2495).
+
+## [0.49.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.49.0) - 2026-12-16
+
+### Added
+
+- Run `hybridclaw gateway read-only on` on the gateway host to pause new
+  agent writes, plugin tools, scheduled jobs and proactive deliveries.
+  Chat and supported reads continue. The setting survives restarts.
+  Check it with `hybridclaw gateway read-only status` (#2488).
+- The optional [Enterprise Transactions plugin](plugins/enterprise-transactions/README.md)
+  lets operators review invoice drafts against business rules and spending
+  limits. It sends exceptions and uncertain submissions to a named reviewer
+  and blocks duplicate submissions. Protected changes require a person to
+  finish the review in the business system (#2485, #2486, #2487, #2488).
+- Invoice operators can verify cases offline, set retention periods and
+  receive alerts in the gateway log. Autonomous proposals require a passing
+  evaluation and signed evidence alongside operator approval (#2489).
+
+### Changed
+
+- New desktop chats open with the message box beneath the agent name.
+  On phones, chat controls wrap and the dashboard leaves more room for
+  the token chart (#2490).
+- After an MCP disconnect, only a trusted tool explicitly marked read-only
+  on both connections can retry once. If a write loses its response, check
+  the destination before trying again (#2483).
+
+### Fixed
+
+- Hy keeps the original request in focus after a lookup, so it can finish
+  creating a requested file instead of replying about scheduling (#2480).
+- Agents that inherit settings appear in the chat selector and
+  `/api/agents/list` again. Personal agents stay hidden (#2491).
+- You can edit an earlier hosted image without uploading it again when
+  the image tool accepts source URLs (#2482).
+
+### Upgrading
+
+- Deploy the matching v0.49.0 worker image with the gateway. Older workers
+  lack the live read-only check. The switch cannot cancel work already in
+  flight. Review pending approvals, jobs and deliveries before running
+  `hybridclaw gateway read-only off` (#2488).
+- Lexware invoice requests need a valid date, recipient, currency, tax
+  type and at least one positively priced line. Include quantity, unit,
+  tax rate and a matching net or gross price on each billable line (#2485).
+- The `TOOL_ONLY__` prefix is reserved for encrypted plugin credentials.
+  Rename generic secrets using this prefix and update their references.
+  For private plugin credentials, follow the [plugin guide](docs/content/extensibility/plugins.md)
+  and declare the key in the owning plugin's manifest (#2489).
+- Install Enterprise Transactions from a trusted checkout. Writes start
+  disabled. Configure individual MFA, adapter permissions, invoice rules,
+  limits and [evidence storage](plugins/enterprise-transactions/OPERATIONS.md)
+  before enabling them (#2485–#2489).
+
 ## [0.48.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.48.0) - 2026-12-11
 
 ### Added
