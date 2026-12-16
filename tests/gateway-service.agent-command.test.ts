@@ -6,6 +6,7 @@ import {
   DEFAULT_GATEWAY_AUXILIARY_PRELUDE,
   callAuxiliaryModelMock,
 } from './helpers/gateway-auxiliary-mock.js';
+import { readAgentRoster } from './helpers/gateway-http.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
 const {
@@ -70,10 +71,7 @@ test('agent create seeds bootstrap workspace files and explains hatching trigger
   expect(fs.existsSync(path.join(workspacePath, 'BOOTSTRAP.md'))).toBe(true);
   expect(fs.existsSync(path.join(workspacePath, 'USER.md'))).toBe(true);
   expect(result.title).toBe('Agent Created');
-  const { getGatewayAdminAgentRoster } = await import(
-    '../src/gateway/agent-roster.ts'
-  );
-  expect((await getGatewayAdminAgentRoster()).local).toContainEqual({
+  expect((await readAgentRoster()).local).toContainEqual({
     id: 'bob',
     name: null,
     selectable: true,

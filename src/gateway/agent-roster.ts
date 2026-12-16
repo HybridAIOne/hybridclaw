@@ -6,7 +6,7 @@ import type { ServerResponse } from 'node:http';
 import { sendJson } from './gateway-http-utils.js';
 import { getGatewayAgentRoster } from './gateway-service.js';
 
-export async function getGatewayAdminAgentRoster(includePersonal = false) {
+async function getGatewayAdminAgentRoster(includePersonal: boolean) {
   const { local, remotePeers } = await getGatewayAgentRoster();
   return {
     local: local.map(({ agent, selectable }) => ({

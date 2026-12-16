@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { readAgentRoster } from './helpers/gateway-http.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
 const {
@@ -165,9 +166,6 @@ test('leading canonical remote addresses queue A2A chat without local executor d
 
 test('agent list includes agents from trusted peer Agent Cards', async () => {
   setupHome();
-  const { getGatewayAdminAgentRoster } = await import(
-    '../src/gateway/agent-roster.ts'
-  );
 
   const agentCardUrl = 'https://peer.example.com/.well-known/agent.json';
   const fetchMock = vi.fn(async () => {
@@ -221,7 +219,7 @@ test('agent list includes agents from trusted peer Agent Cards', async () => {
     },
   ]);
   expect(cachedResult.remotePeers).toEqual(result.remotePeers);
-  const roster = await getGatewayAdminAgentRoster();
+  const roster = await readAgentRoster();
   expect(roster.remote).toEqual(result.remotePeers?.[0]?.agents);
   expect(roster.local.map((agent) => agent.id)).toEqual(['main']);
 });

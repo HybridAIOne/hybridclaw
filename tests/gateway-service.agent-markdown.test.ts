@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { expect, test, vi } from 'vitest';
 
+import { readAgentRoster } from './helpers/gateway-http.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
 const { setupHome } = setupGatewayTest({
@@ -472,9 +473,6 @@ test('lists shared cloud memory cache files in admin agent markdown files', asyn
 
 test('archives agents without deleting their admin record and omits them from selectors', async () => {
   setupHome();
-  const { getGatewayAdminAgentRoster } = await import(
-    '../src/gateway/agent-roster.ts'
-  );
 
   const { initDatabase } = await import('../src/memory/db.ts');
   initDatabase({ quiet: true });
@@ -507,13 +505,13 @@ test('archives agents without deleting their admin record and omits them from se
   expect(approvals.selectedAgentId).toBe('main');
   expect(approvals.agents.map((agent) => agent.id)).not.toContain('test-agent');
 
-  expect((await getGatewayAdminAgentRoster(true)).local).toContainEqual({
+  expect((await readAgentRoster(true)).local).toContainEqual({
     id: 'test-agent',
     selectable: false,
   });
   const restored = updateGatewayAdminAgent('test-agent', { archived: false });
   expect(restored.agent.archived).toBe(false);
-  expect((await getGatewayAdminAgentRoster()).local).toContainEqual({
+  expect((await readAgentRoster()).local).toContainEqual({
     id: 'test-agent',
     name: 'Test Agent',
     selectable: true,
@@ -525,9 +523,6 @@ test('archives agents without deleting their admin record and omits them from se
 
 test('the agent selector lists a child agent unless someone is assigned to it', async () => {
   setupHome();
-  const { getGatewayAdminAgentRoster } = await import(
-    '../src/gateway/agent-roster.ts'
-  );
 
   const { initDatabase } = await import('../src/memory/db.ts');
   initDatabase({ quiet: true });
@@ -566,9 +561,9 @@ test('the agent selector lists a child agent unless someone is assigned to it', 
   const listed = (await getGatewayAgentList()).agents.map((agent) => agent.id);
   expect(listed).toEqual(expect.arrayContaining(['main', 'main-fast']));
   expect(listed).not.toContain(personal.id);
-  const { local } = await getGatewayAdminAgentRoster();
+  const { local } = await readAgentRoster();
   expect(local).toContainEqual({ id: personal.id, selectable: false });
-  expect((await getGatewayAdminAgentRoster(true)).local).toContainEqual({
+  expect((await readAgentRoster(true)).local).toContainEqual({
     id: personal.id,
     selectable: false,
     personalParent: 'main',

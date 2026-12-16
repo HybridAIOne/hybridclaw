@@ -118,3 +118,16 @@ export function createHttpDriver(listener: RequestListener) {
     return res;
   };
 }
+
+export async function readAgentRoster(includePersonal = false) {
+  const { handleAgentRoster } = await import('../../src/gateway/agent-roster.js');
+  const url = new URL('https://gateway.example/api/admin/agents?view=roster');
+  url.searchParams.set('nonce', '0123456789abcdef0123456789abcdef');
+  if (includePersonal) url.searchParams.set('includePersonal', '1');
+  const res = new TestResponse(makeRequest({ url: url.href }));
+  await handleAgentRoster(res, url, true);
+  return JSON.parse(res.body) as {
+    local: { id: string; selectable: boolean }[];
+    remote: unknown[];
+  };
+}
