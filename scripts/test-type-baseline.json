@@ -224,19 +224,10 @@
   "tests/container.auxiliary-retry.test.ts": ["2769-de2a8151fa35097a"],
   "tests/container.inbox-cleanup-tool.test.ts": ["2322-ea224b8c03418417"],
   "tests/container.local-tool-catalog.test.ts": ["2353-f40601724853b2d5"],
-  "tests/container.mcp-client-manager.test.ts": [
-    "18046-35416c4f7cdd46c1",
-    "2307-57c1418f3e184fe8",
-    "2307-d6aeae4b8268cfae",
-    "2339-2e643683fd9cfe8d"
-  ],
+  "tests/container.mcp-client-manager.test.ts": ["2339-2e643683fd9cfe8d"],
   "tests/container.mcp-config-watcher.test.ts": [
     "2322-fabab06bb2cf923c",
     "2322-fabab06bb2cf923c"
-  ],
-  "tests/container.mcp-tool-dispatch.test.ts": [
-    "2307-73f2cc7876f10f15",
-    "2307-d6aeae4b8268cfae"
   ],
   "tests/container.memory-capacity.test.ts": ["2322-e4094fcfc9e242a0"],
   "tests/container.memory-literal.test.ts": ["2322-e4094fcfc9e242a0"],
