@@ -43,6 +43,13 @@ import type {
 } from './visual-snapshots.ts';
 import type { WebSearchConfig } from './web-search-config.ts';
 
+// Stderr observations only. Shutdown appends the reason in parentheses.
+export const AGENT_LIFECYCLE = {
+  ready: '[hybridclaw-agent] ready for input',
+  requestStart: '[hybridclaw-agent] agent request start',
+  shutdownPrefix: '[hybridclaw-agent] shutting down',
+} as const;
+
 // ── Model messages ──────────────────────────────────────────────────────────
 
 export interface ChatContentTextPart {

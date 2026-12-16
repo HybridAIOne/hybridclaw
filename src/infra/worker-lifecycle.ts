@@ -2,8 +2,8 @@
  * Worker ownership and request leases survive callbacks, never process replacement.
  * Terminal workers cannot become idle or be claimed again. A worker that announced
  * its own shutdown (`retiring`) takes no more input, but the gateway's `stop()`
- * still reaches it. Unlike the warm pool, this owns transitions, not capacity
- * policy, spawning, IPC or durable session state.
+ * still reaches it. An explicit stop remains distinguishable after exit.
+ * The warm pool owns capacity. Spawning, IPC and durable state live elsewhere.
  */
 import type { ActivityTracker } from './ipc.js';
 
@@ -13,7 +13,7 @@ type WorkerState =
   | { kind: 'starting' | 'idle' }
   | { kind: 'executing'; execution: Execution }
   | { kind: 'retiring' | 'stopping'; execution?: Execution }
-  | { kind: 'exited'; error: string; execution?: Execution };
+  | { kind: 'exited'; error: string; stopped: boolean; execution?: Execution };
 
 export class WorkerLifecycle {
   private state: WorkerState = { kind: 'starting' };
@@ -44,6 +44,9 @@ export class WorkerLifecycle {
   }
   get terminalError(): string | null {
     return this.state.kind === 'exited' ? this.state.error : null;
+  }
+  get exitedWithoutStop(): boolean {
+    return this.state.kind === 'exited' && !this.state.stopped;
   }
   get reusable(): boolean {
     return this.state.kind === 'starting' || this.state.kind === 'idle';
@@ -86,7 +89,7 @@ export class WorkerLifecycle {
         this.state = { kind: this.state.kind };
         break;
       case 'exited':
-        this.state = { kind: 'exited', error: this.state.error };
+        this.state = { ...this.state, execution: undefined };
         break;
     }
     return true;
@@ -112,6 +115,11 @@ export class WorkerLifecycle {
     if (this.state.kind === 'exited') return;
     const execution =
       'execution' in this.state ? this.state.execution : undefined;
-    this.state = { kind: 'exited', error, execution };
+    this.state = {
+      kind: 'exited',
+      error,
+      stopped: this.state.kind === 'stopping',
+      execution,
+    };
   }
 }

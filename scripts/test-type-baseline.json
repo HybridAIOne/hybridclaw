@@ -223,7 +223,6 @@
   ],
   "tests/container.auxiliary-retry.test.ts": ["2769-de2a8151fa35097a"],
   "tests/container.inbox-cleanup-tool.test.ts": ["2322-ea224b8c03418417"],
-  "tests/container.ipc-shared-dir.test.ts": ["7031-8ac32e2a97e4179a"],
   "tests/container.local-tool-catalog.test.ts": ["2353-f40601724853b2d5"],
   "tests/container.mcp-client-manager.test.ts": [
     "18046-35416c4f7cdd46c1",
@@ -1596,7 +1595,6 @@
     "7016-3cbc97b9b60e6328",
     "7016-5fdb8164d4531837"
   ],
-  "tests/warm-runner-utils.test.ts": ["2352-29a5c4acc8daa13e"],
   "tests/webchat-dictation.test.ts": [
     "2558-670ce6bc1c0a6840",
     "2558-670ce6bc1c0a6840",
@@ -1629,6 +1627,5 @@
     "18046-5784234085ae07aa",
     "18046-dd5933fcc76d8361",
     "18046-dd5933fcc76d8361"
-  ],
-  "tests/worker-lifecycle.test.ts": ["2345-5710ba41163c7b4b"]
+  ]
 }

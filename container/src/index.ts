@@ -12,6 +12,7 @@
 import './node-version-guard.js';
 
 import path from 'node:path';
+import { AGENT_LIFECYCLE } from '@hybridclaw/contracts/agent-io';
 import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import type { BoostAnswer, BoostOffer } from '@hybridclaw/shared/boost-offer';
 import type { ConnectorApproval } from '@hybridclaw/shared/connector-approval';
@@ -357,7 +358,7 @@ function shutdownAgentProcess(
   finalOutput?: ContainerOutput,
 ): Promise<never> {
   return startShutdown(async () => {
-    console.error(`[hybridclaw-agent] shutting down (${reason})`);
+    console.error(`${AGENT_LIFECYCLE.shutdownPrefix} (${reason})`);
     await cancelBashProcesses();
     await resetPersistentBashSessions();
     await cleanupAllBrowserSessions().catch((error) => {
@@ -1247,7 +1248,7 @@ async function processRequestInner(
   const isBlockedTool = compileToolPatterns(params.blockedTools);
   setSkillDiscoveryTools(availableTools, tools);
   const processStartedAt = Date.now();
-  console.error('[hybridclaw-agent] agent request start');
+  console.error(AGENT_LIFECYCLE.requestStart);
   await emitRuntimeEvent({
     event: 'before_agent_start',
     messageCount: messages.length,
@@ -2457,9 +2458,8 @@ async function main(): Promise<void> {
   console.error(
     `[hybridclaw-agent] started, idle timeout ${IDLE_TIMEOUT_MS}ms`,
   );
-  // This marks runtime process readiness only. Request-specific MCP, plugin,
-  // media, and model setup still runs after input and before agent start.
-  console.error('[hybridclaw-agent] ready for input');
+  // Process readiness precedes per-request MCP, plugin, media and model setup.
+  console.error(AGENT_LIFECYCLE.ready);
   process.once('SIGINT', () => {
     writeInterruptedShutdownOutput('SIGINT');
     void shutdownAgentProcess(0, 'SIGINT');

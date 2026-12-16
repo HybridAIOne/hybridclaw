@@ -346,13 +346,18 @@ ownership and request leases. `container-runner.ts` and `host-runner.ts` only
 define how a worker starts, stops, reports memory and sees host URLs; the env
 both modes give a worker is built once in `src/infra/worker-env.ts`. Stop and
 exit are terminal for reuse; a late readiness marker or request finalizer
-cannot revive a stopped process or release a newer request. A worker that
-prints its shutting-down line (for example after its own idle deadline) is
-`retiring`: it gets no further turns, but a gateway stop still signals it. If a
-worker exits with the turn's `input.json` still unread, the turn never reached
-it; the gateway withdraws the file and runs the turn once on a fresh worker. A
-turn the worker had already read is never replayed. Host workers that ignore
-SIGTERM for 10 seconds get SIGKILL, the grace `docker stop` gives containers. A
+cannot revive a stopped process or release a newer request.
+
+`AGENT_LIFECYCLE` in `packages/contracts/src/agent-io.ts` defines the stderr
+signals for readiness, request start and shutdown. Shutdown puts the worker
+in `retiring`. It gets no further turns, but a gateway stop still signals it.
+None of these observations authorizes a retry. The worker unlinks `input.json`
+when it takes a follow-up. Only after the worker exits and the gateway
+successfully withdraws the unread file can it send that turn once to a fresh
+worker. A gateway stop, cancellation or timeout prevents that retry.
+
+Host workers that ignore SIGTERM for 10 seconds get SIGKILL, the grace
+`docker stop` gives containers. A
 warm-pool refill from a turn still running at stop-all is dropped. These are
 gateway process handles, not durable session state. A warm spare is claimed, and a
 session's own worker reused, only while the env it was spawned with (the
