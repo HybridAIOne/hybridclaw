@@ -256,6 +256,7 @@ export function createActivityTracker(): ActivityTracker {
   return tracker;
 }
 
+export const AGENT_OUTPUT_TIMEOUT_PREFIX = 'Timeout waiting for agent output';
 const ACTIVITY_HARD_TIMEOUT_MULTIPLIER = 4;
 // 2s (agent call, 2026-09-26, pending owner review): the agent writes its
 // SIGTERM output synchronously and `docker stop` signals well within this, so
@@ -340,10 +341,10 @@ async function readOutputFile(
           error:
             opts?.executionDeadlineAtMs !== undefined &&
             now >= opts.executionDeadlineAtMs
-              ? `Timeout waiting for agent output: ${new ExecutionDeadlineError().message}`
+              ? `${AGENT_OUTPUT_TIMEOUT_PREFIX}: ${new ExecutionDeadlineError().message}`
               : idleTimeoutMs === null
-                ? `Timeout waiting for agent output after ${hardTimeoutMs}ms total`
-                : `Timeout waiting for agent output after ${hardTimeoutMs}ms total (${idleTimeoutMs}ms inactivity window)`,
+                ? `${AGENT_OUTPUT_TIMEOUT_PREFIX} after ${hardTimeoutMs}ms total`
+                : `${AGENT_OUTPUT_TIMEOUT_PREFIX} after ${hardTimeoutMs}ms total (${idleTimeoutMs}ms inactivity window)`,
         };
       }
       if (now >= idleDeadline) break;
@@ -383,7 +384,7 @@ async function readOutputFile(
       status: 'error',
       result: null,
       toolsUsed: [],
-      error: `Timeout waiting for agent output after ${idleTimeoutMs}ms`,
+      error: `${AGENT_OUTPUT_TIMEOUT_PREFIX} after ${idleTimeoutMs}ms`,
     };
   } finally {
     wakeup.close();

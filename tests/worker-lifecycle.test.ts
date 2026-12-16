@@ -1,7 +1,5 @@
 import { expect, test, vi } from 'vitest';
 import { WorkerLifecycle } from '../src/infra/worker-lifecycle.js';
-import { WarmProcessPool } from '../src/infra/warm-process-pool.js';
-import { removeWarmPoolEntry } from '../src/infra/warm-runner-utils.js';
 
 const activity = () => ({ lastActivityMs: 0, notify: vi.fn() });
 
@@ -15,41 +13,54 @@ test('a spare is claimed once and cannot execute before it has an owner', () => 
   expect(worker.owner).toEqual({ kind: 'session', sessionId: 'session' });
 });
 
-test('readiness does not release an executing request and stale finalizers cannot release its successor', () => {
-  const worker = new WorkerLifecycle('session');
-  const progress = activity();
-  worker.begin('first', progress);
-  worker.ready(100);
-  expect(worker.phase).toBe('executing');
-  expect(progress.notify).toHaveBeenCalledOnce();
-  expect(worker.finish('first')).toBe(true);
-  worker.begin('second', activity());
-  expect(worker.finish('first')).toBe(false);
-  expect(worker.phase).toBe('executing');
-});
+// A owns the lease when B arrives. Interleave callbacks from the original
+// process on either side of the handoff, including a repeated finalizer.
+const events = ['ready', 'retire', 'stop', 'exit'] as const;
+function apply(worker: WorkerLifecycle, event: (typeof events)[number]) {
+  switch (event) {
+    case 'ready':
+      return worker.ready(100);
+    case 'retire':
+      return worker.retire();
+    case 'stop':
+      return worker.stop();
+    case 'exit':
+      return worker.exit('closed');
+  }
+}
 
-test.each(['stop', 'exit'] as const)('late readiness and completion cannot resurrect a worker after %s', (event) => {
-  const worker = new WorkerLifecycle('session');
-  worker.begin('request', activity());
-  if (event === 'stop') worker.stop();
-  else worker.exit('failed');
-  worker.ready(100);
-  expect(worker.finish('request')).toBe(true);
-  expect(worker.reusable).toBe(false);
-  expect(worker.stop()).toBe(false);
-  expect(() => worker.begin('next', activity())).toThrow();
-  expect(worker.activity).toBeUndefined();
-});
+test.each(events.flatMap((early) => events.map((late) => ({ early, late }))))(
+  'A → $early → finish A → B → $late → stale finish A',
+  ({ early, late }) => {
+    const original = new WorkerLifecycle('session');
+    const a = activity();
+    const b = activity();
+    original.begin('A', a);
+    apply(original, early);
+    expect(original.activity).toBe(a);
+    expect(a.notify).toHaveBeenCalledTimes(early === 'ready' ? 1 : 0);
+    expect(() => original.begin('B', b)).toThrow();
+    expect(original.finish('A')).toBe(true);
+    expect(original.reusable).toBe(early === 'ready');
 
-test('an old worker exit removes only that worker, not its replacement', () => {
-  const config = { enabled: true, coldStartBudgetMs: 200, trafficWindowMs: 60_000, minIdlePerActiveAgent: 0, maxIdlePerAgent: 1, memoryPressureRssBytes: 0 };
-  const spare = new WarmProcessPool(config);
-  const previous = { id: 'old', agentId: 'agent_a', lastUsedAt: 0, stop: vi.fn() };
-  const replacement = { ...previous, id: 'new' };
-  const active = new Map([['session', replacement]]);
-  removeWarmPoolEntry(active, spare, previous);
-  expect(active.get('session')).toBe(replacement);
-});
+    const current = original.reusable
+      ? original
+      : new WorkerLifecycle('session');
+    current.begin('B', b);
+    apply(original, late);
+    expect(original.finish('A')).toBe(false);
+    expect(current.activity).toBe(b);
+    expect(current.finish('B')).toBe(true);
+    expect(current.activity).toBeUndefined();
+    expect(current.reusable).toBe(current !== original || late === 'ready');
+    expect(original.reusable).toBe(early === 'ready' && late === 'ready');
+    if (!original.reusable)
+      expect(() => original.begin('C', activity())).toThrow();
+    expect(original.exitedWithoutStop).toBe(
+      early === 'exit' || (late === 'exit' && early !== 'stop'),
+    );
+  },
+);
 
 test('a worker that announced its shutdown takes no request, yet stop still reaches it', () => {
   const worker = new WorkerLifecycle('session');

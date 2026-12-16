@@ -5,7 +5,7 @@ import {
   IPC_MAC_PURPOSES,
 } from '@hybridclaw/shared/ipc-input-auth';
 import { encodeSteerNote } from '@hybridclaw/shared/steer-inbox';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, type MockInstance, test, vi } from 'vitest';
 import { mockIpcWatcher } from './helpers/ipc-watcher.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
@@ -13,7 +13,14 @@ import { useCleanMocks, useTempDir } from './test-utils.js';
 // gateway already stopped whose exit has not landed, `current` its
 // replacement. Each holds its own per-worker secret.
 const makeTempDir = useTempDir('hybridclaw-ipc-shared-dir-');
-useCleanMocks({ restoreAllMocks: true, resetModules: true, unstubAllEnvs: true });
+useCleanMocks({
+  restoreAllMocks: true,
+  resetModules: true,
+  unstubAllEnvs: true,
+  cleanup() {
+    vi.useRealTimers();
+  },
+});
 
 type IpcModule = typeof import('../container/src/ipc.js');
 const STALE_SECRET = 'stale-worker-key';
@@ -21,7 +28,7 @@ const CURRENT_SECRET = 'current-worker-key';
 let inputPath: string;
 let stale: IpcModule;
 let current: IpcModule;
-let errors: ReturnType<typeof vi.spyOn>;
+let errors: MockInstance<typeof console.error>;
 
 async function loadReader(secret: string): Promise<IpcModule> {
   vi.resetModules();
@@ -38,7 +45,15 @@ beforeEach(async () => {
   stale = await loadReader(STALE_SECRET);
   current = await loadReader(CURRENT_SECRET);
   inputPath = path.join(dir, 'input.json');
+  vi.useFakeTimers();
 });
+
+// Give each reader one deterministic poll, including when it rejects the file.
+async function poll(reader: IpcModule) {
+  const pending = reader.waitForInput(5);
+  await vi.advanceTimersByTimeAsync(5);
+  return pending;
+}
 
 function inputFor(secret: string, requestId: string): string {
   return encodeAuthenticatedInput(
@@ -51,9 +66,9 @@ function inputFor(secret: string, requestId: string): string {
 test('a stale worker that polls first never destroys its replacement input', async () => {
   for (let i = 0; i < 50; i += 1) {
     fs.writeFileSync(inputPath, inputFor(CURRENT_SECRET, `request-${i}`));
-    await expect(stale.waitForInput(5)).resolves.toBeNull();
+    await expect(poll(stale)).resolves.toBeNull();
     expect(fs.existsSync(inputPath)).toBe(true);
-    await expect(current.waitForInput(5)).resolves.toMatchObject({
+    await expect(poll(current)).resolves.toMatchObject({
       requestId: `request-${i}`,
     });
     expect(fs.existsSync(inputPath)).toBe(false);
@@ -63,7 +78,7 @@ test('a stale worker that polls first never destroys its replacement input', asy
 test('an input the worker cannot verify is left in place and logged once', async () => {
   fs.writeFileSync(inputPath, JSON.stringify({ messages: [] }));
   for (let i = 0; i < 3; i += 1) {
-    await expect(current.waitForInput(5)).resolves.toBeNull();
+    await expect(poll(current)).resolves.toBeNull();
   }
   expect(fs.existsSync(inputPath)).toBe(true);
   expect(
@@ -74,7 +89,7 @@ test('an input the worker cannot verify is left in place and logged once', async
 
   // The gateway's next authenticated write replaces it and is taken.
   fs.writeFileSync(inputPath, inputFor(CURRENT_SECRET, 'request-1'));
-  await expect(current.waitForInput(5)).resolves.toMatchObject({
+  await expect(poll(current)).resolves.toMatchObject({
     requestId: 'request-1',
   });
 });
@@ -91,5 +106,5 @@ test('a gateway-signed steering note copied to input.json never becomes a turn',
     content: 'please also check tests',
   });
   fs.writeFileSync(inputPath, note);
-  await expect(current.waitForInput(5)).resolves.toBeNull();
+  await expect(poll(current)).resolves.toBeNull();
 });

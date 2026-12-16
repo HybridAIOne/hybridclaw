@@ -5,6 +5,8 @@ import path from 'node:path';
 
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { AGENT_LIFECYCLE } from '@hybridclaw/contracts/agent-io';
+import { generateIpcAuthSecret } from '@hybridclaw/shared/ipc-input-auth';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
 import type {
   ChatMessage,
@@ -12,12 +14,14 @@ import type {
   ContainerOutput,
 } from '../container/src/types.js';
 import { expectProcessStopped } from './helpers/process-state.js';
-import { useTempDir } from './test-utils.js';
+import { useCleanMocks, useTempDir } from './test-utils.js';
 
 const SLOW_EXIT_MCP_SERVER = path.resolve(
   'tests/fixtures/slow-exit-mcp-server.mjs',
 );
 const makeTempDir = useTempDir('hc-agent-shutdown-ipc-');
+useCleanMocks({ unstubAllEnvs: true });
+const sessionId = 'session-shutdown-ipc';
 const children: ChildProcess[] = [];
 const servers: http.Server[] = [];
 
@@ -50,10 +54,11 @@ type ModelReply = (
 async function startAgent(
   reply: ModelReply,
   mcpServerFlags: string[][] = [[]],
+  ipcPath?: string,
 ) {
   const dir = makeTempDir();
-  const ipc = path.join(dir, 'ipc');
-  fs.mkdirSync(ipc);
+  const ipc = ipcPath ?? path.join(dir, 'ipc');
+  fs.mkdirSync(ipc, { recursive: true });
   const modelCalls: ChatMessage[][] = [];
   const server = http.createServer(async (req, res) => {
     let body = '';
@@ -105,7 +110,7 @@ async function startAgent(
     child.once('exit', () => resolve(Date.now())),
   );
   const request = (requestId: string, content: string): ContainerInput => ({
-    sessionId: 'session-shutdown-ipc',
+    sessionId,
     requestId,
     messages: [{ role: 'user', content }],
     apiKey: 'test-key',
@@ -147,7 +152,7 @@ async function startAgent(
   const stopAgent = async () => {
     child.kill('SIGTERM');
     await vi.waitFor(
-      () => expect(stderr).toContain('shutting down (SIGTERM)'),
+      () => expect(stderr).toContain(`${AGENT_LIFECYCLE.shutdownPrefix} (SIGTERM)`),
       { timeout: 5_000 },
     );
   };
@@ -165,23 +170,30 @@ async function startAgent(
   };
 }
 
-test('a stopping agent leaves new input in the IPC dir for its replacement', async () => {
+test('stdin → signed turn → shutdown → unread signed turn', async () => {
+  vi.stubEnv('HYBRIDCLAW_DATA_DIR', makeTempDir());
+  const ipc = await import('../src/infra/ipc.js');
+  const ipcAuthSecret = generateIpcAuthSecret();
   const agent = await startAgent((messages) => ({
     role: 'assistant',
     content: `answer to ${messages.at(-1)?.content}`,
-  }));
+  }), [[]], ipc.getSessionPaths(sessionId, 'main').ipcPath);
+  const followUp = (id: string) =>
+    ipc.writeInput(sessionId, agent.request(id, id), { authSecret: ipcAuthSecret });
   agent.child.stdin?.write(
-    `${JSON.stringify(agent.request('request-1', 'first'))}\n`,
+    `${JSON.stringify({ ...agent.request('request-1', 'first'), ipcAuthSecret })}\n`,
   );
   await expect(agent.takeReply('request-1')).resolves.toMatchObject({
     result: 'answer to first',
   });
 
+  followUp('request-2');
+  await expect(agent.takeReply('request-2')).resolves.toMatchObject({
+    result: 'answer to request-2',
+  });
+  expect(fs.existsSync(agent.ipcFile('input.json'))).toBe(false);
   await agent.stopAgent();
-  fs.writeFileSync(
-    agent.ipcFile('input.json'),
-    JSON.stringify(agent.request('request-2', 'meant for the replacement')),
-  );
+  followUp('request-3');
   fs.writeFileSync(
     agent.ipcFile('health-input.json'),
     JSON.stringify({
@@ -197,7 +209,13 @@ test('a stopping agent leaves new input in the IPC dir for its replacement', asy
     'health-input.json',
     'input.json',
   ]);
-  expect(agent.modelCalls).toHaveLength(1);
+  expect(agent.modelCalls).toHaveLength(2);
+  expect(ipc.withdrawUnreadInput(sessionId)).toBe(true);
+  expect(ipc.withdrawUnreadInput(sessionId)).toBe(false);
+  const { ready, requestStart, shutdownPrefix } = AGENT_LIFECYCLE;
+  expect(agent.stderr().split('\n').filter(line =>
+    line === ready || line === requestStart || line.startsWith(shutdownPrefix),
+  )).toEqual([ready, requestStart, requestStart, `${shutdownPrefix} (SIGTERM)`]);
 }, 30_000);
 
 const toolCall = (name: string, args: Record<string, unknown>) => ({
@@ -328,7 +346,7 @@ test.each(['SIGINT', 'SIGTERM'] as const)(
     const pid = Number(fs.readFileSync(pidFile, 'utf8'));
     agent.child.kill(signal);
     await vi.waitFor(
-      () => expect(agent.stderr()).toContain(`shutting down (${signal})`),
+      () => expect(agent.stderr()).toContain(`${AGENT_LIFECYCLE.shutdownPrefix} (${signal})`),
       { timeout: 5_000 },
     );
     await expect(agent.takeReply('shell-request')).resolves.toMatchObject({
