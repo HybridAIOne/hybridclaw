@@ -1,10 +1,9 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.49.0',
+  version: '0.49.1',
   highlights: [
-    'Pause new agent writes from the gateway',
-    'Review invoice drafts with an optional plugin',
-    'Edit hosted images without uploading again',
-    'See token trends on smaller screens',
+    'Ask Hy to check once before a deadline',
+    'Get an alert only if your condition is met',
+    'Cancel or reschedule a check in chat',
   ],
 } as const;
 

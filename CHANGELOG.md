@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## [0.49.1](https://github.com/HybridAIOne/hybridclaw/tree/v0.49.1) - 2026-12-16
+
+### Added
+
+- Hy can offer a [one-time check](docs/content/guides/proactive-goals.md#personal-follow-ups-in-hy)
+  before a decision. Ask directly, accept an offer or give a standing
+  instruction. Choose a report or ask Hy to alert you only if a condition
+  is met. If you cancel or reschedule during the check, the scheduler
+  discards the old result and keeps any new time (#2499).
+
+### Fixed
+
+- If a worker exits before reading a follow-up, the gateway keeps stopped
+  or expired requests from restarting on a replacement worker (#2495).
+
 ## [0.49.0](https://github.com/HybridAIOne/hybridclaw/tree/v0.49.0) - 2026-12-16
 
 ### Added
