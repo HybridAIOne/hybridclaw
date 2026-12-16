@@ -18,6 +18,12 @@ import {
   waitForHealth,
 } from './helpers/docker-test-setup.js';
 import { createHostedLaunchForm, HOSTED_TEST_AUDIENCE, HOSTED_TEST_ISSUER } from './helpers/hosted-launch.js';
+import {
+  checkTeamsDownload,
+  TEAMS_APP,
+  TEAMS_CASE,
+  TEAMS_SCREENSHOTS,
+} from './helpers/teams-app.js';
 import { cleanupTrackedTempDirs } from './test-utils.js';
 
 // Browser e2e: the built admin console (console/dist) served by the compiled
@@ -322,18 +328,25 @@ describe.skipIf(!RUN)('admin console against a live gateway', () => {
       return page.locator('li').filter({ hasText: name });
     }
 
-    test('download reports the missing tenant, then ships the org app once configured', async () => {
+    test(TEAMS_CASE, async ({ task }) => {
       await open('/admin/connectors#teams-sso');
       await expect(
         checkRow('Tab SSO enabled').textContent(),
       ).resolves.toContain('Missing');
       const download = page.getByRole('button', { name: 'Download org app' });
+      async function capture(filename: string) {
+        const dir = process.env.HYBRIDCLAW_TEAMS_EVIDENCE_DIR;
+        if (!dir) return;
+        await download.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: path.join(dir, filename),
+          animations: 'disabled',
+        });
+      }
       await expect(download.isDisabled()).resolves.toBe(true);
 
       await page.getByRole('switch', { name: 'Enable tab SSO' }).click();
-      await page
-        .getByPlaceholder('SSO app ID')
-        .fill('00000000-0000-4000-8000-000000000001');
+      await page.getByPlaceholder('SSO app ID').fill(TEAMS_APP.appId);
       await page.getByRole('button', { name: 'Save Teams settings' }).click();
       await page.getByText('Teams settings saved.').waitFor();
       await expect
@@ -347,6 +360,7 @@ describe.skipIf(!RUN)('admin console against a live gateway', () => {
       await page
         .getByText('Download failed: Teams tenant ID is not configured.')
         .waitFor();
+      await capture(TEAMS_SCREENSHOTS[0]);
 
       await open('/admin/channels#teams');
       await page
@@ -372,9 +386,12 @@ describe.skipIf(!RUN)('admin console against a live gateway', () => {
         download.click(),
       ]);
       expect(file.suggestedFilename()).toBe('hybridclaw-teams-app.zip');
-      const zip = fs.readFileSync(await file.path());
-      expect(zip.subarray(0, 2).toString('latin1')).toBe('PK');
-      expect(zip.includes('manifest.json')).toBe(true);
+      const { orgAppId } = await api<{ orgAppId: string }>(
+        '/api/admin/msteams/tab-status',
+      );
+      const manifest = await checkTeamsDownload(await file.path(), orgAppId);
+      Object.assign(task.meta, manifest);
+      await capture(TEAMS_SCREENSHOTS[1]);
     });
   });
 
