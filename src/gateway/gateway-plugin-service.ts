@@ -60,6 +60,7 @@ import {
 } from '../plugins/plugin-manager.js';
 import { isPluginNpmInstallApprovalRequiredError } from '../plugins/plugin-source.js';
 import { isPluginInboundWebhookPath } from '../plugins/plugin-webhooks.js';
+import { requireGatewayWrites } from '../security/dispatch-mode.js';
 import type { MediaContextItem } from '../types/container.js';
 import { isRecord } from '../utils/type-guards.js';
 import { consumeCommandApproval } from './command-approval-trust.js';
@@ -1174,6 +1175,7 @@ export async function tryHandlePluginDefinedGatewayCommand(params: {
   );
   if (refused) return refused;
   try {
+    requireGatewayWrites();
     return normalizePluginCommandResult(
       await pluginCommand.handler(params.req.args.slice(1), {
         sessionId: params.req.sessionId,

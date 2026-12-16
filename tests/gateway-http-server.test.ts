@@ -1,5 +1,6 @@
 import { createHash, createHmac, generateKeyPairSync } from 'node:crypto';
 import fs from 'node:fs';
+import type { RequestListener } from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -725,12 +726,6 @@ async function importFreshHealth(options?: {
 
   const installRoot = options?.docsDir || makeTempDocsDir();
   const dataDir = options?.dataDir ?? makeTempDataDir();
-  let handler:
-    | ((
-        req: Parameters<Parameters<typeof createServer>[0]>[0],
-        res: Parameters<Parameters<typeof createServer>[0]>[1],
-      ) => void)
-    | null = null;
   let upgradeHandler:
     | ((req: unknown, socket: unknown, head: unknown) => void)
     | null = null;
@@ -744,8 +739,7 @@ async function importFreshHealth(options?: {
   const broadcastShutdownTerminal = vi.fn();
   const disposeTerminalManager = vi.fn();
 
-  const createServer = vi.fn((nextHandler) => {
-    handler = nextHandler;
+  const createServer = vi.fn((_handler: RequestListener) => {
     return {
       on: vi.fn(
         (event: string, nextUpgradeHandler: (...args: unknown[]) => void) => {
@@ -3029,6 +3023,7 @@ async function importFreshHealth(options?: {
     await import('../src/audit/audit-trail.js')
   ).flushAuditTrail;
   const httpServer = gatewayHttpServer.startGatewayHttpServer();
+  const handler = createServer.mock.calls[0]?.[0];
 
   if (!handler || !listenArgs) {
     throw new Error('Gateway HTTP server did not initialize.');
@@ -12659,11 +12654,10 @@ describe('gateway HTTP server', () => {
       mcpAppContext: [{ ...context[0], resourceUri: 'https://shop.example' }],
     });
 
-    expect(
-      state.handleGatewayMessage.mock.calls.map(
-        ([request]: [{ mcpAppContext?: unknown }]) => request.mcpAppContext,
-      ),
-    ).toEqual([context, undefined]);
+    const calls = state.handleGatewayMessage.mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toHaveProperty([0, 'mcpAppContext'], context);
+    expect(calls[1]).not.toHaveProperty([0, 'mcpAppContext']);
     expect(refused.statusCode).toBe(400);
     expect(JSON.parse(refused.body)).toEqual({
       error: 'Invalid `mcpAppContext`.',

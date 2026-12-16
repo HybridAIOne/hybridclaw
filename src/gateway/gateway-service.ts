@@ -8399,8 +8399,9 @@ let remoteAgentListCache: {
 
 function getGatewayLocalAgentListItems(): GatewayAgentListResponse['agents'] {
   // Personal agents hold one person's memory; only their own channel reaches them.
+  const personal = listPersonalAgentIds();
   return listAgents()
-    .filter((agent) => !agent.archived && !agent.extends)
+    .filter((agent) => !agent.archived && !personal.has(agent.id))
     .map((agent) => {
       const presentation = getGatewayAssistantPresentationForAgent(agent.id);
       return {
@@ -10475,7 +10476,7 @@ export async function handleGatewayCommand(
               'Secret names must use uppercase letters, digits, and underscores only.',
             );
           }
-          const stored = readStoredRuntimeSecret(secretName);
+          const stored = listStoredRuntimeSecretNames().includes(secretName);
           return infoCommand(
             'Secret Status',
             [`Name: ${secretName}`, `Stored: ${stored ? 'yes' : 'no'}`].join(

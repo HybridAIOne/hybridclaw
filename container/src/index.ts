@@ -6,6 +6,7 @@
  * historical calls never grant permissions or approvals; replay never repeats side effects.
  * Tool reviews retain full user text; bounded output excerpts are not review intent.
  * Incomplete loop exits report failure while retaining completed effects and usage.
+ * An operator stop can supersede an approval up to tool dispatch.
  */
 
 import './node-version-guard.js';
@@ -52,6 +53,7 @@ import {
 } from './chat-segments.js';
 import { connectorApprovalOutput } from './connector-approval-output.js';
 import { applyContextGuard } from './context-guard.js';
+import { readOnlyDenial } from './dispatch-mode.js';
 import {
   appendExecutionBudget,
   checkpointExecutionBudget,
@@ -799,11 +801,12 @@ async function executePreparedToolCall(
 
   // Only a dry run lets a denied call get here; it reports the refusal.
   const denied = approval.decision === 'denied';
-  const blockedReason = denied
+  let blockedReason = denied
     ? approval.reason
     : await runBeforeToolHooks(toolName, argsJson);
   // Last await before the tool runs: a stop in the delay or hooks cancels it.
   await haltIfShuttingDown();
+  blockedReason ||= readOnlyDenial(approval);
   const loopGuard = blockedReason
     ? { stuck: false as const }
     : detectToolCallLoop(toolCallHistory, toolName, argsJson);

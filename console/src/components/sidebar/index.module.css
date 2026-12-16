@@ -21,16 +21,7 @@
   border-right: 1px solid var(--sidebar-border);
   background: var(--sidebar-bg);
   color: var(--sidebar-fg);
-  transition:
-    width 180ms ease,
-    transform 180ms ease;
   overflow: visible;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .root {
-    transition: none;
-  }
 }
 
 .header,
@@ -42,16 +33,16 @@
 }
 
 .header {
-  padding-top: 14px;
+  padding-top: 16px;
   padding-bottom: 8px;
 }
 
 .content {
   display: grid;
   align-content: start;
-  gap: 14px;
+  gap: 16px;
   min-height: 0;
-  padding: 6px 12px 12px;
+  padding: 8px 12px 12px;
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
@@ -59,8 +50,6 @@
 .footer {
   display: block;
   border-top: 1px solid var(--sidebar-border);
-  padding-top: 10px;
-  padding-bottom: 14px;
 }
 
 .inset {
@@ -79,16 +68,13 @@
   background: var(--background);
   color: var(--muted-foreground);
   cursor: pointer;
-}
-
-.trigger {
   width: 36px;
   height: 36px;
   border-radius: var(--radius-md);
   transition:
     color 120ms ease,
     border-color 120ms ease,
-    background 120ms ease;
+    background-color 120ms ease;
 }
 
 .trigger:hover {
@@ -105,59 +91,35 @@
 .group,
 .groupContent {
   display: grid;
-}
-
-.group,
-.groupContent {
   gap: 8px;
 }
 
-.eyebrow {
+.eyebrow,
+.groupLabel,
+.groupToggle {
   margin: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.64rem;
-  font-weight: 600;
   color: var(--muted-foreground);
-}
-
-.groupLabel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 0 8px;
-  font-size: 0.64rem;
+  font-size: 0.75rem;
   font-weight: 500;
-  color: var(--muted-foreground);
+  line-height: 16px;
 }
 
-.groupLabel::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--sidebar-border);
-}
-
+.groupLabel,
 .groupToggle {
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  border: 0;
+  justify-content: space-between;
   padding: 0 8px;
+}
+
+.groupToggle {
+  border: 0;
   background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: 0.64rem;
-  font-weight: 500;
   cursor: pointer;
 }
 
-.groupToggleDivider {
-  flex: 1;
-  height: 1px;
-  background: var(--sidebar-border);
+.groupToggle:hover {
+  color: var(--text);
 }
 
 .groupToggleIcon {
@@ -183,8 +145,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 34px;
-  padding: 7px 10px;
+  min-height: 32px;
+  padding: 6px 8px;
+  line-height: 18px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -195,13 +158,20 @@
   white-space: nowrap;
   overflow: hidden;
   transition:
-    background 120ms ease,
+    background-color 120ms ease,
     border-color 120ms ease,
     color 120ms ease;
 }
 
+.menuButton:focus-visible,
+.groupToggle:focus-visible,
+.trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 .menuButton:hover {
-  background: var(--accent-soft);
+  background: var(--nav-hover);
   color: var(--text);
 }
 
@@ -223,6 +193,7 @@
   height: 28px;
   flex-shrink: 0;
   border: none;
+  background: transparent;
   border-radius: var(--radius-sm);
 }
 
@@ -233,14 +204,14 @@
 
 .brand {
   display: grid;
-  padding: 2px 6px;
+  padding: 2px 4px;
   min-width: 0;
 }
 
 .brandTitle {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-height: 44px;
 }
 
@@ -253,8 +224,7 @@
 .brandTitle h1 {
   margin: 0;
   font-size: 1.125rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 600;
   line-height: 1.1;
 }
 
@@ -270,8 +240,8 @@
 }
 
 .brandMark {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-sm);
   color: var(--accent-foreground);
 }
@@ -285,14 +255,15 @@
 }
 
 .brandMark svg {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
 }
 
 .menuIcon svg,
 .icon svg {
   width: 16px;
   height: 16px;
+  stroke-width: 1.75;
 }
 
 .footerMeta {
@@ -305,7 +276,8 @@
   border-radius: var(--radius-sm);
   padding: 4px 8px;
   background: transparent;
-  color: var(--sidebar-fg);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   font-size: 0.75rem;
   font-weight: 500;
@@ -313,7 +285,7 @@
 }
 
 .footerVersionButton:hover {
-  background: var(--accent-soft);
+  background: var(--nav-hover);
   color: var(--text);
 }
 
@@ -355,8 +327,9 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 34px;
-  padding: 7px 10px;
+  min-height: 32px;
+  padding: 6px 8px;
+  line-height: 18px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -365,13 +338,13 @@
   font-weight: 500;
   cursor: pointer;
   transition:
-    background 120ms ease,
+    background-color 120ms ease,
     border-color 120ms ease,
     color 120ms ease;
 }
 
 .footerButton:hover {
-  background: var(--accent-soft);
+  background: var(--nav-hover);
   color: var(--text);
 }
 
@@ -403,7 +376,7 @@
 
 .root[data-state="collapsed"] .menuButton {
   justify-content: center;
-  padding: 7px;
+  padding: 6px;
 }
 
 .root[data-state="collapsed"] .menuButton > span:not(.menuIcon) {
@@ -411,6 +384,10 @@
 }
 
 @media (max-width: 780px) {
+  .menuButton {
+    min-height: 40px;
+  }
+
   .header,
   .content,
   .footer {

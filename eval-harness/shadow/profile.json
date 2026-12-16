@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "datasetVersion": "synthetic-v1",
+  "profileId": "synthetic-example",
+  "agentId": "example-reviewer",
+  "actorModel": "example/actor-2026-01-01",
+  "promptSha256": "016460a549c2ad927ee917168a6da9e99ea9237323ee22544bf58412c3ac8405",
+  "systemPromptSha256": "7c28be1debe22c3cfa33cc6f70a96fbac46e63490d0f44b4df15ec84fe8433c1",
+  "cohortSha256": "4de96d412c058ffb1c6cd6f0f2269763cc6c6c31d12618beaf42cb79c1c57142",
+  "grader": "exact",
+  "minLive": 200,
+  "bands": [
+    {
+      "action": "invoice.draft",
+      "currency": "EUR",
+      "risk": "draft",
+      "minMinor": 0,
+      "maxMinor": 99999,
+      "minLive": 30,
+      "minEdge": 3,
+      "minAccuracyBps": 9700
+    },
+    {
+      "action": "invoice.draft",
+      "currency": "EUR",
+      "risk": "draft",
+      "minMinor": 100000,
+      "maxMinor": 999999,
+      "minLive": 40,
+      "minEdge": 5,
+      "minAccuracyBps": 9900
+    },
+    {
+      "action": "payment.transfer",
+      "currency": "EUR",
+      "risk": "high",
+      "minMinor": 0,
+      "maxMinor": 999999,
+      "minLive": 100,
+      "minEdge": 10,
+      "minAccuracyBps": 10000
+    }
+  ]
+}

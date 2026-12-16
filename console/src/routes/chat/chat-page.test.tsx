@@ -688,7 +688,7 @@ describe('ChatPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
     fireEvent.click(
-      await screen.findByRole('button', { name: 'New Conversation' }),
+      await screen.findByRole('button', { name: /new conversation/i }),
     );
 
     await waitFor(() => {
@@ -735,7 +735,7 @@ describe('ChatPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
     fireEvent.click(
-      await screen.findByRole('button', { name: 'New Conversation' }),
+      await screen.findByRole('button', { name: /new conversation/i }),
     );
 
     await waitFor(() =>
@@ -765,7 +765,7 @@ describe('ChatPage', () => {
     expect(firstFreshSessionId).toBeTruthy();
 
     fireEvent.click(
-      await screen.findByRole('button', { name: 'New Conversation' }),
+      await screen.findByRole('button', { name: /new conversation/i }),
     );
 
     await waitFor(() =>
@@ -800,7 +800,7 @@ describe('ChatPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
     fireEvent.click(
-      await screen.findByRole('button', { name: 'New Conversation' }),
+      await screen.findByRole('button', { name: /new conversation/i }),
     );
 
     await waitFor(() =>
@@ -2073,7 +2073,7 @@ describe('ChatPage', () => {
 
     renderChatPage();
 
-    expect(await screen.findByText('Ready to claw through your to-do list?'));
+    await screen.findByRole('heading', { name: /Assistant/ });
     expect(fetchAppStatusMock).not.toHaveBeenCalled();
   });
 

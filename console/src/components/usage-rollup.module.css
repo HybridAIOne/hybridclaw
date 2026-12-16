@@ -5,16 +5,16 @@
 }
 
 .empty {
-  font-size: 0.85rem;
-  color: color-mix(in srgb, var(--text) 50%, transparent);
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
   margin: 0;
 }
 
 .summary {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   line-height: 1.5;
-  color: color-mix(in srgb, var(--text) 70%, transparent);
+  color: var(--muted-foreground);
 }
 
 .summary strong {
@@ -34,19 +34,19 @@
 .metric {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 
 .metricLabel {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 500;
-  color: color-mix(in srgb, var(--text) 55%, transparent);
+  color: var(--muted-foreground);
 }
 
 .metricValue {
-  font-size: 1.15rem;
-  font-weight: 600;
+  font-size: 1.25rem;
+  font-weight: 500;
   line-height: 1.2;
   color: var(--text);
   white-space: nowrap;
@@ -55,8 +55,8 @@
 }
 
 .metricDetail {
-  font-size: 0.72rem;
-  color: color-mix(in srgb, var(--text) 50%, transparent);
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -81,7 +81,7 @@
 .chart {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .legend {
@@ -91,8 +91,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  font-size: 0.74rem;
-  color: color-mix(in srgb, var(--text) 65%, transparent);
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
 }
 
 .legendItem {
@@ -102,22 +102,25 @@
 }
 
 .swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
+  width: 16px;
+  height: 2px;
+}
+
+.swatch.segCached {
+  background: none;
+  border-top: 2px dashed var(--chart-input-cached);
 }
 
 .chartCanvas {
   position: relative;
-  height: 128px;
+  height: clamp(144px, 13vw, 208px);
   margin-top: 4px;
-  padding-left: 3.4em;
+  --axis-space: 48px;
 }
 
 .gridline {
   position: absolute;
-  left: 0;
+  left: var(--axis-space);
   right: 0;
   border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   pointer-events: none;
@@ -125,19 +128,19 @@
 
 .gridline span {
   position: absolute;
-  left: 0;
-  top: -0.55em;
-  width: 3em;
-  text-align: right;
-  font-size: 0.66rem;
+  right: calc(100% + 8px);
+  top: -0.6em;
+  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--text) 45%, transparent);
+  color: var(--muted-foreground);
 }
 
 .chartSvg {
   position: absolute;
-  inset: 0 0 0 3.4em;
-  width: calc(100% - 3.4em);
+  inset: 0 0 0 var(--axis-space);
+  width: calc(100% - var(--axis-space));
   height: 100%;
   overflow: visible;
   display: block;
@@ -166,6 +169,7 @@
 
 .lineCached {
   stroke: var(--chart-input-cached);
+  stroke-dasharray: 4 4;
 }
 
 .pointTarget {
@@ -194,14 +198,14 @@
   top: 6px;
   display: grid;
   gap: 2px;
-  padding: 6px 9px;
+  padding: 8px 12px;
   border-radius: 6px;
   background: var(--popover);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-popover);
   white-space: nowrap;
   pointer-events: none;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   line-height: 1.3;
   transform: translateX(-50%);
   z-index: 1;
@@ -218,11 +222,11 @@
 .tooltipTitle {
   display: flex;
   justify-content: space-between;
-  gap: 14px;
-  padding-bottom: 3px;
+  gap: 16px;
+  padding-bottom: 4px;
   margin-bottom: 2px;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
-  color: color-mix(in srgb, var(--text) 65%, transparent);
+  color: var(--muted-foreground);
 }
 
 .tooltipTotal {
@@ -253,20 +257,22 @@
 }
 
 .tooltipLabel {
-  color: color-mix(in srgb, var(--text) 60%, transparent);
+  color: var(--muted-foreground);
 }
 
 .tooltipHit {
   margin-top: 2px;
-  color: color-mix(in srgb, var(--text) 75%, transparent);
+  color: var(--muted-foreground);
 }
 
 .axis {
   display: flex;
+  gap: 8px;
+  text-align: center;
   justify-content: space-between;
   align-items: baseline;
-  font-size: 0.72rem;
-  color: color-mix(in srgb, var(--text) 50%, transparent);
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
 }
 
 .models {
@@ -275,8 +281,14 @@
   padding: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(120px, 1.2fr) 4.5em 6.5em 5em;
-  column-gap: 14px;
+  column-gap: 16px;
   row-gap: 8px;
+}
+
+@media (min-width: 721px) {
+  .models:not(:has(.modelHit)) {
+    grid-template-columns: minmax(0, 1fr) minmax(120px, 1.2fr) 4.5em 5em;
+  }
 }
 
 .modelRow {
@@ -284,7 +296,7 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
 }
 
 .modelName {
@@ -322,7 +334,7 @@
 }
 
 .modelHit {
-  color: color-mix(in srgb, var(--text) 55%, transparent);
+  color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -335,7 +347,7 @@
   }
 
   .models {
-    grid-template-columns: minmax(0, 1fr) 4.5em 5em;
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 
   .modelBar,

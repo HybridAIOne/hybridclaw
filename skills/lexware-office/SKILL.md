@@ -148,6 +148,11 @@ gateway error that explicitly says `LEXWARE_OFFICE_API_KEY` cannot be resolved.
 4. Pass `--operator-grant` only after explicit approval or an approved F14
    escalation.
 5. Create invoices as drafts unless the user explicitly asks to finalize/send.
+   For either form supply a valid voucher date, recipient contact ID or name
+   and country code, currency, tax type and at least one positive billable
+   line. Include the line name, quantity, unit name, matching currency, tax
+   rate and net amount (gross amount for gross pricing). Stop if any required
+   value is unknown. The helper rejects empty and text-only invoices.
 6. Create quotations as drafts unless the user explicitly asks to finalize or
    issue the quotation. Lexware finalizes quotations at creation with
    `finalize=true`; its public docs say quotation status cannot be changed

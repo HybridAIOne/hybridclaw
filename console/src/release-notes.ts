@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.47.0',
+  version: '0.48.0',
   highlights: [
-    'Choose a model pair for each Hy flavour',
-    'Load skills from enabled plugins',
-    'Enable Gmail sending from the console',
-    'Review agent email before sending',
+    'Open interactive MCP Apps in web chat',
+    'Backtest ETF portfolios against a benchmark',
+    'Look up public data by region',
+    'See one notice per failed routine',
   ],
 } as const;
 

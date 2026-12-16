@@ -3,8 +3,8 @@
  * Overlap needs both live and requested config trust, including after a failed
  * replacement. Unlike approval-policy, this manager does not grant approvals
  * or infer concurrency from tool names. Calls to the HybridAI server carry the
- * boost handshake; an offer comes back as `boostOffer`, and the caller, not
- * this manager, decides when to send the user's answer.
+ * boost handshake. Only a trusted read can be replayed after reconnecting.
+ * An answer to a boost offer is always sent at most once.
  */
 
 import { createHash } from 'node:crypto';
@@ -54,7 +54,8 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { emitRuntimeEvent } from '../extensions.js';
 import type { ToolDefinition, ToolRunResult } from '../types.js';
-import { classifyMcpTool, isResendSafe } from './tool-classifier.js';
+import { configsEqual } from './config-watcher.js';
+import { classifyMcpTool } from './tool-classifier.js';
 import { isParallelSafeMcpTool } from './tool-concurrency.js';
 import {
   BOOST_META,
@@ -389,6 +390,15 @@ export class McpClientManager {
     );
   }
 
+  private canReplayRead(name: string): boolean {
+    const tool = this.getToolBehavior(name);
+    return (
+      tool?.parallelSafe === true &&
+      tool.annotations?.readOnlyHint === true &&
+      tool.annotations.idempotentHint !== false
+    );
+  }
+
   /**
    * `boost` is the user's answer to an offer this call returned before; only
    * the approval flow passes it, never tool arguments.
@@ -405,7 +415,7 @@ export class McpClientManager {
       entry.toolName,
       namespacedName,
       args,
-      isResendSafe(entry.annotations) ? 'resend' : 'reconnect',
+      !boost && this.canReplayRead(namespacedName) ? 'resend' : 'reconnect',
       boost,
     );
   }
@@ -707,6 +717,7 @@ export class McpClientManager {
     if (!handle) {
       throw new Error(`MCP server ${serverName} is not connected`);
     }
+    const originalConfig = handle.config;
     const isHybridAI = serverName === HYBRIDAI_MCP_SERVER_NAME;
     // The configured broker gets the session on every call: it audits tool
     // use per session, not only the calls it gates.
@@ -808,6 +819,15 @@ export class McpClientManager {
       // Reconnect either way: a failed server has no tools until it does.
       await this.rebuildClient(serverName, handle);
       if (retry === 'reconnect') throw error;
+      // Discovery or a concurrent config replacement can rebind the same name.
+      const current = this.toolIndex.get(namespacedName);
+      if (
+        current?.serverName !== serverName ||
+        current.toolName !== toolName ||
+        !configsEqual(this.clients.get(serverName)?.config, originalConfig) ||
+        !this.canReplayRead(namespacedName)
+      )
+        throw error;
       return this.callToolOnServer(
         serverName,
         toolName,

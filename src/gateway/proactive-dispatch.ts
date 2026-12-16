@@ -22,6 +22,7 @@ import {
 import { resolveDefaultAgentId } from '../config/runtime-config.js';
 import { logger } from '../logger.js';
 import { enqueueProactiveMessage } from '../memory/db.js';
+import { isGatewayReadOnly } from '../security/dispatch-mode.js';
 import type { ArtifactMetadata } from '../types/execution.js';
 import {
   isLocalProactivePullChannelId,
@@ -41,6 +42,8 @@ async function dispatchProactiveMessage(
   artifacts: ArtifactMetadata[] | undefined,
   applyPolicy: boolean,
 ): Promise<ProactiveDeliveryOutcome> {
+  if (isGatewayReadOnly())
+    return { status: 'failed', reason: 'Gateway is read-only.' };
   channelId = channelId.trim();
   const isLocal =
     isLocalProactivePullChannelId(channelId) || isWebProactiveTarget(channelId);

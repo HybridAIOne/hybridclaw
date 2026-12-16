@@ -101,6 +101,10 @@ Implementation: [shared catalog](./packages/shared/src/safety-rules.ts),
 [worker enforcement](./container/src/safety-rules.ts), and
 [admin controls](./src/gateway/safety-rules-admin.ts)
 
+The local operator can [stop new write dispatches](docs/content/developer-guide/runtime.md#emergency-read-only-mode)
+with `hybridclaw gateway read-only on`. Approval cannot lift the stop.
+Already dispatched work can still complete.
+
 ### 2.1) Trusted-Coworker Approvals
 
 Tool actions are risk-tiered at runtime:

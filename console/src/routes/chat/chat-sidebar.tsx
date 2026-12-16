@@ -2,7 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useEffect } from 'react';
 import type { ChatRecentSession } from '../../api/chat-types';
 import { useAuth } from '../../auth';
-import { Lightbulb, Trash } from '../../components/icons';
+import { Icon, Lightbulb, Trash } from '../../components/icons';
 import {
   SidebarBrand,
   SidebarMeta,
@@ -72,8 +72,12 @@ export function ChatSidebarPanel(props: ChatSidebarProps) {
           className={css.newChatButton}
           onClick={props.onNewChat}
         >
-          <span aria-hidden="true">+</span>
-          <span>New Conversation</span>
+          <span className={css.navLinkIcon}>
+            <Icon strokeLinecap="round">
+              <path d="M5 12h14M12 5v14" />
+            </Icon>
+          </span>
+          <span>New conversation</span>
         </button>
         <button
           type="button"
@@ -139,7 +143,7 @@ function ChatSessionList(props: ChatSidebarProps & { isSearching: boolean }) {
     <div className={css.chatSidebarContent}>
       <div className={css.sidebarListHeader}>
         <div className={css.sidebarLabel}>
-          {props.isSearching ? 'Search Results' : 'Recent Chats'}
+          {props.isSearching ? 'Search results' : 'Recent chats'}
         </div>
         <div className={css.sidebarScopeToggle}>
           {(['user', 'all'] as const).map((scope) => (
@@ -163,8 +167,8 @@ function ChatSessionList(props: ChatSidebarProps & { isSearching: boolean }) {
       ) : props.sessions.length === 0 ? (
         <div className={css.sidebarStatus}>
           {props.isSearching
-            ? 'No matching conversations.'
-            : 'No recent chats yet.'}
+            ? 'No matching conversations'
+            : 'No recent chats yet'}
         </div>
       ) : (
         <ul className={css.sessionList} aria-live="polite">

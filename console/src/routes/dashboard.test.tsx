@@ -141,6 +141,15 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('Backend health')).toBeNull();
   });
 
+  it('omits sorting controls when there are no recent sessions', async () => {
+    fetchOverviewMock.mockResolvedValue(makeOverview());
+    renderDashboardPage();
+
+    await screen.findByRole('heading', { name: 'Recent sessions' });
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('columnheader')).toBeNull();
+  });
+
   it('keeps zero daily usage and per-day chart labels visible', async () => {
     const overview = makeOverview();
     overview.usage.monthly = {

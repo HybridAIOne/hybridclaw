@@ -96,9 +96,7 @@ export function UsageRollup(props: UsageRollupProps) {
   const hasDaily = daily.callCount > 0 || daily.totalTokens > 0;
 
   if (!hasMonthly && !hasDaily) {
-    return (
-      <p className={css.empty}>No usage has been recorded yet this month.</p>
-    );
+    return <p className={css.empty}>No usage recorded this month</p>;
   }
 
   const month = splitSummary(monthly);
@@ -334,7 +332,9 @@ function UsageChart(props: {
     ? (active.index / (columns.length - 1)) * 100
     : 0;
   const tooltipStyle = active
-    ? { left: `calc(3.4em + (100% - 3.4em) * ${tooltipLeftPct / 100})` }
+    ? {
+        left: `calc(var(--axis-space) + (100% - var(--axis-space)) * ${tooltipLeftPct / 100})`,
+      }
     : undefined;
   const tooltipAlign =
     tooltipLeftPct > 78 ? 'end' : tooltipLeftPct < 22 ? 'start' : 'center';
@@ -442,11 +442,11 @@ function UsageChart(props: {
       <div className={css.axis} aria-hidden="true">
         <span>{columns.length - 1}d ago</span>
         {peak && peak.parts.total > 0 ? (
-          <span className={css.axisPeak}>
-            peak {formatCompactNumber(peak.parts.total)} on {peak.label}
+          <span>
+            Peak {formatCompactNumber(peak.parts.total)} on {peak.label}
           </span>
         ) : null}
-        <span>today</span>
+        <span>Today</span>
       </div>
     </div>
   );

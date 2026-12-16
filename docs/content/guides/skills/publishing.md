@@ -60,10 +60,10 @@ needs a connected HybridAI account.
 > Include subject, composition, style, color, aspect ratio, and any exact text
 > that must appear in the image.
 >
-> To edit an attachment from this or an earlier turn, pass its file in the
-> tool's image argument. Use a `<file-base64:path>` reference in the hosted
-> tool's `image_base64` field, or a media path in the local tool's `image`
-> field.
+> To edit a hosted result, reuse its URL directly in `image_url` when the
+> tool offers that field. For attachments, use `<file-base64:path>` in
+> the hosted tool's `image_base64` field or a media path in the local
+> tool's `image` field.
 
 > 🎯 **Try it yourself**
 >

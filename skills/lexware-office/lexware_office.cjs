@@ -3,6 +3,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const validateInvoice = require('./invoice.cjs');
 
 const API_BASE = 'https://api.lexware.io';
 const DEFAULT_TIMEOUT_MS = 30000;
@@ -454,7 +455,7 @@ function buildWriteRequest(operation, args) {
     return buildHttpRequest({
       url: appendQuery(`${API_BASE}/v1/invoices`, { finalize }),
       method: 'POST',
-      json: requireJsonPayload(args),
+      json: validateInvoice(requireJsonPayload(args), die, validateUuid),
     });
   }
   if (operation === 'create-quotation') {

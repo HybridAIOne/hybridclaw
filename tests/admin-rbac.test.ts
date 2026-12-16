@@ -10,7 +10,20 @@ import {
   isAdminActionClaimed,
   readAgentScopeClaim,
   resolveAdminRbacAction,
+  runtimeRouteAllowsReadOnly,
 } from '../src/security/admin-rbac.js';
+
+test.each([
+  ['/api/message/action', false],
+  ['/api/secret/inject', false],
+  ['/api/scheduler/task', false],
+  ['/api/plugin/tool', false],
+  ['/api/http/request', true],
+  ['/api/cost-estimate', true],
+] as const)('read-only mode gates agent callbacks to %s', (route, allowed) => {
+  expect(resolveAdminRbacAction(route, 'POST')).toBe('agent.runtime');
+  expect(runtimeRouteAllowsReadOnly(route)).toBe(allowed);
+});
 
 describe('admin RBAC role bundles', () => {
   test('keeps every role action inside the admin action catalog', () => {

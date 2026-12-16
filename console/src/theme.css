@@ -16,17 +16,17 @@
   --popover: #ffffff;
   --popover-foreground: #1f2937;
   --muted: #f8fafc;
-  --muted-foreground: #64748b;
+  --muted-foreground: #58687c;
   --border: #e5e7eb;
   --border-strong: #d1d5db;
   --input: #e5e7eb;
-  --ring: #4a6cf7;
-  --primary: #4a6cf7;
+  --ring: var(--primary);
+  --primary: #3659d4;
   --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
+  --secondary: #f4f6f9;
   --secondary-foreground: #1f2937;
   --accent: #eef2ff;
-  --accent-foreground: #4a6cf7;
+  --accent-foreground: var(--primary);
   --destructive: #b42318;
   --destructive-foreground: #ffffff;
   --success: #0f766e;
@@ -34,7 +34,7 @@
   --success-soft: #ecfdf5;
   --danger: #b42318;
   --danger-soft: #fef3f2;
-  --sidebar: #f1f5f9;
+  --sidebar: var(--secondary);
   --sidebar-foreground: #1f2937;
   --sidebar-border: #e5e7eb;
   --terminal: #0f172a;
@@ -88,8 +88,6 @@
   --panel-surface: none;
   --panel-border-subtle: transparent;
   --nav-hover: var(--panel-bg);
-  --nav-active: var(--panel-bg);
-  --nav-active-border: var(--line);
   --chip-surface: var(--panel-bg);
   --chrome-surface: var(--panel-muted);
   --page-bg: var(--background);
@@ -113,21 +111,21 @@ html[data-theme="light"] {
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --background: #0b1220;
+  --background: #10141c;
   --foreground: #e5edf7;
-  --card: #111827;
+  --card: #171d27;
   --card-foreground: #e5edf7;
-  --popover: #111827;
+  --popover: var(--card);
   --popover-foreground: #e5edf7;
-  --muted: #0f172a;
+  --muted: #151b25;
   --muted-foreground: #93a4b8;
-  --border: #1f2937;
-  --border-strong: #263347;
-  --input: #1f2937;
+  --border: #29303c;
+  --border-strong: #394353;
+  --input: var(--border);
   --ring: #7da2ff;
   --primary: #7da2ff;
-  --primary-foreground: #0b1220;
-  --secondary: #0f172a;
+  --primary-foreground: var(--background);
+  --secondary: var(--muted);
   --secondary-foreground: #e5edf7;
   --accent: #162240;
   --accent-foreground: #a3c1ff;
@@ -138,15 +136,15 @@ html[data-theme="dark"] {
   --success-soft: rgba(126, 227, 165, 0.16);
   --danger: #ff7b72;
   --danger-soft: #301614;
-  --sidebar: #0b1220;
+  --sidebar: var(--background);
   --sidebar-foreground: #c7d2e3;
-  --sidebar-border: #1f2937;
+  --sidebar-border: var(--border);
   --terminal: #0f172a;
   --terminal-foreground: #e2e8f0;
   --terminal-overlay-start: rgba(11, 18, 32, 0.76);
   --terminal-overlay-end: rgba(11, 18, 32, 0.92);
   /* Darker than light mode so code blocks stay distinct from the near-black
-     (#111827) message bubble in dark mode. */
+     (#171d27) message bubble in dark mode. */
   --code-bg: #0a0e1a;
   --editor: #0f172a;
   --editor-border: #263347;
@@ -183,8 +181,6 @@ html[data-theme="dark"] {
   --panel-surface: none;
   --panel-border-subtle: transparent;
   --nav-hover: var(--panel-bg);
-  --nav-active: var(--panel-bg);
-  --nav-active-border: color-mix(in srgb, var(--primary) 32%, var(--border));
   --chip-surface: var(--panel-bg);
   --chrome-surface: var(--panel-muted);
   --page-bg: var(--background);
@@ -196,8 +192,8 @@ html[data-theme="dark"] {
   --text: var(--foreground);
   --accent-soft: var(--accent);
   --sidebar-fg: var(--sidebar-foreground);
-  --chart-input: #3987e5;
-  --chart-input-cached: #86b6ef;
-  --chart-cache-write: #184f95;
-  --chart-output: #199e70;
+  --chart-input: #78a7ff;
+  --chart-input-cached: #8192ac;
+  --chart-cache-write: #4068b0;
+  --chart-output: #39b899;
 }

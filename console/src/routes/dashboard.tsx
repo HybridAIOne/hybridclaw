@@ -2,18 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchOverview, fetchStatistics } from '../api/client';
 import { useAuth } from '../auth';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/card';
-import {
-  MetricCard,
-  PageHeader,
-  SortableHeader,
-  useSortableRows,
-} from '../components/ui';
+import { MetricCard, SortableHeader, useSortableRows } from '../components/ui';
 import { UsageRollup } from '../components/usage-rollup';
 import { useLiveConnectionToasts } from '../hooks/use-live-connection-toasts';
 import { useLiveEvents } from '../hooks/use-live-events';
 import { getErrorMessage } from '../lib/error-message';
-import { formatRelativeTime, formatUptime } from '../lib/format';
+import { formatRelativeTime, formatUptime, pluralize } from '../lib/format';
 import { compareDateTime, compareNumber, compareText } from '../lib/sort';
+import css from './dashboard.module.css';
 
 type RecentSession = Awaited<
   ReturnType<typeof fetchOverview>
@@ -118,35 +114,33 @@ export function DashboardPage() {
   const schedulerJobs = status.scheduler?.jobs.length || 0;
 
   return (
-    <div className="page-stack">
-      <PageHeader />
-
-      <div className="metric-grid">
+    <div className={css.dashboard}>
+      <div className={css.metrics}>
         <MetricCard
           label="Gateway sessions"
           value={String(status.sessions)}
-          detail={`${overview.recentSessions.length} recent sessions surfaced`}
+          detail={pluralize(recentSessions.length, 'recent session')}
         />
         <MetricCard
           label="Active sandboxes"
           value={String(status.activeContainers)}
-          detail={status.sandbox?.mode || 'container'}
+          detail={`${status.sandbox?.mode || 'container'} mode`}
         />
         <MetricCard
           label="Uptime"
           value={formatUptime(status.uptime)}
-          detail={`version ${status.version}`}
+          detail={`Gateway v${status.version}`}
         />
         <MetricCard
           label="Scheduler"
           value={String(schedulerJobs)}
-          detail="registered jobs"
+          detail={schedulerJobs === 1 ? 'registered job' : 'registered jobs'}
         />
       </div>
 
-      <Card variant="muted">
+      <Card>
         <CardHeader>
-          <CardTitle>Usage rollup</CardTitle>
+          <CardTitle>Token usage</CardTitle>
         </CardHeader>
         <CardContent>
           <UsageRollup
@@ -162,58 +156,62 @@ export function DashboardPage() {
           <CardTitle>Recent sessions</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="table-shell">
-            <table>
-              <thead>
-                <tr>
-                  <SortableHeader
-                    label="Session"
-                    sortKey="session"
-                    sortState={sortState}
-                    onToggle={toggleSort}
-                  />
-                  <SortableHeader
-                    label="Model"
-                    sortKey="model"
-                    sortState={sortState}
-                    onToggle={toggleSort}
-                  />
-                  <SortableHeader
-                    label="Messages"
-                    sortKey="messages"
-                    sortState={sortState}
-                    onToggle={toggleSort}
-                  />
-                  <SortableHeader
-                    label="Tasks"
-                    sortKey="tasks"
-                    sortState={sortState}
-                    onToggle={toggleSort}
-                  />
-                  <SortableHeader
-                    label="Last active"
-                    sortKey="lastActive"
-                    sortState={sortState}
-                    onToggle={toggleSort}
-                  />
-                </tr>
-              </thead>
-              <tbody>
-                {recentSessions.map((session) => (
-                  <tr key={session.id}>
-                    <td>
-                      <strong>{session.id}</strong>
-                      <small>{session.channelId}</small>
-                    </td>
-                    <td>{session.effectiveModel}</td>
-                    <td>{session.messageCount}</td>
-                    <td>{session.taskCount}</td>
-                    <td>{formatRelativeTime(session.lastActive)}</td>
+          {recentSessions.length === 0 ? (
+            <p className="supporting-text">No recent sessions</p>
+          ) : (
+            <div className="table-shell">
+              <table className={css.sessions}>
+                <thead>
+                  <tr>
+                    <SortableHeader
+                      label="Session"
+                      sortKey="session"
+                      sortState={sortState}
+                      onToggle={toggleSort}
+                    />
+                    <SortableHeader
+                      label="Model"
+                      sortKey="model"
+                      sortState={sortState}
+                      onToggle={toggleSort}
+                    />
+                    <SortableHeader
+                      label="Messages"
+                      sortKey="messages"
+                      sortState={sortState}
+                      onToggle={toggleSort}
+                    />
+                    <SortableHeader
+                      label="Tasks"
+                      sortKey="tasks"
+                      sortState={sortState}
+                      onToggle={toggleSort}
+                    />
+                    <SortableHeader
+                      label="Last active"
+                      sortKey="lastActive"
+                      sortState={sortState}
+                      onToggle={toggleSort}
+                    />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {recentSessions.map((session) => (
+                    <tr key={session.id}>
+                      <td>
+                        <strong>{session.id}</strong>
+                        <small>{session.channelId}</small>
+                      </td>
+                      <td>{session.effectiveModel}</td>
+                      <td>{session.messageCount}</td>
+                      <td>{session.taskCount}</td>
+                      <td>{formatRelativeTime(session.lastActive)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
