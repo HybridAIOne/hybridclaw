@@ -1,0 +1,12 @@
+{
+  "revision": "68657b9efe4883ca2b9c6aabea37ddd7ab3b9cf0",
+  "caseName": "download reports the missing tenant, then ships the org app once configured",
+  "status": "passed",
+  "manifest": {
+    "appId": "00000000-0000-4000-8000-000000000001",
+    "validDomains": [
+      "console.example.com"
+    ],
+    "hubUrl": "https://console.example.com/teams/hub?host=teams"
+  }
+}
