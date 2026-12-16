@@ -66,6 +66,33 @@ Notes:
   opt-in WhatsApp plugin. Contribute to that GPL-licensed package in
   [`HybridAIOne/hybridclaw-whatsapp`](https://github.com/HybridAIOne/hybridclaw-whatsapp).
 
+### Verify the Teams app download
+
+From a fresh checkout with the Node.js and npm versions above, run these
+commands at the repository root.
+
+```bash
+npm ci --ignore-scripts
+npm rebuild better-sqlite3 --ignore-scripts=false
+npm --prefix container ci --ignore-scripts
+npm --prefix container/tools ci --ignore-scripts --omit=dev
+npx playwright install --only-shell chromium
+npm run verify:teams-app
+```
+
+On Linux, add `--with-deps` to the Playwright install command if browser
+libraries are missing. The verifier builds the console and gateway, then
+launches Chromium against an isolated loopback gateway. It tries the download
+without a tenant, saves a synthetic tenant in Channels and checks the downloaded
+ZIP's app IDs, domain and hub URL. No Teams account or running gateway is needed.
+
+Each run clears the previous evidence in `output/playwright/teams-app/`.
+Success requires the named case to pass and both `missing-tenant.png` and
+`ready.png` to be present. `result.json` records the Git revision, passing case
+and checked manifest values. CI runs `npm run verify:teams-app -- --all-console`
+against its existing build to cover the full console suite once and uploads
+these three files as the `teams-app` artifact.
+
 ## Everyday Commands
 
 ```bash
@@ -84,9 +111,8 @@ npm run test:integration
 npm run test:e2e
 npm run test:live
 
-# Admin console in Chromium against a local gateway (needs `npm run build`)
-npx playwright install chromium
-HYBRIDCLAW_RUN_CONSOLE_E2E=1 npx vitest run --project e2e tests/console-admin.e2e.test.ts
+# Full console suite after building and installing Chromium (see Teams setup above)
+npm run verify:teams-app -- --all-console
 
 # Runtime and packaging
 npm run build

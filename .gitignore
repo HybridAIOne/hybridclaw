@@ -14,6 +14,7 @@ desktop/build/runtime-deps/
 container/dist/
 coverage/
 .vitest-reports/
+/output/playwright/teams-app/
 
 # Runtime data
 data/

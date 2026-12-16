@@ -240,9 +240,14 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Console e2e (browser against a local gateway)
-        env:
-          HYBRIDCLAW_RUN_CONSOLE_E2E: '1'
-        run: npx vitest run --project e2e tests/console-admin.e2e.test.ts
+        run: npm run verify:teams-app -- --all-console
+
+      - name: Upload Teams app evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: teams-app
+          path: output/playwright/teams-app/
+          if-no-files-found: error
 
       - name: Browser provider plugins e2e (real gateways, local pool and API fakes)
         env:
