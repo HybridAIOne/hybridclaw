@@ -737,9 +737,7 @@ test('buildSystemPromptFromHooks trims channel and browser guidance for the mobi
     },
   });
   expect(mobile).not.toContain('Browser notifications');
-  expect(mobile).toContain(
-    'Native `cron` task output is saved in the originating chat',
-  );
+  expect(mobile).toMatch(/`cron`.*main chat.*originating chat/);
   expect(mobile).toContain('## Client');
   expect(mobile).toContain('share only absolute https URLs');
   expect(mobile).toContain('call `hybridai__list_connectors`');

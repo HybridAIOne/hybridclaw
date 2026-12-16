@@ -6,6 +6,7 @@
  */
 
 import { ACTION_PREREQUISITE_LINES } from '@hybridclaw/shared/action-prerequisites';
+import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
 import { stripProviderPrefix } from '@hybridclaw/shared/provider-wire/model-names';
 import { compileToolPatterns } from '@hybridclaw/shared/tool-patterns';
 import type { ChannelInfo, ChannelKind } from '../channels/channel.js';
@@ -79,7 +80,10 @@ import type {
   PromptPartName,
   WorkspacePromptPartName,
 } from './prompt-parts.js';
-import { buildRoutinePrompt } from './routine-prompt.js';
+import {
+  buildRoutinePrompt,
+  PERSONAL_FOLLOW_UP_LINES,
+} from './routine-prompt.js';
 import { RUNTIME_SAFETY_LINES } from './safety-guidance.js';
 import { SILENT_REPLY_TOKEN } from './silent-reply.js';
 import { TOOL_RECOVERY_LINES } from './tool-recovery.js';
@@ -673,11 +677,19 @@ function buildProactivityHook(context: PromptHookContext): string {
   const runtime = getRuntimeConfig();
   const activeHours = runtime.proactive.activeHours;
   const delegation = runtime.proactive.delegation;
+  const personal =
+    isMobileClient(context) &&
+    context.purpose !== 'memory-flush' &&
+    !isAppDataChat(context.runtimeInfo?.sessionContext?.sessionKey ?? '') &&
+    ['cron', 'track', 'session_search'].every((name) =>
+      isToolOffered(context, name),
+    );
 
   const lines = [
     '## Proactive Behavior',
     'Act proactively when it improves outcomes, but stay aligned with user intent and safety constraints.',
     PROACTIVE_PREFERENCES_GUIDANCE,
+    ...(personal ? PERSONAL_FOLLOW_UP_LINES : []),
     'Capture durable memory proactively using the `memory` tool when you learn stable preferences, constraints, recurring workflows, or decisions.',
     'When relevant historical context is likely missing, proactively run `session_search` before asking the user to repeat information.',
     '',
