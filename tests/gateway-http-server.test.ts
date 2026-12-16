@@ -8,6 +8,12 @@ import { Readable } from 'node:stream';
 import { describe, expect, test, vi } from 'vitest';
 import * as yauzl from 'yauzl';
 import type { RuntimeConfig } from '../src/config/runtime-config.ts';
+import {
+  createHttpDriver,
+  DEFAULT_TEST_GATEWAY_API_TOKEN,
+  makeRequest,
+  type TestResponse,
+} from './helpers/gateway-http.ts';
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
 const routingEvaluatorMock = vi.hoisted(() => vi.fn());
@@ -20,7 +26,6 @@ const OPENAI_SESSION_ID_RE =
 const OPENAI_EXECUTION_SESSION_ID_RE =
   /^agent:[^:]+:channel:openai:chat:dm:peer:(?:[a-f0-9]{16}|exec-[a-f0-9]{24})$/;
 const OPENAI_COMPLETION_ID_RE = /^chatcmpl_[a-f0-9]{32}$/;
-const DEFAULT_TEST_GATEWAY_API_TOKEN = 'gateway-token';
 
 const ORIGINAL_HOME = process.env.HOME;
 const ORIGINAL_HYBRIDCLAW_AUTH_SECRET = process.env.HYBRIDCLAW_AUTH_SECRET;
@@ -423,41 +428,6 @@ function writeAllowAllSecretPolicy(homeDir: string): void {
   );
 }
 
-function makeRequest(params: {
-  method?: string;
-  url: string;
-  body?: unknown;
-  headers?: Record<string, string>;
-  remoteAddress?: string;
-  noAuth?: boolean;
-}) {
-  const chunks =
-    params.body === undefined
-      ? []
-      : [
-          Buffer.from(
-            Buffer.isBuffer(params.body)
-              ? params.body
-              : typeof params.body === 'string'
-                ? params.body
-                : JSON.stringify(params.body),
-          ),
-        ];
-  return Object.assign(Readable.from(chunks), {
-    method: params.method || 'GET',
-    url: params.url,
-    headers: {
-      ...(params.noAuth
-        ? {}
-        : { authorization: `Bearer ${DEFAULT_TEST_GATEWAY_API_TOKEN}` }),
-      ...(params.headers || {}),
-    },
-    socket: {
-      remoteAddress: params.remoteAddress || '127.0.0.1',
-    },
-  });
-}
-
 function listUploadedMediaFiles(dataDir: string): string[] {
   const cacheDir = path.join(dataDir, 'uploaded-media-cache');
   if (!fs.existsSync(cacheDir)) return [];
@@ -496,66 +466,6 @@ function makeSessionCookie(
     },
     hostedSessionSigningKey(secret),
   )}`;
-}
-
-function makeResponse() {
-  const headers: Record<string, string | string[]> = {};
-  const resolveHeaderKey = (name: string): string => {
-    const existing = Object.keys(headers).find(
-      (key) => key.toLowerCase() === name.toLowerCase(),
-    );
-    return existing || name;
-  };
-  const response = {
-    writableEnded: false,
-    headersSent: false,
-    destroyed: false,
-    statusCode: 0,
-    headers,
-    body: '',
-    chunks: [] as Buffer[],
-    setHeader(name: string, value: string | string[]) {
-      headers[resolveHeaderKey(name)] = value;
-    },
-    getHeader(name: string) {
-      return headers[resolveHeaderKey(name)];
-    },
-    on: vi.fn(),
-    once: vi.fn(),
-    off: vi.fn(),
-    writeHead(statusCode: number, headers: Record<string, string | string[]>) {
-      response.statusCode = statusCode;
-      Object.assign(response.headers, headers);
-      response.headersSent = true;
-    },
-    write(chunk: unknown) {
-      response.headersSent = true;
-      response.chunks.push(
-        Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)),
-      );
-      response.body += Buffer.isBuffer(chunk)
-        ? chunk.toString('utf8')
-        : String(chunk);
-      return true;
-    },
-    end(chunk?: unknown) {
-      if (chunk != null) {
-        response.chunks.push(
-          Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)),
-        );
-        response.body += Buffer.isBuffer(chunk)
-          ? chunk.toString('utf8')
-          : String(chunk);
-      }
-      response.writableEnded = true;
-      response.headersSent = true;
-    },
-    destroy() {
-      response.destroyed = true;
-      response.writableEnded = true;
-    },
-  };
-  return response;
 }
 
 function readZipEntryBuffer(
@@ -598,7 +508,7 @@ async function readZipEntry(buffer: Buffer, entryName: string): Promise<string> 
   return (await readZipEntryBuffer(buffer, entryName)).toString('utf8');
 }
 
-function getSetCookieHeader(res: ReturnType<typeof makeResponse>): string {
+function getSetCookieHeader(res: TestResponse): string {
   const value = res.getHeader('Set-Cookie');
   if (Array.isArray(value)) return value.join('; ');
   return String(value || '');
@@ -620,9 +530,7 @@ function issueLocalWebSessionCookie(
     headers: { host: 'localhost:9090' },
     noAuth: true,
   });
-  const res = makeResponse();
-
-  state.handler(req as never, res as never);
+  const res = state.handler(req);
 
   return getCookiePair(getSetCookieHeader(res), 'hybridclaw_local_session');
 }
@@ -633,8 +541,8 @@ async function settle(): Promise<void> {
 }
 
 async function waitForResponse(
-  response: ReturnType<typeof makeResponse>,
-  predicate: (response: ReturnType<typeof makeResponse>) => boolean,
+  response: TestResponse,
+  predicate: (response: TestResponse) => boolean,
 ): Promise<void> {
   const deadline = Date.now() + 2_000;
   while (Date.now() < deadline) {
@@ -3038,7 +2946,7 @@ async function importFreshHealth(options?: {
     closeLocalModels,
     getLocalContextSettings,
     saveLocalContextSettings,
-    handler,
+    handler: createHttpDriver(handler),
     httpServer,
     listenArgs,
     getGatewayStatus,
@@ -3254,10 +3162,10 @@ async function createAndRedeemMobileChatQr(params: {
   baseUrl?: string;
   continueNoAuth?: boolean;
 }): Promise<{
-  createRes: ReturnType<typeof makeResponse>;
+  createRes: TestResponse;
   payload: { launchUrl: string; expiresAt?: string; qrSvg?: string };
-  continueReq: ReturnType<typeof makeRequest>;
-  continueRes: ReturnType<typeof makeResponse>;
+  continueRequest: Parameters<typeof makeRequest>[0];
+  continueRes: TestResponse;
   sessionCookie: string;
 }> {
   const userId = params.userId || 'web-user-a';
@@ -3273,9 +3181,7 @@ async function createAndRedeemMobileChatQr(params: {
       baseUrl: params.baseUrl || 'https://example.test/chat',
     },
   });
-  const createRes = makeResponse();
-
-  params.state.handler(createReq as never, createRes as never);
+  const createRes = params.state.handler(createReq);
   await waitForResponse(createRes, (next) => next.writableEnded);
 
   const payload = JSON.parse(createRes.body) as {
@@ -3284,19 +3190,17 @@ async function createAndRedeemMobileChatQr(params: {
     qrSvg?: string;
   };
   const continueUrl = new URL(payload.launchUrl);
-  const continueReq = makeRequest({
+  const continueRequest = {
     url: `${continueUrl.pathname}${continueUrl.search}`,
-    ...(params.continueNoAuth ? { noAuth: true } : {}),
-  });
-  const continueRes = makeResponse();
-
-  params.state.handler(continueReq as never, continueRes as never);
+    noAuth: params.continueNoAuth,
+  };
+  const continueRes = params.state.handler(makeRequest(continueRequest));
   await waitForResponse(continueRes, (next) => next.writableEnded);
 
   return {
     createRes,
     payload,
-    continueReq,
+    continueRequest,
     continueRes,
     sessionCookie: getCookiePair(
       getSetCookieHeader(continueRes),
@@ -3309,14 +3213,12 @@ describe('gateway HTTP server', () => {
   test('starts the HTTP server and serves the health endpoint without auth', async () => {
     const state = await importFreshHealth({ webApiToken: 'test-key' });
     const req = makeRequest({ url: '/health', noAuth: true });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
-    await vi.waitFor(() => expect(res.statusCode).toBe(200));
+    const res = state.handler(req);
+    expect(res.statusCode).toBe(200);
 
     expect(state.listenArgs).toEqual({ host: '127.0.0.1', port: 9090 });
     expect(state.getGatewayStatus).not.toHaveBeenCalled();
-    expect(res.headers['Cache-Control']).toBe('no-store');
+    expect(res.getHeader('Cache-Control')).toBe('no-store');
     expect(JSON.parse(res.body)).toEqual({ status: 'ok', webAuthConfigured: true });
   });
 
@@ -3327,11 +3229,9 @@ describe('gateway HTTP server', () => {
       headers: { host: 'localhost:9090' },
       noAuth: true,
     });
-    const res = makeResponse();
+    const res = state.handler(req);
 
-    state.handler(req as never, res as never);
-
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(getSetCookieHeader(res)).toContain('hybridclaw_local_session=');
     expect(getSetCookieHeader(res)).toContain('HttpOnly');
     expect(getSetCookieHeader(res)).toContain('SameSite=Strict');
@@ -3344,9 +3244,7 @@ describe('gateway HTTP server', () => {
       headers: { host: 'localhost:9090' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe('<h1>Admin</h1>');
@@ -3365,23 +3263,21 @@ describe('gateway HTTP server', () => {
         headers: { host: 'localhost:9090' },
         noAuth: true,
       });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
 
       expect(res.statusCode).toBe(200);
       expect(res.body).toBe('<h1>Admin</h1>');
       expect(res.body).not.toContain('web-token');
-      expect(res.headers['X-Content-Type-Options']).toBe('nosniff');
-      expect(res.headers['Referrer-Policy']).toBe('no-referrer');
-      expect(res.headers['X-Frame-Options']).toBe('DENY');
-      expect(res.headers['Content-Security-Policy']).toContain(
+      expect(res.getHeader('X-Content-Type-Options')).toBe('nosniff');
+      expect(res.getHeader('Referrer-Policy')).toBe('no-referrer');
+      expect(res.getHeader('X-Frame-Options')).toBe('DENY');
+      expect(res.getHeader('Content-Security-Policy')).toContain(
         "default-src 'self'",
       );
-      expect(res.headers['Content-Security-Policy']).toContain(
+      expect(res.getHeader('Content-Security-Policy')).toContain(
         "frame-src 'self' blob:",
       );
-      expect(res.headers['Content-Security-Policy']).toContain(
+      expect(res.getHeader('Content-Security-Policy')).toContain(
         "frame-ancestors 'none'",
       );
     }
@@ -3394,9 +3290,7 @@ describe('gateway HTTP server', () => {
       headers: { host: 'localhost:9090' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe('<h1>Admin</h1>');
@@ -3411,9 +3305,7 @@ describe('gateway HTTP server', () => {
       headers: { host: 'example.com' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe('<h1>Admin</h1>');
@@ -3430,9 +3322,7 @@ describe('gateway HTTP server', () => {
       },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toBe('<h1>Admin</h1>');
@@ -3446,11 +3336,9 @@ describe('gateway HTTP server', () => {
       headers: { host: 'example.com' },
       noAuth: true,
     });
-    const res = makeResponse();
+    const res = state.handler(req);
 
-    state.handler(req as never, res as never);
-
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(getSetCookieHeader(res)).toBe('');
   });
 
@@ -3461,11 +3349,9 @@ describe('gateway HTTP server', () => {
       headers: { host: 'localhost:9090', 'x-forwarded-for': '203.0.113.10' },
       noAuth: true,
     });
-    const res = makeResponse();
+    const res = state.handler(req);
 
-    state.handler(req as never, res as never);
-
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(getSetCookieHeader(res)).toBe('');
   });
 
@@ -3476,9 +3362,7 @@ describe('gateway HTTP server', () => {
       headers: { host: 'localhost:9090' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(401);
     expect(res.body).toContain('Configure WEB_API_TOKEN');
@@ -3491,9 +3375,7 @@ describe('gateway HTTP server', () => {
       url: '/api/status',
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -3510,9 +3392,7 @@ describe('gateway HTTP server', () => {
       headers: { cookie, host: 'localhost:9090' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -3533,9 +3413,7 @@ describe('gateway HTTP server', () => {
       },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -3553,9 +3431,7 @@ describe('gateway HTTP server', () => {
       headers: { cookie, host: 'localhost:9090' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -3577,9 +3453,7 @@ describe('gateway HTTP server', () => {
       },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -3592,9 +3466,7 @@ describe('gateway HTTP server', () => {
       url: '/api/status',
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -3622,9 +3494,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -3654,9 +3524,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -3685,9 +3553,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -3718,9 +3584,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -3749,9 +3613,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -3781,9 +3643,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -3798,9 +3658,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -3817,9 +3675,7 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer ', cookie, host: 'localhost:9090' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -3851,16 +3707,15 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const liveRes = makeResponse();
-    state.handler(liveReq as never, liveRes as never);
+    const liveRes = state.handler(liveReq);
     await waitForResponse(liveRes, (next) => next.writableEnded);
 
     expect(liveRes.statusCode).toBe(200);
-    expect(liveRes.headers['Referrer-Policy']).toBe('no-referrer');
-    expect(liveRes.headers['Content-Security-Policy']).toContain(
+    expect(liveRes.getHeader('Referrer-Policy')).toBe('no-referrer');
+    expect(liveRes.getHeader('Content-Security-Policy')).toContain(
       'sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads',
     );
-    expect(liveRes.headers['Content-Security-Policy']).not.toContain(
+    expect(liveRes.getHeader('Content-Security-Policy')).not.toContain(
       'allow-popups-to-escape-sandbox',
     );
     expect(liveRes.body).toContain('data-hybridclaw-live-app-bridge');
@@ -3876,8 +3731,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const staticRes = makeResponse();
-    state.handler(staticReq as never, staticRes as never);
+    const staticRes = state.handler(staticReq);
     await waitForResponse(staticRes, (next) => next.writableEnded);
 
     expect(staticRes.statusCode).toBe(200);
@@ -3898,15 +3752,14 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const knownRes = makeResponse();
-    state.handler(knownReq as never, knownRes as never);
+    const knownRes = state.handler(knownReq);
     await waitForResponse(knownRes, (next) => next.writableEnded);
 
     expect(knownRes.statusCode).toBe(200);
-    expect(knownRes.headers['Content-Security-Policy']).toContain(
+    expect(knownRes.getHeader('Content-Security-Policy')).toContain(
       'frame-ancestors https://embed.example',
     );
-    expect(knownRes.headers['Referrer-Policy']).toBe('no-referrer');
+    expect(knownRes.getHeader('Referrer-Policy')).toBe('no-referrer');
     expect(knownRes.body).toContain('/pub-shell.js');
     expect(knownRes.body).not.toContain('app-1');
 
@@ -3915,12 +3768,11 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const unknownRes = makeResponse();
-    state.handler(unknownReq as never, unknownRes as never);
+    const unknownRes = state.handler(unknownReq);
     await waitForResponse(unknownRes, (next) => next.writableEnded);
 
     expect(unknownRes.statusCode).toBe(200);
-    expect(unknownRes.headers['Content-Security-Policy']).toContain(
+    expect(unknownRes.getHeader('Content-Security-Policy')).toContain(
       "frame-ancestors 'none'",
     );
   });
@@ -3944,15 +3796,14 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Security-Policy']).toContain(
+    expect(res.getHeader('Content-Security-Policy')).toContain(
       "frame-ancestors 'self' https://teams.microsoft.com",
     );
-    expect(res.headers['Content-Security-Policy']).toContain(
+    expect(res.getHeader('Content-Security-Policy')).toContain(
       'https://res.cdn.office.net',
     );
     expect(res.body).toContain('MicrosoftTeams.min.js');
@@ -3966,13 +3817,12 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Cache-Control']).toBe('no-store');
-    expect(res.headers['Content-Security-Policy']).toContain(
+    expect(res.getHeader('Cache-Control')).toBe('no-store');
+    expect(res.getHeader('Content-Security-Policy')).toContain(
       "frame-ancestors 'none'",
     );
     expect(res.body).toContain('hybridclaw.pub.oidc.token.');
@@ -3993,8 +3843,7 @@ describe('gateway HTTP server', () => {
       body: { kind: 'link' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(201);
@@ -4036,8 +3885,7 @@ describe('gateway HTTP server', () => {
       body: { kind: 'teams' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(201);
@@ -4075,8 +3923,7 @@ describe('gateway HTTP server', () => {
       body: { kind: 'link', allowBridge: true },
       remoteAddress: '203.0.113.10',
     });
-    const deniedRes = makeResponse();
-    state.handler(deniedReq as never, deniedRes as never);
+    const deniedRes = state.handler(deniedReq);
     await waitForResponse(deniedRes, (next) => next.writableEnded);
 
     expect(deniedRes.statusCode).toBe(400);
@@ -4092,8 +3939,7 @@ describe('gateway HTTP server', () => {
       },
       remoteAddress: '203.0.113.10',
     });
-    const allowedRes = makeResponse();
-    state.handler(allowedReq as never, allowedRes as never);
+    const allowedRes = state.handler(allowedReq);
     await waitForResponse(allowedRes, (next) => next.writableEnded);
 
     expect(allowedRes.statusCode).toBe(201);
@@ -4125,8 +3971,7 @@ describe('gateway HTTP server', () => {
       body: {},
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -4151,8 +3996,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const viewRes = makeResponse();
-    state.handler(viewReq as never, viewRes as never);
+    const viewRes = state.handler(viewReq);
     await waitForResponse(viewRes, (next) => next.writableEnded);
 
     expect(viewRes.statusCode).toBe(200);
@@ -4179,8 +4023,7 @@ describe('gateway HTTP server', () => {
       body: { password: 'open sesame' },
       remoteAddress: '203.0.113.10',
     });
-    const privateRes = makeResponse();
-    state.handler(privateReq as never, privateRes as never);
+    const privateRes = state.handler(privateReq);
     await waitForResponse(privateRes, (next) => next.writableEnded);
 
     expect(privateRes.statusCode).toBe(403);
@@ -4194,8 +4037,7 @@ describe('gateway HTTP server', () => {
       body: { password: 'wrong' },
       remoteAddress: '203.0.113.10',
     });
-    const wrongRes = makeResponse();
-    state.handler(wrongReq as never, wrongRes as never);
+    const wrongRes = state.handler(wrongReq);
     await waitForResponse(wrongRes, (next) => next.writableEnded);
 
     expect(wrongRes.statusCode).toBe(401);
@@ -4210,8 +4052,7 @@ describe('gateway HTTP server', () => {
       body: { password: 'open sesame' },
       remoteAddress: '203.0.113.10',
     });
-    const rightRes = makeResponse();
-    state.handler(rightReq as never, rightRes as never);
+    const rightRes = state.handler(rightReq);
     await waitForResponse(rightRes, (next) => next.writableEnded);
 
     expect(rightRes.statusCode).toBe(200);
@@ -4256,8 +4097,7 @@ describe('gateway HTTP server', () => {
       body: { idToken: 'valid-teams-token' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -4320,8 +4160,7 @@ describe('gateway HTTP server', () => {
       body: {},
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -4374,8 +4213,7 @@ describe('gateway HTTP server', () => {
       body: { idToken: 'valid-teams-token' },
       remoteAddress: '203.0.113.10',
     });
-    const listRes = makeResponse();
-    state.handler(listReq as never, listRes as never);
+    const listRes = state.handler(listReq);
     await waitForResponse(listRes, (next) => next.writableEnded);
 
     expect(listRes.statusCode).toBe(200);
@@ -4391,8 +4229,7 @@ describe('gateway HTTP server', () => {
       body: { idToken: 'valid-teams-token' },
       remoteAddress: '203.0.113.10',
     });
-    const createRes = makeResponse();
-    state.handler(createReq as never, createRes as never);
+    const createRes = state.handler(createReq);
     await waitForResponse(createRes, (next) => next.writableEnded);
 
     expect(createRes.statusCode).toBe(200);
@@ -4428,12 +4265,11 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('application/zip');
+    expect(res.getHeader('Content-Type')).toBe('application/zip');
     const zipBuffer = Buffer.concat(res.chunks);
     const manifest = JSON.parse(
       await readZipEntry(zipBuffer, 'manifest.json'),
@@ -4490,8 +4326,7 @@ describe('gateway HTTP server', () => {
         headers: token ? { authorization: `Bearer ${token}` } : {},
         remoteAddress: '203.0.113.10', body: { userId: 'user-a', agentId: 'sales' },
       });
-      const res = makeResponse();
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
       expect(res.statusCode).toBe(expectedStatus);
     }
@@ -4523,8 +4358,7 @@ describe('gateway HTTP server', () => {
         remoteAddress: '203.0.113.10',
         body: Buffer.from('jpeg-bytes'),
       });
-      const res = makeResponse();
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
       expect(res.statusCode).toBe(expectedStatus);
       if (expectedStatus === 200) {
@@ -4540,9 +4374,8 @@ describe('gateway HTTP server', () => {
           remoteAddress: '203.0.113.10',
           body: { content: '', sessionId: 'phone-a', media: [media] },
         });
-        const chatRes = makeResponse();
-        state.handler(chat as never, chatRes as never);
-        await waitForResponse(chatRes, (next) => next.statusCode !== 0);
+        const chatRes = state.handler(chat);
+        await waitForResponse(chatRes, (next) => next.headersSent);
         expect(chatRes.statusCode).toBe(200);
         expect(state.handleGatewayMessage).toHaveBeenCalledWith(
           expect.objectContaining({ content: 'Attached file: photo.jpg', media: [media] }),
@@ -4567,8 +4400,7 @@ describe('gateway HTTP server', () => {
         headers: token ? { authorization: `Bearer ${token}` } : {},
         remoteAddress: '203.0.113.10',
       });
-      const res = makeResponse();
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
       expect(res.statusCode).toBe(expectedStatus);
       if (expectedStatus === 404) expect(JSON.parse(res.body)).toEqual({ error: 'Message not found.' });
@@ -4598,8 +4430,7 @@ describe('gateway HTTP server', () => {
         remoteAddress: '203.0.113.10',
         body,
       });
-      const res = makeResponse();
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
       return res;
     };
@@ -4628,8 +4459,7 @@ describe('gateway HTTP server', () => {
         headers: { authorization: 'Bearer web-token' },
         body: { userId: 'user-a', agentId: 'missing' },
       });
-      const res = makeResponse();
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
       expect(res.statusCode).toBe(method === 'PUT' ? 400 : 405);
     }
@@ -4654,8 +4484,7 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -4698,8 +4527,7 @@ describe('gateway HTTP server', () => {
       url: '/api/admin/msteams/tab-status',
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -4731,8 +4559,7 @@ describe('gateway HTTP server', () => {
       body: { visibility: 'private' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -4777,8 +4604,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const allowedRes = makeResponse();
-    state.handler(allowedReq as never, allowedRes as never);
+    const allowedRes = state.handler(allowedReq);
     await waitForResponse(allowedRes, (next) => next.writableEnded);
 
     expect(state.verifyApiToken).toHaveBeenCalledWith(apiToken);
@@ -4793,8 +4619,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const deniedRes = makeResponse();
-    state.handler(deniedReq as never, deniedRes as never);
+    const deniedRes = state.handler(deniedReq);
     await waitForResponse(deniedRes, (next) => next.writableEnded);
 
     expect(deniedRes.statusCode).toBe(403);
@@ -4836,9 +4661,7 @@ describe('gateway HTTP server', () => {
       },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.verifyApiToken).toHaveBeenCalledWith(apiToken);
@@ -4882,8 +4705,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -4943,8 +4765,7 @@ describe('gateway HTTP server', () => {
       },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     const expectedSessionId = `agent:main:channel:app:chat:pub:peer:${encodeURIComponent(
@@ -4989,8 +4810,7 @@ describe('gateway HTTP server', () => {
       url: '/api/apps',
       headers: { authorization: `Bearer ${deniedToken}` },
     });
-    const deniedRes = makeResponse();
-    state.handler(deniedReq as never, deniedRes as never);
+    const deniedRes = state.handler(deniedReq);
     await waitForResponse(deniedRes, (next) => next.writableEnded);
 
     expect(deniedRes.statusCode).toBe(403);
@@ -4999,8 +4819,7 @@ describe('gateway HTTP server', () => {
       url: '/api/apps',
       headers: { authorization: `Bearer ${readToken}` },
     });
-    const readRes = makeResponse();
-    state.handler(readReq as never, readRes as never);
+    const readRes = state.handler(readReq);
     await waitForResponse(readRes, (next) => next.writableEnded);
 
     expect(readRes.statusCode).toBe(200);
@@ -5029,9 +4848,7 @@ describe('gateway HTTP server', () => {
       },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(403);
@@ -5061,9 +4878,7 @@ describe('gateway HTTP server', () => {
       },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(400);
@@ -5081,9 +4896,7 @@ describe('gateway HTTP server', () => {
       remoteAddress: '203.0.113.10',
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -5114,9 +4927,7 @@ describe('gateway HTTP server', () => {
         authorization: `Bearer ${apiToken}`,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.getGatewayAdminModels).not.toHaveBeenCalled();
@@ -5153,9 +4964,7 @@ describe('gateway HTTP server', () => {
         authorization: `Bearer ${apiToken}`,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -5177,9 +4986,7 @@ describe('gateway HTTP server', () => {
       models: [{ id: 'gpt-5' }, { id: 'openai-codex/gpt-5-codex' }],
     });
     const req = makeRequest({ url: '/v1/models' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -5247,9 +5054,7 @@ describe('gateway HTTP server', () => {
         ],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.getOrCreateSession).toHaveBeenCalledTimes(1);
@@ -5336,9 +5141,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'Research this deeply.' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     const payload = JSON.parse(res.body);
@@ -5373,14 +5176,12 @@ describe('gateway HTTP server', () => {
     };
     const ids: Record<string, string> = {};
     for (const [name, messages] of Object.entries(conversations)) {
-      const res = makeResponse();
-      state.handler(
+      const res = state.handler(
         makeRequest({
           method: 'POST',
           url: '/v1/chat/completions',
           body: { model: 'gpt-5', user: 'sdk-user', messages },
-        }) as never,
-        res as never,
+        }),
       );
       await waitForResponse(res, (next) => next.writableEnded);
       const call = state.handleGatewayMessage.mock.calls.at(-1)?.[0];
@@ -5405,8 +5206,8 @@ describe('gateway HTTP server', () => {
         }),
     );
 
-    const requests = Array.from({ length: 6 }, (_, index) => ({
-      req: makeRequest({
+    const requests = Array.from({ length: 6 }, (_, index) =>
+      makeRequest({
         method: 'POST',
         url: '/v1/chat/completions',
         body: {
@@ -5415,12 +5216,8 @@ describe('gateway HTTP server', () => {
           messages: [{ role: 'user', content: `Task ${index + 1}` }],
         },
       }),
-      res: makeResponse(),
-    }));
-
-    for (const { req, res } of requests) {
-      state.handler(req as never, res as never);
-    }
+    );
+    const responses = requests.map((req) => state.handler(req));
     await settle();
 
     expect(state.handleGatewayMessage).toHaveBeenCalledTimes(6);
@@ -5450,7 +5247,7 @@ describe('gateway HTTP server', () => {
       });
     }
     await Promise.all(
-      requests.map(({ res }) =>
+      responses.map((res) =>
         waitForResponse(res, (next) => next.writableEnded),
       ),
     );
@@ -5473,9 +5270,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'hello' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.handleGatewayMessage).toHaveBeenCalledWith({
@@ -5533,9 +5328,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'hello' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.getHeader('x-hybridclaw-session-id')).toBe('sess_eval_real_1');
@@ -5561,9 +5354,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'hello' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.handleGatewayMessage).toHaveBeenCalledWith({
@@ -5599,9 +5390,7 @@ describe('gateway HTTP server', () => {
         ],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.handleGatewayMessage).not.toHaveBeenCalled();
@@ -5637,9 +5426,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'hello' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.handleGatewayMessage).toHaveBeenCalledWith({
@@ -5708,13 +5495,11 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'Hello?' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe(
+    expect(res.getHeader('Content-Type')).toBe(
       'text/event-stream; charset=utf-8',
     );
     expect(res.body).toContain('"role":"assistant"');
@@ -5750,9 +5535,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'Research this deeply.' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     const chunks = res.body
@@ -5837,9 +5620,7 @@ describe('gateway HTTP server', () => {
         method: 'GET',
         url: `/v1/chat/completions/${encodeURIComponent(id)}`,
       });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
 
       const payload = JSON.parse(res.body);
@@ -5879,9 +5660,7 @@ describe('gateway HTTP server', () => {
       method: 'GET',
       url: '/v1/chat/completions/chatcmpl_missing',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(404);
@@ -5906,9 +5685,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'hello' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     const payload = JSON.parse(res.body);
@@ -5962,9 +5739,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'hello' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     const payload = JSON.parse(res.body);
@@ -5995,9 +5770,7 @@ describe('gateway HTTP server', () => {
         ],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     const payload = JSON.parse(res.body);
@@ -6020,9 +5793,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: { text: 'hello' } }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     const payload = JSON.parse(res.body);
@@ -6113,9 +5884,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'Find customer 42' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     const payload = JSON.parse(res.body);
@@ -6209,9 +5978,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'Find customer 42' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -6234,9 +6001,7 @@ describe('gateway HTTP server', () => {
         messages: [{ role: 'user', content: 'hello' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     const payload = JSON.parse(res.body);
@@ -6270,9 +6035,7 @@ describe('gateway HTTP server', () => {
         ],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     const payload = JSON.parse(res.body);
@@ -6289,9 +6052,7 @@ describe('gateway HTTP server', () => {
   test('returns full OpenAI-style errors for unknown /v1 routes', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/v1/does-not-exist' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(404);
@@ -6308,12 +6069,10 @@ describe('gateway HTTP server', () => {
   test('serves the about page from the install docs directory', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/about' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
+    expect(res.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
     expect(res.body).toContain('<h1>Docs</h1>');
   });
 
@@ -6324,9 +6083,7 @@ describe('gateway HTTP server', () => {
       url: '/api/imessage/webhook',
       body: { type: 'new-message' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(
       res,
       () => state.handleIMessageWebhook.mock.calls.length > 0,
@@ -6341,9 +6098,7 @@ describe('gateway HTTP server', () => {
       method: 'POST',
       url: '/api/plugin-webhooks/demo-plugin/email-inbound',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(
       res,
       () => state.handleGatewayPluginWebhook.mock.calls.length > 0,
@@ -6363,9 +6118,7 @@ describe('gateway HTTP server', () => {
       method: 'POST',
       url: '/api/plugin-webhooks/demo-plugin/email-inbound',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(
       res,
       () => state.handleGatewayPluginWebhook.mock.calls.length > 0,
@@ -6384,12 +6137,10 @@ describe('gateway HTTP server', () => {
   test('renders docs markdown as a browsable HTML page', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/docs' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
+    expect(res.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
     expect(res.body).toContain(
       '<title>HybridClaw Docs | HybridClaw Docs</title>',
     );
@@ -6417,9 +6168,7 @@ describe('gateway HTTP server', () => {
   test('hides internal docs from navigation and search while preserving direct links', async () => {
     const state = await importFreshHealth();
     const indexReq = makeRequest({ url: '/docs' });
-    const indexRes = makeResponse();
-
-    state.handler(indexReq as never, indexRes as never);
+    const indexRes = state.handler(indexReq);
 
     expect(indexRes.statusCode).toBe(200);
     expect(indexRes.body).not.toContain('<summary>Internal</summary>');
@@ -6427,8 +6176,7 @@ describe('gateway HTTP server', () => {
     expect(indexRes.body).not.toContain('Agent, That Really Works - Roadmap');
 
     const searchReq = makeRequest({ url: '/docs?search=approval' });
-    const searchRes = makeResponse();
-    state.handler(searchReq as never, searchRes as never);
+    const searchRes = state.handler(searchReq);
 
     expect(searchRes.statusCode).toBe(200);
     expect(searchRes.body).not.toContain(
@@ -6436,8 +6184,7 @@ describe('gateway HTTP server', () => {
     );
 
     const directReq = makeRequest({ url: '/docs/internal/roadmap' });
-    const directRes = makeResponse();
-    state.handler(directReq as never, directRes as never);
+    const directRes = state.handler(directReq);
 
     expect(directRes.statusCode).toBe(200);
     expect(directRes.body).toContain('Agent, That Really Works - Roadmap');
@@ -6447,37 +6194,31 @@ describe('gateway HTTP server', () => {
   test('redirects legacy /development docs routes to /docs', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/development/guides' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(308);
-    expect(res.headers.Location).toBe('/docs/guides');
-    expect(res.headers['X-HybridClaw-Docs-Redirect']).toBe('legacy');
+    expect(res.getHeader('Location')).toBe('/docs/guides');
+    expect(res.getHeader('X-HybridClaw-Docs-Redirect')).toBe('legacy');
   });
 
   test('redirects legacy /docs aliases to the canonical docs structure', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/docs/internals' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(308);
-    expect(res.headers.Location).toBe('/docs/developer-guide');
-    expect(res.headers['X-HybridClaw-Docs-Redirect']).toBe('legacy');
+    expect(res.getHeader('Location')).toBe('/docs/developer-guide');
+    expect(res.getHeader('X-HybridClaw-Docs-Redirect')).toBe('legacy');
   });
 
   test('redirects the legacy getting-started channel guide to the canonical channels overview', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/docs/getting-started/channels' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(308);
-    expect(res.headers.Location).toBe('/docs/channels/overview');
-    expect(res.headers['X-HybridClaw-Docs-Redirect']).toBe('legacy');
+    expect(res.getHeader('Location')).toBe('/docs/channels/overview');
+    expect(res.getHeader('X-HybridClaw-Docs-Redirect')).toBe('legacy');
   });
 
   test('renders section index pages from folder-based routes', async () => {
@@ -6489,12 +6230,10 @@ describe('gateway HTTP server', () => {
       ['/docs/guides/', 'Guides', 'Guides', '#tutorials'],
     ] as const) {
       const req = makeRequest({ url: pathname });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
 
       expect(res.statusCode).toBe(200);
-      expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
+      expect(res.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
       expect(res.body).toContain(`<title>${title} | HybridClaw Docs</title>`);
       expect(res.body).toContain(
         `<h1 id="${heading.toLowerCase()}">${heading}`,
@@ -6506,12 +6245,10 @@ describe('gateway HTTP server', () => {
   test('serves raw markdown when requesting a docs .md path', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/docs/extensibility/README.md' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('text/markdown; charset=utf-8');
+    expect(res.getHeader('Content-Type')).toBe('text/markdown; charset=utf-8');
     expect(res.body).toContain('title: Extensibility');
     expect(res.body).toContain('# Extensibility');
     expect(res.body).not.toContain('<!doctype html>');
@@ -6520,12 +6257,10 @@ describe('gateway HTTP server', () => {
   test('renders server-side docs search results for ?search queries', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/docs?search=commands' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
+    expect(res.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
     expect(res.body).toContain(
       '<title>Search: commands | HybridClaw Docs</title>',
     );
@@ -6539,12 +6274,10 @@ describe('gateway HTTP server', () => {
   test('serves docs search results as markdown on .md routes', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/docs/README.md?search=guides' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('text/markdown; charset=utf-8');
+    expect(res.getHeader('Content-Type')).toBe('text/markdown; charset=utf-8');
     expect(res.body).toContain('# Docs Search Results');
     expect(res.body).toContain('Query: `guides`');
     expect(res.body).toContain('[Guides](/docs/guides/README.md)');
@@ -6563,8 +6296,7 @@ describe('gateway HTTP server', () => {
     );
 
     const firstReq = makeRequest({ url: '/docs/guides' });
-    const firstRes = makeResponse();
-    state.handler(firstReq as never, firstRes as never);
+    const firstRes = state.handler(firstReq);
 
     expect(firstRes.statusCode).toBe(200);
     expect(firstRes.body).toContain('Browse the practical docs from here.');
@@ -6587,8 +6319,7 @@ describe('gateway HTTP server', () => {
     );
 
     const secondReq = makeRequest({ url: '/docs/guides' });
-    const secondRes = makeResponse();
-    state.handler(secondReq as never, secondRes as never);
+    const secondRes = state.handler(secondReq);
 
     expect(secondRes.statusCode).toBe(200);
     expect(secondRes.body).toContain('Browse the practical docs from here.');
@@ -6608,9 +6339,7 @@ describe('gateway HTTP server', () => {
 
     const state = await importFreshHealth({ docsDir: installRoot });
     const req = makeRequest({ url: '/docs/guides/secret' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(404);
     expect(res.body).toBe('Not Found');
@@ -6634,9 +6363,7 @@ describe('gateway HTTP server', () => {
 
     const state = await importFreshHealth({ docsDir: installRoot });
     const req = makeRequest({ url: '/docs/guides/heading-order' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
     expect(res.body).not.toContain('Compromised');
@@ -6664,9 +6391,7 @@ describe('gateway HTTP server', () => {
 
     const state = await importFreshHealth({ docsDir: installRoot });
     const req = makeRequest({ url: '/docs/guides/image-schemes' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
     expect(res.body).not.toContain('<img src="javascript:alert(1)"');
@@ -6714,9 +6439,7 @@ describe('gateway HTTP server', () => {
 
     const state = await importFreshHealth({ docsDir: installRoot });
     const req = makeRequest({ url: '/docs/guides/code' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain(expected);
@@ -6748,9 +6471,7 @@ describe('gateway HTTP server', () => {
 
     const state = await importFreshHealth({ docsDir: installRoot });
     const req = makeRequest({ url: '/docs/guides/stored-markup' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
     expect(res.body).not.toContain('<script id="stored-injection">');
@@ -6765,12 +6486,10 @@ describe('gateway HTTP server', () => {
     const installRoot = makeTempDocsDir({ includeMalformedFrontmatter: true });
     const state = await importFreshHealth({ docsDir: installRoot });
     const req = makeRequest({ url: '/docs/reference/broken' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(500);
-    expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
+    expect(res.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
     expect(res.body).toContain('Docs failed to render');
     expect(res.body).toContain('Invalid frontmatter in reference/broken.md');
   });
@@ -6778,9 +6497,7 @@ describe('gateway HTTP server', () => {
   test('keeps heading anchors aligned when deep headings appear before repeated sections', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/docs/guides/heading-order' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain('href="#repeated-section"');
@@ -6792,12 +6509,10 @@ describe('gateway HTTP server', () => {
   test('renders individual docs pages by slug', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/docs/extensibility' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
+    expect(res.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
     expect(res.body).toContain(
       '<title>Extensibility | HybridClaw Docs</title>',
     );
@@ -6810,22 +6525,18 @@ describe('gateway HTTP server', () => {
     const state = await importFreshHealth();
 
     const rootReq = makeRequest({ url: '/' });
-    const rootRes = makeResponse();
-
-    state.handler(rootReq as never, rootRes as never);
+    const rootRes = state.handler(rootReq);
 
     expect(rootRes.statusCode).toBe(302);
-    expect(rootRes.headers.Location).toBe('/chat');
-    expect(rootRes.headers['Cache-Control']).toBe('no-store');
+    expect(rootRes.getHeader('Location')).toBe('/chat');
+    expect(rootRes.getHeader('Cache-Control')).toBe('no-store');
 
     for (const pathname of ['/about', '/about/']) {
       const aboutReq = makeRequest({ url: pathname });
-      const aboutRes = makeResponse();
-
-      state.handler(aboutReq as never, aboutRes as never);
+      const aboutRes = state.handler(aboutReq);
 
       expect(aboutRes.statusCode).toBe(200);
-      expect(aboutRes.headers['Content-Type']).toBe('text/html; charset=utf-8');
+      expect(aboutRes.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
       expect(aboutRes.body).toContain('<h1>Docs</h1>');
     }
   });
@@ -6839,9 +6550,7 @@ describe('gateway HTTP server', () => {
       headers: { host: '172.19.0.11:9090' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.body)).toMatchObject({
@@ -6865,51 +6574,43 @@ describe('gateway HTTP server', () => {
       'x-forwarded-proto': 'https',
     };
 
-    const chatRes = makeResponse();
-    state.handler(
+    const chatRes = state.handler(
       makeRequest({
         url: '/chat',
         headers: externalHeaders,
         noAuth: true,
-      }) as never,
-      chatRes as never,
+      }),
     );
     expect(chatRes.statusCode).toBe(404);
 
-    const webhookRes = makeResponse();
-    state.handler(
+    const webhookRes = state.handler(
       makeRequest({
         method: 'POST',
         url: '/api/msteams/messages',
         headers: externalHeaders,
         noAuth: true,
-      }) as never,
-      webhookRes as never,
+      }),
     );
     expect(webhookRes.statusCode).toBe(404);
     expect(state.handleMSTeamsWebhook).not.toHaveBeenCalled();
 
-    const cardRes = makeResponse();
-    state.handler(
+    const cardRes = state.handler(
       makeRequest({
         url: '/.well-known/agent.json',
         headers: externalHeaders,
         noAuth: true,
-      }) as never,
-      cardRes as never,
+      }),
     );
-    expect(cardRes.statusCode).toBe(200);
+    expect(cardRes).toMatchObject({ statusCode: 200, headersSent: true });
 
-    const adminRes = makeResponse();
-    state.handler(
+    const adminRes = state.handler(
       makeRequest({
         url: '/api/admin/a2a/trust',
         headers: externalHeaders,
-      }) as never,
-      adminRes as never,
+      }),
     );
     await settle();
-    expect(adminRes.statusCode).toBe(200);
+    expect(adminRes).toMatchObject({ statusCode: 200, headersSent: true });
   });
 
   test('A2A local mode keeps loopback web surfaces available', async () => {
@@ -6919,9 +6620,7 @@ describe('gateway HTTP server', () => {
       headers: { host: 'localhost:9090' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).not.toBe(404);
   });
@@ -6936,9 +6635,7 @@ describe('gateway HTTP server', () => {
       },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
     expect(JSON.parse(res.body)).toMatchObject({
@@ -6959,9 +6656,7 @@ describe('gateway HTTP server', () => {
       headers: { host: '172.19.0.11:9090' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(500);
     expect(JSON.parse(res.body)).toEqual({
@@ -6979,12 +6674,10 @@ describe('gateway HTTP server', () => {
 
     for (const pathname of ['/chat', '/agents', '/admin']) {
       const req = makeRequest({ url: pathname });
-      const res = makeResponse();
+      const res = state.handler(req);
 
-      state.handler(req as never, res as never);
-
-      expect(res.statusCode).toBe(200);
-      expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
+      expect(res).toMatchObject({ statusCode: 200, headersSent: true });
+      expect(res.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
     }
   });
 
@@ -6993,12 +6686,10 @@ describe('gateway HTTP server', () => {
 
     for (const pathname of ['/chat', '/agents', '/admin', '/apps']) {
       const req = makeRequest({ url: pathname });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
 
       expect(res.statusCode).toBe(302);
-      expect(res.headers.Location).toBe(
+      expect(res.getHeader('Location')).toBe(
         `https://hybridai.one/hybridclaw/open?next=${encodeURIComponent(pathname)}`,
       );
     }
@@ -7007,12 +6698,10 @@ describe('gateway HTTP server', () => {
   test('keeps the agent query but drops any token when sending a signed-out visitor to HybridAI sign-in', async () => {
     const state = await importFreshHealth({ runningInsideContainer: true });
     const req = makeRequest({ url: '/chat?agent=researcher&token=leak' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(302);
-    expect(res.headers.Location).toBe(
+    expect(res.getHeader('Location')).toBe(
       'https://hybridai.one/hybridclaw/open?next=%2Fchat%3Fagent%3Dresearcher',
     );
   });
@@ -7036,12 +6725,10 @@ describe('gateway HTTP server', () => {
         cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
+    expect(res.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
     expect(res.body).toContain('<h1>Agents</h1>');
   });
 
@@ -7060,34 +6747,28 @@ describe('gateway HTTP server', () => {
     const state = await importFreshHealth({ authSecret });
     const req = makeRequest({ url: '/admin/sessions' });
     req.headers.cookie = `__Host-hybridclaw_session=${sessionToken}`;
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('text/html; charset=utf-8');
-    expect(res.headers['Content-Security-Policy']).toContain("frame-ancestors 'none'");
+    expect(res.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
+    expect(res.getHeader('Content-Security-Policy')).toContain("frame-ancestors 'none'");
     expect(res.body).toContain('<h1>Admin</h1>');
   });
 
   test('serves admin console public icon assets', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/icons/github.svg' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('image/svg+xml');
+    expect(res.getHeader('Content-Type')).toBe('image/svg+xml');
     expect(res.body).toContain('<svg');
   });
 
   test('does not serve traversal-looking admin console icon paths', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/icons/%2e%2e/%2e%2e/config.json' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
 
     expect(res.statusCode).toBe(404);
     expect(res.body).toBe('Not Found');
@@ -7106,20 +6787,18 @@ describe('gateway HTTP server', () => {
     );
     const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
     const req = makeHostedLaunchRequest(launchToken);
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(303);
-    expect(res.headers.Location).toBe('/admin');
-    expect(res.headers['Set-Cookie']).toEqual(
+    expect(res.getHeader('Location')).toBe('/admin');
+    expect(res.getHeader('Set-Cookie')).toEqual(
       expect.stringContaining('__Host-hybridclaw_session='),
     );
-    expect(res.headers['Set-Cookie']).toEqual(
+    expect(res.getHeader('Set-Cookie')).toEqual(
       expect.stringContaining('HttpOnly'),
     );
-    expect(res.headers['Set-Cookie']).toEqual(
+    expect(res.getHeader('Set-Cookie')).toEqual(
       expect.stringContaining('SameSite=Lax'),
     );
   });
@@ -7127,9 +6806,7 @@ describe('gateway HTTP server', () => {
   test('returns 401 from /auth/callback when the launch token is invalid', async () => {
     const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret: 'health-secret' });
     const req = makeHostedLaunchRequest('bad-token');
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -7139,9 +6816,7 @@ describe('gateway HTTP server', () => {
   test('returns 401 from /auth/callback when the launch form is missing a grant', async () => {
     const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret: 'health-secret' });
     const req = makeHostedLaunchRequest();
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -7163,19 +6838,17 @@ describe('gateway HTTP server', () => {
       webApiToken: 'my-web-token',
     });
     const req = makeHostedLaunchRequest(launchToken);
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(303);
-    expect(res.headers.Location).toBe('/admin');
+    expect(res.getHeader('Location')).toBe('/admin');
     expect(res.body).not.toContain('my-web-token');
     expect(res.body).not.toContain('hybridclaw_token');
-    expect(res.headers['Set-Cookie']).toEqual(
+    expect(res.getHeader('Set-Cookie')).toEqual(
       expect.stringContaining('__Host-hybridclaw_session='),
     );
-    expect(res.headers['Set-Cookie']).toEqual(
+    expect(res.getHeader('Set-Cookie')).toEqual(
       expect.stringContaining('HttpOnly'),
     );
   });
@@ -7195,15 +6868,13 @@ describe('gateway HTTP server', () => {
       webApiToken: 'my-web-token',
     });
     const req = makeHostedLaunchRequest(launchToken);
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(303);
-    expect(res.headers.Location).toBe('/admin');
-    expect(res.headers['Cache-Control']).toBe('no-store');
-    expect(res.headers['Content-Security-Policy']).toBeUndefined();
+    expect(res.getHeader('Location')).toBe('/admin');
+    expect(res.getHeader('Cache-Control')).toBe('no-store');
+    expect(res.getHeader('Content-Security-Policy')).toBeUndefined();
     expect(res.body).toBe('');
   });
 
@@ -7222,13 +6893,11 @@ describe('gateway HTTP server', () => {
       webApiToken: 'token-with-<script>-in-it',
     });
     const req = makeHostedLaunchRequest(launchToken);
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(303);
-    expect(res.headers.Location).toBe('/admin');
+    expect(res.getHeader('Location')).toBe('/admin');
     expect(res.body).not.toContain('token-with-');
     expect(res.body).not.toContain('<script>');
     expect(res.body).toBe('');
@@ -7247,13 +6916,11 @@ describe('gateway HTTP server', () => {
     );
     const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
     const req = makeHostedLaunchRequest(launchToken);
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(303);
-    expect(res.headers.Location).toBe('/admin');
+    expect(res.getHeader('Location')).toBe('/admin');
   });
 
   test('/auth/callback respects a valid next query parameter (303 redirect)', async () => {
@@ -7269,13 +6936,11 @@ describe('gateway HTTP server', () => {
     );
     const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
     const req = makeHostedLaunchRequest(launchToken, '/chat');
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(303);
-    expect(res.headers.Location).toBe('/chat');
+    expect(res.getHeader('Location')).toBe('/chat');
   });
 
   test('/auth/callback respects a valid next query parameter when WEB_API_TOKEN is set', async () => {
@@ -7293,13 +6958,11 @@ describe('gateway HTTP server', () => {
       webApiToken: 'my-web-token',
     });
     const req = makeHostedLaunchRequest(launchToken, '/dashboard');
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(303);
-    expect(res.headers.Location).toBe('/dashboard');
+    expect(res.getHeader('Location')).toBe('/dashboard');
     expect(res.body).toBe('');
   });
 
@@ -7316,13 +6979,11 @@ describe('gateway HTTP server', () => {
     );
     const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
     const req = makeHostedLaunchRequest(launchToken, '//evil.com');
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(303);
-    expect(res.headers.Location).toBe('/admin');
+    expect(res.getHeader('Location')).toBe('/admin');
   });
 
   test('/auth/callback ignores absolute URL next param to prevent open redirect', async () => {
@@ -7338,13 +6999,11 @@ describe('gateway HTTP server', () => {
     );
     const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
     const req = makeHostedLaunchRequest(launchToken, 'https://evil.com/steal');
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(303);
-    expect(res.headers.Location).toBe('/admin');
+    expect(res.getHeader('Location')).toBe('/admin');
   });
 
   test('/auth/callback reconstructs same-origin redirects instead of forwarding raw header input', async () => {
@@ -7360,21 +7019,17 @@ describe('gateway HTTP server', () => {
     );
     const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
     const req = makeHostedLaunchRequest(launchToken, '/chat?tab=one#latest');
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(303);
-    expect(res.headers.Location).toBe('/chat?tab=one#latest');
+    expect(res.getHeader('Location')).toBe('/chat?tab=one#latest');
   });
 
   test('returns history for authorized loopback API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/history?sessionId=s1&limit=2' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.ensureGatewayBootstrapAutostart).toHaveBeenCalledWith({
@@ -7437,9 +7092,7 @@ describe('gateway HTTP server', () => {
       },
     });
     const req = makeRequest({ url: '/api/chat/context?sessionId=s1' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -7467,9 +7120,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/history?sessionId=agent:charly:channel:web:chat:dm:peer:fresh&limit=2',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -7497,14 +7148,12 @@ describe('gateway HTTP server', () => {
     const statSyncSpy = vi.spyOn(fs, 'statSync');
 
     const req = makeRequest({ url: '/api/agent-avatar?agentId=charly' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.getAgentById).toHaveBeenCalledWith('charly');
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('image/png');
+    expect(res.getHeader('Content-Type')).toBe('image/png');
     expect(res.body.length).toBeGreaterThan(0);
     expect(statSyncSpy).not.toHaveBeenCalled();
   });
@@ -7533,13 +7182,11 @@ describe('gateway HTTP server', () => {
         authorization: 'Bearer web-token',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('image/png');
+    expect(res.getHeader('Content-Type')).toBe('image/png');
     expect(res.body.length).toBeGreaterThan(0);
   });
 
@@ -7565,9 +7212,7 @@ describe('gateway HTTP server', () => {
       remoteAddress: '203.0.113.10',
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -7590,9 +7235,7 @@ describe('gateway HTTP server', () => {
     );
 
     const req = makeRequest({ url: '/api/agent-avatar?agentId=charly' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(404);
@@ -7636,9 +7279,7 @@ describe('gateway HTTP server', () => {
         authorization: 'Bearer web-token',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(404);
@@ -7657,9 +7298,7 @@ describe('gateway HTTP server', () => {
         beforeMessageId: 9,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.forkSessionBranch).toHaveBeenCalledWith({
@@ -7685,9 +7324,7 @@ describe('gateway HTTP server', () => {
         beforeMessageId: 0,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.forkSessionBranch).not.toHaveBeenCalled();
@@ -7708,9 +7345,7 @@ describe('gateway HTTP server', () => {
         beforeMessageId: '9abc',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.forkSessionBranch).not.toHaveBeenCalled();
@@ -7734,9 +7369,7 @@ describe('gateway HTTP server', () => {
         beforeMessageId: 9,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(500);
@@ -7757,9 +7390,7 @@ describe('gateway HTTP server', () => {
         rating: 'up',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.submitResponseRating).toHaveBeenCalledWith({
@@ -7790,9 +7421,7 @@ describe('gateway HTTP server', () => {
         rating: 'up',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(404);
@@ -7808,9 +7437,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat/rating',
       body: { messageId: 12, rating: 'up' },
     });
-    const missingSessionRes = makeResponse();
-
-    state.handler(missingSessionReq as never, missingSessionRes as never);
+    const missingSessionRes = state.handler(missingSessionReq);
     await waitForResponse(missingSessionRes, (next) => next.writableEnded);
 
     expect(missingSessionRes.statusCode).toBe(400);
@@ -7827,9 +7454,7 @@ describe('gateway HTTP server', () => {
         rating: 'up',
       },
     });
-    const malformedSessionRes = makeResponse();
-
-    state.handler(malformedSessionReq as never, malformedSessionRes as never);
+    const malformedSessionRes = state.handler(malformedSessionReq);
     await waitForResponse(malformedSessionRes, (next) => next.writableEnded);
 
     expect(malformedSessionRes.statusCode).toBe(400);
@@ -7842,9 +7467,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat/rating',
       body: { sessionId: 's1', messageId: '12abc', rating: 'up' },
     });
-    const invalidMessageRes = makeResponse();
-
-    state.handler(invalidMessageReq as never, invalidMessageRes as never);
+    const invalidMessageRes = state.handler(invalidMessageReq);
     await waitForResponse(invalidMessageRes, (next) => next.writableEnded);
 
     expect(invalidMessageRes.statusCode).toBe(400);
@@ -7857,9 +7480,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat/rating',
       body: { sessionId: 's1', messageId: 12, rating: 'maybe' },
     });
-    const invalidRatingRes = makeResponse();
-
-    state.handler(invalidRatingReq as never, invalidRatingRes as never);
+    const invalidRatingRes = state.handler(invalidRatingReq);
     await waitForResponse(invalidRatingRes, (next) => next.writableEnded);
 
     expect(invalidRatingRes.statusCode).toBe(400);
@@ -7874,9 +7495,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/chat/recent?userId=web-user-a&channelId=web&limit=10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.getGatewayRecentChatSessions).toHaveBeenCalledWith({
@@ -7922,9 +7541,7 @@ describe('gateway HTTP server', () => {
         cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.getGatewayRecentChatSessions).toHaveBeenCalledWith({
@@ -7943,9 +7560,7 @@ describe('gateway HTTP server', () => {
         authorization: 'Bearer web-token',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.getGatewayRecentChatSessions).toHaveBeenCalledWith({
@@ -7965,9 +7580,7 @@ describe('gateway HTTP server', () => {
         authorization: 'Bearer web-token',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.getGatewayRecentChatSessions).toHaveBeenCalledWith({
@@ -7997,9 +7610,7 @@ describe('gateway HTTP server', () => {
         cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.getGatewayRecentChatSessions).toHaveBeenCalledWith({
@@ -8029,9 +7640,7 @@ describe('gateway HTTP server', () => {
         cookie: `__Host-hybridclaw_session=${sessionToken}`,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.getGatewayRecentChatSessions).toHaveBeenCalledWith({
@@ -8050,9 +7659,7 @@ describe('gateway HTTP server', () => {
         authorization: 'Bearer web-token',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.getGatewayRecentChatSessions).toHaveBeenCalledWith({
@@ -8077,9 +7684,7 @@ describe('gateway HTTP server', () => {
         sessionId: 'agent:main:channel:web:chat:dm:peer:1234567890abcdef',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(401);
@@ -8094,7 +7699,7 @@ describe('gateway HTTP server', () => {
       webApiToken: 'web-token',
     });
     const sessionId = 'agent:main:channel:web:chat:dm:peer:1234567890abcdef';
-    const { createRes, payload, continueReq, continueRes } =
+    const { createRes, payload, continueRequest, continueRes } =
       await createAndRedeemMobileChatQr({ state, sessionId });
 
     expect(createRes.statusCode).toBe(200);
@@ -8114,15 +7719,14 @@ describe('gateway HTTP server', () => {
     expect(continueRes.body).toContain(
       `window.location.replace("/chat/${encodeURIComponent(sessionId)}");`,
     );
-    expect(continueRes.headers['Set-Cookie']).toEqual(
+    expect(continueRes.getHeader('Set-Cookie')).toEqual(
       expect.stringContaining('__Host-hybridclaw_session='),
     );
-    expect(continueRes.headers['Set-Cookie']).toEqual(
+    expect(continueRes.getHeader('Set-Cookie')).toEqual(
       expect.stringContaining('HttpOnly'),
     );
 
-    const replayRes = makeResponse();
-    state.handler(continueReq as never, replayRes as never);
+    const replayRes = state.handler(makeRequest(continueRequest));
     await waitForResponse(replayRes, (next) => next.writableEnded);
 
     expect(replayRes.statusCode).toBe(401);
@@ -8147,9 +7751,7 @@ describe('gateway HTTP server', () => {
         sessionId: 'agent:main:channel:web:chat:dm:peer:1234567890abcdef',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -8176,9 +7778,7 @@ describe('gateway HTTP server', () => {
         baseUrl: 'https://example.test/chat',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(500);
@@ -8212,12 +7812,10 @@ describe('gateway HTTP server', () => {
       headers: { cookie: sessionCookie },
       noAuth: true,
     });
-    const chatRes = makeResponse();
-
-    state.handler(chatReq as never, chatRes as never);
+    const chatRes = state.handler(chatReq);
 
     expect(chatRes.statusCode).toBe(200);
-    expect(chatRes.headers['Content-Type']).toBe('text/html; charset=utf-8');
+    expect(chatRes.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
     expect(chatRes.body).toContain('<h1>Admin</h1>');
   });
 
@@ -8235,9 +7833,7 @@ describe('gateway HTTP server', () => {
           baseUrl: 'https://example.test',
         },
       });
-      const createRes = makeResponse();
-
-      state.handler(createReq as never, createRes as never);
+      const createRes = state.handler(createReq);
       await waitForResponse(createRes, (next) => next.writableEnded);
 
       const payload = JSON.parse(createRes.body) as { launchUrl: string };
@@ -8247,8 +7843,7 @@ describe('gateway HTTP server', () => {
       const continueReq = makeRequest({
         url: `${continueUrl.pathname}${continueUrl.search}`,
       });
-      const continueRes = makeResponse();
-      state.handler(continueReq as never, continueRes as never);
+      const continueRes = state.handler(continueReq);
       await waitForResponse(continueRes, (next) => next.writableEnded);
 
       expect(continueRes.statusCode).toBe(401);
@@ -8263,9 +7858,7 @@ describe('gateway HTTP server', () => {
   test('rejects history requests without an explicit session id', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/history?limit=2' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayHistory).not.toHaveBeenCalled();
@@ -8279,9 +7872,7 @@ describe('gateway HTTP server', () => {
   test('rejects recent chat requests without an explicit user id', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/chat/recent?limit=10' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayRecentChatSessions).not.toHaveBeenCalled();
@@ -8296,9 +7887,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/history?sessionId=agent:main:channel:discord:chat',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayHistory).not.toHaveBeenCalled();
@@ -8312,9 +7901,7 @@ describe('gateway HTTP server', () => {
   test('returns admin overview for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/overview' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminOverview).toHaveBeenCalledTimes(1);
@@ -8339,9 +7926,7 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.refreshRuntimeSecretsFromEnv).not.toHaveBeenCalled();
@@ -8401,9 +7986,7 @@ describe('gateway HTTP server', () => {
           },
           noAuth: true,
         });
-        const res = makeResponse();
-
-        state.handler(req as never, res as never);
+        const res = state.handler(req);
         await waitForResponse(res, (next) => next.writableEnded);
 
         expect(res.statusCode, role).toBe(403);
@@ -8433,9 +8016,7 @@ describe('gateway HTTP server', () => {
         headers: { authorization: `Bearer ${apiToken}` },
         noAuth: true,
       });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
 
       expect(state.verifyApiToken).toHaveBeenCalledWith(apiToken);
@@ -8482,9 +8063,7 @@ describe('gateway HTTP server', () => {
 
       for (const [caller, headers] of Object.entries(callers)) {
         const req = makeRequest({ method, url, body, headers, noAuth: true });
-        const res = makeResponse();
-
-        state.handler(req as never, res as never);
+        const res = state.handler(req);
         await waitForResponse(res, (next) => next.writableEnded);
 
         expect(res.statusCode, caller).toBe(200);
@@ -8566,9 +8145,7 @@ describe('gateway HTTP server', () => {
         headers,
         noAuth: true,
       });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
 
       expect(res.statusCode, caller).toBe(200);
@@ -8606,9 +8183,7 @@ describe('gateway HTTP server', () => {
       },
     ] as const) {
       const req = makeRequest({ method, url, body, headers, noAuth: true });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
 
       expect(res.statusCode, url).toBe(200);
@@ -8641,9 +8216,7 @@ describe('gateway HTTP server', () => {
         headers: { cookie, ...sameOriginBrowserHeaders },
         noAuth: true,
       });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
 
       expect(res.statusCode, method).toBe(403);
@@ -8682,9 +8255,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -8697,9 +8268,7 @@ describe('gateway HTTP server', () => {
       method: 'DELETE',
       url: '/api/admin/sessions?sessionId=session-a&ifNoUserMessages=1',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.deleteGatewayAdminSession).toHaveBeenCalledWith('session-a', {
@@ -8718,9 +8287,7 @@ describe('gateway HTTP server', () => {
       method: 'POST',
       url: '/api/chat/cleanup?channelId=web&keepSessionId=new-session',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.cleanupGatewayNoUserChatSessions).toHaveBeenCalledWith({
@@ -8749,14 +8316,12 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.refreshRuntimeSecretsFromEnv).toHaveBeenCalledTimes(1);
     expect(state.reloadRuntimeConfig).toHaveBeenCalledWith('admin-api');
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
   });
 
   test('allows scoped admin sessions with a matching role bundle action', async () => {
@@ -8773,14 +8338,12 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.refreshRuntimeSecretsFromEnv).toHaveBeenCalledTimes(1);
     expect(state.reloadRuntimeConfig).toHaveBeenCalledWith('admin-api');
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
   });
 
   test('allows scoped admin sessions through ISO role bundle aliases', async () => {
@@ -8796,12 +8359,10 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(state.getGatewayAdminAudit).toHaveBeenCalledTimes(1);
   });
 
@@ -8820,9 +8381,7 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(403);
@@ -8851,11 +8410,7 @@ describe('gateway HTTP server', () => {
       { method: 'GET', url: '/api/admin/mcp/oauth/status?name=linear' },
       { method: 'GET', url: '/api/admin/a2a/outbox/status?messageId=msg-1' },
     ]) {
-      const res = makeResponse();
-      state.handler(
-        makeRequest({ ...route, headers: { cookie } }) as never,
-        res as never,
-      );
+      const res = state.handler(makeRequest({ ...route, headers: { cookie } }));
       await waitForResponse(res, (next) => next.writableEnded);
 
       expect(res.statusCode, route.url).toBe(403);
@@ -8871,8 +8426,7 @@ describe('gateway HTTP server', () => {
     const authSecret = 'admin-rbac-mcp-oauth-role-auth-secret';
     const state = await importFreshHealth({ authSecret });
     const send = async (role: string, method: string, url: string) => {
-      const res = makeResponse();
-      state.handler(
+      const res = state.handler(
         makeRequest({
           method,
           url,
@@ -8884,8 +8438,7 @@ describe('gateway HTTP server', () => {
               role,
             }),
           },
-        }) as never,
-        res as never,
+        }),
       );
       await waitForResponse(res, (next) => next.writableEnded);
       return res.statusCode;
@@ -8940,8 +8493,7 @@ describe('gateway HTTP server', () => {
     const authSecret = 'admin-rbac-unmapped-auth-secret';
     const state = await importFreshHealth({ authSecret });
     const send = async (claims: Record<string, unknown>) => {
-      const res = makeResponse();
-      state.handler(
+      const res = state.handler(
         makeRequest({
           url: '/api/admin/unmapped-route',
           headers: {
@@ -8951,8 +8503,7 @@ describe('gateway HTTP server', () => {
               ...claims,
             }),
           },
-        }) as never,
-        res as never,
+        }),
       );
       await waitForResponse(res, (next) => next.writableEnded);
       return res.statusCode;
@@ -8976,9 +8527,7 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminSecrets).toHaveBeenCalledWith({
@@ -9034,9 +8583,7 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminSecrets).not.toHaveBeenCalled();
@@ -9062,9 +8609,7 @@ describe('gateway HTTP server', () => {
         authorization: `Bearer ${apiToken}`,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.verifyApiToken).toHaveBeenCalledWith(apiToken);
@@ -9102,9 +8647,7 @@ describe('gateway HTTP server', () => {
         authorization: `Bearer ${apiToken}`,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.overwriteGatewayAdminSecret).toHaveBeenCalledWith({
@@ -9126,9 +8669,7 @@ describe('gateway HTTP server', () => {
       method: 'POST',
       url: '/api/admin/secrets',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminSecrets).not.toHaveBeenCalled();
@@ -9143,9 +8684,7 @@ describe('gateway HTTP server', () => {
       url: '/api/admin/secrets',
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminSecrets).not.toHaveBeenCalled();
@@ -9169,9 +8708,7 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.overwriteGatewayAdminSecret).toHaveBeenCalledWith({
@@ -9211,9 +8748,7 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.unsetGatewayAdminSecret).toHaveBeenCalledWith({
@@ -9243,9 +8778,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/secrets/SET_SECRET',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminSecrets).not.toHaveBeenCalled();
@@ -9271,9 +8804,7 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.overwriteGatewayAdminSecret).not.toHaveBeenCalled();
@@ -9300,9 +8831,7 @@ describe('gateway HTTP server', () => {
       body: { value: 'unauthenticated-super-secret' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.overwriteGatewayAdminSecret).not.toHaveBeenCalled();
@@ -9325,9 +8854,7 @@ describe('gateway HTTP server', () => {
       url: '/api/admin/secrets/SET_SECRET',
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.unsetGatewayAdminSecret).not.toHaveBeenCalled();
@@ -9357,9 +8884,7 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.overwriteGatewayAdminSecret).not.toHaveBeenCalled();
@@ -9390,9 +8915,7 @@ describe('gateway HTTP server', () => {
         }),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminTokens).toHaveBeenCalledWith({
@@ -9400,7 +8923,7 @@ describe('gateway HTTP server', () => {
         actions: ['admin.tokens.read'],
       }),
     });
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
   });
 
   test('prevents API-token-authenticated requests from creating or revoking tokens', async () => {
@@ -9424,9 +8947,7 @@ describe('gateway HTTP server', () => {
         authorization: `Bearer ${apiToken}`,
       },
     });
-    const createRes = makeResponse();
-
-    state.handler(createReq as never, createRes as never);
+    const createRes = state.handler(createReq);
     await settle();
 
     const revokeReq = makeRequest({
@@ -9436,9 +8957,7 @@ describe('gateway HTTP server', () => {
         authorization: `Bearer ${apiToken}`,
       },
     });
-    const revokeRes = makeResponse();
-
-    state.handler(revokeReq as never, revokeRes as never);
+    const revokeRes = state.handler(revokeReq);
     await settle();
 
     expect(state.createGatewayAdminToken).not.toHaveBeenCalled();
@@ -9464,9 +8983,7 @@ describe('gateway HTTP server', () => {
         authorization: `Bearer ${apiToken}`,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayHistory).not.toHaveBeenCalled();
@@ -9476,9 +8993,7 @@ describe('gateway HTTP server', () => {
   test('returns admin tunnel config for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/tunnel' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminTunnelConfig).toHaveBeenCalledTimes(1);
@@ -9496,9 +9011,7 @@ describe('gateway HTTP server', () => {
         publicUrl: '',
       }),
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.saveGatewayAdminTunnelConfig).toHaveBeenCalledWith({
@@ -9522,9 +9035,7 @@ describe('gateway HTTP server', () => {
       url: '/api/admin/tunnel/reconnect',
       method: 'POST',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.reconnectGatewayAdminTunnel).toHaveBeenCalledTimes(1);
@@ -9540,9 +9051,7 @@ describe('gateway HTTP server', () => {
       url: '/api/admin/tunnel/stop',
       method: 'POST',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.stopGatewayAdminTunnel).toHaveBeenCalledTimes(1);
@@ -9555,9 +9064,7 @@ describe('gateway HTTP server', () => {
   test('returns admin statistics with default range when days is omitted', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/statistics' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminStatistics).toHaveBeenCalledTimes(1);
@@ -9577,9 +9084,7 @@ describe('gateway HTTP server', () => {
   test('forwards days query param to admin statistics service', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/statistics?days=7' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminStatistics).toHaveBeenCalledWith({
@@ -9592,9 +9097,7 @@ describe('gateway HTTP server', () => {
   test('clamps oversized days query param via the statistics service', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/statistics?days=9999' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminStatistics).toHaveBeenCalledWith({
@@ -9609,9 +9112,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/a2a/inbox?threadId=thread-b',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminA2AInbox).toHaveBeenCalledWith({
@@ -9637,9 +9138,7 @@ describe('gateway HTTP server', () => {
       }),
       headers: { 'content-type': 'application/json' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.upsertGatewayAdminA2ATrustPeer).toHaveBeenCalledWith(
@@ -9650,7 +9149,7 @@ describe('gateway HTTP server', () => {
       },
       'admin-console',
     );
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
   });
 
   test('updates A2A local mode through the admin A2A endpoint', async () => {
@@ -9661,16 +9160,14 @@ describe('gateway HTTP server', () => {
       body: JSON.stringify({ enabled: true }),
       headers: { 'content-type': 'application/json' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.saveGatewayAdminA2ALocalMode).toHaveBeenCalledWith({
       enabled: true,
       actor: 'admin-console',
     });
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
   });
 
   test('rejects invalid A2A local mode values', async () => {
@@ -9681,9 +9178,7 @@ describe('gateway HTTP server', () => {
       body: JSON.stringify({ enabled: 'yes' }),
       headers: { 'content-type': 'application/json' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.saveGatewayAdminA2ALocalMode).not.toHaveBeenCalled();
@@ -9698,16 +9193,14 @@ describe('gateway HTTP server', () => {
       body: JSON.stringify({ required: true }),
       headers: { 'content-type': 'application/json' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.saveGatewayAdminA2AE2EERequired).toHaveBeenCalledWith({
       required: true,
       actor: 'admin-console',
     });
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
   });
 
   test('rejects invalid A2A E2EE requirement values', async () => {
@@ -9718,9 +9211,7 @@ describe('gateway HTTP server', () => {
       body: JSON.stringify({ required: 'yes' }),
       headers: { 'content-type': 'application/json' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.saveGatewayAdminA2AE2EERequired).not.toHaveBeenCalled();
@@ -9738,9 +9229,7 @@ describe('gateway HTTP server', () => {
       }),
       headers: { 'content-type': 'application/json' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.startGatewayAdminA2APairing).toHaveBeenCalledWith(
@@ -9767,9 +9256,7 @@ describe('gateway HTTP server', () => {
       }),
       headers: { 'content-type': 'application/json' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.previewGatewayAdminA2APairing).toHaveBeenCalledWith({
@@ -9788,9 +9275,7 @@ describe('gateway HTTP server', () => {
   test('returns live admin email mailbox metadata for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/email' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminEmailMailbox).toHaveBeenCalledTimes(1);
@@ -9850,9 +9335,7 @@ describe('gateway HTTP server', () => {
       const req = makeRequest({
         url: '/api/admin/email-config/fetch?handleId=support-bot',
       });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await settle();
 
       expect(res.statusCode).toBe(200);
@@ -9896,9 +9379,7 @@ describe('gateway HTTP server', () => {
       const req = makeRequest({
         url: '/api/admin/email-config/fetch?handleId=support-bot',
       });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await settle();
 
       expect(res.statusCode).toBe(404);
@@ -9923,9 +9404,7 @@ describe('gateway HTTP server', () => {
       remoteAddress: '203.0.113.10',
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.getGatewayAdminEmailMailbox).not.toHaveBeenCalled();
@@ -9940,9 +9419,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/email/messages?folder=INBOX&limit=20',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminEmailFolder).toHaveBeenCalledWith({
@@ -9966,9 +9443,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/email/messages?folder=INBOX&limit=20&offset=40',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminEmailFolder).toHaveBeenCalledWith({
@@ -9984,9 +9459,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/email/message?folder=INBOX&uid=44',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminEmailMessage).toHaveBeenCalledWith({
@@ -10008,9 +9481,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/email/message?folder=Sent&uid=-2000113423',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminEmailMessage).toHaveBeenCalledWith({
@@ -10026,9 +9497,7 @@ describe('gateway HTTP server', () => {
       method: 'DELETE',
       url: '/api/admin/email/message?folder=INBOX&uid=44',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.deleteGatewayAdminEmailMessage).toHaveBeenCalledWith({
@@ -10058,9 +9527,7 @@ describe('gateway HTTP server', () => {
       method: 'POST',
       url: '/api/admin/restart',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.requestGatewayRestart).toHaveBeenCalledTimes(1);
@@ -10083,9 +9550,7 @@ describe('gateway HTTP server', () => {
       method: 'POST',
       url: '/api/admin/restart',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(409);
@@ -10100,9 +9565,7 @@ describe('gateway HTTP server', () => {
       method: 'POST',
       url: '/api/admin/config/reload',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.refreshRuntimeSecretsFromEnv).toHaveBeenCalledTimes(1);
@@ -10126,9 +9589,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/logs?file=gateway&tailBytes=28',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode, res.body).toBe(200);
@@ -10155,9 +9616,7 @@ describe('gateway HTTP server', () => {
   test('returns admin agents for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/agents' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminAgents).toHaveBeenCalledTimes(1);
@@ -10199,9 +9658,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/hybridai/bots?baseUrl=https%3A%2F%2Fuser%3Apass%40hybridai.one%2F%3Fdebug%3D1%23token',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminHybridAIBots).toHaveBeenCalledWith({
@@ -10234,9 +9691,7 @@ describe('gateway HTTP server', () => {
       },
       body: { provider: 'github' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.testGatewayAdminConnector).toHaveBeenCalledWith({
@@ -10256,9 +9711,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/hybridai/bots?baseUrl=http%3A%2F%2Fhybridai.one',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminHybridAIBots).not.toHaveBeenCalled();
@@ -10271,9 +9724,7 @@ describe('gateway HTTP server', () => {
   test('returns 404 for admin agent routes with a blank decoded agent id segment', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/agents/%20' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.updateGatewayAdminAgent).not.toHaveBeenCalled();
@@ -10295,9 +9746,7 @@ describe('gateway HTTP server', () => {
         skills: ['draft-outline', ' copy-edit '],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.createGatewayAdminAgent).toHaveBeenCalledWith({
@@ -10358,9 +9807,7 @@ describe('gateway HTTP server', () => {
         skills: 'copy-edit',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.createGatewayAdminAgent).not.toHaveBeenCalled();
@@ -10395,9 +9842,7 @@ describe('gateway HTTP server', () => {
       },
       body: cleared,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.updateGatewayAdminAgent).toHaveBeenCalledWith(
@@ -10447,9 +9892,7 @@ describe('gateway HTTP server', () => {
         archived: true,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.updateGatewayAdminAgent).toHaveBeenCalledWith('writer', {
@@ -10476,9 +9919,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.updateGatewayAdminAgent).toHaveBeenCalledWith('writer', {
@@ -10528,9 +9969,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.updateGatewayAdminAgent).not.toHaveBeenCalled();
@@ -10545,9 +9984,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/agents/main/files/AGENTS.md',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminAgentMarkdownFile).toHaveBeenCalledWith(
@@ -10607,9 +10044,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/agents/main/files/memory%2F2026-09-21.md',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminAgentMarkdownFile).toHaveBeenCalledWith(
@@ -10627,9 +10062,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/agents/main/files/AGENTS.md/revisions/main-rev-1',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminAgentMarkdownRevision).toHaveBeenCalledWith({
@@ -10685,9 +10118,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/agents/main/files/AGENTS.md/revisions/missing-rev',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(404);
@@ -10704,9 +10135,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/team-structure/revisions/999',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(404);
@@ -10723,9 +10152,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/agents/main/files/AGENTS.md/revisions/main-rev-1',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -10746,9 +10173,7 @@ describe('gateway HTTP server', () => {
         content: '# Updated writer prompt\n',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.saveGatewayAdminAgentMarkdownFile).toHaveBeenCalledWith({
@@ -10814,9 +10239,7 @@ describe('gateway HTTP server', () => {
       },
       body: {},
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.restoreGatewayAdminAgentMarkdownRevision).toHaveBeenCalledWith(
@@ -10886,9 +10309,7 @@ describe('gateway HTTP server', () => {
         content: 42,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.saveGatewayAdminAgentMarkdownFile).not.toHaveBeenCalled();
@@ -10901,9 +10322,7 @@ describe('gateway HTTP server', () => {
   test('returns agents for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/agents' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAgents).toHaveBeenCalledTimes(1);
@@ -10940,9 +10359,7 @@ describe('gateway HTTP server', () => {
   test('returns lightweight agent list for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/agents/list' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAgentList).toHaveBeenCalledTimes(1);
@@ -10956,9 +10373,7 @@ describe('gateway HTTP server', () => {
   test('returns admin models for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/models' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminModels).toHaveBeenCalledTimes(1);
@@ -10971,9 +10386,7 @@ describe('gateway HTTP server', () => {
   test('returns admin agent scoreboard for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/agent-scoreboard' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminAgentScoreboard).toHaveBeenCalledTimes(1);
@@ -11000,9 +10413,7 @@ describe('gateway HTTP server', () => {
   test('returns admin scheduler for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/scheduler' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminScheduler).toHaveBeenCalledTimes(1);
@@ -11013,9 +10424,7 @@ describe('gateway HTTP server', () => {
   test('returns lightweight jobs context for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/jobs/context' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminJobsContext).toHaveBeenCalledTimes(1);
@@ -11044,9 +10453,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/jobs/budgets?agentId=main&agentId=agent-a&agentId=agent-b',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getBoardBudgetSummaries).toHaveBeenCalledWith({
@@ -11081,9 +10488,7 @@ describe('gateway HTTP server', () => {
         runId: 'board-run',
       },
     });
-    const createRes = makeResponse();
-
-    state.handler(createReq as never, createRes as never);
+    const createRes = state.handler(createReq);
     await settle();
 
     expect(state.addEdge).toHaveBeenCalledWith('card-a', 'card-b', 'blocks', {
@@ -11104,8 +10509,7 @@ describe('gateway HTTP server', () => {
     const listReq = makeRequest({
       url: '/api/admin/jobs/edges?cardId=card-b&kind=blocked_by',
     });
-    const listRes = makeResponse();
-    state.handler(listReq as never, listRes as never);
+    const listRes = state.handler(listReq);
     await settle();
     expect(state.listEdges).toHaveBeenCalledWith('card-b', 'blocked_by');
     expect(JSON.parse(listRes.body)).toMatchObject({
@@ -11115,8 +10519,7 @@ describe('gateway HTTP server', () => {
     const blockedReq = makeRequest({
       url: '/api/admin/jobs/blocked?cardId=card-b',
     });
-    const blockedRes = makeResponse();
-    state.handler(blockedReq as never, blockedRes as never);
+    const blockedRes = state.handler(blockedReq);
     await settle();
     expect(state.isBlocked).toHaveBeenCalledWith('card-b');
     expect(JSON.parse(blockedRes.body)).toEqual({
@@ -11133,8 +10536,7 @@ describe('gateway HTTP server', () => {
         runId: 'board-run',
       },
     });
-    const deleteRes = makeResponse();
-    state.handler(deleteReq as never, deleteRes as never);
+    const deleteRes = state.handler(deleteReq);
     await settle();
     expect(state.removeEdge).toHaveBeenCalledWith('edge-1', {
       actor: { userId: 'user_a' },
@@ -11148,8 +10550,7 @@ describe('gateway HTTP server', () => {
     const revisionsReq = makeRequest({
       url: '/api/admin/jobs/edge-revisions?id=edge-1',
     });
-    const revisionsRes = makeResponse();
-    state.handler(revisionsReq as never, revisionsRes as never);
+    const revisionsRes = state.handler(revisionsReq);
     await settle();
     expect(state.listEdgeRevisions).toHaveBeenCalledWith('edge-1');
     expect(JSON.parse(revisionsRes.body)).toMatchObject({
@@ -11167,8 +10568,7 @@ describe('gateway HTTP server', () => {
         runId: 'board-run',
       },
     });
-    const restoreRes = makeResponse();
-    state.handler(restoreReq as never, restoreRes as never);
+    const restoreRes = state.handler(restoreReq);
     await settle();
     expect(state.restoreEdgeRevision).toHaveBeenCalledWith('edge-1', 7, {
       actor: { userId: 'user_a' },
@@ -11192,9 +10592,7 @@ describe('gateway HTTP server', () => {
         actor: { system: 'cli' },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.addEdge).not.toHaveBeenCalled();
@@ -11214,9 +10612,7 @@ describe('gateway HTTP server', () => {
         actor: { userId: 'user_a' },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.removeEdge).not.toHaveBeenCalled();
@@ -11234,9 +10630,7 @@ describe('gateway HTTP server', () => {
         rows: 40,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.startTerminalSession).toHaveBeenCalledWith({
@@ -11256,9 +10650,7 @@ describe('gateway HTTP server', () => {
       method: 'DELETE',
       url: '/api/admin/terminal?sessionId=terminal-session-1',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.stopTerminalSession).toHaveBeenCalledWith(
@@ -11276,9 +10668,7 @@ describe('gateway HTTP server', () => {
       method: 'GET',
       url: '/api/admin/terminal',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.startTerminalSession).not.toHaveBeenCalled();
@@ -11303,9 +10693,7 @@ describe('gateway HTTP server', () => {
         rows: 40,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(429);
@@ -11550,9 +10938,7 @@ describe('gateway HTTP server', () => {
         boardStatus: 'bogus',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.moveGatewayAdminSchedulerJob).not.toHaveBeenCalled();
@@ -11574,12 +10960,7 @@ describe('gateway HTTP server', () => {
         jobId: 'job-1',
       },
     });
-    const withoutBoardStatusRes = makeResponse();
-
-    state.handler(
-      withoutBoardStatusReq as never,
-      withoutBoardStatusRes as never,
-    );
+    const withoutBoardStatusRes = state.handler(withoutBoardStatusReq);
     await settle();
 
     expect(state.moveGatewayAdminSchedulerJob.mock.calls[0]?.[0]).toEqual({
@@ -11596,9 +10977,7 @@ describe('gateway HTTP server', () => {
         boardStatus: null,
       },
     });
-    const clearBoardStatusRes = makeResponse();
-
-    state.handler(clearBoardStatusReq as never, clearBoardStatusRes as never);
+    const clearBoardStatusRes = state.handler(clearBoardStatusReq);
     await settle();
 
     expect(state.moveGatewayAdminSchedulerJob.mock.calls[1]?.[0]).toEqual({
@@ -11613,9 +10992,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/audit?query=approval&sessionId=s1&eventType=approval.response&limit=25',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminAudit).toHaveBeenCalledWith({
@@ -11627,7 +11004,7 @@ describe('gateway HTTP server', () => {
       until: '',
       cursor: 0,
     });
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
   });
 
   test('forwards since/until/cursor pagination params on admin audit requests', async () => {
@@ -11635,9 +11012,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/admin/audit?since=2026-05-01T00:00:00.000Z&until=2026-05-23T00:00:00.000Z&cursor=512&limit=50',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminAudit).toHaveBeenCalledWith({
@@ -11655,9 +11030,7 @@ describe('gateway HTTP server', () => {
   test('admin audit `cursor` defaults to 0 when missing or non-positive', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/audit?cursor=-1' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminAudit).toHaveBeenCalledWith(
@@ -11668,9 +11041,7 @@ describe('gateway HTTP server', () => {
   test('returns pending approvals and policy state for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/approvals?agentId=writer' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminApprovals).toHaveBeenCalledWith({
@@ -11715,9 +11086,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const createRes = makeResponse();
-
-    state.handler(createReq as never, createRes as never);
+    const createRes = state.handler(createReq);
     await settle();
 
     expect(createRes.statusCode).toBe(200);
@@ -11738,9 +11107,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const resumeRes = makeResponse();
-
-    state.handler(resumeReq as never, resumeRes as never);
+    const resumeRes = state.handler(resumeReq);
     await settle();
 
     expect(resumeRes.statusCode).toBe(200);
@@ -11764,9 +11131,7 @@ describe('gateway HTTP server', () => {
       url: '/api/interactive-escalations/consume',
       body: { sessionId },
     });
-    const consumeRes = makeResponse();
-
-    state.handler(consumeReq as never, consumeRes as never);
+    const consumeRes = state.handler(consumeReq);
     await settle();
 
     expect(consumeRes.statusCode).toBe(200);
@@ -11792,9 +11157,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const createRes = makeResponse();
-
-    state.handler(createReq as never, createRes as never);
+    const createRes = state.handler(createReq);
     await settle();
 
     expect(createRes.statusCode).toBe(200);
@@ -11811,9 +11174,7 @@ describe('gateway HTTP server', () => {
         body: '123 456',
       },
     });
-    const smsRes = makeResponse();
-
-    state.handler(smsReq as never, smsRes as never);
+    const smsRes = state.handler(smsReq);
     await settle();
 
     expect(smsRes.statusCode).toBe(200);
@@ -11851,9 +11212,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.saveGatewayAdminPolicyRule).toHaveBeenCalledWith({
@@ -11891,9 +11250,7 @@ describe('gateway HTTP server', () => {
         defaultAction: 'allow',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.saveGatewayAdminPolicyDefault).toHaveBeenCalledWith({
@@ -11917,9 +11274,7 @@ describe('gateway HTTP server', () => {
         lanHttpAccessMode: 'read-write',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.saveGatewayAdminPolicyLanHttpAccess).toHaveBeenCalledWith({
@@ -11945,9 +11300,7 @@ describe('gateway HTTP server', () => {
         presetName: 'npm',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.applyGatewayAdminPolicyPreset).toHaveBeenCalledWith({
@@ -11973,9 +11326,7 @@ describe('gateway HTTP server', () => {
       method: 'DELETE',
       url: '/api/admin/policy?agentId=writer&index=2',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.deleteGatewayAdminPolicyRule).toHaveBeenCalledWith({
@@ -11992,9 +11343,7 @@ describe('gateway HTTP server', () => {
   test('returns admin tools for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/tools' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminTools).toHaveBeenCalledTimes(1);
@@ -12015,9 +11364,7 @@ describe('gateway HTTP server', () => {
   test('returns admin plugins for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/plugins' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminPlugins).toHaveBeenCalledTimes(1);
@@ -12043,9 +11390,7 @@ describe('gateway HTTP server', () => {
   test('returns admin skills for authorized API requests', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/skills' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminSkills).toHaveBeenCalledTimes(1);
@@ -12062,8 +11407,7 @@ describe('gateway HTTP server', () => {
     const state = await importFreshHealth();
 
     const listReq = makeRequest({ url: '/api/admin/skills/pdf/files' });
-    const listRes = makeResponse();
-    state.handler(listReq as never, listRes as never);
+    const listRes = state.handler(listReq);
     await settle();
 
     expect(state.getGatewayAdminSkillPackageFiles).toHaveBeenCalledWith('pdf');
@@ -12078,8 +11422,7 @@ describe('gateway HTTP server', () => {
     const readReq = makeRequest({
       url: '/api/admin/skills/pdf/files/content?path=SKILL.md',
     });
-    const readRes = makeResponse();
-    state.handler(readReq as never, readRes as never);
+    const readRes = state.handler(readReq);
     await settle();
 
     expect(state.getGatewayAdminSkillPackageFile).toHaveBeenCalledWith({
@@ -12094,8 +11437,7 @@ describe('gateway HTTP server', () => {
       url: '/api/admin/skills/pdf/files/content?path=SKILL.md',
       body: { content: '# Updated\n' },
     });
-    const saveRes = makeResponse();
-    state.handler(saveReq as never, saveRes as never);
+    const saveRes = state.handler(saveReq);
     await settle();
 
     expect(state.saveGatewayAdminSkillPackageFile).toHaveBeenCalledWith({
@@ -12124,9 +11466,7 @@ describe('gateway HTTP server', () => {
         files: [{ path: 'scripts/run.mjs', content: 'console.log("ok");' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.createGatewayAdminSkill).toHaveBeenCalledWith({
@@ -12155,9 +11495,7 @@ describe('gateway HTTP server', () => {
         files: [{ path: 'scripts/', content: '' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.createGatewayAdminSkill).not.toHaveBeenCalled();
@@ -12179,9 +11517,7 @@ describe('gateway HTTP server', () => {
         files: [{ content: 'console.log("ok");' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.createGatewayAdminSkill).not.toHaveBeenCalled();
@@ -12204,9 +11540,7 @@ describe('gateway HTTP server', () => {
         files: 'scripts/run.mjs',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.createGatewayAdminSkill).not.toHaveBeenCalled();
@@ -12223,9 +11557,7 @@ describe('gateway HTTP server', () => {
       method: 'DELETE',
       url: '/api/admin/skills',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.createGatewayAdminSkill).not.toHaveBeenCalled();
@@ -12247,9 +11579,7 @@ describe('gateway HTTP server', () => {
         channel: 'teams',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.setGatewayAdminSkillEnabled).toHaveBeenCalledWith({
@@ -12277,9 +11607,7 @@ describe('gateway HTTP server', () => {
         channel: 'irc',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -12304,9 +11632,7 @@ describe('gateway HTTP server', () => {
         enabled: false,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -12326,9 +11652,7 @@ describe('gateway HTTP server', () => {
         'content-type': 'application/zip',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.uploadGatewayAdminSkillZip).toHaveBeenCalledWith(zipBuffer, {
@@ -12347,9 +11671,7 @@ describe('gateway HTTP server', () => {
         'content-type': 'application/zip',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.uploadGatewayAdminSkillZip).not.toHaveBeenCalled();
@@ -12369,9 +11691,7 @@ describe('gateway HTTP server', () => {
         'content-type': 'application/zip',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.uploadGatewayAdminSkillZip).not.toHaveBeenCalled();
@@ -12397,9 +11717,7 @@ describe('gateway HTTP server', () => {
         'content-type': 'application/zip',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -12424,9 +11742,7 @@ describe('gateway HTTP server', () => {
         'content-type': 'application/zip',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(409);
@@ -12444,9 +11760,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(401);
@@ -12474,9 +11788,7 @@ describe('gateway HTTP server', () => {
       remoteAddress: '203.0.113.10',
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -12491,13 +11803,11 @@ describe('gateway HTTP server', () => {
       headers: { cookie, host: 'localhost:9090' },
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
-    expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe(
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
+    expect(res.getHeader('Content-Type')).toBe(
       'text/event-stream; charset=utf-8',
     );
     expect(res.body).toContain('event: overview');
@@ -12506,18 +11816,16 @@ describe('gateway HTTP server', () => {
 
   test('admin routing comparison rejects a missing public confirmation', async () => {
     const state = await importFreshHealth();
-    const res = makeResponse();
-    state.handler(makeRequest({ method: 'POST', url: '/api/admin/routing/compare', body: { text: 'Sample', model: 'test-router' } }) as never, res as never);
+    const res = state.handler(makeRequest({ method: 'POST', url: '/api/admin/routing/compare', body: { text: 'Sample', model: 'test-router' } }));
     await settle();
     expect(res.statusCode).toBe(400);
   });
 
   test('admin routing status exposes only credential availability', async () => {
     const state = await importFreshHealth();
-    const res = makeResponse();
-    state.handler(makeRequest({ method: 'GET', url: '/api/admin/routing/status' }) as never, res as never);
+    const res = state.handler(makeRequest({ method: 'GET', url: '/api/admin/routing/status' }));
     await settle();
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(JSON.parse(res.body)).toEqual({ jevAvailable: false });
   });
 
@@ -12525,13 +11833,11 @@ describe('gateway HTTP server', () => {
     const state = await importFreshHealth();
     routingEvaluatorMock.mockResolvedValueOnce({ status: 'blocked', reason: 'public-approval-required' });
     const req = makeRequest({ method: 'POST', url: '/api/admin/routing/evaluate', body: { text: 'A sample', publicSample: false } });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
     expect(res.statusCode).toBe(200);
     expect(routingEvaluatorMock).toHaveBeenCalledWith({ text: 'A sample', playground: true, publicSample: false });
-    const invalid = makeResponse();
-    state.handler(makeRequest({ method: 'POST', url: '/api/admin/routing/evaluate', body: { text: 'A sample' } }) as never, invalid as never);
+    const invalid = state.handler(makeRequest({ method: 'POST', url: '/api/admin/routing/evaluate', body: { text: 'A sample' } }));
     await settle();
     expect(invalid.statusCode).toBe(400);
   });
@@ -12560,8 +11866,7 @@ describe('gateway HTTP server', () => {
           agentId,
         },
       });
-      const res = makeResponse();
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
       expect(res.statusCode).toBe(200);
     }
@@ -12596,9 +11901,7 @@ describe('gateway HTTP server', () => {
         content: '/status',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.handleGatewayCommand).toHaveBeenCalledWith(
@@ -12628,8 +11931,7 @@ describe('gateway HTTP server', () => {
       },
     ];
     const chat = async (body: Record<string, unknown>) => {
-      const res = makeResponse();
-      state.handler(
+      const res = state.handler(
         makeRequest({
           method: 'POST',
           url: '/api/chat',
@@ -12640,8 +11942,7 @@ describe('gateway HTTP server', () => {
             content: 'Is this one in stock?',
             ...body,
           },
-        }) as never,
-        res as never,
+        }),
       );
       await waitForResponse(res, (next) => next.writableEnded);
       return res;
@@ -12678,9 +11979,7 @@ describe('gateway HTTP server', () => {
         content: `hybridclaw secret set BLINK_PASSWORD "${leakedValue}"`,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.handleGatewayCommand).not.toHaveBeenCalled();
@@ -12729,9 +12028,7 @@ describe('gateway HTTP server', () => {
         content: '/status',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.handleGatewayCommand).toHaveBeenCalledWith(
@@ -12750,9 +12047,7 @@ describe('gateway HTTP server', () => {
       method: 'GET',
       url: '/api/chat/commands',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -12792,8 +12087,7 @@ describe('gateway HTTP server', () => {
       method: 'GET',
       url: '/api/chat/commands?q=approve%20view',
     });
-    const approveRes = makeResponse();
-    state.handler(approveReq as never, approveRes as never);
+    const approveRes = state.handler(approveReq);
     await waitForResponse(approveRes, (next) => next.writableEnded);
 
     expect(approveRes.statusCode).toBe(200);
@@ -12811,8 +12105,7 @@ describe('gateway HTTP server', () => {
       method: 'GET',
       url: '/api/chat/commands?q=demo_status',
     });
-    const pluginRes = makeResponse();
-    state.handler(pluginReq as never, pluginRes as never);
+    const pluginRes = state.handler(pluginReq);
     await waitForResponse(pluginRes, (next) => next.writableEnded);
 
     expect(pluginRes.statusCode).toBe(200);
@@ -12833,9 +12126,7 @@ describe('gateway HTTP server', () => {
       method: 'GET',
       url: '/api/chat/commands?q=zzzznonexistent',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -12850,8 +12141,7 @@ describe('gateway HTTP server', () => {
       method: 'GET',
       url: '/api/chat/commands?q=demo_status',
     });
-    const res1 = makeResponse();
-    state.handler(req1 as never, res1 as never);
+    const res1 = state.handler(req1);
     await waitForResponse(res1, (next) => next.writableEnded);
     expect(JSON.parse(res1.body).commands[0]).toEqual(
       expect.objectContaining({ id: 'demo_status' }),
@@ -12864,8 +12154,7 @@ describe('gateway HTTP server', () => {
       method: 'GET',
       url: '/api/chat/commands?q=demo_status',
     });
-    const res2 = makeResponse();
-    state.handler(req2 as never, res2 as never);
+    const res2 = state.handler(req2);
     await waitForResponse(res2, (next) => next.writableEnded);
 
     // demo_status should no longer appear.
@@ -12887,8 +12176,7 @@ describe('gateway HTTP server', () => {
       sessionId: 'session-inline-escalate', channelId: 'web', userId: 'user-web',
       content: '/escalate Explain photosynthesis\nKeep it brief.', stream,
     } });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
     if (stream) { expect(res.body).toContain('test-tool'); expect(res.body).toContain('Photosynthesis answer'); }
     expect(state.handleGatewayCommand).toHaveBeenCalledWith(expect.objectContaining({ args: ['escalate', 'Explain photosynthesis\nKeep it brief.'] }));
@@ -12906,8 +12194,7 @@ describe('gateway HTTP server', () => {
       sessionId: 'session-import-review', channelId: 'web', userId: 'user-web',
       content: '/import review chatgpt-20261008-120000', stream,
     } });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
     expect(state.handleGatewayCommand).toHaveBeenCalledWith(expect.objectContaining({ args: ['import', 'review', 'chatgpt-20261008-120000'] }));
     expect(state.handleGatewayMessage).toHaveBeenCalledWith(expect.objectContaining({
@@ -12922,8 +12209,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({ method: 'POST', url: '/api/chat', body: {
       sessionId: 'session-inline-escalate', content: '/escalate hybridclaw secret set API_TOKEN test-key', stream: true,
     } });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
     expect(state.handleGatewayCommand).not.toHaveBeenCalled();
     expect(state.handleGatewayMessage).not.toHaveBeenCalled();
@@ -12936,8 +12222,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({ method: 'POST', url: '/api/chat', body: {
       sessionId: 'session-inline-escalate', content: '/escalate Explain photosynthesis', stream: true,
     } });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
     expect(state.handleGatewayMessage).not.toHaveBeenCalled();
     expect(res.body).toContain('Model routing is disabled.');
@@ -12963,9 +12248,7 @@ describe('gateway HTTP server', () => {
         stream: true,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayCommand).toHaveBeenCalledWith(
@@ -13043,13 +12326,12 @@ describe('gateway HTTP server', () => {
         stream: true,
       },
     });
-    const res = makeResponse();
     let streamEndedBeforeTrace = false;
     state.setMessageActivityTrace.mockImplementationOnce(() => {
       streamEndedBeforeTrace = res.writableEnded;
     });
 
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     const events = res.body
@@ -13098,9 +12380,7 @@ describe('gateway HTTP server', () => {
         stream: true,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayCommand).not.toHaveBeenCalled();
@@ -13165,9 +12445,7 @@ describe('gateway HTTP server', () => {
         content: '/info',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(seenSessionIds).toEqual([
@@ -13204,9 +12482,7 @@ describe('gateway HTTP server', () => {
         content: '/info',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     // No visible output -> empty result (the web console renders no bubble for
@@ -13236,18 +12512,18 @@ describe('gateway HTTP server', () => {
     const body={sessionId:'web-test',approvalId,decision:'approve'};
     for (const token of ['hck_phone',DEFAULT_TEST_GATEWAY_API_TOKEN]) {
       const req=makeRequest({method:'POST',url:'/api/connector-approvals/decision',headers:{authorization:`Bearer ${token}`},body});
-      const res=makeResponse(); state.handler(req as never,res as never);
+      const res = state.handler(req);
       await waitForResponse(res,next=>next.writableEnded);
       expect(res.statusCode).toBe(403);
     }
     expect(state.handleGatewayMessage).not.toHaveBeenCalled();
     const req=makeRequest({method:'POST',url:'/api/connector-approvals/decision',headers:{authorization:'Bearer host-only-test-token'},body});
-    const res=makeResponse(); state.handler(req as never,res as never);
+    const res = state.handler(req);
     await waitForResponse(res,next=>next.writableEnded);
     expect(res.statusCode).toBe(200);
     expect(state.handleGatewayMessage).toHaveBeenCalledWith(expect.objectContaining({sessionId:'web-test',agentId:'main',userId:'test-user',approval:{approvalId,decision:'yes'},content:`yes ${approvalId}`}));
     const replayReq=makeRequest({method:'POST',url:'/api/connector-approvals/decision',headers:{authorization:'Bearer host-only-test-token'},body});
-    const replayRes=makeResponse(); state.handler(replayReq as never,replayRes as never);
+    const replayRes = state.handler(replayReq);
     await waitForResponse(replayRes,next=>next.writableEnded);
     expect(replayRes.statusCode).toBe(409);
     expect(state.handleGatewayMessage).toHaveBeenCalledTimes(1);
@@ -13277,9 +12553,7 @@ describe('gateway HTTP server', () => {
         content: '/approve view',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayCommand).not.toHaveBeenCalled();
@@ -13324,9 +12598,7 @@ describe('gateway HTTP server', () => {
         content: '/approve always',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayCommand).not.toHaveBeenCalled();
@@ -13384,9 +12656,7 @@ describe('gateway HTTP server', () => {
         stream: true,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayCommand).not.toHaveBeenCalled();
@@ -13466,9 +12736,7 @@ describe('gateway HTTP server', () => {
         stream: true,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayCommand).not.toHaveBeenCalled();
@@ -13525,9 +12793,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: { content: 'send this' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayMessage).toHaveBeenCalledWith(
@@ -13538,7 +12804,7 @@ describe('gateway HTTP server', () => {
         userId: expect.stringMatching(WEB_SESSION_ID_RE),
       }),
     );
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(JSON.parse(res.body)).toMatchObject({
       status: 'success',
       result: 'Message sent.',
@@ -13553,15 +12819,13 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: { content: 'be direct', reasoningEffort: 'none' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayMessage).toHaveBeenCalledWith(
       expect.objectContaining({ reasoningEffort: 'none' }),
     );
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
   });
 
   test('forwards the mobile client marker and drops unknown clients', async () => {
@@ -13571,7 +12835,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: { content: 'hi from the phone', client: 'mobile' },
     });
-    state.handler(mobileReq as never, makeResponse() as never);
+    state.handler(mobileReq);
     await settle();
     expect(state.handleGatewayMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({ channelId: 'web', client: 'mobile' }),
@@ -13582,7 +12846,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: { content: 'hi', client: 'watch' },
     });
-    state.handler(unknownReq as never, makeResponse() as never);
+    state.handler(unknownReq);
     await settle();
     expect(state.handleGatewayMessage).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ client: expect.anything() }),
@@ -13596,8 +12860,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: { sessionId: 'session-phone', content: '/status', client: 'mobile' },
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
     expect(state.handleGatewayCommand).toHaveBeenCalledWith(
       expect.objectContaining({ args: ['status'], client: 'mobile' }),
@@ -13611,9 +12874,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: { content: 'be direct', reasoningEffort: 'max' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayMessage).not.toHaveBeenCalled();
@@ -13645,10 +12906,8 @@ describe('gateway HTTP server', () => {
         media,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
-    await waitForResponse(res, (response) => response.statusCode !== 0);
+    const res = state.handler(req);
+    await waitForResponse(res, (response) => response.headersSent);
 
     expect(state.handleGatewayMessage).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -13689,10 +12948,8 @@ describe('gateway HTTP server', () => {
         media,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
-    await waitForResponse(res, (response) => response.statusCode !== 0);
+    const res = state.handler(req);
+    await waitForResponse(res, (response) => response.headersSent);
 
     expect(state.handleGatewayMessage).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -13722,9 +12979,7 @@ describe('gateway HTTP server', () => {
         ],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayMessage).not.toHaveBeenCalled();
@@ -13761,10 +13016,8 @@ describe('gateway HTTP server', () => {
         ],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
-    await waitForResponse(res, (response) => response.statusCode !== 0);
+    const res = state.handler(req);
+    await waitForResponse(res, (response) => response.headersSent);
 
     expect(state.handleGatewayMessage).not.toHaveBeenCalled();
     expect(res.statusCode).toBe(400);
@@ -13798,8 +13051,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
     expect(res.statusCode).toBe(200);
     expect(state.handleGatewayCommand).toHaveBeenCalledTimes(1);
@@ -13834,8 +13086,7 @@ describe('gateway HTTP server', () => {
           adminActions: ['*'],
         },
       });
-      const res = makeResponse();
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
       expect(res.statusCode).toBe(200);
       return state.handleGatewayCommand.mock.calls.at(-1)?.[0];
@@ -13853,9 +13104,7 @@ describe('gateway HTTP server', () => {
       url: '/api/command',
       body: { args: ['help'] },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayCommand).not.toHaveBeenCalled();
@@ -13875,9 +13124,7 @@ describe('gateway HTTP server', () => {
         sessionId: 'agent:main:channel:discord:chat',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayCommand).not.toHaveBeenCalled();
@@ -13916,9 +13163,7 @@ describe('gateway HTTP server', () => {
         args: ['help'],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.handleGatewayCommand).toHaveBeenCalledWith(
@@ -13938,9 +13183,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: '{"content":',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -13962,9 +13205,7 @@ describe('gateway HTTP server', () => {
       },
       body: Buffer.from('png-bytes'),
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -14009,9 +13250,7 @@ describe('gateway HTTP server', () => {
       },
       body: Buffer.from('zip-bytes'),
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -14034,9 +13273,7 @@ describe('gateway HTTP server', () => {
       // Larger than the old 20 MiB cap: a phone sends its recording as is.
       body: Buffer.alloc(25 * 1024 * 1024, 1),
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -14065,9 +13302,7 @@ describe('gateway HTTP server', () => {
       },
       body: Buffer.from('<script>alert(1)</script>'),
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(415);
@@ -14099,9 +13334,7 @@ describe('gateway HTTP server', () => {
       },
       body: Buffer.from('png-bytes'),
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(state.consumeGatewayMediaUploadQuota).toHaveBeenCalledWith({
@@ -14110,7 +13343,7 @@ describe('gateway HTTP server', () => {
       limitBytes: 1024 * 1024 * 1024,
     });
     expect(res.statusCode).toBe(429);
-    expect(res.headers['Retry-After']).toBe('12');
+    expect(res.getHeader('Retry-After')).toBe('12');
     expect(JSON.parse(res.body)).toEqual({
       error: 'Media upload quota exceeded. Try again later.',
     });
@@ -14130,8 +13363,7 @@ describe('gateway HTTP server', () => {
       body: string,
       headers: Record<string, string> = {},
     ) => {
-      const res = makeResponse();
-      state.handler(
+      const res = state.handler(
         makeRequest({
           method: 'POST',
           url: '/api/media/upload',
@@ -14143,21 +13375,18 @@ describe('gateway HTTP server', () => {
             ...headers,
           },
           body: Buffer.from(body),
-        }) as never,
-        res as never,
+        }),
       );
       await waitForResponse(res, (next) => next.writableEnded);
       return res;
     };
 
-    const preflight = makeResponse();
-    state.handler(
+    const preflight = state.handler(
       makeRequest({
         method: 'OPTIONS',
         url: '/api/media/upload',
         noAuth: true,
-      }) as never,
-      preflight as never,
+      }),
     );
     expect(preflight.statusCode).toBe(204);
     expect(preflight.getHeader('Access-Control-Allow-Origin')).toBe('*');
@@ -14226,11 +13455,7 @@ describe('gateway HTTP server', () => {
     expect(listUploadedMediaFiles(dataDir)).toHaveLength(2);
 
     // A grant opens no console session.
-    const launch = makeResponse();
-    state.handler(
-      makeHostedLaunchRequest(grant) as never,
-      launch as never,
-    );
+    const launch = state.handler(makeHostedLaunchRequest(grant));
     await waitForResponse(launch, (next) => next.writableEnded);
     expect(launch.statusCode).toBe(401);
     expect(launch.body).toBe('Unauthorized. Invalid or expired auth token.');
@@ -14246,9 +13471,7 @@ describe('gateway HTTP server', () => {
       headers: { 'content-type': 'audio/mp4; codecs=mp4a.40.2' },
       body: Buffer.from('voice-bytes'),
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -14275,9 +13498,7 @@ describe('gateway HTTP server', () => {
       headers: { 'content-type': 'text/plain' },
       body: Buffer.from('not-audio'),
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(415);
@@ -14302,13 +13523,11 @@ describe('gateway HTTP server', () => {
       headers: { 'content-type': 'audio/webm' },
       body: Buffer.from('voice-bytes'),
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(429);
-    expect(res.headers['Retry-After']).toBe('2');
+    expect(res.getHeader('Retry-After')).toBe('2');
     expect(state.transcribeWebchatDictation).not.toHaveBeenCalled();
   });
 
@@ -14321,9 +13540,7 @@ describe('gateway HTTP server', () => {
       headers: { 'content-type': 'audio/webm' },
       body: Buffer.from('voice-bytes'),
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(503);
@@ -14339,9 +13556,7 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       url: '/api/media/capabilities',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -14361,21 +13576,24 @@ describe('gateway HTTP server', () => {
       url: '/api/media/speech',
       body: { text: 'Read this response.' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    state.synthesizeWebchatSpeech.mockImplementationOnce(async () => {
+      expect(req.listenerCount('aborted')).toBe(1);
+      expect(res.listenerCount('close')).toBe(1);
+      return Buffer.from('generated-mp3');
+    });
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('audio/mpeg');
-    expect(res.headers['Cache-Control']).toBe('no-store');
+    expect(res.getHeader('Content-Type')).toBe('audio/mpeg');
+    expect(res.getHeader('Cache-Control')).toBe('no-store');
     expect(Buffer.concat(res.chunks)).toEqual(Buffer.from('generated-mp3'));
     expect(state.synthesizeWebchatSpeech).toHaveBeenCalledWith({
       text: 'Read this response.',
       abortSignal: expect.any(AbortSignal),
     });
-    expect(res.on).toHaveBeenCalledWith('close', expect.any(Function));
-    expect(res.off).toHaveBeenCalledWith('close', expect.any(Function));
+    expect(req.listenerCount('aborted')).toBe(0);
+    expect(res.listenerCount('close')).toBe(0);
     expect(state.consumeGatewayMediaUploadQuota).toHaveBeenCalledWith({
       key: 'gateway-token',
       bytes: Buffer.byteLength('Read this response.', 'utf8'),
@@ -14393,12 +13611,7 @@ describe('gateway HTTP server', () => {
       body: { text: 'Private response.' },
       noAuth: true,
     });
-    const unauthorizedRes = makeResponse();
-
-    unauthorizedState.handler(
-      unauthorizedReq as never,
-      unauthorizedRes as never,
-    );
+    const unauthorizedRes = unauthorizedState.handler(unauthorizedReq);
     await waitForResponse(
       unauthorizedRes,
       (next) => next.writableEnded,
@@ -14419,12 +13632,10 @@ describe('gateway HTTP server', () => {
       url: '/api/media/speech',
       body: { text: 'Private response.' },
     });
-    const limitedRes = makeResponse();
-
-    limitedState.handler(limitedReq as never, limitedRes as never);
+    const limitedRes = limitedState.handler(limitedReq);
     await waitForResponse(limitedRes, (next) => next.writableEnded);
     expect(limitedRes.statusCode).toBe(429);
-    expect(limitedRes.headers['Retry-After']).toBe('3');
+    expect(limitedRes.getHeader('Retry-After')).toBe('3');
     expect(limitedState.synthesizeWebchatSpeech).not.toHaveBeenCalled();
   });
 
@@ -14436,9 +13647,7 @@ describe('gateway HTTP server', () => {
       url: '/api/media/speech',
       body: { text: 'Read this response.' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(503);
@@ -14460,9 +13669,7 @@ describe('gateway HTTP server', () => {
       },
       body: Buffer.from('png-bytes'),
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(503);
@@ -14478,9 +13685,7 @@ describe('gateway HTTP server', () => {
       url: '/api/skills/amendments/apple-music/apply',
       body: {},
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -14534,9 +13739,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: { content: 'play music', stream: true },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     const events = res.body
@@ -14623,9 +13826,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: { content: 'play music', stream: true },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     const events = res.body
@@ -14684,9 +13885,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: { content: 'hello' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(JSON.parse(res.body)).toMatchObject({
@@ -14727,9 +13926,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: { content: 'what is in this image?' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(JSON.parse(res.body)).toMatchObject({
@@ -14775,9 +13972,7 @@ describe('gateway HTTP server', () => {
       url: '/api/chat',
       body: { content: 'Wann ist die ISS das nächste Mal über München?' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(JSON.parse(res.body)).toMatchObject({
@@ -14803,9 +13998,7 @@ describe('gateway HTTP server', () => {
         references: [' <ref-1@example.com> ', '<ref-1@example.com>'],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.runMessageToolAction).toHaveBeenCalledWith(
@@ -14817,7 +14010,7 @@ describe('gateway HTTP server', () => {
         references: ['<ref-1@example.com>'],
       }),
     );
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(JSON.parse(res.body)).toEqual({ ok: true });
   });
 
@@ -14829,9 +14022,7 @@ describe('gateway HTTP server', () => {
     const state = await importFreshHealth();
     const body = { action: 'send', channelId: 'chat-1', content: 'hi', from };
     const req = makeRequest({ method: 'POST', url: '/api/message/action', body });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.runMessageToolAction).toHaveBeenCalledWith(
@@ -14856,9 +14047,7 @@ describe('gateway HTTP server', () => {
       url: '/api/message/action',
       body: { action: 'read', ...filters },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.runMessageToolAction).toHaveBeenCalledWith(
@@ -14876,9 +14065,7 @@ describe('gateway HTTP server', () => {
   ])('rejects a message action with %s', async (_label, body) => {
     const state = await importFreshHealth();
     const req = makeRequest({ method: 'POST', url: '/api/message/action', body });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.runMessageToolAction).not.toHaveBeenCalled();
@@ -14898,9 +14085,7 @@ describe('gateway HTTP server', () => {
         channelId: 'web',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(state.runGatewayPluginTool).toHaveBeenCalledWith({
@@ -14946,9 +14131,7 @@ describe('gateway HTTP server', () => {
         selector: '#password',
       },
     });
-    const webRes = makeResponse();
-
-    state.handler(webReq as never, webRes as never);
+    const webRes = state.handler(webReq);
     await settle();
 
     expect(webRes.statusCode).toBe(401);
@@ -14967,14 +14150,12 @@ describe('gateway HTTP server', () => {
         selector: '#password',
       },
     });
-    const gatewayRes = makeResponse();
-
-    state.handler(gatewayReq as never, gatewayRes as never);
+    const gatewayRes = state.handler(gatewayReq);
     await settle();
 
     expect(gatewayRes.statusCode).toBe(200);
-    expect(gatewayRes.headers['Cache-Control']).toBe('no-store');
-    expect(gatewayRes.headers.Pragma).toBe('no-cache');
+    expect(gatewayRes.getHeader('Cache-Control')).toBe('no-store');
+    expect(gatewayRes.getHeader('Pragma')).toBe('no-cache');
     expect(JSON.parse(gatewayRes.body)).toEqual({
       ok: true,
       secretName: 'DATEV_PASSWORD',
@@ -15011,16 +14192,14 @@ describe('gateway HTTP server', () => {
       token: string;
       body?: unknown;
     }) => {
-      const res = makeResponse();
-      state.handler(
+      const res = state.handler(
         makeRequest({
           method: params.method,
           url: params.url,
           noAuth: true,
           headers: { authorization: `Bearer ${params.token}` },
           ...(params.body === undefined ? {} : { body: params.body }),
-        }) as never,
-        res as never,
+        }),
       );
       await waitForResponse(res, (next) => next.writableEnded);
       return res;
@@ -15154,8 +14333,7 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer web-token' },
       body,
     });
-    const webRes = makeResponse();
-    state.handler(webReq as never, webRes as never);
+    const webRes = state.handler(webReq);
     await settle();
     expect(webRes.statusCode).toBe(401);
     expect(state.runScheduledTaskToolAction).not.toHaveBeenCalled();
@@ -15166,8 +14344,7 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer gateway-token' },
       body,
     });
-    const gatewayRes = makeResponse();
-    state.handler(gatewayReq as never, gatewayRes as never);
+    const gatewayRes = state.handler(gatewayReq);
     await settle();
     expect(state.runScheduledTaskToolAction).toHaveBeenCalledWith(body);
     expect(gatewayRes.statusCode).toBe(200);
@@ -15182,8 +14359,7 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer gateway-token' },
       body: { ...body, sessionId: 'missing' },
     });
-    const missingRes = makeResponse();
-    state.handler(missingReq as never, missingRes as never);
+    const missingRes = state.handler(missingReq);
     await settle();
     expect(missingRes.statusCode).toBe(404);
     expect(JSON.parse(missingRes.body)).toEqual({
@@ -15253,9 +14429,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -15331,9 +14505,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -15362,9 +14534,7 @@ describe('gateway HTTP server', () => {
         method: 'GET',
       },
     });
-    const missingRes = makeResponse();
-
-    state.handler(missingReq as never, missingRes as never);
+    const missingRes = state.handler(missingReq);
     await settle();
 
     expect(missingRes.statusCode).toBe(400);
@@ -15420,9 +14590,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -15493,9 +14661,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -15543,9 +14709,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -15587,9 +14751,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(403);
@@ -15639,9 +14801,7 @@ describe('gateway HTTP server', () => {
         sessionId: 'hubspot-audit',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -15718,9 +14878,7 @@ describe('gateway HTTP server', () => {
         sessionId: 'hubspot-private-audit',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -15731,7 +14889,7 @@ describe('gateway HTTP server', () => {
         }),
       }),
     );
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     const { flushAuditTrail, getAuditWirePath } = await import(
       '../src/audit/audit-trail.ts'
     );
@@ -15787,9 +14945,7 @@ describe('gateway HTTP server', () => {
         bearerSecretName: 'HUBSPOT_ACCESS_TOKEN',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(403);
@@ -15839,9 +14995,7 @@ describe('gateway HTTP server', () => {
         sessionId: 'microsoft-365-audit',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -15912,9 +15066,7 @@ describe('gateway HTTP server', () => {
         bearerSecretName: 'MICROSOFT_365_ACCESS_TOKEN',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(403);
@@ -15983,9 +15135,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -16060,9 +15210,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -16110,9 +15258,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(403);
@@ -16187,9 +15333,7 @@ describe('gateway HTTP server', () => {
         ],
       },
     });
-    const authRes = makeResponse();
-
-    state.handler(authReq as never, authRes as never);
+    const authRes = state.handler(authReq);
     await settle();
 
     expect(authRes.statusCode).toBe(200);
@@ -16219,12 +15363,10 @@ describe('gateway HTTP server', () => {
         bearerSecretName: 'SF_ACCESS_TOKEN',
       },
     });
-    const apiRes = makeResponse();
-
-    state.handler(apiReq as never, apiRes as never);
+    const apiRes = state.handler(apiReq);
     await settle();
 
-    expect(apiRes.statusCode).toBe(200);
+    expect(apiRes).toMatchObject({ statusCode: 200, headersSent: true });
     expect(fetchMock).toHaveBeenLastCalledWith(
       expect.any(URL),
       expect.objectContaining({
@@ -16243,9 +15385,7 @@ describe('gateway HTTP server', () => {
         bearerSecretName: 'SF_ACCESS_TOKEN',
       },
     });
-    const blockedRes = makeResponse();
-
-    state.handler(blockedReq as never, blockedRes as never);
+    const blockedRes = state.handler(blockedReq);
     await settle();
 
     expect(blockedRes.statusCode).toBe(403);
@@ -16292,12 +15432,10 @@ describe('gateway HTTP server', () => {
         bearerSecretName: 'EXTERNAL_ACCESS_TOKEN',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(fetchMock).toHaveBeenCalledWith(
       expect.any(URL),
       expect.objectContaining({
@@ -16367,9 +15505,7 @@ describe('gateway HTTP server', () => {
         ],
       },
     });
-    const authRes = makeResponse();
-
-    state.handler(authReq as never, authRes as never);
+    const authRes = state.handler(authReq);
     await settle();
 
     expect(authRes.statusCode).toBe(200);
@@ -16428,12 +15564,10 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(fetchMock).toHaveBeenCalledWith(
       expect.any(URL),
       expect.objectContaining({
@@ -16527,12 +15661,10 @@ describe('gateway HTTP server', () => {
         tlsCertificateSha256: fingerprint,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(connectorMock).toHaveBeenCalledWith(
       expect.objectContaining({
         hostname: 'bridge.example.com',
@@ -16560,8 +15692,7 @@ describe('gateway HTTP server', () => {
       url: '/api/http/request',
       body: { url: 'https://bridge.example.com/status', allowSelfSignedTls: true },
     });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
     expect(res.statusCode).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -16628,9 +15759,7 @@ describe('gateway HTTP server', () => {
           'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(502);
@@ -16685,9 +15814,7 @@ describe('gateway HTTP server', () => {
         ],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -16753,9 +15880,7 @@ describe('gateway HTTP server', () => {
         ],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -16835,9 +15960,7 @@ describe('gateway HTTP server', () => {
         suppressResponseBody: true,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -16895,9 +16018,7 @@ describe('gateway HTTP server', () => {
         ],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(403);
@@ -16946,9 +16067,7 @@ describe('gateway HTTP server', () => {
         suppressResponseBody: true,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -16989,9 +16108,7 @@ describe('gateway HTTP server', () => {
         captureResponseFields: 'token',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -17027,9 +16144,7 @@ describe('gateway HTTP server', () => {
         captureResponseFields: [{ jsonPath: 'token', secretName: 'DB_PATH' }],
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -17092,12 +16207,10 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(fetchMock).toHaveBeenCalledWith(
       expect.any(URL),
       expect.objectContaining({
@@ -17167,12 +16280,10 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(fetchMock).toHaveBeenCalledWith(
       expect.any(URL),
       expect.objectContaining({
@@ -17248,9 +16359,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -17281,9 +16390,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -17313,9 +16420,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(403);
@@ -17345,9 +16450,7 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -17396,9 +16499,7 @@ describe('gateway HTTP server', () => {
         bodyBase64: multipartBody.toString('base64'),
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -17444,9 +16545,7 @@ describe('gateway HTTP server', () => {
         agentId: 'main',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -17498,9 +16597,7 @@ describe('gateway HTTP server', () => {
         url: 'https://hybridai.one/v1/completions',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -17540,9 +16637,7 @@ describe('gateway HTTP server', () => {
         allowManualRedirect: true,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -17595,8 +16690,7 @@ describe('gateway HTTP server', () => {
         url: 'https://api.oauth.blink.com/oauth/v2/signin',
       },
     });
-    const hiddenRes = makeResponse();
-    state.handler(hiddenReq as never, hiddenRes as never);
+    const hiddenRes = state.handler(hiddenReq);
     await settle();
 
     const visibleReq = makeRequest({
@@ -17608,8 +16702,7 @@ describe('gateway HTTP server', () => {
         includeResponseCookies: true,
       },
     });
-    const visibleRes = makeResponse();
-    state.handler(visibleReq as never, visibleRes as never);
+    const visibleRes = state.handler(visibleReq);
     await settle();
 
     expect(JSON.parse(hiddenRes.body).headers).not.toHaveProperty(
@@ -17642,9 +16735,7 @@ describe('gateway HTTP server', () => {
         url: 'https://hybridai.one/v1/completions',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(502);
@@ -17669,9 +16760,7 @@ describe('gateway HTTP server', () => {
         url: 'https://hybridai.one/v1/completions',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -17718,9 +16807,7 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer gateway-token' },
       body: { url },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -17749,9 +16836,7 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer gateway-token' },
       body: { url: 'https://internal.example.com/admin' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -17777,9 +16862,7 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer gateway-token' },
       body: { url: 'https://[2606:4700:4700::1111]/dns-query' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -17822,9 +16905,7 @@ describe('gateway HTTP server', () => {
           ...options,
         },
       });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
 
       expect(res.statusCode).toBe(400);
@@ -17887,9 +16968,7 @@ describe('gateway HTTP server', () => {
         headers: { authorization: 'Bearer gateway-token' },
         body: { url: `http://localhost:${target.port}/status` },
       });
-      const res = makeResponse();
-
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
 
       expect(res.statusCode).toBe(200);
@@ -17949,12 +17028,10 @@ describe('gateway HTTP server', () => {
         method: 'GET',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(fetchMock).toHaveBeenCalledWith(
       expect.any(URL),
       expect.objectContaining({ method: 'GET' }),
@@ -18013,12 +17090,10 @@ describe('gateway HTTP server', () => {
         method: 'GET',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
-    expect(res.statusCode).toBe(200);
+    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(fetchMock).toHaveBeenCalledWith(
       expect.any(URL),
       expect.objectContaining({ method: 'GET' }),
@@ -18071,9 +17146,7 @@ describe('gateway HTTP server', () => {
         method: 'GET',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -18143,9 +17216,7 @@ describe('gateway HTTP server', () => {
         replaceSecretPlaceholders: true,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -18253,9 +17324,7 @@ describe('gateway HTTP server', () => {
         tlsCertificateSha256SecretName: 'HUE_BRIDGE_CERTIFICATE_SHA256',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -18317,9 +17386,7 @@ describe('gateway HTTP server', () => {
         method: 'GET',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -18368,9 +17435,7 @@ describe('gateway HTTP server', () => {
         method: 'POST',
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(400);
@@ -18413,9 +17478,7 @@ describe('gateway HTTP server', () => {
         maxResponseBytes: 10,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -18460,9 +17523,7 @@ describe('gateway HTTP server', () => {
         maxResponseBytes: 10,
       },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(200);
@@ -18503,20 +17564,18 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe(
+    expect(res.getHeader('Content-Type')).toBe(
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     );
-    expect(res.headers['Content-Disposition']).toContain(
+    expect(res.getHeader('Content-Disposition')).toContain(
       'quarterly-update.docx',
     );
-    expect(res.headers['Content-Length']).toBe(String('docx payload'.length));
-    expect(res.headers['X-Content-Type-Options']).toBe('nosniff');
+    expect(res.getHeader('Content-Length')).toBe(String('docx payload'.length));
+    expect(res.getHeader('X-Content-Type-Options')).toBe('nosniff');
     expect(res.body).toBe('docx payload');
   });
 
@@ -18543,13 +17602,11 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('image/png');
+    expect(res.getHeader('Content-Type')).toBe('image/png');
     expect(res.body).toBe('image payload');
   });
 
@@ -18575,18 +17632,16 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('video/mp4');
-    expect(res.headers['Content-Disposition']).toContain(
+    expect(res.getHeader('Content-Type')).toBe('video/mp4');
+    expect(res.getHeader('Content-Disposition')).toContain(
       'inline; filename="demo.mp4"',
     );
-    expect(res.headers['X-Content-Type-Options']).toBe('nosniff');
-    expect(res.headers['Content-Security-Policy']).toBeUndefined();
+    expect(res.getHeader('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.getHeader('Content-Security-Policy')).toBeUndefined();
     expect(res.body).toBe('video payload');
   });
 
@@ -18600,9 +17655,7 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(503);
@@ -18636,18 +17689,16 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['Content-Type']).toBe('application/octet-stream');
-    expect(res.headers['Content-Disposition']).toContain(
+    expect(res.getHeader('Content-Type')).toBe('application/octet-stream');
+    expect(res.getHeader('Content-Disposition')).toContain(
       'attachment; filename="dashboard.html"',
     );
-    expect(res.headers['X-Content-Type-Options']).toBe('nosniff');
-    expect(res.headers['Content-Security-Policy']).toBe(
+    expect(res.getHeader('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.getHeader('Content-Security-Policy')).toBe(
       "sandbox; default-src 'none'",
     );
     expect(res.body).toContain('window.pwned');
@@ -18674,9 +17725,7 @@ describe('gateway HTTP server', () => {
       remoteAddress: '203.0.113.10',
       noAuth: true,
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
 
     expect(res.statusCode).toBe(401);
@@ -18711,10 +17760,8 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
-    await waitForResponse(res, (response) => response.statusCode !== 0);
+    const res = state.handler(req);
+    await waitForResponse(res, (response) => response.headersSent);
 
     expect(res.statusCode).toBe(404);
     expect(JSON.parse(res.body)).toEqual({
@@ -18754,9 +17801,7 @@ describe('gateway HTTP server', () => {
       headers: { authorization: 'Bearer web-token' },
       remoteAddress: '203.0.113.10',
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(500);
@@ -18769,9 +17814,7 @@ describe('gateway HTTP server', () => {
   test('/ready returns 503 before setReady is called', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/ready' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(503);
@@ -18786,9 +17829,7 @@ describe('gateway HTTP server', () => {
     state.httpServer.setReady();
 
     const req = makeRequest({ url: '/ready' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -18800,9 +17841,7 @@ describe('gateway HTTP server', () => {
     state.httpServer.setReady();
 
     const req = makeRequest({ url: '/readyz' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -18815,9 +17854,7 @@ describe('gateway HTTP server', () => {
     const after = Date.now();
 
     const req = makeRequest({ url: '/ready' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     const body = JSON.parse(res.body) as { uptimeMs: number };
@@ -18831,8 +17868,7 @@ describe('gateway HTTP server', () => {
 
     // Register an active SSE response
     const sseReq = makeRequest({ url: '/api/events' });
-    const sseRes = makeResponse();
-    state.handler(sseReq as never, sseRes as never);
+    const sseRes = state.handler(sseReq);
     await settle();
 
     // Trigger the shutdown broadcast
@@ -18851,9 +17887,7 @@ describe('gateway HTTP server', () => {
       realtimeResolvedProvider: 'hybridai',
     });
     const req = makeRequest({ url: '/api/chat/voice' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -18871,9 +17905,7 @@ describe('gateway HTTP server', () => {
       webchatVoiceAvailable: false,
     });
     const req = makeRequest({ url: '/api/chat/voice' });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -18905,9 +17937,7 @@ describe('gateway HTTP server', () => {
       },
       body: { userId: 'visitor-1', username: 'Visitor' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -18982,9 +18012,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       headers: { authorization: 'Bearer hck_voice_token' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(200);
@@ -19032,9 +18060,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
       headers: { authorization: 'Bearer hck_chat_only' },
     });
-    const res = makeResponse();
-
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
 
     expect(res.statusCode).toBe(403);
@@ -19062,8 +18088,7 @@ describe('gateway HTTP server', () => {
       state: Awaited<ReturnType<typeof importFreshHealth>>,
       req: ReturnType<typeof makeRequest>,
     ) => {
-      const res = makeResponse();
-      state.handler(req as never, res as never);
+      const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
       return res;
     };
@@ -19168,28 +18193,24 @@ describe('gateway HTTP server', () => {
   test('rejects unauthenticated voice token mints but answers preflight', async () => {
     const state = await importFreshHealth();
 
-    const postRes = makeResponse();
-    state.handler(
+    const postRes = state.handler(
       makeRequest({
         method: 'POST',
         url: '/api/chat/voice/token',
         noAuth: true,
-      }) as never,
-      postRes as never,
+      }),
     );
     await waitForResponse(postRes, (next) => next.writableEnded);
     expect(postRes.statusCode).toBe(401);
     expect(postRes.getHeader('Access-Control-Allow-Origin')).toBe('*');
 
-    const preflightRes = makeResponse();
-    state.handler(
+    const preflightRes = state.handler(
       makeRequest({
         method: 'OPTIONS',
         url: '/api/chat/voice/token',
         noAuth: true,
         headers: { origin: 'https://webapp.example' },
-      }) as never,
-      preflightRes as never,
+      }),
     );
     await waitForResponse(preflightRes, (next) => next.writableEnded);
     expect(preflightRes.statusCode).toBe(204);
@@ -19228,15 +18249,13 @@ describe('gateway HTTP server', () => {
       asked: true,
     });
     const decline = async (authorization?: string) => {
-      const res = makeResponse();
-      state.handler(
+      const res = state.handler(
         makeRequest({
           method: 'POST',
           url: `/api/chat/voice/calls/${call.callId}/decline`,
           noAuth: true,
           headers: authorization ? { authorization } : {},
-        }) as never,
-        res as never,
+        }),
       );
       await waitForResponse(res, (next) => next.writableEnded);
       return res;
@@ -19263,16 +18282,13 @@ describe('gateway HTTP server', () => {
         },
       },
     });
-    const res = makeResponse();
-
-    state.handler(
+    const res = state.handler(
       makeRequest({
         method: 'POST',
         url: '/api/chat/voice/token',
         noAuth: true,
         headers: { authorization: 'Bearer hck_voice_token' },
-      }) as never,
-      res as never,
+      }),
     );
     await waitForResponse(res, (next) => next.writableEnded);
 
@@ -19309,8 +18325,7 @@ test.each([
 ])('denies remote/forwarded local-model management before executing: %j', async (request) => {
   const state = await importFreshHealth();
   const req = makeRequest({ url: '/api/admin/local-models', method: 'POST', body: { action: 'start' }, ...request });
-  const res = makeResponse();
-  state.handler(req as never, res as never);
+  const res = state.handler(req);
   await settle();
   expect(res.statusCode).toBe(403);
   expect(state.localModelCommand).not.toHaveBeenCalled();
@@ -19322,8 +18337,7 @@ test('requires authentication and dedicated permission for local-model mutations
   } });
   for (const authorization of [undefined, 'Bearer hck_test_local_read']) {
     const req = makeRequest({ url: '/api/admin/local-models', method: 'POST', noAuth: true, headers: { host: 'localhost:9090', ...(authorization ? { authorization } : {}) }, body: { action: 'start' } });
-    const res = makeResponse();
-    state.handler(req as never, res as never);
+    const res = state.handler(req);
     await settle();
     expect([401, 403]).toContain(res.statusCode);
     expect(state.localModelCommand).not.toHaveBeenCalled();
@@ -19332,13 +18346,11 @@ test('requires authentication and dedicated permission for local-model mutations
 
 test('routes authenticated loopback status and actions to local-model service', async () => {
   const state = await importFreshHealth();
-  const get = makeResponse();
-  state.handler(makeRequest({ url: '/api/admin/local-models', headers: { host: 'localhost:9090' } }) as never, get as never);
+  const get = state.handler(makeRequest({ url: '/api/admin/local-models', headers: { host: 'localhost:9090' } }));
   await settle();
-  expect(get.statusCode).toBe(200);
+  expect(get).toMatchObject({ statusCode: 200, headersSent: true });
   expect(state.localModelStatus).toHaveBeenCalledOnce();
-  const post = makeResponse();
-  state.handler(makeRequest({ url: '/api/admin/local-models', method: 'POST', headers: { host: 'localhost:9090' }, body: { action: 'setup', modelId: 'spark-x2.5-4b' } }) as never, post as never);
+  const post = state.handler(makeRequest({ url: '/api/admin/local-models', method: 'POST', headers: { host: 'localhost:9090' }, body: { action: 'setup', modelId: 'spark-x2.5-4b' } }));
   await settle();
   expect(post.statusCode).toBe(202);
   expect(state.localModelCommand).toHaveBeenCalledWith({ action: 'setup', modelId: 'spark-x2.5-4b' });
@@ -19348,22 +18360,19 @@ test('routes authenticated loopback status and actions to local-model service', 
 test.each(['tools', 'skills'])('authenticates local %s settings and requires config write permission', async (kind) => {
   const state = await importFreshHealth({ apiTokens: { hck_test_context_read: { id: 'context-read', label: 'context-read', claims: { actions: ['admin.tools.read', 'admin.skills.read'] } } } });
   for (const authorization of [undefined, 'Bearer hck_test_context_read']) {
-    const res = makeResponse();
-    state.handler(makeRequest({ url: `/api/admin/${kind}/local-settings`, method: 'PUT', noAuth: true, headers: authorization ? { authorization } : {}, body: { agentId: null, mode: 'full', starred: [] } }) as never, res as never);
+    const res = state.handler(makeRequest({ url: `/api/admin/${kind}/local-settings`, method: 'PUT', noAuth: true, headers: authorization ? { authorization } : {}, body: { agentId: null, mode: 'full', starred: [] } }));
     await settle();
     expect([401, 403]).toContain(res.statusCode);
     expect(state.saveLocalContextSettings).not.toHaveBeenCalled();
   }
-  const read = makeResponse();
-  state.handler(makeRequest({ url: `/api/admin/${kind}/local-settings` }) as never, read as never);
+  const read = state.handler(makeRequest({ url: `/api/admin/${kind}/local-settings` }));
   await settle();
-  expect(read.statusCode).toBe(200);
+  expect(read).toMatchObject({ statusCode: 200, headersSent: true });
   expect(state.getLocalContextSettings).toHaveBeenCalledWith(kind);
-  const write = makeResponse();
   const body = { agentId: 'main', mode: 'starred', starred: [] };
-  state.handler(makeRequest({ url: `/api/admin/${kind}/local-settings`, method: 'PUT', body }) as never, write as never);
+  const write = state.handler(makeRequest({ url: `/api/admin/${kind}/local-settings`, method: 'PUT', body }));
   await settle();
-  expect(write.statusCode).toBe(200);
+  expect(write).toMatchObject({ statusCode: 200, headersSent: true });
   expect(state.saveLocalContextSettings).toHaveBeenCalledWith(kind, body);
 });
 
@@ -19378,8 +18387,7 @@ test('protects local activity readings with the same loopback and admin boundary
     { remoteAddress: '192.0.2.10', headers: { host: 'localhost:9090' } },
     { headers: { host: 'localhost:9090', 'x-forwarded-for': '192.0.2.10' } },
   ]) {
-    const response = makeResponse();
-    state.handler(makeRequest({ url: '/api/admin/local-models', ...request }) as never, response as never);
+    const response = state.handler(makeRequest({ url: '/api/admin/local-models', ...request }));
     await settle();
     expect([401, 403]).toContain(response.statusCode);
     expect(state.localModelStatus).not.toHaveBeenCalled();
@@ -19399,10 +18407,9 @@ test('routes lightweight activity without probing setup and enforces the same re
   const state = await importFreshHealth({ apiTokens: {
     'hck_test_activity_read': { id: 'activity', label: 'activity', claims: { actions: ['admin.skills.read'] } },
   } });
-  const response = makeResponse();
-  state.handler(makeRequest({ url: '/api/admin/local-models?view=activity', headers: { host: 'localhost:9090' } }) as never, response as never);
+  const response = state.handler(makeRequest({ url: '/api/admin/local-models?view=activity', headers: { host: 'localhost:9090' } }));
   await settle();
-  expect(response.statusCode).toBe(200);
+  expect(response).toMatchObject({ statusCode: 200, headersSent: true });
   expect(state.localModelActivity).toHaveBeenCalledOnce();
   expect(state.localModelStatus).not.toHaveBeenCalled();
   for (const request of [
@@ -19411,8 +18418,7 @@ test('routes lightweight activity without probing setup and enforces the same re
     { remoteAddress: '192.0.2.10', headers: { host: 'localhost:9090' } },
     { headers: { host: 'localhost:9090', 'x-forwarded-for': '192.0.2.10' } },
   ]) {
-    const denied = makeResponse();
-    state.handler(makeRequest({ url: '/api/admin/local-models?view=activity', ...request }) as never, denied as never);
+    const denied = state.handler(makeRequest({ url: '/api/admin/local-models?view=activity', ...request }));
     await settle();
     expect([401, 403]).toContain(denied.statusCode);
   }
