@@ -4,6 +4,7 @@ import {
   ServerResponse,
 } from 'node:http';
 import { Socket } from 'node:net';
+import { isRecord } from '../../src/utils/type-guards.js';
 
 export const DEFAULT_TEST_GATEWAY_API_TOKEN = 'gateway-token';
 
@@ -126,8 +127,23 @@ export async function readAgentRoster(includePersonal = false) {
   if (includePersonal) url.searchParams.set('includePersonal', '1');
   const res = new TestResponse(makeRequest({ url: url.href }));
   await handleAgentRoster(res, url, true);
-  return JSON.parse(res.body) as {
-    local: { id: string; selectable: boolean }[];
-    remote: unknown[];
-  };
+  const roster: unknown = JSON.parse(res.body);
+  if (
+    !isRecord(roster) ||
+    !Array.isArray(roster.local) ||
+    !Array.isArray(roster.remote)
+  ) {
+    throw new Error('Invalid gateway roster response');
+  }
+  const local = roster.local.map((row: unknown) => {
+    if (
+      !isRecord(row) ||
+      typeof row.id !== 'string' ||
+      typeof row.selectable !== 'boolean'
+    ) {
+      throw new Error('Invalid local roster entry');
+    }
+    return row;
+  });
+  return { local, remote: roster.remote };
 }
