@@ -407,6 +407,9 @@ test('a personal agent is reached by its own chat only: no address, fanout, list
   const { upsertRegisteredAgent } = await import(
     '../src/agents/agent-registry.ts'
   );
+  const { createPersonalAgent } = await import(
+    '../src/agents/personal-agent.ts'
+  );
   const { resolveA2AAgentId } = await import('../src/a2a/identity.ts');
   const { initDatabase } = await import('../src/memory/db.ts');
   const { observeChannelUser, setChannelUserAgent } = await import(
@@ -422,10 +425,11 @@ test('a personal agent is reached by its own chat only: no address, fanout, list
   initDatabase({ quiet: true });
   upsertRegisteredAgent({ id: 'sales' });
   upsertRegisteredAgent({ id: 'sales-fast', extends: 'sales' });
-  upsertRegisteredAgent({
-    id: 'sales-erika',
-    extends: 'sales',
+  createPersonalAgent({
+    parentAgentId: 'sales',
+    handle: 'Erika',
     displayName: 'Sales · Erika',
+    userMarkdown: '# USER.md\n',
   });
 
   const colleague = {
@@ -435,7 +439,7 @@ test('a personal agent is reached by its own chat only: no address, fanout, list
     username: 'Colleague',
     sessionId: 'session-colleague',
   };
-  // A child someone is assigned to is that person's; other children are not.
+  // A personal agent someone is assigned to is that person's; other children are not.
   const erika = {
     channelKind: 'msteams',
     tenantId: 'tenant-1',

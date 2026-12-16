@@ -4127,7 +4127,12 @@ export function runMigrations(
   }
   if (currentVersion < 86) {
     createPersonalAgentsSchema(database);
-    backfillPersonalAgents(database);
+    if (
+      columnExists(database, 'agents', 'extends_agent_id') &&
+      tableExists(database, 'channel_users')
+    ) {
+      backfillPersonalAgents(database);
+    }
     recordMigration(database, 86, 'Mark personal agents explicitly');
   }
   setSchemaVersion(database, DATABASE_SCHEMA_VERSION);
