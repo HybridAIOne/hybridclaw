@@ -1217,6 +1217,13 @@ async function handleGatewayCommand(args: string[]): Promise<void> {
     return;
   }
 
+  if (sub === 'read-only') {
+    const { gatewayReadOnlyCommand } = await import(
+      './security/dispatch-mode.js'
+    );
+    return gatewayReadOnlyCommand(subArgs);
+  }
+
   await ensureConfigApi();
 
   const unsupportedLifecycleFlag =

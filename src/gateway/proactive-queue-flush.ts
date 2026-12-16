@@ -13,6 +13,7 @@ import {
   markQueuedProactiveMessageFailed,
   pruneFailedProactiveMessages,
 } from '../memory/db.js';
+import { isGatewayReadOnly } from '../security/dispatch-mode.js';
 import {
   hasImmediateProactiveDeliveryPath,
   shouldDropQueuedProactiveMessage,
@@ -45,7 +46,7 @@ async function flushQueue(): Promise<void> {
   pruneFailedProactiveMessages();
   let failedUndeliverable = 0;
   for (const item of pending) {
-    if (!isWithinActiveHours()) break;
+    if (!isWithinActiveHours() || isGatewayReadOnly()) break;
     if (shouldDropQueuedProactiveMessage(item)) {
       markQueuedProactiveMessageFailed(
         item.id,

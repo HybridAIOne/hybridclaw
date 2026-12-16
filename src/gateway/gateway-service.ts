@@ -10476,7 +10476,7 @@ export async function handleGatewayCommand(
               'Secret names must use uppercase letters, digits, and underscores only.',
             );
           }
-          const stored = readStoredRuntimeSecret(secretName);
+          const stored = listStoredRuntimeSecretNames().includes(secretName);
           return infoCommand(
             'Secret Status',
             [`Name: ${secretName}`, `Stored: ${stored ? 'yes' : 'no'}`].join(

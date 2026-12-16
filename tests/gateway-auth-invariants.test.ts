@@ -626,3 +626,71 @@ describe('stored expiry: verify and prune apply one rule', () => {
     expect(() => create('+010000-01-01T00:00:00.000Z')).toThrow();
   });
 });
+
+test('plugin admin identity comes only from the verified hosted session', async () => {
+  const handler = await startGateway();
+  const { getPluginManager } = await import('../src/plugins/plugin-manager.js');
+  const url = '/api/admin/demo/review';
+  const action = 'admin.overview.read';
+  getPluginManager().adminRoutes.register('demo', {
+    method: 'POST',
+    path: url,
+    rbacAction: action,
+    handler({ res, hostedSession }) {
+      res.writeHead(200);
+      res.end(JSON.stringify(hostedSession ?? null));
+    },
+  });
+  const request = { method: 'POST', url, body: { sub: 'fake', mfa: true } };
+  const cookie = await sessionCookie({
+    actions: [action],
+    tenantId: 'tenant-a',
+    amr: ['mfa'],
+    accountType: 'human',
+    shared: false,
+    privateField: 'ignored',
+  });
+  const ok = await send(handler, { ...request, cookie });
+  expect(JSON.parse(ok.body)).toEqual({
+    subject: 'user_a',
+    tenantId: 'tenant-a',
+    individual: true,
+    mfa: true,
+    explicitAction: true,
+  });
+  const weak = await send(handler, {
+    ...request,
+    cookie: await sessionCookie({
+      actions: ['*'],
+      shared: true,
+      accountType: 'human',
+    }),
+  });
+  expect(JSON.parse(weak.body)).toEqual({
+    subject: 'user_a',
+    tenantId: null,
+    individual: false,
+    mfa: false,
+    explicitAction: false,
+  });
+  const scoped = await mintToken(handler, { claims: { actions: [action] } });
+  expect(scoped.token).toBeTruthy();
+  for (const auth of [
+    { token: WEB_TOKEN },
+    { cookie, token: WEB_TOKEN },
+    { token: scoped.token, cookie },
+  ]) {
+    expect((await send(handler, { ...request, ...auth })).body).toBe('null');
+  }
+  expect(
+    (await send(handler, { ...request, cookie: cookie + 'invalid' })).status,
+  ).toBe(401);
+  expect(
+    (
+      await send(handler, {
+        ...request,
+        cookie: await sessionCookie({ actions: [] }),
+      })
+    ).status,
+  ).toBe(403);
+});

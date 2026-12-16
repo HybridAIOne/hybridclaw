@@ -1,0 +1,84 @@
+id: enterprise-transactions
+name: Enterprise Transactions
+version: 0.1.0
+kind: tool
+description: Preview invoices and create or void drafts through guarded operator routes.
+entrypoint: src/index.js
+requires:
+  node: '>=22.23.4 <23'
+credentials:
+  - TOOL_ONLY__ENTERPRISE_TRANSACTIONS__SERVICE
+  - TOOL_ONLY__ENTERPRISE_TRANSACTIONS__EVIDENCE
+cliCommands:
+  - name: transaction-evidence
+    description: Read verified invoice case history and metrics offline.
+configSchema:
+  type: object
+  additionalProperties: false
+  properties:
+    tenantId:
+      type: string
+    origin:
+      type: string
+      description: Canonical HTTPS origin of the trusted draft service, without a trailing slash.
+    servicePrincipalId:
+      type: string
+      description: Dedicated downstream service account ID bound to the tenant credential.
+    humanIds:
+      type: array
+      items:
+        type: string
+      description: Individual hosted subjects mapped to downstream user IDs in this tenant.
+    dailyLimits:
+      type: object
+      description: Positive integer amountMinor and writes per enabled currency, per tenant and UTC day.
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [amountMinor, writes]
+        properties:
+          amountMinor: { type: integer, minimum: 1 }
+          writes: { type: integer, minimum: 1 }
+    maxConcurrent:
+      type: integer
+      minimum: 1
+    writesPerMinute:
+      type: integer
+      minimum: 1
+    writesEnabled:
+      type: boolean
+      default: false
+    reviewOwner:
+      type: string
+      description: Named human operator ID assigned to new invoice review cases.
+    rulesSha256:
+      type: string
+      description: Lowercase SHA-256 of the reviewed enterprise-invoice-rules.json file.
+    submissionMode:
+      type: string
+      enum: [manual, autonomous]
+    responder:
+      type: string
+    traceDays:
+      type: integer
+      minimum: 1
+    metricDays:
+      type: integer
+      minimum: 1
+    thresholds:
+      type: object
+      additionalProperties: false
+      properties:
+        exceptionRate: {type: number}
+        overrideRate: {type: number}
+        autonomousSuccessRate: {type: number}
+        costMicrosUsd: {type: integer}
+    release:
+      type: object
+      additionalProperties: false
+      properties:
+        profileSha256: {type: string}
+        decisionSha256: {type: string}
+        runnerPublicKey: {type: string}
+        maxAgeMs: {type: integer}
+        expiresAt: {type: integer}

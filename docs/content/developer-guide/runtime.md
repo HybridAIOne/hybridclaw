@@ -165,6 +165,49 @@ Audit appends separate an unterminated tail from the next record without
 removing bytes. A damaged fragment remains visible to chain verification; a
 new acknowledged record is never merged into that fragment.
 
+## Emergency read-only mode
+
+Run these commands as the gateway's local operator, using the same runtime
+home (`HYBRIDCLAW_DATA_DIR`, default `~/.hybridclaw`). No chat command,
+approval reply, agent token or remote admin route changes this switch.
+
+```sh
+hybridclaw gateway read-only on
+hybridclaw gateway read-only status
+# After inspecting pending approvals, scheduled jobs and queued deliveries
+hybridclaw gateway read-only off
+```
+
+The mode persists in `dispatch/read-only` across restarts. A new installation
+starts with `off`. Missing or unreadable state inside the control directory,
+or any value other than the exact string `off`, blocks writes. Protect this
+directory with the same care as the gateway's credentials. Only the local
+CLI should replace the file. Keep the directory itself in place and out of
+writable mounts. A worker sees the directory through a read-only Docker bind
+or the host runner's environment. Deploy the matching worker image with the
+gateway. Old workers lack this live check.
+
+Workers use the dry-run test for each tool before trust and approval overrides
+and repeat it after delays and hooks. Only green calls without write intent
+can proceed, including local file reads. The gateway also refuses plugin tools
+and plugin commands (their effects are opaque), mutating HTTP proxy requests,
+mixed-effect worker callbacks (even for their read subcommands),
+scheduled execution and result delivery, and proactive dispatch. Queued
+proactive rows wait for resume. Scheduled attempts can fail and remain subject
+to the scheduler's retry policy. Check them before lifting the stop.
+Ordinary chat history, accounting, audit records and replies continue.
+The enterprise transactions plugin separately checks the switch before
+adapter writes, including voids. Its invoice-specific limits and period checks
+do not apply to other tools.
+
+The switch cannot recall requests past their last check or stop processes
+already running. It relies on the existing tool classifier and honest HTTP
+read semantics. It cannot contain a compromised host, arbitrary code running
+as the gateway user (including host-mode shells and installed plugins),
+independent services, external clients or other gateway homes. Use Docker
+isolation, revoke downstream credentials or stop affected services when
+stronger containment is needed.
+
 ## Worker State
 
 Each worker turn checkpoints model-call metadata before a request starts and

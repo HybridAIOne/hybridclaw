@@ -88,6 +88,23 @@ function cookieRequest(csrfHeader: Record<string, unknown>) {
   };
 }
 
+test('operator stop allows HTTP reads and denies outbound mutations before fetch', async () => {
+  const { handleApiHttpRequest, fetchMock } = await loadProxy({});
+  const { gatewayReadOnlyCommand } = await import(
+    '../src/security/dispatch-mode.js'
+  );
+  const url = 'https://api.example.com/v1/items';
+  gatewayReadOnlyCommand(['on']);
+  await expect(
+    callProxy(handleApiHttpRequest, { url, method: 'post' }),
+  ).rejects.toMatchObject({ statusCode: 403 });
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(
+    (await callProxy(handleApiHttpRequest, { url, method: 'GET' })).statusCode,
+  ).toBe(200);
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
 describe('secretHeaders cookie scoping', () => {
   test.each([
     ['empty', ''],
