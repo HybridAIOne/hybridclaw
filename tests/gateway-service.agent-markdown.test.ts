@@ -511,7 +511,7 @@ test('archives agents without deleting their admin record and omits them from se
   );
 });
 
-test('the agent selector lists a child agent unless someone is assigned to it', async () => {
+test('the agent selector hides a personal agent only while its person is assigned', async () => {
   setupHome();
 
   const { initDatabase } = await import('../src/memory/db.ts');
@@ -544,6 +544,10 @@ test('the agent selector lists a child agent unless someone is assigned to it', 
   } as const;
   observeChannelUser({ ...ada, displayName: 'Ada', isMessage: true });
   setChannelUserAgent(ada, personal.id);
+  // A plain child a sender is routed to stays a shared agent.
+  const bob = { ...ada, userId: 'user-2' } as const;
+  observeChannelUser({ ...bob, displayName: 'Bob', isMessage: true });
+  setChannelUserAgent(bob, 'main-fast');
 
   expect(getGatewayAdminAgents().agents.map((agent) => agent.id)).toEqual(
     expect.arrayContaining(['main-fast', personal.id]),

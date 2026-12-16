@@ -10,6 +10,10 @@
  * and NOT the registry (which owns validation and persistence).
  */
 import { listAssignedAgentIds } from '../memory/channel-users.js';
+import {
+  listMarkedPersonalAgentIds,
+  markPersonalAgent,
+} from '../memory/personal-agents.js';
 import { seedWorkspaceFromAgent } from '../workspace.js';
 import {
   getAgentById,
@@ -65,6 +69,7 @@ export function createPersonalAgent(
     extends: parent.id,
     displayName: params.displayName.trim() || id,
   });
+  markPersonalAgent(created.id);
   seedWorkspaceFromAgent({
     agentId: created.id,
     sourceAgentId: parent.id,
@@ -74,14 +79,19 @@ export function createPersonalAgent(
 }
 
 /**
- * A child agent a channel sender is assigned to belongs to that person: only
- * their own channel routing may reach it. Other children are plain agents.
+ * A personal agent a channel sender is assigned to belongs to that person:
+ * only their own channel routing may reach it. Other children, even with a
+ * sender routed to them, are plain agents.
  */
 export function listPersonalAgentIds(): Set<string> {
   const assigned = listAssignedAgentIds();
+  const marked = listMarkedPersonalAgentIds();
   return new Set(
     listAgents()
-      .filter((agent) => agent.extends && assigned.has(agent.id))
+      .filter(
+        (agent) =>
+          agent.extends && marked.has(agent.id) && assigned.has(agent.id),
+      )
       .map((agent) => agent.id),
   );
 }

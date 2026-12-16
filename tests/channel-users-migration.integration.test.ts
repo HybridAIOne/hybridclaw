@@ -64,3 +64,21 @@ test.each([62, 65, 72])('refuses an unmigrated Teams database at schema %i witho
     ]);
   });
 });
+
+test('marks only the personal agents made before the marker existed', () => {
+  withDatabase((db) => {
+    runMigrations(db, { quiet: true });
+    db.exec(`INSERT INTO agents (id, extends_agent_id) VALUES
+        ('main-ada', 'main'), ('main-solo', 'main'), ('lead', 'main');
+      INSERT INTO channel_users (channel_kind, tenant_id, user_id, agent_id) VALUES
+        ('msteams', 'tenant_a', 'ada', 'main-ada'),
+        ('msteams', 'tenant_a', 'bob', 'lead');
+      DROP TABLE personal_agents;`);
+    db.prepare('DELETE FROM migrations WHERE version > ?').run(85);
+    db.pragma('user_version = 85');
+    runMigrations(db, { quiet: true });
+    expect(db.prepare('SELECT agent_id FROM personal_agents').all()).toEqual([
+      { agent_id: 'main-ada' },
+    ]);
+  });
+});
