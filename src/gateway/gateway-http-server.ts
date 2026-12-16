@@ -1,4 +1,5 @@
 import type { GatewayHealthResponse } from '@hybridclaw/contracts/gateway-health';
+
 /**
  * Gateway HTTP boundary — authenticates and validates every console/API route.
  *
@@ -235,6 +236,7 @@ import {
   createAdminTerminalManager,
 } from './admin-terminal.js';
 import type { AdminTerminalServerMessage } from './admin-terminal-protocol.js';
+import { handleAgentRoster } from './agent-roster.js';
 import { WIDGET_MIME_TYPE } from './app-widgets.js';
 import { approvalAnswerText, parseApprovalAnswer } from './approval-answer.js';
 import { handleApprovalSettingsAdmin } from './approval-settings-admin.js';
@@ -5704,12 +5706,15 @@ async function handleApiAdminAgents(
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
+  master: boolean,
 ): Promise<void> {
   const method = req.method || 'GET';
   const route = parseApiAdminAgentsRoute(url);
 
   switch (route.kind) {
     case 'collection':
+      if (method === 'GET' && url.searchParams.get('view') === 'roster')
+        return handleAgentRoster(res, url, master);
       await handleApiAdminAgentCollectionResource(req, res, method);
       return;
     case 'agent':
@@ -10993,7 +10998,12 @@ export function startGatewayHttpServer(): GatewayHttpServer {
               ).handleAgentAdoptRoute(req, res, pathname))
             )
               return;
-            await handleApiAdminAgents(req, res, url);
+            await handleApiAdminAgents(
+              req,
+              res,
+              url,
+              authContext.kind === 'master',
+            );
             return;
           }
           if (pathname === '/api/admin/hybridai/bots') {

@@ -165,6 +165,9 @@ test('leading canonical remote addresses queue A2A chat without local executor d
 
 test('agent list includes agents from trusted peer Agent Cards', async () => {
   setupHome();
+  const { getGatewayAdminAgentRoster } = await import(
+    '../src/gateway/agent-roster.ts'
+  );
 
   const agentCardUrl = 'https://peer.example.com/.well-known/agent.json';
   const fetchMock = vi.fn(async () => {
@@ -218,6 +221,9 @@ test('agent list includes agents from trusted peer Agent Cards', async () => {
     },
   ]);
   expect(cachedResult.remotePeers).toEqual(result.remotePeers);
+  const roster = await getGatewayAdminAgentRoster();
+  expect(roster.remote).toEqual(result.remotePeers?.[0]?.agents);
+  expect(roster.local.map((agent) => agent.id)).toEqual(['main']);
 });
 
 test('@team fans out with child to fields without making the last agent sticky', async () => {

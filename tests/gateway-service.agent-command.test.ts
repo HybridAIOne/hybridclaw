@@ -70,6 +70,14 @@ test('agent create seeds bootstrap workspace files and explains hatching trigger
   expect(fs.existsSync(path.join(workspacePath, 'BOOTSTRAP.md'))).toBe(true);
   expect(fs.existsSync(path.join(workspacePath, 'USER.md'))).toBe(true);
   expect(result.title).toBe('Agent Created');
+  const { getGatewayAdminAgentRoster } = await import(
+    '../src/gateway/agent-roster.ts'
+  );
+  expect((await getGatewayAdminAgentRoster()).local).toContainEqual({
+    id: 'bob',
+    name: null,
+    selectable: true,
+  });
   expect(result.text).toContain(`Workspace: ${path.resolve(workspacePath)}`);
   expect(result.text).toContain(
     'Hatching: open or switch to a session with this agent.',
