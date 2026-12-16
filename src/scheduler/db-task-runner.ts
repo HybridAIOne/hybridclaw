@@ -6,6 +6,7 @@
  * This module never chooses a routine's schedule or policy.
  */
 import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
+import { isPersonalFollowUp } from '../agent/routine-prompt.js';
 import { logger } from '../logger.js';
 import {
   deleteJob,
@@ -97,7 +98,7 @@ async function dispatchDbTask(
       kind: 'channel',
       channelId: task.channel_id,
     },
-    ...(task.reply_only ? { replyOnly: true } : {}),
+    ...(task.reply_only || isPersonalFollowUp(task) ? { replyOnly: true } : {}),
     ...(taskRunId ? { taskRunId } : {}),
   });
 }
@@ -138,17 +139,32 @@ export function fireDbTask(
   if (run === null) return;
   if (run && task.managed_key) resumeEdition(run);
   active.add(task.id);
+  // A reschedule resets last_run. Never let the old run consume the new slot
+  // or report a failure for a check the user has cancelled.
+  const superseded = () => {
+    if (!isPersonalFollowUp(task)) return false;
+    const current = getJob(task.id, { kind: 'scheduled_task' });
+    if (current?.enabled && current.run_at === task.run_at) return false;
+    if (run)
+      recordRun(task, () => {
+        noteTaskRun(run, { skipped: true });
+        finishTaskRun(task, run);
+      });
+    return true;
+  };
   // Success and failure are separate branches: an error while recording a
   // run that succeeded must not mark it failed after it was marked done.
   dispatchDbTask(task, runner, run)
     .then(
       () => {
+        if (superseded()) return;
         deliveredEdition(run);
         markJobSuccess(task.id);
         if (run) recordRun(task, () => finishTaskRun(task, run));
         if (task.run_at) deleteJob(task.id);
       },
       (err) => {
+        if (superseded()) return;
         const current = task.managed_key
           ? getJob(task.id, { kind: 'scheduled_task' })
           : null;
