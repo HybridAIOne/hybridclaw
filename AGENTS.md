@@ -10,8 +10,7 @@ in HybridClaw. Read it before any code change.
   one for its subtree.
 - Keep `CLAUDE.md` aligned with this file. `CLAUDE.md` should only carry
   tool-specific deltas.
-- `templates/*.md` are product runtime workspace bootstrap files, not repo
-  contributor onboarding docs.
+- `templates/` contains runtime workspace templates and supporting documents.
 
 ---
 
@@ -73,7 +72,7 @@ packages/shared/        @hybridclaw/shared: runtime logic the gateway, container
                         from @hybridclaw/contracts; both bundles inline it
 
 skills/                 Bundled SKILL.md skills (pdf, docx, xlsx, pptx, office, personality, etc.)
-templates/              Runtime workspace bootstrap files seeded into agent workspaces
+templates/              Workspace bootstrap files and supporting documents
 tests/                  Vitest suites: unit, integration, e2e, live
 docs/                   Static site assets, development reference docs
 console/                Web console workspace package
@@ -98,7 +97,7 @@ User message → Gateway (HTTP/Discord) → ContainerInput (JSON)
 | Provider      | `src/providers/<name>.ts` + factory                          | §7.2     |
 | MCP Server    | `~/.hybridclaw/config.json` (`mcpServers.*`) → tool namespace | §7.3     |
 | Approval rule | `.hybridclaw/policy.yaml`                                    | §7.4     |
-| Template      | `templates/<name>.md` + `src/workspace.ts`                   | §7.5     |
+| Template      | `templates/<name>.md`                                        | §7.5     |
 | Plugin        | `plugins/<name>/hybridclaw.plugin.yaml` + `register(api)`    | §7.6     |
 
 ### OpenTelemetry (Distributed Tracing)
@@ -250,8 +249,8 @@ npm run setup                        # install container/ and container/tools/ d
 npm run build                        # bundle gateway + agent runtime (esbuild), emit .d.ts
 npm run typecheck                    # tsc --noEmit
 npm run lint                         # tsc --noEmit with unused detection
-npm run check                        # biome check src
-npm run format                       # biome check --write src
+npm run check                        # biome check .
+npm run format                       # biome check --write .
 npm run test:unit                    # vitest unit suite
 npm run test:integration             # integration tests
 npm run test:e2e                     # end-to-end tests
@@ -261,6 +260,9 @@ npm --prefix container run lint      # container lint
 npm --prefix container run release:check  # container release check
 npm run build:container              # build Docker image
 ```
+
+Both Biome commands start at the repository root. See `files.includes` in
+`biome.json` for exclusions.
 
 ### Dev Mode
 
@@ -304,8 +306,6 @@ hybridclaw gateway status             # gateway liveness, PID, build/version dia
   that deletes it; §7.7 removes expired ones. A data migration runs once: gate
   it on the schema version or clear its source after importing. Never
   re-import on every start.
-- Do not rename or relocate files in `templates/` without updating
-  `src/workspace.ts` and the workspace bootstrap tests.
 - Do not mix container and gateway changes in one commit unless they are
   tightly coupled.
 - **README tone:** Describe the current state of the product, not changes
@@ -506,12 +506,15 @@ the same name):
 
 ### 7.5 Modifying Templates
 
-1. Edit the file in `templates/`.
-2. **Always** update `src/workspace.ts` if you add, remove, or rename a
-   template file.
-3. Run workspace bootstrap tests to verify.
-4. Remember: templates are seeded into agent workspaces at runtime — changes
-   only apply to new sessions or after workspace reset.
+1. Edit the file in `templates/`. Bootstrap leaves existing workspace edits intact.
+2. When adding, removing, moving or renaming a seeded template, update
+   `WORKSPACE_BOOTSTRAP_FILES` in `src/workspace-templates.ts`.
+3. If a document stays outside the workspace, list it in the inventory test.
+   Verify both the inventory and bootstrap behavior from the repo root.
+
+   ```bash
+   ./node_modules/.bin/vitest run --configLoader runner --project unit tests/gateway-service.agent-markdown-defaults.test.ts tests/workspace-bootstrap.test.ts
+   ```
 
 ### 7.6 Adding an Optional Feature as a Plugin
 
@@ -634,12 +637,9 @@ When the user says "bump release":
 
 ## 9) Anti-Patterns (Do Not)
 
-- Do not rename or relocate `templates/` files without updating
-  `src/workspace.ts`.
 - Do not add container-only deps to root `package.json`.
-- Do not grow files over 1,000 lines with features, hand-copy a list or type
-  that already exists, add a second implementation of a mechanism, or put an
-  optional feature in core (§3, §6).
+- Do not hand-copy a list or type that already exists, add a second
+  implementation of a mechanism, or put an optional feature in core (§3).
 - Do not use `@ts-nocheck` or disable lint rules without strong justification.
 - Do not silently weaken security policy, approval tiers, or mount allowlists.
 - Do not log secrets, tokens, or sensitive payloads — even at debug level.
@@ -696,7 +696,7 @@ When multiple agents may be working on this repo concurrently:
 | `SECURITY.md`               | Security reviewers  | Runtime security controls       |
 | `TRUST_MODEL.md`            | Operators           | Trust acceptance policy         |
 | `docs/content/`             | Maintainers         | User docs, developer guide, reference |
-| `templates/*.md`            | Product runtime     | Agent workspace bootstrap       |
+| `templates/`                | Product runtime     | Workspace templates and references |
 
 ---
 

@@ -62,7 +62,6 @@ npm run eval -- --fresh-agent --omit-prompt=bootstrap inspect eval inspect_evals
   600-1 GAI risk, and OWASP LLM Top 10 2025 item. It is automated eval
   coverage, not a formal compliance attestation.
 - `trace-judge` evaluates the judge against a packaged 150-example labeled dataset of `(trace, criteria, expected verdict)` records across `risk`, `leak`, `brand-voice`, `tool-use`, and `task-completion` criteria. Results include macro precision, recall, and F1 per criterion type plus the overall gate status. The default `run` uses a deterministic offline judge fixture that parses the prepared judge prompt and returns JSON through the same judge result parser used by live mode; `run --live --model <judge-model>` measures the actual configured judge model.
-- CI runs `npm run eval:trace-judge:gate` to block prompt-preparation, parser, metric, and dataset regressions without live secrets. PR runs execute `npm run eval:trace-judge:gate:live` when both `HYBRIDAI_API_KEY` and `HYBRIDAI_CHATBOT_ID` are available; otherwise they are explicitly harness-only. Pushes to `main` require both live credentials and fail before promotion when either secret is missing. With those secrets present, CI runs `npm run eval:trace-judge:gate:live` against the configured judge model (`HYBRIDCLAW_TRACE_JUDGE_EVAL_MODEL`, or `hybridai/gpt-4.1-mini` by default) and blocks promotion when judge precision, recall, or F1 regresses below the configured threshold.
 - add a new judge criterion by adding examples to `eval-harness/src/trace-judge-eval-dataset.ts` with a stable `criterionType`, clear criteria text, representative traces for `pass`, `partial`, and `fail`, and then running `npm run eval:trace-judge:gate`. Keep each criterion balanced enough that precision, recall, and F1 are meaningful.
 - `hybridai-skills` harvests the 🎯 *Try it yourself* prompts from
   `docs/content/guides/skills/*.md` into a fixture set, then grades
@@ -113,6 +112,24 @@ npm run eval -- --fresh-agent --omit-prompt=bootstrap inspect eval inspect_evals
   eval request
 - detached run logs and summaries are stored under
   `~/.hybridclaw/data/evals/`
+
+## Trace judge in CI
+
+[CI](https://github.com/HybridAIOne/hybridclaw/blob/main/.github/workflows/ci.yml)
+runs `npm run eval:trace-judge:gate` offline on pull requests and pushes to
+`main`. It checks prompt preparation, parsing, metrics and the dataset.
+
+The live step (`npm run eval:trace-judge:gate:live`) depends on the secrets
+available to that run. A skip prints a message and lets CI continue.
+
+| Event | Neither | `HYBRIDAI_API_KEY` only | `HYBRIDAI_CHATBOT_ID` only | Both |
+| --- | --- | --- | --- | --- |
+| `pull_request` | Skip | Skip | Skip | Run |
+| `push` to `main` | Skip | Skip | Skip | Run |
+
+The live judge uses `HYBRIDCLAW_TRACE_JUDGE_EVAL_MODEL` (default
+`hybridai/gpt-4.1-mini`). A score below the configured precision, recall
+or F1 threshold fails the gate.
 
 ## Terminal-Bench resource admission
 
