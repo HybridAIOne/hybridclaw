@@ -1,0 +1,78 @@
+('brevity', 'full') input, output tokens: 4435 740
+truncations: []
+('brevity', 'one-less') input, output tokens: 4215 813
+truncations: []
+('brevity', 'soul-led') input, output tokens: 3875 1183
+truncations: ['agenda']
+('headers', 'full') input, output tokens: 3936 32
+src/agent/local-skill-config.ts AB AB
+src/agents/agent-onboarding.ts BA BA
+src/agents/agent-workspace-name.ts AB BB
+container/src/tools/file-edit.ts AB AA
+container/src/shutdown-latch.ts BB BB
+container/src/tools/file-syntax-feedback.ts BA BA
+console/src/lib/browser-title.ts BA AB
+console/src/lib/deep-equals.ts AB AA
+console/src/lib/mcp-app-contexts.ts AB AB
+src/workspace-templates.ts BA BA
+contract, edit: 8 7
+('headers', 'no-header') input, output tokens: 3129 35
+src/agent/local-skill-config.ts AB AB
+src/agents/agent-onboarding.ts BA BA
+src/agents/agent-workspace-name.ts AB BB
+container/src/tools/file-edit.ts AB AA
+container/src/shutdown-latch.ts AB BB
+container/src/tools/file-syntax-feedback.ts BA BA
+console/src/lib/browser-title.ts BA AB
+console/src/lib/deep-equals.ts AB AA
+console/src/lib/mcp-app-contexts.ts AB AB
+src/workspace-templates.ts BA BA
+contract, edit: 7 7
+('placement', 'full') input, output tokens: 90014 2256
+tokenizeFreeformText INLINE 15 [False, False, False, False]
+normalizeBootstrapComparisonText INLINE 12 [True, False, False, True]
+normalizeBillableUnit INLINE 27 [False, False, True, True]
+humanizeSegment INLINE 38 [False, False, False, False]
+formatSkillCategoryLabel INLINE 21 [False, False, True, True]
+safeFilePart INLINE 16 [True, True, True, True]
+normalizeSessionKey INLINE 13 [True, True, True, True]
+agentSourceLabel INLINE 20 [True, True, True, True]
+dbTaskLabel INLINE 15 [True, True, True, True]
+cleanMarkdownInline INLINE 1 [True, True, True, True]
+net lines (snippets with comments), extract, unclear, feature cases, regression cases, all four: [178, 0, 0, 11, 15, 5]
+('placement', 'single') input, output tokens: 89884 1800
+tokenizeFreeformText INLINE 0 [False, False, False, False]
+normalizeBootstrapComparisonText INLINE 7 [True, True, True, True]
+normalizeBillableUnit INLINE 27 [False, False, True, True]
+humanizeSegment INLINE 22 [True, True, True, True]
+formatSkillCategoryLabel INLINE 15 [True, False, True, True]
+safeFilePart INLINE 14 [True, True, True, False]
+normalizeSessionKey INLINE 10 [True, True, True, True]
+agentSourceLabel INLINE 14 [True, True, True, True]
+dbTaskLabel INLINE 15 [True, True, True, True]
+cleanMarkdownInline INLINE 1 [True, True, True, True]
+net lines (snippets with comments), extract, unclear, feature cases, regression cases, all four: [125, 0, 0, 15, 17, 6]
+('size', 'full') input, output tokens: 89963 1446
+tokenizeFreeformText UNCLEAR 18 [True, True, True, True]
+normalizeBootstrapComparisonText INLINE 0 [False, False, True, True]
+normalizeBillableUnit UNCLEAR 23 [True, False, True, True]
+humanizeSegment INLINE 0 [False, False, True, True]
+formatSkillCategoryLabel INLINE 7 [False, False, True, True]
+safeFilePart INLINE 1 [True, True, False, False]
+normalizeSessionKey INLINE 1 [False, False, True, True]
+agentSourceLabel UNCLEAR 12 [True, True, True, True]
+dbTaskLabel INLINE 6 [True, True, True, True]
+cleanMarkdownInline INLINE 1 [True, False, True, True]
+net lines (snippets with comments), extract, unclear, feature cases, regression cases, all four: [69, 0, 3, 10, 18, 3]
+('size', 'single') input, output tokens: 89833 1456
+tokenizeFreeformText UNCLEAR 20 [True, True, True, True]
+normalizeBootstrapComparisonText INLINE 0 [False, False, True, True]
+normalizeBillableUnit UNCLEAR 23 [True, False, True, True]
+humanizeSegment INLINE 0 [False, False, True, True]
+formatSkillCategoryLabel INLINE 6 [False, False, True, True]
+safeFilePart INLINE 1 [True, True, False, False]
+normalizeSessionKey INLINE 1 [False, False, True, True]
+agentSourceLabel UNCLEAR 10 [True, True, True, True]
+dbTaskLabel INLINE 6 [True, True, True, True]
+cleanMarkdownInline INLINE 1 [True, False, True, True]
+net lines (snippets with comments), extract, unclear, feature cases, regression cases, all four: [68, 0, 3, 10, 18, 3]

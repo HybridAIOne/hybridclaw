@@ -1,0 +1,17 @@
+PASS guide control
+REJECT AGENTS.md stale owner
+REJECT templates/README.md stale owner
+REJECT lost shim
+REJECT check scope
+REJECT format scope
+REJECT missing literal
+REJECT lost declaration
+PASS workflow control
+REJECT wrong live predicate
+REJECT main requires secrets
+REJECT wrongly documented skip
+PASS inventory control
+REJECT unlisted template
+REJECT missing file
+REJECT duplicate
+REJECT nonbootstrap file seeded
