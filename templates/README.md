@@ -1,9 +1,8 @@
 # Templates
 
-Files in this directory are runtime bootstrap templates copied into HybridClaw
-agent workspaces by `src/workspace.ts`.
-
-They are product inputs, not repo contributor onboarding docs.
+`src/workspace.ts` seeds agent workspaces from the files listed in
+`WORKSPACE_BOOTSTRAP_FILES` in `src/workspace-templates.ts`. This README and
+`TASK_IDEAS.md` stay outside the workspace.
 
 Use these locations instead for contributor-facing guidance:
 
