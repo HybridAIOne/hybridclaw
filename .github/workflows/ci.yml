@@ -162,7 +162,13 @@ jobs:
         run: npm run lint
 
       - name: Root test fixture types
-        run: npm run typecheck:tests
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then args+=(--base "$BASE_SHA"); fi
+          npm run typecheck:tests -- "${args[@]}"
 
       - name: TypeScript lint (container)
         run: npm --prefix container run lint

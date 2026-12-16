@@ -95,7 +95,16 @@ npm --prefix container run lint
 npm --prefix container run release:check
 ```
 
-The root test type check compares compiler diagnostics against the existing fixture backlog. To see the full backlog, run `npx tsc -p tsconfig.tests.json`. After fixing a diagnostic, run `npm run typecheck:tests -- --prune` to remove its baseline entry. New diagnostics fail the check.
+Install root and container dependencies first so TypeScript can resolve both
+copies of the MCP SDK. `npm run typecheck:tests` requires each file's diagnostic
+fingerprints and counts to match `scripts/test-type-baseline.json` exactly.
+New errors and stale entries both fail. After fixing errors, run
+`npm run typecheck:tests -- --prune` and commit the removals. Pruning leaves the
+file untouched if new errors remain. CI also rejects new fingerprints and
+increased counts relative to the PR base, even when the submitted baseline
+matches. To reproduce that check locally, fetch main and run
+`npm run typecheck:tests -- --base origin/main`. To see all diagnostics, run
+`npx tsc -p tsconfig.tests.json`.
 
 ## Console Dev Server
 
