@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.48.0',
+  version: '0.49.0',
   highlights: [
-    'Open interactive MCP Apps in web chat',
-    'Backtest ETF portfolios against a benchmark',
-    'Look up public data by region',
-    'See one notice per failed routine',
+    'Pause new agent writes from the gateway',
+    'Review invoice drafts with an optional plugin',
+    'Edit hosted images without uploading again',
+    'See token trends on smaller screens',
   ],
 } as const;
 
