@@ -111,6 +111,8 @@ test('a text-only primary gets an actionable durable reference for its configure
         pages: { type: 'array', items: { type: 'integer' } },
       });
       return {
+        id: 'chatcmpl-test',
+        model: 'test-model',
         choices: [
           {
             message: { role: 'assistant', content: 'Inspecting.' },

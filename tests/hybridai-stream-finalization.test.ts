@@ -17,8 +17,13 @@ async function call(body: string) {
     baseUrl: 'https://example.com',
     apiKey: 'test-key',
     model: 'test-model',
+    requestHeaders: undefined,
     messages: [],
     tools: [],
+    maxTokens: undefined,
+    isLocal: false,
+    contextWindow: undefined,
+    thinkingFormat: undefined,
     onTextDelta: () => {},
   });
 }

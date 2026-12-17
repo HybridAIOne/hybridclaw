@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Session } from '../src/types/session.js';
 
 const mocks = vi.hoisted(() => ({
   getExecutorSessionHealthSnapshots: vi.fn(() => []),
   getFullAutoRuntimeState: vi.fn(() => undefined),
   listAgents: vi.fn(() => [{ id: 'main', name: 'Main Agent' }]),
-  getRecentSessionsForAgents: vi.fn(() => []),
+  getRecentSessionsForAgents: vi.fn((): Session[] => []),
   getRecentStructuredAuditForSessions: vi.fn(() => []),
   getSkillObservations: vi.fn(() => []),
 }));
@@ -295,10 +296,13 @@ test('reports red when recent audit errors are escalating from batched rows', as
       full_auto_prompt: null,
       full_auto_started_at: null,
       show_mode: 'all',
+      approval_mode: 'auto',
       created_at: '2026-04-29T10:00:00.000Z',
       last_active: '2026-04-29T11:59:00.000Z',
       reset_count: 0,
       reset_at: null,
+      title: null,
+      title_source: null,
     },
   ]);
   mocks.getRecentStructuredAuditForSessions.mockReturnValue(

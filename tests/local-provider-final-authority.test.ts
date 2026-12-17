@@ -97,7 +97,7 @@ async function respond(
         function: {
           name: 'write',
           description: 'Write a neutral fixture.',
-          parameters: { type: 'object' },
+          parameters: { type: 'object' as const, properties: {}, required: [] },
         },
       },
     ],

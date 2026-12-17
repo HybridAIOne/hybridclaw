@@ -98,6 +98,7 @@ function makeSession(partial?: Partial<Session>): Session {
     full_auto_prompt: null,
     full_auto_started_at: null,
     show_mode: 'all',
+    approval_mode: 'auto',
     created_at: new Date().toISOString(),
     last_active: new Date().toISOString(),
     reset_count: 0,

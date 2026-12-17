@@ -99,6 +99,9 @@ test('resolveAgentForRequest prefers request, then session, then configured defa
 
   const session = {
     id: 'session-1',
+    session_key: 'session-1',
+    main_session_key: 'session-1',
+    is_current: 1,
     guild_id: null,
     channel_id: 'tui',
     agent_id: 'research',
@@ -112,8 +115,13 @@ test('resolveAgentForRequest prefers request, then session, then configured defa
     full_auto_prompt: null,
     full_auto_started_at: null,
     show_mode: 'all',
+    approval_mode: 'auto',
     created_at: '2026-03-12T00:00:00.000Z',
     last_active: '2026-03-12T00:00:00.000Z',
+    reset_count: 0,
+    reset_at: null,
+    title: null,
+    title_source: null,
   } as const;
 
   expect(resolveAgentForRequest({ session })).toEqual({

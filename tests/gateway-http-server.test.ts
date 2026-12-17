@@ -13569,7 +13569,14 @@ describe('gateway HTTP server', () => {
 
   test('preserves the full approval prompt in approval events when tool output is hidden', async () => {
     const state = await importFreshHealth();
-    state.getSessionById.mockReturnValue({ show_mode: 'none' });
+    state.getSessionById.mockImplementation((sessionId: string) => ({
+      id: sessionId,
+      session_key: sessionId,
+      main_session_key: sessionId,
+      agent_id: 'main',
+      model: 'gpt-5',
+      show_mode: 'none',
+    }));
     state.handleGatewayMessage.mockImplementation(
       async (req: {
         onApprovalProgress?: (approval: {
@@ -13661,7 +13668,14 @@ describe('gateway HTTP server', () => {
 
   test('filters tool visibility from web chat responses when show mode hides tools', async () => {
     const state = await importFreshHealth();
-    state.getSessionById.mockReturnValue({ show_mode: 'thinking' });
+    state.getSessionById.mockImplementation((sessionId: string) => ({
+      id: sessionId,
+      session_key: sessionId,
+      main_session_key: sessionId,
+      agent_id: 'main',
+      model: 'gpt-5',
+      show_mode: 'thinking',
+    }));
     state.handleGatewayMessage.mockResolvedValue({
       status: 'success',
       result: 'Visible answer',

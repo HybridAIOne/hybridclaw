@@ -67,7 +67,7 @@ test('writeInput omits auth material from IPC files', async () => {
   const { ensureSessionDirs, writeInput } = await import('../src/infra/ipc.ts');
   const input = {
     sessionId: 'session-1',
-    messages: [{ role: 'user', content: 'hello' }],
+    messages: [{ role: 'user' as const, content: 'hello' }],
     apiKey: 'token_secret',
     ipcAuthSecret: 'secret-should-not-persist',
     gatewayApiToken: 'gateway-secret',

@@ -123,6 +123,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:11434/v1',
       apiKey: '',
       model: 'ollama/llava:7b',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: [
         {
@@ -175,6 +176,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:11434',
       apiKey: '',
       model: 'ollama/deepseek-r1',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: baseMessages,
       tools: [],
@@ -226,6 +228,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:1234/v1',
       apiKey: '',
       model: 'lmstudio/qwen2.5-coder',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: baseMessages,
       tools: [],
@@ -280,6 +283,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:8000/v1',
       apiKey: '',
       model: 'vllm/Qwen/Qwen3.5-27B-FP8',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: [
         {
@@ -340,6 +344,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:8000/v1',
       apiKey: '',
       model: 'vllm/Qwen/Qwen3.6-27B-FP8',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: [
         { role: 'assistant', content: 'remember \ud83d...[truncated]' },
@@ -408,6 +413,7 @@ describe('local container providers', () => {
       baseUrl: 'https://openrouter.ai/api/v1',
       apiKey: 'test-key',
       model: 'openrouter/hunter-alpha',
+      thinkingFormat: undefined,
       requestHeaders: {
         'HTTP-Referer': 'https://github.com/hybridaione/hybridclaw',
         'X-OpenRouter-Title': 'HybridClaw',
@@ -458,6 +464,7 @@ describe('local container providers', () => {
       baseUrl: 'https://router.huggingface.co/v1',
       apiKey: 'hf-test-key',
       model: 'huggingface/meta-llama/Llama-3.1-8B-Instruct',
+      thinkingFormat: undefined,
       requestHeaders: {},
       messages: baseMessages,
       tools: [],
@@ -613,6 +620,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:8000/v1',
       apiKey: '',
       model: 'vllm/mistralai/Mistral-Small-3.2-24B-Instruct-2506',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: [
         { role: 'user', content: 'hello' },
@@ -696,6 +704,7 @@ describe('local container providers', () => {
       baseUrl: 'http://haigpu2:8000/v1',
       apiKey: '',
       model: 'vllm/google/gemma-4-e4b-it',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: [
         { role: 'user', content: 'run pwd' },
@@ -756,6 +765,7 @@ describe('local container providers', () => {
         baseUrl: 'http://plain-vllm:8000/v1',
         apiKey: '',
         model: 'vllm/example/plain-model',
+        thinkingFormat: undefined,
         requestHeaders: undefined,
         messages: baseMessages,
         tools,
@@ -796,6 +806,7 @@ describe('local container providers', () => {
       baseUrl: 'http://haigpu2-stream:8000/v1',
       apiKey: '',
       model: 'vllm/google/gemma-4-e4b-it',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: baseMessages,
       tools,
@@ -897,6 +908,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:1234/v1',
       apiKey: '',
       model: 'lmstudio/mistralai/ministral-3-3b',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: baseMessages,
       tools: [],
@@ -951,6 +963,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:8080/v1',
       apiKey: '',
       model: 'llamacpp/LiquidAI/LFM2.5-1.2B-Instruct',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: baseMessages,
       tools,
@@ -981,6 +994,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:1234/v1',
       apiKey: '',
       model: 'lmstudio/qwen2.5-coder',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: baseMessages,
       tools,
@@ -1023,6 +1037,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:8000/v1',
       apiKey: '',
       model: 'vllm/Qwen/Qwen3.6-27B-FP8',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: baseMessages,
       tools,
@@ -1058,6 +1073,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:8000/v1',
       apiKey: '',
       model: 'vllm/Qwen/Qwen3.5-27B-FP8',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: baseMessages,
       tools,
@@ -1236,6 +1252,7 @@ describe('local container providers', () => {
       baseUrl: 'http://127.0.0.1:8000/v1',
       apiKey: '',
       model: 'vllm/mistralai/Mistral-Small-3.2-24B-Instruct-2506',
+      thinkingFormat: undefined,
       requestHeaders: undefined,
       messages: baseMessages,
       tools,
@@ -1339,7 +1356,7 @@ test.each([false, true])('MLX reasoning-only output preserves an empty answer an
     ? makeEventStreamResponse([`data: ${JSON.stringify(payload)}\n\n`, 'data: [DONE]\n\n'])
     : new Response(JSON.stringify(payload), { headers: { 'Content-Type': 'application/json' } })));
   const text: string[] = [];
-  const args = { provider: 'mlx' as const, baseUrl: 'http://127.0.0.1:8321/v1', apiKey: 'test-key', model: 'mlx/spark-x2.5-4b', requestHeaders: undefined, messages: baseMessages, tools: [], isLocal: true, contextWindow: 40960, maxTokens: 2048 };
+  const args = { provider: 'mlx' as const, baseUrl: 'http://127.0.0.1:8321/v1', apiKey: 'test-key', model: 'mlx/spark-x2.5-4b', requestHeaders: undefined, messages: baseMessages, tools: [], isLocal: true, contextWindow: 40960, maxTokens: 2048, thinkingFormat: undefined };
   const result = stream ? await callLocalOpenAICompatProviderStream({ ...args, onTextDelta: (delta) => text.push(delta), onThinkingDelta: () => undefined }) : await callLocalOpenAICompatProvider(args);
   expect(result.choices[0].message.content).toBeNull();
   expect(result.choices[0].finish_reason).toBe('length');
@@ -1353,7 +1370,7 @@ test.each([false, true])('Ollama structured reasoning never fabricates Done (str
     ? makeNdjsonResponse([JSON.stringify(payload) + '\n'])
     : new Response(JSON.stringify(payload), { headers: { 'Content-Type': 'application/json' } })));
   const text: string[] = []; const thinking: string[] = [];
-  const args = { provider: 'ollama' as const, baseUrl: 'http://127.0.0.1:11434', apiKey: '', model: 'ollama/qwen3', requestHeaders: undefined, messages: baseMessages, tools: [], maxTokens: 2048 };
+  const args = { provider: 'ollama' as const, baseUrl: 'http://127.0.0.1:11434', apiKey: '', model: 'ollama/qwen3', requestHeaders: undefined, messages: baseMessages, tools: [], maxTokens: 2048, isLocal: true, contextWindow: undefined, thinkingFormat: undefined };
   const result = stream ? await callOllamaProviderStream({ ...args, onTextDelta: (delta) => text.push(delta), onThinkingDelta: (delta) => thinking.push(delta) }) : await callOllamaProvider(args);
   expect(result.choices[0].message.content).toBeNull();
   expect(result.choices[0].finish_reason).toBe('length');

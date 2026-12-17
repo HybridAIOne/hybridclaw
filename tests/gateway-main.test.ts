@@ -3052,8 +3052,10 @@ describe('gateway bootstrap', () => {
     const state = await importFreshGatewayMain();
     const previousConfig = state.currentConfig;
     const nextConfig = {
+      ...previousConfig,
       heartbeat: { enabled: false, intervalMs: 2_000 },
       email: {
+        ...previousConfig.email,
         enabled: false,
         address: '',
         imapHost: '',
