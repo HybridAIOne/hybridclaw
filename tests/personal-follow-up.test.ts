@@ -30,14 +30,18 @@ test('only interactive mobile turns with the necessary tools offer a personal ch
   );
   const runtimeInfo = { client: 'mobile' as const };
   const base = { agentId: 'hy', skills: [], runtimeInfo };
-  expect(build(base).split(marker)).toHaveLength(2);
-  expect(build({ ...base, runtimeInfo: {} })).not.toContain(marker);
-  expect(build({ ...base, purpose: 'memory-flush' })).not.toContain(marker);
+  expect(build(base)).toContain('personal_check');
+  expect(build({ ...base, runtimeInfo: {} })).not.toContain('personal_check');
+  expect(build({ ...base, purpose: 'memory-flush' })).not.toContain(
+    'personal_check',
+  );
   expect(build({ ...base, omitPromptParts: ['proactivity'] })).not.toContain(
-    marker,
+    'personal_check',
   );
   for (const tool of ['cron', 'track', 'session_search']) {
-    expect(build({ ...base, blockedTools: [tool] })).not.toContain(marker);
+    expect(build({ ...base, blockedTools: [tool] })).not.toContain(
+      'personal_check',
+    );
   }
   for (const sessionKey of ['ideas-test', 'feed-test']) {
     const sessionContext = {
@@ -48,7 +52,7 @@ test('only interactive mobile turns with the necessary tools offer a personal ch
     };
     expect(
       build({ ...base, runtimeInfo: { ...runtimeInfo, sessionContext } }),
-    ).not.toContain(marker);
+    ).not.toContain('personal_check');
   }
 });
 
@@ -113,6 +117,38 @@ async function setup() {
     messages: () => db.getRecentMessages(chat.id).map((m) => m.content),
   };
 }
+
+test('the gateway marks a personal check and preserves it when editing the instructions', async () => {
+  const { schedule, task, taskId } = await setup();
+  const added = schedule({
+    action: 'add',
+    runAt: new Date(Date.now() + 60_000).toISOString(),
+    personalCheck: true,
+    prompt: 'Check the forecast\nLook up the wind before the crossing.',
+  });
+  if (added.action !== 'add') throw new Error('Missing scheduled check');
+  expect(added.prompt.split('\n')[1]).toBe(marker);
+  schedule({
+    action: 'update',
+    taskId,
+    prompt: 'New title\nCheck the later class.',
+  });
+  expect(task()?.prompt).toBe(`New title\n${marker}\nCheck the later class.`);
+  schedule({
+    action: 'update',
+    taskId,
+    prompt: task()?.prompt,
+    personalCheck: true,
+  });
+  expect(task()?.prompt.split(marker)).toHaveLength(2);
+  schedule({
+    action: 'update',
+    taskId,
+    prompt: 'Bring the bag.',
+    personalCheck: false,
+  });
+  expect(task()?.prompt).toBe('Bring the bag.');
+});
 
 test('an accepted check reads fresh memory and delivers only the result once', async () => {
   const { task, fire, workspacePath, messages } = await setup();
