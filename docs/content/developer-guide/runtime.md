@@ -55,6 +55,11 @@ When the image is missing, startup logic in `src/infra/container-setup.ts` does:
    Docker Hub `v<app-version>`, then `latest`.
 2. For source checkouts, build a local image with `npm run build:container`.
 
+During automatic builds, interactive terminals show the active BuildKit stage,
+step number, Dockerfile instruction, cached step count and elapsed time.
+Step numbers are relative to each stage. Stages can run in parallel. When
+step information is unavailable the timer continues with a generic label.
+
 Release-built images carry an OCI version label, and
 `hybridclaw gateway status` uses that metadata plus the image id to report
 which container image is currently active.
