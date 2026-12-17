@@ -14,7 +14,6 @@ quickstart looks like this:
 
 ```bash
 hybridclaw auth login local lmstudio qwen/qwen3.5-9b --base-url http://127.0.0.1:1234
-hybridclaw gateway restart --foreground --sandbox=host
 hybridclaw gateway status
 hybridclaw tui
 ```
@@ -34,6 +33,15 @@ hybridclaw auth login local ollama llama3.2
 hybridclaw auth login local llamacpp Meta-Llama-3-8B-Instruct --base-url http://127.0.0.1:8081
 hybridclaw auth login local vllm mistralai/Mistral-7B-Instruct-v0.3 --base-url http://127.0.0.1:8000 --api-key secret
 ```
+
+The running gateway reloads local provider settings automatically. Use
+`/model list llamacpp` to check discovery. For llama.cpp, HybridClaw reads
+the active context length from `meta.n_ctx` in `/v1/models`. The training
+context can be much larger than the server's allocation.
+
+An explicit local prefix such as `llamacpp/` stays local. If that backend
+is disabled, requests fail before inference. A named endpoint uses its own
+prefix and can be enabled independently.
 
 ## OpenAI-Compatible Servers
 

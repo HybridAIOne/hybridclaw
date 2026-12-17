@@ -196,7 +196,12 @@ function readContextWindowFromShowResponse(
 
 function readContextWindowFromModelEntry(
   entry: Record<string, unknown>,
+  backend?: LocalBackendType,
 ): number | undefined {
+  if (backend === 'llamacpp' && isRecord(entry.meta)) {
+    const active = parsePositiveInteger(entry.meta.n_ctx);
+    if (active) return active;
+  }
   const loadedInstances = Array.isArray(entry.loaded_instances)
     ? entry.loaded_instances
     : [];
@@ -279,6 +284,7 @@ async function fetchOpenAICompatModels(
         {
           contextWindow: readContextWindowFromModelEntry(
             entry as Record<string, unknown>,
+            backend,
           ),
           endpointName,
           ...(backend === 'mlx'
