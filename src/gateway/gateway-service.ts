@@ -84,6 +84,7 @@ import {
   restoreRegisteredAgentTeamStructureRevision,
   upsertRegisteredAgent,
 } from '../agents/agent-registry.js';
+import { syncConfiguredAgentInRuntimeConfig } from '../agents/agent-runtime-config.js';
 import { type AgentConfig, DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import { listPersonalAgentIds } from '../agents/personal-agent.js';
 import { buildAgentTeamStructureSnapshot } from '../agents/team-structure.js';
@@ -9252,6 +9253,12 @@ export async function handleGatewayCommand(
             ...storedAgent,
             model: normalizedModelName,
           });
+          // A config entry outvotes the stored agent on the next registry sync.
+          syncConfiguredAgentInRuntimeConfig(
+            updated.id,
+            { model: normalizedModelName },
+            { route: 'gateway.command.agent.model', source: 'gateway' },
+          );
           const effectiveModel = resolveAgentForRequest({ session }).model;
           const hasSessionOverride = sessionOverride !== '(none)';
           return infoCommand(

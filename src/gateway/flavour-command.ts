@@ -11,6 +11,7 @@ import {
   resolveAgentModel,
   upsertRegisteredAgent,
 } from '../agents/agent-registry.js';
+import { syncConfiguredAgentInRuntimeConfig } from '../agents/agent-runtime-config.js';
 import { HYBRIDAI_MODEL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { updateSessionModel } from '../memory/sessions.js';
@@ -92,6 +93,12 @@ export async function handleFlavourCommand(
     ...(getStoredAgentConfig(agentId) ?? { id: agentId }),
     model: FLAVOUR_ANCHORS[flavour],
   });
+  // A config entry outvotes the stored agent on the next registry sync.
+  syncConfiguredAgentInRuntimeConfig(
+    agentId,
+    { model: FLAVOUR_ANCHORS[flavour] },
+    { route: 'gateway.command.flavour.set', source: 'gateway' },
+  );
   // This chat follows right away; a model pinned here would otherwise win.
   updateSessionModel(session.id, null);
   return answer(agentId, json);

@@ -114,3 +114,30 @@ test('a flavour HybridAI does not offer yet is refused and the agent stays', asy
 
   expect((await send('/flavour set gemini')).kind).toBe('error');
 });
+
+test.each([
+  '/flavour set anthropic',
+  '/agent model hybridai/anthropic/claude-opus-5-5',
+])('a model chosen in chat outlives the agent\'s config entry (%s)', async (command) => {
+  const { send, effectiveModel } = await load();
+  offered.models = [
+    'hybridai/gpt-6.1-sol',
+    'hybridai/anthropic/claude-opus-5-5',
+  ];
+  const { getRuntimeConfig, updateRuntimeConfig } = await import(
+    '../src/config/runtime-config.ts'
+  );
+  const { initAgentRegistry } = await import('../src/agents/agent-registry.ts');
+  // An activated agent has an entry in config.json that names its model.
+  updateRuntimeConfig((draft) => {
+    draft.agents.list = [{ id: 'main', model: 'hybridai/gpt-6.1-sol' }];
+  });
+  initAgentRegistry(getRuntimeConfig().agents);
+  expect(effectiveModel()).toBe('hybridai/gpt-6.1-sol');
+
+  expect((await send(command)).kind).not.toBe('error');
+  // A gateway restart or a CLI run syncs the registry from config.json again.
+  initAgentRegistry(getRuntimeConfig().agents);
+
+  expect(effectiveModel()).toBe('hybridai/anthropic/claude-opus-5-5');
+});
