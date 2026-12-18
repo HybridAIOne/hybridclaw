@@ -296,6 +296,22 @@ test('a skip stays a skip when another writer changed the note meanwhile', async
   ).toBe(true);
 });
 
+// The memory tool trims and lower-cases the action, and takes one that is
+// not a string for a read.
+test.each<[string, unknown]>([
+  ['in upper case', 'READ'],
+  ['with spaces around it', ' Read '],
+  ['not a string', 5],
+])('a call whose action is %s is a read, as it is to the memory tool', async (_label, action) => {
+  const { tool, after } = await append();
+  const read = { ...tool, arguments: JSON.stringify({ action }) };
+  expect(
+    verifiedMemoryFlush(output([read], 'MEMORY_FLUSH_SKIPPED'), note, '', ''),
+  ).toBe(true);
+  // Beside the run's append it is no unverified write either.
+  expect(verifiedMemoryFlush(output([read, tool]), note, '', after)).toBe(true);
+});
+
 test('a substring of unrelated new text is not a verified append', async () => {
   const { tool } = await append('primary sources');
   expect(

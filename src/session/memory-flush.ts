@@ -77,11 +77,18 @@ export function memoryFlushExcerpts(
 
 const MEMORY_READ_ACTIONS = ['read', 'list', 'search'];
 
+// The action as the memory tool reads it: one that is not a string is a read.
+function memoryAction(args: { action?: unknown }): string {
+  return typeof args.action === 'string'
+    ? args.action.trim().toLowerCase()
+    : 'read';
+}
+
 // A `memory` call that cannot change a note. Arguments that do not parse might.
 function memoryCallOnlyReads(tool: ToolExecution): boolean {
   try {
     return MEMORY_READ_ACTIONS.includes(
-      JSON.parse(tool.arguments).action?.trim().toLowerCase() ?? 'read',
+      memoryAction(JSON.parse(tool.arguments)),
     );
   } catch {
     return false;
@@ -130,7 +137,7 @@ export function verifiedMemoryFlush(
     if (tool.isError || tool.blocked) return false;
     try {
       const args = JSON.parse(tool.arguments);
-      const action = args.action?.trim().toLowerCase() ?? 'read';
+      const action = memoryAction(args);
       if (MEMORY_READ_ACTIONS.includes(action)) continue;
       const content = readString(args.content);
       if (
