@@ -1,9 +1,10 @@
 /**
  * Session maintenance compacts history over its budget after a best-effort
- * memory flush. A flush that fails is logged and never holds back compaction
- * or a session reset: the archive and the summary keep what the note missed.
- * It handles compaction, not ordinary chat execution; a provider's successful
- * reply is not evidence that durable memory was stored.
+ * memory flush, one run per session at a time. A flush that fails is logged
+ * and never holds back compaction or a session reset: the archive and the
+ * summary keep what the note missed. It handles compaction, not ordinary chat
+ * execution; a provider's successful reply is not evidence that durable
+ * memory was stored.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -170,74 +171,75 @@ export async function runPreCompactionMemoryFlush(params: {
   );
   if (!excerpts.length) return;
 
-  // A scoped chat's notes go to its scope; a deleted scope keeps nothing.
-  const scopeRun = await resolveScopeRun(
-    memoryService.getSessionById(params.sessionId),
-    params.agentId,
-  );
-  if (isScopeRunError(scopeRun)) return;
-
-  const workspaceDir =
-    scopeRun?.workspaceDir ?? agentWorkspaceDir(params.agentId);
-  const now = new Date();
-  // The memory tool only writes today's note in the user's time zone.
-  const dateStamp = currentDateStampInTimezone(
-    readUserTimezoneFile(path.join(workspaceDir, 'USER.md')),
-    now,
-  );
-
-  const flushPrompt = [
-    'Pre-compaction memory flush.',
-    `Store durable memories now using memory/${dateStamp}.md only (create memory/ if needed).`,
-    "IMPORTANT: Append new content only to today's daily memory note. Do not write or rewrite MEMORY.md in this pass.",
-    'Capture only stable, durable facts, preferences, and decisions worth preserving after compaction.',
-    'Use memory action=append and report success only after it succeeds. If there is nothing worth saving, reply MEMORY_FLUSH_SKIPPED.',
-    'Preserve complete durable preferences and recurring-task requirements, including selection criteria, exclusions, source lists, and output formats. Do not turn transient execution failures or time-sensitive task results into durable preferences.',
-    'Read today’s note before appending to avoid saving the same facts again. Excerpts may continue across maintenance batches; preserve partial instructions for the next batch rather than discarding them.',
-    '',
-    `Current time: ${now.toISOString()}`,
-    '',
-    'Conversation excerpt (about to be compacted):',
-  ].join('\n');
-
-  const systemPrompt = buildSystemPrompt(
-    params.agentId,
-    params.sessionSummary,
-    'Pre-compaction memory flush turn. The session is near auto-compaction; write durable memory to disk.',
-    'minimal',
-    scopeRun?.workspaceDir,
-  );
-
-  const messages: ChatMessage[] = [];
-  if (systemPrompt) {
-    messages.push({ role: 'system', content: systemPrompt });
-  }
-
-  let model = params.model;
-  let chatbotId = params.chatbotId;
-  try {
-    const taskModel = await resolveTaskModelPolicy('flush_memories', {
-      agentId: params.agentId,
-      chatbotId: params.chatbotId,
-    });
-    if (taskModel?.error) {
-      logger.warn(
-        { sessionId: params.sessionId, error: taskModel.error },
-        'Pre-compaction memory flush auxiliary model is misconfigured; falling back to the active model',
-      );
-    } else if (taskModel?.model) {
-      model = taskModel.model;
-      chatbotId = String(taskModel.chatbotId || '').trim() || params.chatbotId;
-    }
-  } catch (err) {
-    logger.warn(
-      { sessionId: params.sessionId, err },
-      'Failed to resolve pre-compaction memory flush task model; falling back to the active model',
-    );
-  }
-
   const flushSessionId = `memory-flush:${params.sessionId}:${Date.now()}`;
   try {
+    // A scoped chat's notes go to its scope; a deleted scope keeps nothing.
+    const scopeRun = await resolveScopeRun(
+      memoryService.getSessionById(params.sessionId),
+      params.agentId,
+    );
+    if (isScopeRunError(scopeRun)) return;
+
+    const workspaceDir =
+      scopeRun?.workspaceDir ?? agentWorkspaceDir(params.agentId);
+    const now = new Date();
+    // The memory tool only writes today's note in the user's time zone.
+    const dateStamp = currentDateStampInTimezone(
+      readUserTimezoneFile(path.join(workspaceDir, 'USER.md')),
+      now,
+    );
+
+    const flushPrompt = [
+      'Pre-compaction memory flush.',
+      `Store durable memories now using memory/${dateStamp}.md only (create memory/ if needed).`,
+      "IMPORTANT: Append new content only to today's daily memory note. Do not write or rewrite MEMORY.md in this pass.",
+      'Capture only stable, durable facts, preferences, and decisions worth preserving after compaction.',
+      'Use memory action=append and report success only after it succeeds. If there is nothing worth saving, reply MEMORY_FLUSH_SKIPPED.',
+      'Preserve complete durable preferences and recurring-task requirements, including selection criteria, exclusions, source lists, and output formats. Do not turn transient execution failures or time-sensitive task results into durable preferences.',
+      'Read today’s note before appending to avoid saving the same facts again. Excerpts may continue across maintenance batches; preserve partial instructions for the next batch rather than discarding them.',
+      '',
+      `Current time: ${now.toISOString()}`,
+      '',
+      'Conversation excerpt (about to be compacted):',
+    ].join('\n');
+
+    const systemPrompt = buildSystemPrompt(
+      params.agentId,
+      params.sessionSummary,
+      'Pre-compaction memory flush turn. The session is near auto-compaction; write durable memory to disk.',
+      'minimal',
+      scopeRun?.workspaceDir,
+    );
+
+    const messages: ChatMessage[] = [];
+    if (systemPrompt) {
+      messages.push({ role: 'system', content: systemPrompt });
+    }
+
+    let model = params.model;
+    let chatbotId = params.chatbotId;
+    try {
+      const taskModel = await resolveTaskModelPolicy('flush_memories', {
+        agentId: params.agentId,
+        chatbotId: params.chatbotId,
+      });
+      if (taskModel?.error) {
+        logger.warn(
+          { sessionId: params.sessionId, error: taskModel.error },
+          'Pre-compaction memory flush auxiliary model is misconfigured; falling back to the active model',
+        );
+      } else if (taskModel?.model) {
+        model = taskModel.model;
+        chatbotId =
+          String(taskModel.chatbotId || '').trim() || params.chatbotId;
+      }
+    } catch (err) {
+      logger.warn(
+        { sessionId: params.sessionId, err },
+        'Failed to resolve pre-compaction memory flush task model; falling back to the active model',
+      );
+    }
+
     const relativePath = `memory/${dateStamp}.md`;
     const filePath = path.join(workspaceDir, relativePath);
     const readNote = () => {
@@ -258,7 +260,6 @@ export async function runPreCompactionMemoryFlush(params: {
         },
         "Pre-compaction memory flush skipped: today's note is full",
       );
-    let failed = false;
     for (const [index, excerpt] of excerpts.entries()) {
       const before = readNote();
       if (dailyNoteIsFull(before)) {
@@ -288,7 +289,6 @@ export async function runPreCompactionMemoryFlush(params: {
         skipFullNote('append_rejected', after.length);
         break;
       }
-      failed = true;
       logger.warn(
         {
           sessionId: params.sessionId,
@@ -298,11 +298,10 @@ export async function runPreCompactionMemoryFlush(params: {
         },
         'Pre-compaction memory flush failed: no verified append or explicit skip',
       );
-      // A failed run would fail the later batches too; a model that saved
-      // nothing from this excerpt may still save the next one.
-      if (output.status !== 'success') break;
+      // The first failed batch ends the flush: a model that saves nothing
+      // would otherwise be called once for every batch that is left.
+      return;
     }
-    if (failed) return;
     memoryService.markSessionMemoryFlush(params.sessionId);
     const pluginManager =
       await tryEnsurePluginManagerInitializedForSessionMaintenance({
@@ -414,7 +413,26 @@ export async function compactSessionNow(
   return runCompaction(params, plan);
 }
 
-async function runCompaction(
+const compactionsInFlight = new Map<string, Promise<CompactionResult | null>>();
+
+// One run per session: a caller that overlaps a running flush and compaction
+// gets that run's result instead of flushing the same messages again.
+function runCompaction(
+  target: SessionCompactionTarget,
+  plan: CompactionPlan,
+): Promise<CompactionResult | null> {
+  // Callers may address the session by key; its messages are stored by id.
+  const sessionId = plan.session.id;
+  const running = compactionsInFlight.get(sessionId);
+  if (running) return running;
+  const run = flushAndCompact({ ...target, sessionId }, plan).finally(() =>
+    compactionsInFlight.delete(sessionId),
+  );
+  compactionsInFlight.set(sessionId, run);
+  return run;
+}
+
+async function flushAndCompact(
   params: SessionCompactionTarget,
   plan: CompactionPlan,
 ): Promise<CompactionResult | null> {

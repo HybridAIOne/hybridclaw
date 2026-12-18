@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { buildSessionKey } from '@hybridclaw/shared/session-keys';
 import type { ChatMessage } from '../container/src/types.js';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
 import {
@@ -251,6 +252,35 @@ test.each(flushModels)(
     expect(gateway.readNote().split(fact)).toHaveLength(appends ? 2 : 1);
     if (!appends) expect(gateway.readNote()).toBe(noteBefore);
     expect(Boolean(session?.memory_flush_at)).toBe(appends);
+  },
+  TURN_TIMEOUT_MS,
+);
+
+test(
+  'an over-threshold session addressed by its key compacts',
+  async () => {
+    // What the heartbeat and channel callers pass instead of an instance id.
+    const sessionKey = buildSessionKey('main', 'web', 'dm', 'user_a');
+    prepareFlushModel(false, '');
+    gateway.seedSession(sessionKey, 24);
+    const instanceId = gateway.memoryService.getSessionById(sessionKey)?.id;
+    expect(instanceId).not.toBe(sessionKey);
+    expect(gateway.storedMessages(instanceId ?? '')).toBe(24);
+
+    await gateway.maybeCompactSession({
+      sessionId: sessionKey,
+      agentId: 'main',
+      chatbotId: '',
+      enableRag: false,
+      model: MODEL,
+      channelId: 'web',
+    });
+
+    const session = gateway.memoryService.getSessionById(sessionKey);
+    expect(session?.id).toBe(instanceId);
+    expect(script.flushTurns).toBe(1);
+    expect(session?.compaction_count).toBe(1);
+    expect(gateway.storedMessages(instanceId ?? '')).toBeLessThan(24);
   },
   TURN_TIMEOUT_MS,
 );

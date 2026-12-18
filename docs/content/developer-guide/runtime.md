@@ -2117,10 +2117,11 @@ Prompt and runtime internals:
   are processed in bounded batches, duplicate failed requests are collapsed,
   and a batch counts as saved only with an append confirmed in the daily note
   or an explicit no-memory skip; model claims alone do not mark the flush
-  complete. The flush is best-effort: a batch that saves nothing is logged and
-  the next one runs, a failed run ends the flush, and compaction or automatic
-  session reset proceeds either way. Compacted messages stay in the archive
-  and the summary, and a reset keeps the previous session's messages.
+  complete. The flush is best-effort: the first batch that saves nothing is
+  logged and ends the flush, and compaction or automatic session reset
+  proceeds either way. Compacted messages stay in the archive and the summary,
+  and a reset keeps the previous session's messages. Overlapping compactions
+  of one session share one flush and one compaction.
 - prompt hook pipeline: `bootstrap`, `memory`, `safety`, `proactivity`
 - hook config lives in `config.promptHooks`
 - delegated agent runs persist request logs, audit tool events, and model
