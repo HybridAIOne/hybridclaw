@@ -1710,37 +1710,62 @@ HybridClaw records forensic audit events by default:
 
   `session.compaction` is written once per run that was due or requested, not
   for the per-turn budget check, and `memory.flush` only when the flush is
-  enabled and there were messages to flush. A caller that joins a running
-  compaction adds no events. `session.reset` is written for a reset by
-  expiry (`daily`, `idle`), not for `/new`, `/clear`, `/reset` or the
-  rotation after a workspace reset.
-  All three are recorded on the stored id of a session instance, also when
-  the caller addressed the session by its key: the compaction and the flush
-  on the session being maintained, `session.reset` on the instance that
-  ended. Its payload names only the instance that follows, in `newSessionId`,
-  which is always a generated `sess_…` id. An instance created before session
-  keys and instance ids were split has its key as its id, so its events are
-  recorded on that key.
+  enabled and there were messages to flush. A run that throws before its
+  outcome is recorded is `failed` with `compaction_error`, wherever it threw:
+  in the compaction engine, while the messages to compact are read, or in a
+  plugin hook. `session.reset` is written for a reset by expiry (`daily`,
+  `idle`), not for `/new`, `/clear`, `/reset` or the rotation after a
+  workspace reset.
+  A compaction and its flush are recorded under the id their caller addressed
+  the session by: the stored instance id (`sess_…`, or an id a client chose)
+  for a chat turn, `/compact` and the doctor's cleanup, the session key for
+  the heartbeat. A chat turn and the heartbeat record their own turn events
+  under that same id, so a session's maintenance is in the audit stream of
+  its turns. The messages are read and compacted under the stored instance
+  id whichever id the caller used. A caller that joins a running compaction
+  adds no events; the run's events carry the id and the trigger of the caller
+  that started it. The flush before a reset by expiry and `session.reset`
+  are recorded on the stored id of the instance that ended, which is where a
+  chat records its turns. The payload of `session.reset` names only the
+  instance that follows, in `newSessionId`, which is always a generated
+  `sess_…` id.
   A compaction and its flush share one run id (`compaction_…`); a flush before
   a reset by expiry and the reset itself each have their own
   (`memory-flush_…`, `session-reset_…`). None of these runs has a
   `session.start`, so each event names its agent in `executingAgentId`: the
   agent the compaction or flush ran as, and for a reset the agent of the
   instance that ended.
-  A flush that ended on a batch that saved nothing is `failed` with that
-  batch's reason, whatever the batches before it saved. Otherwise it is
-  `verified` if any batch appended to the note, also when the note then
-  filled up, and `skipped` if none did: `scope_deleted` when the session's
-  scope is gone and no batch ran, `note_full` when the note ended it, else
-  `model_skipped`. Of the failure reasons, `no_tool_call` is a reply without
-  a `memory` call that writes (reading the note first does not count),
-  `tool_error` a `memory` call that failed or was blocked, and
-  `unverified_append` a write that is not an append the note holds.
+  A flush goes through its batches in order and its outcome is decided in
+  this order. It is `failed` if it ended on a failed batch, with that batch's
+  reason, whatever the batches before it saved. Otherwise it is `verified` if
+  the run of at least one batch was a verified append: it wrote with
+  `memory`, every write is an append that the note holds, and the reply is
+  not `MEMORY_FLUSH_SKIPPED`. Otherwise it is `skipped`: `scope_deleted` when the
+  session's scope is gone and no batch ran, `note_full` when the note ended
+  the flush, else `model_skipped`, where every batch was an explicit skip.
+  An explicit skip is the reply `MEMORY_FLUSH_SKIPPED` from a run with no
+  `memory` call that failed, was blocked or could write; the note may be
+  changed by another writer in the meantime, which neither fails the batch
+  nor counts as an append. The note ends the flush when it has no room left
+  before a batch, or when a write of a batch was rejected for its size and no
+  other `memory` call of that batch failed or was blocked. Such a batch is not
+  a failed one, and the rest of its run is judged without the rejected writes:
+  an append before the rejection still makes the flush `verified`, a `replace`
+  after it does not.
+  Of the failure reasons, `run_error` is a model run that did not succeed and
+  `crashed` an exception in the flush, including while it is set up. The
+  other three are decided on the run's `memory` calls: `tool_error` if one
+  failed or was blocked for another reason than the note's size; otherwise
+  `no_tool_call` if none of them writes (reading the note first does not
+  count); otherwise `unverified_append`, a run whose writes and reply do not
+  add up to a verified append or an explicit skip, such as a write that is
+  not an append the note holds, or an append followed by the reply
+  `MEMORY_FLUSH_SKIPPED`.
   `batchesVerified` counts the batches that ended in a verified append or an
-  explicit skip, of the `batches` it was split into. A batch whose append was
-  rejected for the note's size is not counted, also when an earlier append of
-  that batch reached the note, so a `verified` flush can have
-  `batchesVerified: 0`.
+  explicit skip, of the `batches` the flush was split into. A batch in which
+  a write was rejected for the note's size is not counted, also when an
+  earlier append of that batch reached the note, so a `verified` flush can
+  have `batchesVerified: 0`.
   `tokensBefore` is the stored-history estimate that is compared with
   `historyBudgetTokens` to decide the trigger, in every outcome, and
   `tokensAfter` is the same estimate of the history left after compaction;
