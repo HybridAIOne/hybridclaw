@@ -383,7 +383,17 @@ test.each([
     cutoffId: 3,
   });
   // The engine counts on another basis: 100 before, 40 after.
-  memoryServiceMock.compactSession.mockResolvedValue(makeResult());
+  const stage = {
+    kind: 'part',
+    index: 0,
+    total: 2,
+    inputTokens: 50,
+    outputTokens: 20,
+    messageCount: 1,
+  } as const;
+  memoryServiceMock.compactSession.mockResolvedValue(
+    makeResult({ stages: [stage, { ...stage, index: 1 }] }),
+  );
   ensurePluginManagerInitializedMock.mockResolvedValue(null);
 
   const { maybeCompactSession } = await import(
@@ -420,7 +430,7 @@ test.each([
           historyBudgetTokens: 2_000,
           messagesCompacted: 2,
           messagesPreserved: 1,
-          stages: 0,
+          stages: 2,
         },
       },
     ],
@@ -750,6 +760,39 @@ test('a flush that cannot be marked on its session is recorded as crashed', asyn
       batchesVerified: 1,
     },
   ]);
+});
+
+test('a memory_flush hook that throws leaves the flush as it was decided', async () => {
+  const { runPreCompactionMemoryFlush, params, append } = await prepareFlush();
+  const notifyMemoryFlush = vi.fn(async () => {
+    throw new Error('Plugin hook failed.');
+  });
+  ensurePluginManagerInitializedMock.mockResolvedValue({ notifyMemoryFlush });
+  append();
+  await runPreCompactionMemoryFlush(params);
+  expect(notifyMemoryFlush).toHaveBeenCalledOnce();
+  expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
+  expect(audited('memory.flush').map(({ event }) => event)).toEqual([
+    {
+      type: 'memory.flush',
+      executingAgentId: 'main',
+      outcome: 'verified',
+      trigger: 'session_reset',
+      batches: 1,
+      batchesVerified: 1,
+    },
+  ]);
+});
+
+test('a flush with no message to flush runs nothing and records nothing', async () => {
+  const { runPreCompactionMemoryFlush, params, runAgent } =
+    await prepareFlush();
+  await runPreCompactionMemoryFlush({
+    ...params,
+    olderMessages: [makeStoredMessage(1, 'user', ' \n')],
+  });
+  expect(runAgent).not.toHaveBeenCalled();
+  expect(recordAuditEventMock).not.toHaveBeenCalled();
 });
 
 test('a failed run ends the flush without marking it or notifying plugins', async () => {
