@@ -32,6 +32,8 @@ const USER_TURN = 'Good morning, what is on today?';
 const TURN_TIMEOUT_MS = 60_000;
 // Not the default agent, so its events are not exported under it by default.
 const OTHER_AGENT = 'research';
+// An agent whose workspace is still empty when its first turn arrives.
+const NEW_AGENT = 'archive';
 
 const flushModels = [
   ['appends the facts', true, { outcome: 'verified' }],
@@ -211,6 +213,7 @@ async function startGateway() {
     '../src/scheduler/heartbeat.js'
   );
   upsertRegisteredAgent({ id: OTHER_AGENT, displayName: 'Research' });
+  upsertRegisteredAgent({ id: NEW_AGENT, displayName: 'Archive' });
   ensureAgentDirs('main');
   ensureAgentDirs(OTHER_AGENT);
   const workspace = agentWorkspaceDir('main');
@@ -604,6 +607,36 @@ test(
     });
     // No payload names the peer; only the envelope of a run by key does.
     expect(JSON.stringify([compaction, reset])).not.toContain('user_b');
+  },
+  TURN_TIMEOUT_MS,
+);
+
+test(
+  'the rotation after a workspace reset records no session.reset',
+  async () => {
+    const sessionId = 'workspace-reset';
+    gateway.seedSession(sessionId, 4, NEW_AGENT);
+
+    const result = await gateway.handleGatewayMessage({
+      sessionId,
+      guildId: null,
+      channelId: 'web',
+      userId: 'user_a',
+      username: 'user_a',
+      content: USER_TURN,
+      agentId: NEW_AGENT,
+      model: MODEL,
+      chatbotId: '',
+    });
+
+    // The agent's workspace was empty, so the turn ran in a new instance.
+    expect(result.status).toBe('success');
+    expect(result.sessionId).not.toBe(sessionId);
+    expect(
+      gateway.memoryService.getSessionById(result.sessionId ?? '')?.reset_count,
+    ).toBe(1);
+    expect(await gateway.pushedEvents(sessionId)).toEqual([]);
+    expect(await gateway.pushedEvents(result.sessionId ?? '')).toEqual([]);
   },
   TURN_TIMEOUT_MS,
 );

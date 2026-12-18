@@ -770,3 +770,42 @@ test(
     ]);
   },
 );
+
+// Only a reset by expiry is a `session.reset`; these rotate the session too.
+test.each([
+  ['/new', [['new']]],
+  ['/clear', [['clear']]],
+  ['/reset', [['reset'], ['reset', 'yes']]],
+])('%s rotates the session without recording a session.reset', async (_label, commands) => {
+  const { dbModule, memoryService } = await initSessionTestContext();
+  const sessionId = 'gateway-manual-rotation';
+  dbModule.getOrCreateSession(sessionId, null, 'tui');
+  memoryService.storeMessage({
+    sessionId,
+    userId: 'user-1',
+    username: 'user',
+    role: 'user',
+    content: 'old context',
+  });
+
+  const { handleGatewayCommand } = await import(
+    '../src/gateway/gateway-service.ts'
+  );
+  for (const args of commands) {
+    await handleGatewayCommand({
+      sessionId,
+      guildId: null,
+      channelId: 'tui',
+      args,
+    });
+  }
+
+  expect(dbModule.getSessionById(sessionId)?.is_current).toBe(0);
+  const { flushAuditTrail } = await import('../src/audit/audit-trail.ts');
+  await flushAuditTrail();
+  expect(
+    dbModule
+      .getStructuredAuditAfterId(0, 1_000)
+      .filter((row) => row.event_type === 'session.reset'),
+  ).toEqual([]);
+});
