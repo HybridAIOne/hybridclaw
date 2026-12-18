@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 
 import { expect, test, vi } from 'vitest';
 import type { RuntimeConfig } from '../src/config/runtime-config.js';
+import { appendWithMemoryTool } from './helpers/memory-tool-append.js';
 import { useTempDir } from './test-utils.ts';
 
 const makeTempDir = useTempDir();
@@ -1373,18 +1374,22 @@ test('plugin manager emits memory_write hooks for successful native memory write
   });
 
   await manager.ensureInitialized();
+  const content = 'Remember Clerk reduced auth integration time.';
+  // The call names no file, so only the tool's result says which note it wrote.
+  const append = {
+    ...(await appendWithMemoryTool(
+      makeTempDir('hybridclaw-plugin-workspace-'),
+      'memory/2026-04-08.md',
+      content,
+    )),
+    arguments: JSON.stringify({ action: 'append', content }),
+  };
   await manager.notifyMemoryWrites({
     sessionId: 'session-1',
     agentId: 'main',
     channelId: 'web',
     toolExecutions: [
-      {
-        name: 'memory',
-        arguments:
-          '{"action":"append","target":"daily","date":"2026-04-08","content":"Remember Clerk reduced auth integration time."}',
-        result: 'Appended 45 chars to memory/2026-04-08.md',
-        durationMs: 8,
-      },
+      append,
       {
         name: 'memory',
         arguments: '{"action":"search","query":"Clerk"}',
@@ -1423,8 +1428,8 @@ test('plugin manager emits memory_write hooks for successful native memory write
       channelId: 'web',
       action: 'append',
       memoryFilePath: 'memory/2026-04-08.md',
-      content: 'Remember Clerk reduced auth integration time.',
-      result: 'Appended 45 chars to memory/2026-04-08.md',
+      content,
+      result: append.result,
     }),
   ]);
 });
