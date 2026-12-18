@@ -476,6 +476,42 @@ test(
     expect(compacted?.compaction_count).toBe(1);
     expect(gateway.storedMessages(sessionId)).toBeLessThan(24);
     expect(gateway.archives(sessionId)).toHaveLength(1);
+
+    // Each run has its flush and one compaction event; the summary that could
+    // not be produced is a failed compaction.
+    const events = await gateway.pushedEvents(sessionId);
+    const flush = (reason: string) => ({
+      agent_id: 'main',
+      event_type: 'memory.flush',
+      run_id: expect.stringMatching(/^compaction_/),
+      payload: expect.objectContaining({ outcome: 'failed', reason }),
+    });
+    const compaction = (run: number, outcome: Record<string, unknown>) => ({
+      agent_id: 'main',
+      event_type: 'session.compaction',
+      run_id: events[run]?.run_id,
+      payload: {
+        type: 'session.compaction',
+        executingAgentId: 'main',
+        trigger: 'messages',
+        tokensBefore: expect.any(Number),
+        historyBudgetTokens: expect.any(Number),
+        ...outcome,
+      },
+    });
+    expect(events).toEqual([
+      flush('run_error'),
+      compaction(0, { outcome: 'failed', reason: 'compaction_error' }),
+      flush('no_tool_call'),
+      compaction(2, {
+        outcome: 'completed',
+        tokensAfter: expect.any(Number),
+        messagesCompacted: 20,
+        messagesPreserved: 4,
+        stages: expect.any(Number),
+      }),
+    ]);
+    expect(events[2]?.run_id).not.toBe(events[0]?.run_id);
   },
   TURN_TIMEOUT_MS,
 );

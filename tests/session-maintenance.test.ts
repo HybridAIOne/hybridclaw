@@ -159,6 +159,18 @@ function makeResult(partial?: Partial<CompactionResult>): CompactionResult {
   };
 }
 
+// A call held for approval did not run: it is blocked, but no error.
+function heldForApproval(args: Record<string, unknown>): ToolExecution {
+  return {
+    name: 'memory',
+    arguments: JSON.stringify(args),
+    result: 'Approval required.',
+    durationMs: 0,
+    isError: false,
+    blocked: true,
+  };
+}
+
 const target = {
   sessionId: 'session-1',
   agentId: 'main',
@@ -965,6 +977,18 @@ test.each<[string, string, () => Promise<ContainerOutput>]>([
     }),
   ],
   [
+    'has its memory call held for approval',
+    'tool_error',
+    async () => ({
+      status: 'success',
+      result: 'Waiting for approval.',
+      toolsUsed: ['memory'],
+      toolExecutions: [
+        heldForApproval({ action: 'append', content: 'A fact.' }),
+      ],
+    }),
+  ],
+  [
     'reports an append the note does not hold',
     'unverified_append',
     async () => ({
@@ -1251,6 +1275,7 @@ test('an append rejected for the note size does not block compaction', async () 
   });
 });
 
+type ScriptedCall = { action: string } & Record<string, unknown>;
 // 20,000 chars are in the note: a fact fits, 3,600 more leave less than the
 // 500 a flush needs, and 5,000 more do not fit at all.
 const FACT = { action: 'append', content: 'A fact.' };
@@ -1271,10 +1296,11 @@ const SCRIPTED_BATCHES = {
   },
   // An append without content fails for a reason other than the note's size.
   'oversized+failed': { calls: [OVERSIZED, { action: 'append' }] },
+  'oversized+blocked': { calls: [OVERSIZED], held: [FACT] },
   'append, then a skip reply': { calls: [FACT], reply: 'MEMORY_FLUSH_SKIPPED' },
 } satisfies Record<
   string,
-  { reply?: string; calls?: Array<{ action: string } & Record<string, unknown>> }
+  Partial<Record<'calls' | 'held', ScriptedCall[]>> & { reply?: string }
 >;
 type ScriptedBatch = keyof typeof SCRIPTED_BATCHES;
 
@@ -1317,6 +1343,12 @@ test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
     0,
   ],
   [
+    'has an append rejected for size and another call held for approval',
+    ['oversized+blocked'],
+    { outcome: 'failed', reason: 'tool_error' },
+    0,
+  ],
+  [
     'skips every batch',
     ['skip', 'skip', 'skip'],
     { outcome: 'skipped', reason: 'model_skipped' },
@@ -1342,8 +1374,9 @@ test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
   fs.mkdirSync(path.join(workspace, 'memory'));
   fs.writeFileSync(path.join(workspace, relativePath), 'x'.repeat(20_000));
   runAgent.mockImplementation(async () => {
-    const batch: { reply?: string; calls?: Array<{ action: string }> } =
-      SCRIPTED_BATCHES[script[runAgent.mock.calls.length - 1]];
+    const batch: Partial<Record<'calls' | 'held', ScriptedCall[]>> & {
+      reply?: string;
+    } = SCRIPTED_BATCHES[script[runAgent.mock.calls.length - 1]];
     const toolExecutions: ToolExecution[] = [];
     for (const call of batch.calls ?? []) {
       toolExecutions.push(
@@ -1351,6 +1384,11 @@ test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
           ...call,
           file_path: relativePath,
         }),
+      );
+    }
+    for (const call of batch.held ?? []) {
+      toolExecutions.push(
+        heldForApproval({ ...call, file_path: relativePath }),
       );
     }
     return {
