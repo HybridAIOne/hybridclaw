@@ -88,6 +88,23 @@ function memoryCallOnlyReads(tool: ToolExecution): boolean {
   }
 }
 
+function explicitSkip(output: ContainerOutput): boolean {
+  return output.result?.trim() === 'MEMORY_FLUSH_SKIPPED';
+}
+
+// A verified flush that appended to the note, as opposed to an explicit skip.
+export function verifiedMemoryAppend(
+  output: ContainerOutput,
+  relativePath: string,
+  before: string,
+  after: string,
+): boolean {
+  return (
+    !explicitSkip(output) &&
+    verifiedMemoryFlush(output, relativePath, before, after)
+  );
+}
+
 export function verifiedMemoryFlush(
   output: ContainerOutput,
   relativePath: string,
@@ -98,7 +115,7 @@ export function verifiedMemoryFlush(
   const memoryTools = (output.toolExecutions ?? []).filter(
     (tool) => tool.name === 'memory',
   );
-  if (output.result?.trim() === 'MEMORY_FLUSH_SKIPPED') {
+  if (explicitSkip(output)) {
     // The run's own calls show whether it wrote; the note on disk may have
     // been changed by another writer in the meantime.
     return memoryTools.every(
@@ -137,7 +154,8 @@ export function verifiedMemoryFlush(
 }
 
 // Why a run the verifier rejected saved nothing, for the audit trail. Reading
-// the note is not an attempt to save: only a call that writes is an append.
+// the note is not an attempt to save. `unverified_append` is a run whose writes
+// and reply do not add up to a verified append or a clean skip.
 export function memoryFlushFailure(
   output: ContainerOutput,
 ): Exclude<MemoryFlushFailure, 'crashed'> {

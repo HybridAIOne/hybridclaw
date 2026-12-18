@@ -7,7 +7,10 @@ import type { ContainerOutput } from '../src/types/container.js';
 import type { ToolExecution } from '../src/types/execution.js';
 import type { CompactionResult } from '../src/types/memory.js';
 import type { StoredMessage } from '../src/types/session.js';
-import { appendWithMemoryTool } from './helpers/memory-tool-append.js';
+import {
+  appendWithMemoryTool,
+  writeWithMemoryTool,
+} from './helpers/memory-tool-append.js';
 import { useTempDir } from './test-utils.js';
 
 const {
@@ -735,6 +738,13 @@ test('a batch skipped while another writer appends to the note is still a skip',
   await runPreCompactionMemoryFlush(params);
   expect(runAgent).toHaveBeenCalledTimes(3);
   expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
+  // The note grew, but not by this flush.
+  expect(audited('memory.flush')[0].event).toMatchObject({
+    outcome: 'skipped',
+    reason: 'model_skipped',
+    batches: 3,
+    batchesVerified: 3,
+  });
 });
 
 test('every batch is flushed before the flush is marked complete', async () => {
@@ -1086,13 +1096,32 @@ test('an append rejected for the note size does not block compaction', async () 
   });
 });
 
-type ScriptedBatch =
-  | 'append'
-  | 'fill'
-  | 'skip'
-  | 'oversized'
-  | 'append+oversized'
-  | 'prose';
+// 20,000 chars are in the note: a fact fits, 3,600 more leave less than the
+// 500 a flush needs, and 5,000 more do not fit at all.
+const FACT = { action: 'append', content: 'A fact.' };
+const OVERSIZED = { action: 'append', content: 'y'.repeat(5_000) };
+const SCRIPTED_BATCHES = {
+  prose: { reply: 'Technical history is a good choice.' },
+  skip: { reply: 'MEMORY_FLUSH_SKIPPED' },
+  append: { calls: [FACT] },
+  fill: { calls: [{ action: 'append', content: 'y'.repeat(3_600) }] },
+  oversized: { calls: [OVERSIZED] },
+  'append+oversized': { calls: [FACT, OVERSIZED] },
+  // What the rejection's own recovery hint asks for: condense, do not append.
+  'oversized+replace': {
+    calls: [
+      OVERSIZED,
+      { action: 'replace', old_text: 'x'.repeat(100), new_text: 'x' },
+    ],
+  },
+  // An append without content fails for a reason other than the note's size.
+  'oversized+failed': { calls: [OVERSIZED, { action: 'append' }] },
+  'append, then a skip reply': { calls: [FACT], reply: 'MEMORY_FLUSH_SKIPPED' },
+} satisfies Record<
+  string,
+  { reply?: string; calls?: Array<{ action: string } & Record<string, unknown>> }
+>;
+type ScriptedBatch = keyof typeof SCRIPTED_BATCHES;
 
 test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
   ['appends, then finds the note full', ['fill'], { outcome: 'verified' }, 1],
@@ -1121,6 +1150,18 @@ test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
     1,
   ],
   [
+    'has an append rejected for size and then replaces text in the note',
+    ['oversized+replace'],
+    { outcome: 'skipped', reason: 'note_full' },
+    0,
+  ],
+  [
+    'has an append rejected for size and another call fail',
+    ['oversized+failed'],
+    { outcome: 'failed', reason: 'tool_error' },
+    0,
+  ],
+  [
     'skips every batch',
     ['skip', 'skip', 'skip'],
     { outcome: 'skipped', reason: 'model_skipped' },
@@ -1132,6 +1173,12 @@ test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
     { outcome: 'failed', reason: 'no_tool_call' },
     1,
   ],
+  [
+    'appends and then answers that it skipped',
+    ['append, then a skip reply'],
+    { outcome: 'failed', reason: 'unverified_append' },
+    0,
+  ],
 ])('a flush of three batches that %s is recorded by what it saved', async (_label, script, outcome, batchesVerified) => {
   const { runPreCompactionMemoryFlush, params, workspace, runAgent } =
     await prepareFlush();
@@ -1139,34 +1186,22 @@ test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
   const relativePath = `memory/${currentDateStampInTimezone()}.md`;
   fs.mkdirSync(path.join(workspace, 'memory'));
   fs.writeFileSync(path.join(workspace, relativePath), 'x'.repeat(20_000));
-  // 20,000 chars leave room for a fact; 3,600 more leave less than the
-  // 500 a flush needs, and 5,000 more do not fit at all.
-  const contents = {
-    append: ['A fact.'],
-    fill: ['y'.repeat(3_600)],
-    oversized: ['y'.repeat(5_000)],
-    'append+oversized': ['A fact.', 'y'.repeat(5_000)],
-  };
   runAgent.mockImplementation(async () => {
-    const batch = script[runAgent.mock.calls.length - 1];
-    if (batch === 'prose') return unsavedBatch;
-    if (batch === 'skip') {
-      return {
-        status: 'success',
-        result: 'MEMORY_FLUSH_SKIPPED',
-        toolsUsed: [],
-      };
-    }
+    const batch: { reply?: string; calls?: Array<{ action: string }> } =
+      SCRIPTED_BATCHES[script[runAgent.mock.calls.length - 1]];
     const toolExecutions: ToolExecution[] = [];
-    for (const content of contents[batch]) {
+    for (const call of batch.calls ?? []) {
       toolExecutions.push(
-        await appendWithMemoryTool(workspace, relativePath, content),
+        await writeWithMemoryTool(workspace, {
+          ...call,
+          file_path: relativePath,
+        }),
       );
     }
     return {
       status: 'success',
-      result: 'Saved.',
-      toolsUsed: ['memory'],
+      result: batch.reply ?? 'Saved.',
+      toolsUsed: toolExecutions.map((tool) => tool.name),
       toolExecutions,
     };
   });
@@ -1185,6 +1220,10 @@ test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
       batchesVerified,
     },
   ]);
+  // Only a flush that did not fail is recorded as the session's last one.
+  expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledTimes(
+    outcome.outcome === 'failed' ? 0 : 1,
+  );
 });
 
 test('the flush names today’s note in the user’s time zone', async () => {

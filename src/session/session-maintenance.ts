@@ -54,6 +54,7 @@ import { resolveHistoryBudgetTokens } from './context-budget.js';
 import {
   memoryFlushExcerpts,
   memoryFlushFailure,
+  verifiedMemoryAppend,
   verifiedMemoryFlush,
 } from './memory-flush.js';
 import {
@@ -116,17 +117,25 @@ function dailyNoteIsFull(note: string): boolean {
   );
 }
 
-function appendRejectedForSize(
+// The run without the `memory` writes that were rejected for the note's size,
+// or null when none was.
+function withoutSizeRejections(
   output: ContainerOutput,
   relativePath: string,
-): boolean {
-  if (output.status !== 'success') return false;
-  return (output.toolExecutions ?? []).some(
+): ContainerOutput | null {
+  if (output.status !== 'success') return null;
+  const calls = output.toolExecutions ?? [];
+  const accepted = calls.filter(
     (tool) =>
-      tool.name === 'memory' &&
-      tool.isError &&
-      tool.result.startsWith(`Error: ${relativePath} would exceed `),
+      !(
+        tool.name === 'memory' &&
+        tool.isError &&
+        tool.result.startsWith(`Error: ${relativePath} would exceed `)
+      ),
   );
+  return accepted.length < calls.length
+    ? { ...output, toolExecutions: accepted }
+    : null;
 }
 
 function buildSystemPrompt(
@@ -318,17 +327,26 @@ export async function runPreCompactionMemoryFlush(params: {
       const after = readNote();
       if (verifiedMemoryFlush(output, relativePath, before, after)) {
         batchesVerified += 1;
-        appended ||= after !== before;
+        // Not `after !== before`: another writer may have changed the note.
+        appended ||= verifiedMemoryAppend(output, relativePath, before, after);
         continue;
       }
-      if (appendRejectedForSize(output, relativePath)) {
+      // A write rejected for the note's size ends the flush as a full note
+      // does, unless another call of the batch failed or was blocked.
+      const accepted = withoutSizeRejections(output, relativePath);
+      const reason = memoryFlushFailure(accepted ?? output);
+      if (accepted && reason !== 'tool_error') {
         skipFullNote('append_rejected', after.length);
-        // An earlier append of the same batch may have reached the note.
-        appended ||= after !== before;
+        // The batch's other calls may be appends that reached the note.
+        appended ||= verifiedMemoryAppend(
+          accepted,
+          relativePath,
+          before,
+          after,
+        );
         noteFull = true;
         break;
       }
-      const reason = memoryFlushFailure(output);
       logger.warn(
         {
           sessionId: params.sessionId,
