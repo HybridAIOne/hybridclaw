@@ -7,6 +7,7 @@ import {
   isSessionExpired,
   resolveResetPolicy,
 } from '../src/session/session-reset.ts';
+import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.ts';
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
 const { runPreCompactionMemoryFlushMock } = vi.hoisted(() => ({
@@ -91,9 +92,11 @@ async function initSessionTestContext() {
 
 useCleanMocks({
   restoreAllMocks: true,
-  cleanup: () => {
+  cleanup: async () => {
     runPreCompactionMemoryFlushMock.mockReset();
     restoreEnvVar('HOME', ORIGINAL_HOME);
+    // A reset by expiry queues an audit write under the temp home.
+    await cleanupGatewayRuntime();
   },
   resetModules: true,
 });
