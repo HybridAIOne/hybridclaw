@@ -970,6 +970,8 @@ test('an append rejected for the note size does not block compaction', async () 
   await expect(compactSessionNow(params)).resolves.not.toBeNull();
   expect(runAgent).toHaveBeenCalledOnce();
   expect(memoryServiceMock.compactSession).toHaveBeenCalledOnce();
+  // A full note ends the flush like a skip; a failed batch would not mark it.
+  expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
   expect(audited('memory.flush')[0].event).toMatchObject({
     outcome: 'skipped',
     reason: 'note_full',

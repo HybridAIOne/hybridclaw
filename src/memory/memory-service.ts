@@ -466,10 +466,6 @@ export class MemoryService {
   private readonly defaultEmbeddingProvider: EmbeddingProvider;
   private readonly fixedEmbeddingProvider: EmbeddingProvider | null;
   private readonly consolidationEngine: MemoryConsolidationEngine;
-  private readonly compactionLocks = new Map<
-    string,
-    Promise<CompactionResult>
-  >();
   private runtimeEmbeddingRegistration: EmbeddingProviderRegistration | null =
     null;
   private runtimeEmbeddingProvider: EmbeddingProvider | null = null;
@@ -637,58 +633,49 @@ export class MemoryService {
     this.consolidationEngine.setLanguage(language);
   }
 
+  // Session maintenance, the only caller, runs one compaction per session.
   async compactSession(
     sessionId: string,
     options?: { retainRecentCount?: number },
   ): Promise<CompactionResult> {
-    const existing = this.compactionLocks.get(sessionId);
-    if (existing) return existing;
+    const session = this.backend.getSessionById(sessionId);
+    if (!session) {
+      throw new Error(`Session ${sessionId} was not found.`);
+    }
 
-    const promise = (async () => {
-      const session = this.backend.getSessionById(sessionId);
-      if (!session) {
-        throw new Error(`Session ${sessionId} was not found.`);
-      }
-
-      const messages = this.backend.getRecentMessages(sessionId);
-      return compactConversation({
-        session,
-        messages,
-        backend: {
-          deleteMessagesByIds: this.backend.deleteMessagesByIds,
-          storeSemanticMemory: this.backend.storeSemanticMemory,
-          updateSessionSummary: this.backend.updateSessionSummary,
-        },
-        promptRunner: {
-          run: ({
+    const messages = this.backend.getRecentMessages(sessionId);
+    return compactConversation({
+      session,
+      messages,
+      backend: {
+        deleteMessagesByIds: this.backend.deleteMessagesByIds,
+        storeSemanticMemory: this.backend.storeSemanticMemory,
+        updateSessionSummary: this.backend.updateSessionSummary,
+      },
+      promptRunner: {
+        run: ({
+          session: targetSession,
+          systemPrompt,
+          userPrompt,
+          stageKind,
+          stageIndex,
+          stageTotal,
+        }) =>
+          this.runCompactionPrompt({
             session: targetSession,
             systemPrompt,
             userPrompt,
             stageKind,
             stageIndex,
             stageTotal,
-          }) =>
-            this.runCompactionPrompt({
-              session: targetSession,
-              systemPrompt,
-              userPrompt,
-              stageKind,
-              stageIndex,
-              stageTotal,
-            }),
-        },
-        embed: (text) => this.embedDocument(text),
-        config: {
-          maxSummaryChars: SESSION_COMPACTION_SUMMARY_MAX_CHARS,
-        },
-        retainRecentCount: options?.retainRecentCount,
-      });
-    })().finally(() => {
-      this.compactionLocks.delete(sessionId);
+          }),
+      },
+      embed: (text) => this.embedDocument(text),
+      config: {
+        maxSummaryChars: SESSION_COMPACTION_SUMMARY_MAX_CHARS,
+      },
+      retainRecentCount: options?.retainRecentCount,
     });
-
-    this.compactionLocks.set(sessionId, promise);
-    return promise;
   }
 
   recallSemanticMemories(

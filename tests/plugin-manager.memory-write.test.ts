@@ -8,7 +8,7 @@ import path from 'node:path';
 
 import { expect, test } from 'vitest';
 import type { RuntimeConfig } from '../src/config/runtime-config.js';
-import { appendWithMemoryTool } from './helpers/memory-tool-append.js';
+import { writeWithMemoryTool } from './helpers/memory-tool-append.js';
 import { useTempDir } from './test-utils.ts';
 
 const makeTempDir = useTempDir();
@@ -62,7 +62,34 @@ function writeMemoryWriteHookPlugin(rootDir: string): void {
   );
 }
 
-test('plugin manager emits memory_write hooks for successful native memory writes', async () => {
+const NOTE = 'memory/2026-04-08.md';
+const CONTENT = 'Remember Clerk reduced auth integration time.';
+
+// One row per write action: the call's arguments and what the hook adds.
+test.each<{
+  args: Record<string, unknown> & { action: string };
+  fields: object;
+}>([
+  {
+    args: { action: 'append', content: CONTENT },
+    fields: { content: CONTENT },
+  },
+  {
+    args: { action: 'write', content: CONTENT, confirm_overwrite: true },
+    fields: { content: CONTENT },
+  },
+  {
+    args: { action: 'replace', old_text: 'Earlier note.', new_text: CONTENT },
+    fields: { oldText: 'Earlier note.', newText: CONTENT },
+  },
+  {
+    args: { action: 'remove', old_text: 'Earlier note.' },
+    fields: { oldText: 'Earlier note.' },
+  },
+])('plugin manager emits a memory_write hook for a native memory $args.action that names no file', async ({
+  args,
+  fields,
+}) => {
   const homeDir = makeTempDir('hybridclaw-plugin-home-');
   const cwd = makeTempDir('hybridclaw-plugin-project-');
   writeMemoryWriteHookPlugin(cwd);
@@ -78,22 +105,21 @@ test('plugin manager emits memory_write hooks for successful native memory write
   });
 
   await manager.ensureInitialized();
-  const content = 'Remember Clerk reduced auth integration time.';
-  // The call names no file, so only the tool's result says which note it wrote.
-  const append = {
-    ...(await appendWithMemoryTool(
-      makeTempDir('hybridclaw-plugin-workspace-'),
-      'memory/2026-04-08.md',
-      content,
-    )),
-    arguments: JSON.stringify({ action: 'append', content }),
-  };
+  const workspace = makeTempDir('hybridclaw-plugin-workspace-');
+  fs.mkdirSync(path.join(workspace, 'memory'));
+  fs.writeFileSync(path.join(workspace, NOTE), 'Earlier note.\n');
+  const written = await writeWithMemoryTool(workspace, {
+    ...args,
+    file_path: NOTE,
+  });
+  expect(written.isError).toBe(false);
   await manager.notifyMemoryWrites({
     sessionId: 'session-1',
     agentId: 'main',
     channelId: 'web',
     toolExecutions: [
-      append,
+      // The call names no file, so only the tool's result says which note it wrote.
+      { ...written, arguments: JSON.stringify(args) },
       {
         name: 'memory',
         arguments: '{"action":"search","query":"Clerk"}',
@@ -130,10 +156,10 @@ test('plugin manager emits memory_write hooks for successful native memory write
       sessionId: 'session-1',
       agentId: 'main',
       channelId: 'web',
-      action: 'append',
-      memoryFilePath: 'memory/2026-04-08.md',
-      content,
-      result: append.result,
+      action: args.action,
+      memoryFilePath: NOTE,
+      ...fields,
+      result: written.result,
     }),
   ]);
 });
