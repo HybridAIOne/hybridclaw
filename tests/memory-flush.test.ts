@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test } from 'vitest';
 import {
   memoryFlushExcerpts,
@@ -6,6 +8,8 @@ import {
 import type { ContainerOutput } from '../src/types/container.js';
 import type { ToolExecution } from '../src/types/execution.js';
 import type { StoredMessage } from '../src/types/session.js';
+import { appendWithMemoryTool } from './helpers/memory-tool-append.js';
+import { useTempDir } from './test-utils.js';
 
 function message(role: string, content: string): StoredMessage {
   return {
@@ -21,13 +25,17 @@ function message(role: string, content: string): StoredMessage {
 const failure =
   '[This turn ended with an error before a reply was produced: Provider API error 429]';
 const note = 'memory/2026-01-01.md';
-function append(content = 'Prefer primary sources.'): ToolExecution {
-  return {
-    name: 'memory',
-    arguments: JSON.stringify({ action: 'append', file_path: note, content }),
-    result: `Appended ${content.length} chars to ${note}`,
-    durationMs: 1,
-  };
+const makeWorkspace = useTempDir('memory-flush-');
+// What a real append leaves behind: the tool's execution and the note on disk.
+async function append(content = 'Prefer primary sources.', existing = '') {
+  const workspace = makeWorkspace();
+  const filePath = path.join(workspace, note);
+  if (existing) {
+    fs.mkdirSync(path.dirname(filePath));
+    fs.writeFileSync(filePath, existing);
+  }
+  const tool = await appendWithMemoryTool(workspace, note, content);
+  return { tool, after: fs.readFileSync(filePath, 'utf8') };
 }
 function output(
   tools: ToolExecution[] = [],
@@ -99,92 +107,110 @@ test('failed turns retain tool effects and successful repeated instructions stay
   expect(excerpts[0]).toContain('Done.');
 });
 
-test('a successful append requires its new content on disk', () => {
-  const tool = append();
-  expect(
-    verifiedMemoryFlush(
-      output([tool]),
-      note,
-      'Existing.\n',
-      'Existing.\n\nPrefer primary sources.\n',
-    ),
-  ).toBe(true);
-});
-
 test.each([
-  ['claim without a tool', output(), '', ''],
-  ['tool result without a write', output([append()]), '', ''],
+  ['an empty note', ''],
+  ['an existing note', 'Existing.\n'],
+])(
+  'the memory tool’s own append to %s is a verified flush',
+  async (_label, existing) => {
+    const { tool, after } = await append('Prefer primary sources.', existing);
+    expect(tool.isError).toBe(false);
+    expect(after.endsWith('Prefer primary sources.\n')).toBe(true);
+    expect(verifiedMemoryFlush(output([tool]), note, existing, after)).toBe(
+      true,
+    );
+  },
+);
+
+type FlushRun = (
+  tool: ToolExecution,
+) => ContainerOutput | Promise<ContainerOutput>;
+
+test.each<[string, FlushRun, string, string]>([
+  ['claim without a tool', () => output(), '', ''],
+  ['tool result without a write', (tool) => output([tool]), '', ''],
   [
     'old content only',
-    output([append()]),
+    (tool) => output([tool]),
     'Prefer primary sources.\n',
     'Prefer primary sources.\n\nUnrelated.\n',
   ],
-  ['unrelated disk change', output([append()]), '', 'Unrelated.\n'],
+  ['unrelated disk change', (tool) => output([tool]), '', 'Unrelated.\n'],
   [
     'failed tool',
-    output([{ ...append(), isError: true }]),
+    (tool) => output([{ ...tool, isError: true }]),
     '',
     'Prefer primary sources.\n',
   ],
   [
     'blocked tool',
-    output([{ ...append(), blocked: true }]),
+    (tool) => output([{ ...tool, blocked: true }]),
     '',
     'Prefer primary sources.\n',
   ],
   [
     'wrong note',
-    output([{ ...append(), result: 'Appended 23 chars to MEMORY.md' }]),
+    (tool) =>
+      output([{ ...tool, result: tool.result.replace(note, 'MEMORY.md') }]),
+    '',
+    'Prefer primary sources.\n',
+  ],
+  [
+    'receipt for other content',
+    (tool) =>
+      output([{ ...tool, result: tool.result.replace(/\d+/, (n) => `${n}0`) }]),
     '',
     'Prefer primary sources.\n',
   ],
   [
     'malformed arguments',
-    output([{ ...append(), arguments: '{' }]),
+    (tool) => output([{ ...tool, arguments: '{' }]),
     '',
     'Prefer primary sources.\n',
   ],
   [
     'overwrite',
-    output([
-      {
-        ...append(),
-        arguments: JSON.stringify({
-          action: 'write',
-          content: 'Prefer primary sources.',
-        }),
-      },
-    ]),
+    (tool) =>
+      output([
+        {
+          ...tool,
+          arguments: JSON.stringify({
+            action: 'write',
+            content: 'Prefer primary sources.',
+          }),
+        },
+      ]),
     '',
     'Prefer primary sources.\n',
   ],
   [
     'provider failure',
-    { ...output([append()]), status: 'error' as const },
+    (tool) => ({ ...output([tool]), status: 'error' as const }),
     '',
     'Prefer primary sources.\n',
   ],
   [
     'lost prior content',
-    output([append()]),
+    (tool) => output([tool]),
     'Existing.\n',
     'Prefer primary sources.\n',
   ],
   [
     'partial save',
-    output([append(), append('Also include reviews.')]),
+    async (tool) =>
+      output([tool, (await append('Also include reviews.')).tool]),
     '',
     'Prefer primary sources.\n',
   ],
   [
     'failed save plus skip',
-    output([{ ...append(), isError: true }], 'MEMORY_FLUSH_SKIPPED'),
+    (tool) => output([{ ...tool, isError: true }], 'MEMORY_FLUSH_SKIPPED'),
     '',
     '',
   ],
-])('rejects %s', (_label, result, before, after) => {
-  expect(verifiedMemoryFlush(result, note, before, after)).toBe(false);
+])('rejects %s', async (_label, run, before, after) => {
+  const { tool } = await append();
+  expect(verifiedMemoryFlush(await run(tool), note, before, after)).toBe(false);
 });
 
 test('an explicit skip with no write is a valid completed flush', () => {
@@ -210,9 +236,9 @@ test('oversized Unicode instructions keep complete code points in every batch', 
   }
 });
 
-test('a skip cannot conceal a failed read or a disk change', () => {
+test('a skip cannot conceal a failed read or a disk change', async () => {
   const failedRead = {
-    ...append(),
+    ...(await append()).tool,
     arguments: JSON.stringify({ action: 'read' }),
     isError: true,
   };
@@ -234,7 +260,14 @@ test('a skip cannot conceal a failed read or a disk change', () => {
   ).toBe(false);
 });
 
-
-test('a substring of unrelated new text is not a verified append', () => {
-  expect(verifiedMemoryFlush(output([append('primary sources')]), note, '', 'Prefer primary sources for research.\n')).toBe(false);
+test('a substring of unrelated new text is not a verified append', async () => {
+  const { tool } = await append('primary sources');
+  expect(
+    verifiedMemoryFlush(
+      output([tool]),
+      note,
+      '',
+      'Prefer primary sources for research.\n',
+    ),
+  ).toBe(false);
 });
