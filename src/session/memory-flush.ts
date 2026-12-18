@@ -99,11 +99,10 @@ export function verifiedMemoryFlush(
     (tool) => tool.name === 'memory',
   );
   if (output.result?.trim() === 'MEMORY_FLUSH_SKIPPED') {
-    return (
-      before === after &&
-      memoryTools.every(
-        (tool) => !tool.isError && !tool.blocked && memoryCallOnlyReads(tool),
-      )
+    // The run's own calls show whether it wrote; the note on disk may have
+    // been changed by another writer in the meantime.
+    return memoryTools.every(
+      (tool) => !tool.isError && !tool.blocked && memoryCallOnlyReads(tool),
     );
   }
   const previous = before.trimEnd();
