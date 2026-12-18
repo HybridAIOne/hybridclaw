@@ -147,8 +147,6 @@ function makeResult(partial?: Partial<CompactionResult>): CompactionResult {
 const target = {
   sessionId: 'session-1',
   agentId: 'main',
-  chatbotId: 'bot-1',
-  enableRag: true,
   model: 'test-model',
   channelId: 'web',
 };

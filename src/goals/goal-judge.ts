@@ -57,7 +57,6 @@ export interface JudgeGoalCompletionParams {
   conversationContext?: string | null;
   executionEvidence?: string | null;
   fallbackModel?: string | null;
-  fallbackChatbotId?: string | null;
   /** @internal Test injection only. Production callers should use the configured goal_judge model. */
   modelCaller?: (
     params: GoalJudgeModelCallParams,
@@ -190,7 +189,6 @@ async function callGoalJudgeAuxiliaryModel(
     messages,
     agentId: params.agentId,
     fallbackModel: params.fallbackModel?.trim() || undefined,
-    fallbackChatbotId: params.fallbackChatbotId?.trim() || undefined,
     maxTokens: GOAL_JUDGE_MAX_TOKENS,
     temperature: 0,
     timeoutMs: GOAL_JUDGE_TIMEOUT_MS,
@@ -279,7 +277,6 @@ export function ensureGoalJudgeSubscriberRegistered(): void {
         conversationContext: goalEvent.conversation_context,
         executionEvidence: goalEvent.execution_evidence,
         fallbackModel: goalEvent.fallback_model,
-        fallbackChatbotId: goalEvent.fallback_chatbot_id,
       });
       resolveGoalJudgeRequest(goalEvent.request_id, result);
     },
@@ -306,7 +303,6 @@ export async function judgeGoalCompletion(
     conversation_context: params.conversationContext?.trim() || null,
     execution_evidence: params.executionEvidence || null,
     fallback_model: params.fallbackModel?.trim() || null,
-    fallback_chatbot_id: params.fallbackChatbotId?.trim() || null,
     created_at: new Date().toISOString(),
   };
 

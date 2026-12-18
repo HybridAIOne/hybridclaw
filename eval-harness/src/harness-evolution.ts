@@ -611,7 +611,6 @@ export async function runEvolveAgent(
     // Without an `eval_judge` model, fall back to the configured default
     // model instead of failing when no fixed remote fallback is configured.
     fallbackModel: hybridai.defaultModel,
-    fallbackChatbotId: hybridai.defaultChatbotId,
     temperature: 0.2,
     maxTokens: 4_000,
     messages: [

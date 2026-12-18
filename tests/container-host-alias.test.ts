@@ -102,8 +102,6 @@ async function spawnArgsFor(params: {
       provider: 'vllm' as const,
       apiKey: '',
       baseUrl: params.modelBaseUrl,
-      chatbotId: '',
-      enableRag: false,
       requestHeaders: {},
       agentId: 'default',
       isLocal: true,
@@ -121,8 +119,6 @@ async function spawnArgsFor(params: {
   await containerRunner.exec({
     sessionId: `session-host-alias-${params.platform}-${params.network}`,
     messages: [{ role: 'user', content: 'hello' }],
-    chatbotId: '',
-    enableRag: false,
     model: 'vllm/test-model',
     agentId: 'default',
     channelId: 'tui',

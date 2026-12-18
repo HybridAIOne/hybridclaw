@@ -26,7 +26,10 @@ import {
   normalizeAnthropicBaseUrl,
 } from '../providers/anthropic-utils.js';
 import { CODEX_CLIENT_VERSION } from '../providers/codex-constants.js';
-import { fetchHybridAIBots } from '../providers/hybridai-bots.js';
+import {
+  discoverHybridAIModels,
+  getHybridAIModelDiscoveryLastError,
+} from '../providers/hybridai-discovery.js';
 import { readOpenAIAPIKey } from '../providers/openai.js';
 import { readApiKeyForOpenAICompatProvider } from '../providers/openai-compat-remote.js';
 import { buildOpenRouterAttributionHeaders } from '../providers/openrouter-utils.js';
@@ -48,20 +51,23 @@ export async function probeHybridAI(): Promise<ProviderProbeResult> {
   }
 
   const startedAt = Date.now();
-  let bots: Awaited<ReturnType<typeof fetchHybridAIBots>>;
+  let models: string[];
   try {
-    bots = await fetchHybridAIBots({ cacheTtlMs: 0 });
+    models = await discoverHybridAIModels({ force: true });
   } catch (error) {
     return {
       reachable: false,
       detail: errorMessage(error),
     };
   }
+  // Discovery keeps the last good list on failure, so its error decides.
+  const discoveryError = getHybridAIModelDiscoveryLastError();
+  if (discoveryError) return { reachable: false, detail: discoveryError };
   const latencyMs = Date.now() - startedAt;
   return {
     reachable: true,
     detail: `${latencyMs}ms`,
-    modelCount: bots.length,
+    modelCount: models.length,
   };
 }
 

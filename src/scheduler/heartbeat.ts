@@ -207,9 +207,7 @@ export function startHeartbeat(
         session,
       });
       const model = resolvedRuntime.model;
-      const chatbotId = resolvedRuntime.chatbotId;
       const resolvedAgentId = resolvedRuntime.agentId;
-      const enableRag = session.enable_rag !== 0;
       const workspacePath = agentWorkspaceDir(resolvedAgentId);
       const sessionContext = buildSessionContext({
         source: {
@@ -231,7 +229,6 @@ export function startHeartbeat(
         history,
         runtimeInfo: {
           channel: getChannel('heartbeat'),
-          chatbotId,
           model,
           defaultModel: model,
           channelType: 'heartbeat',
@@ -273,8 +270,6 @@ export function startHeartbeat(
         sessionId,
         runId,
         messages,
-        chatbotId,
-        enableRag,
         model,
         agentId: resolvedAgentId,
         channelId: heartbeatChannelId,
@@ -424,8 +419,6 @@ export function startHeartbeat(
       await maybeCompactSession({
         sessionId,
         agentId: resolvedAgentId,
-        chatbotId,
-        enableRag,
         model,
         channelId: heartbeatChannelId,
       });

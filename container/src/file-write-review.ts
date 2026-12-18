@@ -100,7 +100,6 @@ export async function reviewFileWriteIntent(params: {
       callRoutedModel({
         ...params.fallbackContext,
         sessionId: params.sessionId,
-        enableRag: false,
         messages: [
           { role: 'system', content: REVIEW_PROMPT },
           {

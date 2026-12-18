@@ -17,21 +17,6 @@ describe('HybridAI request body', () => {
       expected: { model: 'gpt-5-nano', messages },
     },
     {
-      label: 'chatbot and RAG',
-      params: {
-        model: 'gpt-5-nano',
-        tools: [],
-        chatbotId: 'bot_a',
-        enableRag: true,
-      },
-      expected: {
-        model: 'gpt-5-nano',
-        messages,
-        chatbot_id: 'bot_a',
-        enable_rag: true,
-      },
-    },
-    {
       label: 'tools with a default choice',
       params: { model: 'gpt-5-nano', tools: [tool] },
       expected: {
@@ -152,8 +137,6 @@ describe('gateway HybridAI model client', () => {
         provider: 'hybridai',
         apiKey: 'test-key',
         baseUrl: 'https://example.com',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         maxTokens: 4096,
@@ -188,8 +171,6 @@ describe('gateway HybridAI model client', () => {
           provider: 'hybridai',
           apiKey: 'test-key',
           baseUrl: 'https://example.com',
-          chatbotId: '',
-          enableRag: false,
           requestHeaders: {},
           agentId: 'main',
         },

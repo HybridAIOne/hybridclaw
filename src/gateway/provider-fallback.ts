@@ -12,7 +12,6 @@ export interface FallbackChainEntry {
   model: string;
   baseUrl?: string;
   keyEnv?: string;
-  chatbotId?: string;
   agentId?: string;
 }
 
@@ -52,9 +51,6 @@ export function loadFallbackChainFromEnv(
     }
     if (typeof item.keyEnv === 'string' && item.keyEnv.trim()) {
       entry.keyEnv = item.keyEnv.trim();
-    }
-    if (typeof item.chatbotId === 'string' && item.chatbotId.trim()) {
-      entry.chatbotId = item.chatbotId.trim();
     }
     if (typeof item.agentId === 'string' && item.agentId.trim()) {
       entry.agentId = item.agentId.trim();
@@ -97,7 +93,6 @@ async function resolveEntry(
     runtime = await resolveModelRuntimeCredentials({
       model: entry.model,
       ...(entry.agentId ? { agentId: entry.agentId } : {}),
-      ...(entry.chatbotId ? { chatbotId: entry.chatbotId } : {}),
     });
   } catch {
     return null;
@@ -112,7 +107,6 @@ async function resolveEntry(
     ...runtime,
     ...(entry.baseUrl ? { baseUrl: entry.baseUrl } : {}),
     apiKey,
-    ...(entry.chatbotId ? { chatbotId: entry.chatbotId } : {}),
   };
 }
 

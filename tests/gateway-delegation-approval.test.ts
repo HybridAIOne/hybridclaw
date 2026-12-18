@@ -73,8 +73,6 @@ test.each([
     ],
     parentSessionId: 'approval-parent',
     channelId: 'channel-1',
-    chatbotId: 'test-bot',
-    enableRag: false,
     agentId: 'test-agent',
     parentModel: 'orchestrator-model',
     parentDepth: 0,

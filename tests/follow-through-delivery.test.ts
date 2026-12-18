@@ -25,7 +25,7 @@ test('a scheduled preparation attaches one review and run through delivery retry
     const draft = { from: 'pat@example.com', to: ['alex@example.com'], subject: 'Friday', body: 'Friday at noon works.', track_id: item.id };
     runAgent.mockResolvedValue({ status: 'success', result: 'Prepared a reply.', toolExecutions: [{ name: 'draft_email', arguments: JSON.stringify(draft), result: 'Prepared', durationMs: 1 }] });
     const onError = vi.fn();
-    await runner.runIsolatedScheduledTask({ taskId: task.id, prompt: task.prompt, agentId: 'hy', channelId: 'web', chatbotId: 'test', model: 'gpt-4o-mini', originSessionId: session.id,
+    await runner.runIsolatedScheduledTask({ taskId: task.id, prompt: task.prompt, agentId: 'hy', channelId: 'web', model: 'gpt-4o-mini', originSessionId: session.id,
       taskOwner: { userId: 'user-a', sessionId: session.id }, onError,
       onResult: async (result) => {
         for (let retry = 0; retry < 2; retry++) delivery.deliverWebScheduledMessage(session.id, result.text, `schedule:${task.id}`, result.artifacts, result.storedMessage, result.workId);

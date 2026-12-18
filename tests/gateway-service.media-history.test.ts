@@ -74,7 +74,6 @@ test('failed turns retain completed tool exchanges for the next request', async 
     username: 'web',
     content: 'Read the inventory',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
   };
   const first = await handleGatewayMessage(request);
   expect(first.status).toBe('error');
@@ -123,7 +122,6 @@ test('handleGatewayMessage stores user-visible attachment summaries instead of r
     username: 'web',
     content: "What's in this image?",
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     media: [
       {
         path: '/Users/example/.hybridclaw/data/uploaded-media-cache/2026-03-24/upload.png',

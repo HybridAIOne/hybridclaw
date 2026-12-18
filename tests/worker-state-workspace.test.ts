@@ -108,7 +108,6 @@ test('PDF reads and dispatch replay use agent-owned snapshots and default skills
     provider: 'openrouter',
     baseUrl: 'https://openrouter.ai/api/v1',
     apiKey: 'test-key',
-    chatbotId: '',
     model: 'test-model',
     messages: [
       {

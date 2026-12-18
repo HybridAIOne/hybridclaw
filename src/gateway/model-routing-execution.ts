@@ -58,7 +58,6 @@ export interface ModelRoutingExecutionResult {
 interface ExecuteModelRoutingParams {
   ladder: ResolvedLadder;
   agentId: string;
-  chatbotId?: string;
   /** Must call `markToolStarted` when the attempt reports a tool. */
   invoke: (
     runtime: ResolvedModelRuntimeCredentials,
@@ -125,15 +124,10 @@ function routeErrorMessage(
   );
 }
 
-function tierFallbackChain(
-  tier: ResolvedModelRoutingTier,
-  agentId: string,
-  chatbotId?: string,
-) {
+function tierFallbackChain(tier: ResolvedModelRoutingTier, agentId: string) {
   return tier.models.slice(1).map((model) => ({
     model,
     agentId,
-    ...(chatbotId ? { chatbotId } : {}),
   }));
 }
 
@@ -169,12 +163,11 @@ export async function executeModelRouting(
       const primaryRuntime = await resolveRuntime({
         model: primaryModel,
         agentId: params.agentId,
-        ...(params.chatbotId ? { chatbotId: params.chatbotId } : {}),
       });
       const output = await callWithProviderFallback({
         primaryRuntime,
         primaryModel,
-        chain: tierFallbackChain(tier, params.agentId, params.chatbotId),
+        chain: tierFallbackChain(tier, params.agentId),
         shouldFallback: () => !toolStarted,
         onFallback: (_activation, reason) => {
           nextAttemptReason = `provider_${reason}`;

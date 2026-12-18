@@ -29,7 +29,6 @@ export async function callOutputGuardModel({
     ],
     model,
     fallbackModel,
-    fallbackEnableRag: false,
     maxTokens: 1024,
     temperature: 0,
     timeoutMs: OUTPUT_GUARD_MODEL_TIMEOUT_MS,

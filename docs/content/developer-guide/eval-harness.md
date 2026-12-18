@@ -119,13 +119,13 @@ npm run eval -- --fresh-agent --omit-prompt=bootstrap inspect eval inspect_evals
 runs `npm run eval:trace-judge:gate` offline on pull requests and pushes to
 `main`. It checks prompt preparation, parsing, metrics and the dataset.
 
-The live step (`npm run eval:trace-judge:gate:live`) depends on the secrets
+The live step (`npm run eval:trace-judge:gate:live`) depends on the secret
 available to that run. A skip prints a message and lets CI continue.
 
-| Event | Neither | `HYBRIDAI_API_KEY` only | `HYBRIDAI_CHATBOT_ID` only | Both |
-| --- | --- | --- | --- | --- |
-| `pull_request` | Skip | Skip | Skip | Run |
-| `push` to `main` | Skip | Skip | Skip | Run |
+| Event | Without `HYBRIDAI_API_KEY` | With `HYBRIDAI_API_KEY` |
+| --- | --- | --- |
+| `pull_request` | Skip | Run |
+| `push` to `main` | Skip | Run |
 
 The live judge uses `HYBRIDCLAW_TRACE_JUDGE_EVAL_MODEL` (default
 `hybridai/gpt-4.1-mini`). A score below the configured precision, recall

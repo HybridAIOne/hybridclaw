@@ -216,15 +216,12 @@ async function resolveCogneeRuntime(agentId: string, skillName: string) {
     session,
   });
   const model = resolvedRuntime.model;
-  const chatbotId = resolvedRuntime.chatbotId;
-  const enableRag = session.enable_rag !== 0;
   const { messages } = buildConversationContext({
     agentId: resolvedRuntime.agentId,
     sessionSummary: null,
     history: [],
     currentUserContent: '',
     runtimeInfo: {
-      chatbotId,
       model,
       defaultModel: model,
       channelType: 'adaptive-skills',
@@ -236,8 +233,6 @@ async function resolveCogneeRuntime(agentId: string, skillName: string) {
   return {
     sessionId,
     messages,
-    chatbotId,
-    enableRag,
     model,
     resolvedAgentId: resolvedRuntime.agentId,
   };
@@ -443,8 +438,6 @@ export async function proposeAmendment(input: {
   const output = await runAgent({
     sessionId: runtime.sessionId,
     messages: [...runtime.messages, { role: 'user', content: proposalPrompt }],
-    chatbotId: runtime.chatbotId,
-    enableRag: runtime.enableRag,
     model: runtime.model,
     agentId: runtime.resolvedAgentId,
     channelId: 'adaptive-skills',

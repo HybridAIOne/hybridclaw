@@ -37,8 +37,6 @@ test('agent config command accepts direct JSON and overwrites markdown files', a
       displayName: 'Felix Support',
       emptyChatHeader: 'Ready to clear the support queue?',
       model: 'gpt-5.4-mini',
-      chatbotId: 'bot-felix',
-      enableRag: true,
       role: 'Support Lead',
       reports_to: 'main',
       delegates_to: ['main', 'main'],
@@ -59,8 +57,6 @@ test('agent config command accepts direct JSON and overwrites markdown files', a
     displayName: 'Felix Support',
     emptyChatHeader: 'Ready to clear the support queue?',
     model: 'gpt-5.4-mini',
-    chatbotId: 'bot-felix',
-    enableRag: true,
     role: 'Support Lead',
     reportsTo: 'main',
     delegatesTo: ['main'],
@@ -301,7 +297,6 @@ test('agent config command rejects invalid field types without clearing existing
     JSON.stringify({
       id: 'felix',
       name: 'Felix',
-      enableRag: true,
     }),
   ]);
 
@@ -317,22 +312,6 @@ test('agent config command rejects invalid field types without clearing existing
   expect(getAgentById('felix')).toMatchObject({
     id: 'felix',
     name: 'Felix',
-    enableRag: true,
-  });
-
-  await expect(
-    handleAgentPackageCommand([
-      'config',
-      JSON.stringify({
-        id: 'felix',
-        enableRag: 'true',
-      }),
-    ]),
-  ).rejects.toThrow('`enableRag` must be a boolean or null.');
-  expect(getAgentById('felix')).toMatchObject({
-    id: 'felix',
-    name: 'Felix',
-    enableRag: true,
   });
 
   await expect(
@@ -347,7 +326,6 @@ test('agent config command rejects invalid field types without clearing existing
   expect(getAgentById('felix')).toMatchObject({
     id: 'felix',
     name: 'Felix',
-    enableRag: true,
   });
 
   logSpy.mockRestore();

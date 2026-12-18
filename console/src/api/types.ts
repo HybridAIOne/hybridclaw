@@ -60,7 +60,6 @@ export interface GatewayStatus extends GatewayConsoleAuth {
   activeContainers: number;
   defaultAgentId: string;
   defaultModel: string;
-  ragDefault: boolean;
   timestamp: string;
   codex?: {
     authenticated: boolean;
@@ -227,11 +226,8 @@ export interface AdminSession {
   guildId: string | null;
   channelId: string;
   agentId: string;
-  chatbotId: string | null;
-  effectiveChatbotId: string | null;
   model: string | null;
   effectiveModel: string;
-  ragEnabled: boolean;
   messageCount: number;
   summary: string | null;
   compactionCount: number;
@@ -576,9 +572,7 @@ export interface AdminConfig {
   hybridai: {
     baseUrl: string;
     defaultModel: string;
-    defaultChatbotId: string;
     maxTokens: number;
-    enableRag: boolean;
     models: string[];
   };
   channelInstructions: {
@@ -1142,19 +1136,6 @@ export interface AdminAgentMarkdownRevision {
   source: 'save' | 'restore';
 }
 
-export type AdminAgentProxyConversationScope = 'channel' | 'user';
-
-export interface AdminAgentProxyConfig {
-  kind: 'hybridai';
-  baseUrl: string;
-  chatbotId: string;
-  apiKey: {
-    source: 'store';
-    id: string;
-  };
-  conversationScope?: AdminAgentProxyConversationScope;
-}
-
 export interface AdminAgent {
   id: string;
   archived?: boolean;
@@ -1167,9 +1148,6 @@ export interface AdminAgent {
   model: string | null;
   skills: string[] | null;
   tools: string[] | null;
-  chatbotId: string | null;
-  enableRag: boolean | null;
-  proxy?: AdminAgentProxyConfig | null;
   role: string | null;
   reportsTo: string | null;
   delegatesTo: string[] | null;
@@ -1194,17 +1172,6 @@ export interface AdminAgentSettingsPayload {
   skills?: string[] | null;
   /** `null` clears the allowlist so every tool stays available. */
   tools?: string[] | null;
-}
-
-export interface AdminHybridAIBot {
-  id: string;
-  name: string;
-  description?: string;
-  model?: string;
-}
-
-export interface AdminHybridAIBotsResponse {
-  bots: AdminHybridAIBot[];
 }
 
 export interface AdminTeamStructureEntry {

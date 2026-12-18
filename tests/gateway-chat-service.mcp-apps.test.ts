@@ -39,7 +39,6 @@ test('only a turn of a client that draws views asks the agent for app artifacts'
     userId: 'user_a',
     username: 'web',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     content: 'How warm is it in Berlin?',
   };
 
@@ -72,7 +71,6 @@ test('the agent reads what the open views report with the turn, and history does
     userId: 'user_a',
     username: 'web',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     content: 'Is this one in stock?',
     mcpApps: true,
     mcpAppContext: [

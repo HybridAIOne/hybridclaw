@@ -134,8 +134,6 @@ async function runSyntheticHostWorkload(requestStartDelayMs: number): Promise<{
     provider: 'hybridai' as const,
     apiKey: '',
     baseUrl: 'https://hybridai.one',
-    chatbotId: 'bot-a',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'default',
     isLocal: false,
@@ -196,8 +194,6 @@ async function runSyntheticHostWorkload(requestStartDelayMs: number): Promise<{
     await executor.exec({
       sessionId,
       messages: [{ role: 'user', content: 'synthetic warm-pool turn' }],
-      chatbotId: 'bot-a',
-      enableRag: false,
       model: 'gpt-5',
       agentId: 'default',
       channelId: 'benchmark',

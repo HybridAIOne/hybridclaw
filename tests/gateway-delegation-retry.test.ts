@@ -88,8 +88,6 @@ async function runSingleDelegation(): Promise<string> {
     ],
     parentSessionId: 'retry-parent-session',
     channelId: 'tui',
-    chatbotId: 'test-bot',
-    enableRag: false,
     agentId: 'test-agent',
     parentModel: 'orchestrator-model',
     parentDepth: 0,

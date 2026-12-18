@@ -76,8 +76,6 @@ export function createOpenAICompatRemoteProvider(
       model: params.model,
       apiKey: def.readApiKey({ required: true }),
       baseUrl: normalizeBaseUrl(def.readBaseUrl()),
-      chatbotId: '',
-      enableRag: false,
       requestHeaders: {},
       agentId,
       isLocal: false,

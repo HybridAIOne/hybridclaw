@@ -64,7 +64,6 @@ async function setup() {
         baseUrl: 'http://example.com/v1',
         apiKey: 'test-key',
         model: 'example/model',
-        chatbotId: '',
       },
     },
   };

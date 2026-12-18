@@ -116,8 +116,6 @@ async function runTurn(
     baseUrl: `http://127.0.0.1:${address.port}`,
     provider: 'hybridai',
     model: 'test-model',
-    chatbotId: 'test-bot',
-    enableRag: false,
     channelId: 'web',
     allowedTools: ['write'],
     skipContainerSystemPrompt: true,

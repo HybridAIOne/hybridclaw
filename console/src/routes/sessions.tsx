@@ -23,7 +23,7 @@ import {
 import { Input } from '../components/input';
 import { TabbedPageActions } from '../components/tabbed-page';
 import { useToast } from '../components/toast';
-import { BooleanPill, PageHeader } from '../components/ui';
+import { PageHeader } from '../components/ui';
 import { getErrorMessage } from '../lib/error-message';
 import { formatRelativeTime } from '../lib/format';
 import { logNavigationError } from '../lib/navigation';
@@ -231,14 +231,6 @@ export function SessionsPage(
                   <div>
                     <span>Scheduled tasks</span>
                     <strong>{selectedSession.taskCount}</strong>
-                  </div>
-                  <div>
-                    <span>RAG</span>
-                    <BooleanPill
-                      value={selectedSession.ragEnabled}
-                      trueLabel="on"
-                      falseLabel="off"
-                    />
                   </div>
                   <div>
                     <span>Last active</span>

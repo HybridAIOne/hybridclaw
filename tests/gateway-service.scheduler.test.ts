@@ -563,7 +563,6 @@ test('scheduled agent turns persist outputs for admin jobs detail', async () => 
     taskId: 249,
     prompt: 'summarize the HybridClaw docs page',
     channelId: 'tui',
-    chatbotId: 'test-chatbot',
     model: 'gpt-4o-mini',
     agentId: 'main',
     sessionId: session.id,
@@ -636,7 +635,6 @@ test('scheduled silent replies are recorded without delivery', async () => {
     taskId: 250,
     prompt: 'Check for new findings.',
     channelId: 'tui',
-    chatbotId: 'test-chatbot',
     model: 'gpt-4o-mini',
     agentId: 'main',
     sessionId: session.id,
@@ -656,10 +654,6 @@ test('runGatewayScheduledTask keeps the origin web chat bound to web so other we
   const homeDir = makeTempHome();
   process.env.HOME = homeDir;
   vi.resetModules();
-  vi.doMock('../src/providers/hybridai-bots.js', () => ({
-    fetchHybridAIBots: vi.fn(async () => []),
-    HybridAIBotFetchError: class extends Error {},
-  }));
 
   const { initDatabase } = await import('../src/memory/db.ts');
   const { createJob } = await import('../src/memory/jobs.ts');
@@ -714,10 +708,6 @@ test('a task added with --model runs on that model, not the agent’s', async ()
   const homeDir = makeTempHome();
   process.env.HOME = homeDir;
   vi.resetModules();
-  vi.doMock('../src/providers/hybridai-bots.js', () => ({
-    fetchHybridAIBots: vi.fn(async () => []),
-    HybridAIBotFetchError: class extends Error {},
-  }));
   vi.doMock('../src/providers/hybridai-discovery.js', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     getDiscoveredHybridAIModelNames: () => [

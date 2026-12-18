@@ -85,7 +85,6 @@ test('session_search upgrades summaries with the auxiliary session_search task m
     baseUrl: 'https://hybridai.one',
     apiKey: 'test-key',
     model: 'gpt-5-nano',
-    chatbotId: 'bot_123',
     requestHeaders: {},
   });
   setTaskModelPolicies({
@@ -94,7 +93,6 @@ test('session_search upgrades summaries with the auxiliary session_search task m
       baseUrl: 'http://127.0.0.1:8000/v1',
       apiKey: '',
       model: 'vllm/mistral-small',
-      chatbotId: '',
       requestHeaders: {},
       isLocal: true,
       maxTokens: 444,
@@ -202,7 +200,6 @@ test('web_extract applies auxiliary web processing by default', async () => {
     baseUrl: 'https://hybridai.one',
     apiKey: 'test-key',
     model: 'gpt-5-nano',
-    chatbotId: 'bot_123',
     requestHeaders: {},
   });
   setTaskModelPolicies({
@@ -211,7 +208,6 @@ test('web_extract applies auxiliary web processing by default', async () => {
       baseUrl: 'http://127.0.0.1:8000/v1',
       apiKey: '',
       model: 'vllm/mistral-small',
-      chatbotId: '',
       requestHeaders: {},
       isLocal: true,
       maxTokens: 555,

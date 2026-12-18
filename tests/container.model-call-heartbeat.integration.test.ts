@@ -105,8 +105,6 @@ test('a non-streaming model call keeps the gateway watchdog fed', async () => {
     baseUrl: `http://127.0.0.1:${address.port}`,
     provider: 'hybridai',
     model: 'test-model',
-    chatbotId: 'test-bot',
-    enableRag: false,
     channelId: 'scheduler',
     allowedTools: [],
     skipContainerSystemPrompt: true,

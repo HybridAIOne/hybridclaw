@@ -11,8 +11,6 @@ function makeArgs(
     baseUrl: 'https://api.hybridai.test',
     apiKey: 'test-key',
     model: 'gpt-4.1-mini',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: undefined,
     messages: [{ role: 'user', content: 'hello' }],
     tools: [],

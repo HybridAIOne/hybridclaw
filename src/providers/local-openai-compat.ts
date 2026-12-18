@@ -149,8 +149,6 @@ function createLocalOpenAICompatProvider(params: {
         baseUrl: (resolvedModel.baseUrl ?? baseUrl())
           .trim()
           .replace(/\/+$/g, ''),
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId,
         isLocal: true,

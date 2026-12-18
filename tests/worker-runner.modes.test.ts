@@ -174,14 +174,12 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
         testCredentials({
           provider: 'openrouter',
           baseUrl: 'https://openrouter.ai/api/v1',
-          chatbotId: '',
         }),
     });
 
     await runner.exec({
       ...baseRequest,
       sessionId: 'session-openrouter-max-tokens',
-      chatbotId: '',
       model: 'openrouter/qwen/qwen3.5-27b',
       channelId: 'web',
     });
@@ -198,7 +196,6 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
         testCredentials({
           provider,
           baseUrl: 'https://openrouter.ai/api/v1',
-          chatbotId: '',
           contextWindow: 200_000,
           maxTokens: 64_000,
         }),
@@ -207,7 +204,6 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
     await runner.exec({
       ...baseRequest,
       sessionId: 'session-openrouter-anthropic-max-tokens',
-      chatbotId: '',
       model,
       channelId: 'web',
     });
@@ -406,7 +402,6 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
           ? testCredentials({
               provider: 'lmstudio',
               baseUrl: 'http://127.0.0.1:1234/v1',
-              chatbotId: '',
               agentId: 'lmstudio',
               isLocal: true,
               contextWindow: 32_768,
@@ -414,13 +409,12 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
           : testCredentials({
               provider: 'vllm',
               baseUrl: 'http://gpu.example:8000/v1',
-              chatbotId: '',
               agentId: 'vllm',
               isLocal: true,
               contextWindow: 32_768,
             }),
     });
-    const request = { ...baseRequest, sessionId: 'tui:local', chatbotId: '' };
+    const request = { ...baseRequest, sessionId: 'tui:local' };
 
     await run.runner.exec({ ...request, model: 'lmstudio/qwen', agentId: 'lmstudio' });
     await run.runner.exec({ ...request, model: 'vllm/mistral', agentId: 'vllm' });
@@ -438,9 +432,9 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
   test('respawns the pooled worker when the agentId changes without auth changes', async () => {
     const run = await startRunner(mode, {
       credentials: async () =>
-        testCredentials({ apiKey: 'shared-token', enableRag: true }),
+        testCredentials({ apiKey: 'shared-token' }),
     });
-    const request = { ...baseRequest, sessionId: 'tui:local', enableRag: true };
+    const request = { ...baseRequest, sessionId: 'tui:local' };
 
     await run.runner.exec(request);
     await run.runner.exec({ ...request, agentId: 'workspace-b' });
@@ -864,8 +858,6 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
       runId: 'run-a',
       agentId: 'default',
       messages: [{ role: 'user' as const, content: 'Save the sample.' }],
-      chatbotId: 'test-bot',
-      enableRag: false,
       model: 'test-model',
       channelId: 'web',
     };
@@ -877,7 +869,6 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
         testCredentials({
           apiKey: 'test-key',
           baseUrl: 'https://example.com',
-          chatbotId: 'test-bot',
         }),
       readOutput: async () => {
         // Both modes keep the default agent's evidence in its workspace.

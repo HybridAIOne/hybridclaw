@@ -30,7 +30,6 @@ test.each(['vision', 'web_extract', 'compression', 'eval_judge'] as const)(
           model: 'openrouter/example/helper',
           apiKey: 'test-key',
           baseUrl: 'https://example.com/helper',
-          chatbotId: '',
         },
       },
       fallbackContext: {
@@ -38,7 +37,6 @@ test.each(['vision', 'web_extract', 'compression', 'eval_judge'] as const)(
         baseUrl: 'https://example.com/v1',
         model: 'openrouter/example/primary',
         apiKey: 'test-key',
-        chatbotId: '',
         executionDeadlineAtMs: Date.now() - 1,
       },
     };
@@ -82,7 +80,6 @@ test('expiry during auxiliary backoff prevents a second model request', async ()
         baseUrl: 'https://example.com/v1',
         model: 'openrouter/example/primary',
         apiKey: 'test-key',
-        chatbotId: '',
         executionDeadlineAtMs: deadline,
       },
     }),

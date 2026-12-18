@@ -336,8 +336,8 @@ export function AgentConfigPage(props: {
             </NativeSelect>
             <FieldDescription>
               {draft.extends
-                ? `Model, skills, tools, chatbot, RAG and budget follow ${draft.extends} unless set here.`
-                : 'Pick a parent to follow its model, skills, tools, chatbot, RAG and budget.'}
+                ? `Model, skills, tools and budget follow ${draft.extends} unless set here.`
+                : 'Pick a parent to follow its model, skills, tools and budget.'}
             </FieldDescription>
           </Field>
         </div>

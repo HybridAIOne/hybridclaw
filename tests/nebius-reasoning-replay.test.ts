@@ -61,7 +61,6 @@ test.each([false, true])(
       model,
       baseUrl: 'https://example.com/v1',
       apiKey: 'test-key',
-      chatbotId: '',
       messages: [],
       tools: [],
       onTextDelta: () => {},
@@ -116,7 +115,6 @@ test.each([
       model: selected,
       baseUrl: 'https://example.com/v1',
       apiKey: 'test-key',
-      chatbotId: '',
       messages: [{ ...assistant, role }, result],
       tools: [],
     });

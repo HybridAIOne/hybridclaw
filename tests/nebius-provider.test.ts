@@ -44,7 +44,6 @@ test('Nebius resolves as a cloud provider using its encrypted credential', async
     apiKey: 'test-key',
     baseUrl: 'https://api.tokenfactory.nebius.com/v1',
     isLocal: false,
-    enableRag: false,
   });
   const { getModelCatalogMetadata } = await import(
     '../src/providers/model-catalog.js'

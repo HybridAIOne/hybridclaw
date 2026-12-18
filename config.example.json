@@ -401,9 +401,7 @@
     "baseUrl": "https://hybridai.one",
     "defaultModel": "gpt-6-luna",
     "onboardingModel": "",
-    "defaultChatbotId": "",
     "maxTokens": 4096,
-    "enableRag": false,
     "models": ["gpt-4.1-mini", "gpt-5-nano", "gpt-5-mini", "gpt-5"]
   },
   "codex": {

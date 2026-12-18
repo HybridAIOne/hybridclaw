@@ -38,8 +38,6 @@ test.each([false, true])(
         baseUrl: 'http://127.0.0.1:8000/v1',
         apiKey: '',
         model: 'vllm/Qwen/test-model',
-        chatbotId: '',
-        enableRag: false,
         messages: [{ role: 'user', content: 'Return READY' }],
         tools: [],
         reasoningEffort: effort,

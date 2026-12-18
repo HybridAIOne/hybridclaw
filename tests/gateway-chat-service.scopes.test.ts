@@ -112,7 +112,6 @@ async function setup() {
       username: 'web',
       agentId: 'main',
       model: 'openai-codex/gpt-5-codex',
-      chatbotId: '',
       client: 'mobile',
       content,
     });
@@ -249,8 +248,6 @@ test('the pre-compaction flush writes into the scope, from the scope', async () 
   await runPreCompactionMemoryFlush({
     sessionId: 'ios-work',
     agentId: 'main',
-    chatbotId: '',
-    enableRag: false,
     model: 'openai-codex/gpt-5-codex',
     channelId: 'web',
     sessionSummary: null,
@@ -275,8 +272,6 @@ test("a scoped chat's subagents work in its scope", async () => {
     parentSessionId: 'ios-work',
     childDepth: 1,
     channelId: 'web',
-    chatbotId: '',
-    enableRag: false,
     agentId: 'main',
     mode: 'single',
     task: { prompt: 'Summarize the notes.', model: 'openai-codex/gpt-5-codex' },

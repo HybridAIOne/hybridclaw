@@ -12,8 +12,6 @@ export interface ResolvedModelRuntimeCredentials {
   model?: string;
   apiKey: string;
   baseUrl: string;
-  chatbotId: string;
-  enableRag: boolean;
   requestHeaders: Record<string, string>;
   agentId: string;
   accountId?: string;
@@ -26,8 +24,6 @@ export interface ResolvedModelRuntimeCredentials {
 
 export interface ResolveProviderRuntimeParams {
   model: string;
-  chatbotId?: string;
-  enableRag?: boolean;
   agentId?: string;
 }
 

@@ -69,7 +69,6 @@ test('a phone turn streams and stores only pictures and link lines the session v
     userId: 'user_a',
     username: 'web',
     model: 'hybridai/gpt-5-mini',
-    chatbotId: 'bot_a',
     content: 'Find me a shower gel',
     client: 'mobile',
     onTextDelta: (delta) => {

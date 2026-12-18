@@ -64,7 +64,6 @@ describe('container model router', () => {
       baseUrl: 'https://api.anthropic.com/v1',
       apiKey: 'anthropic-test-key',
       model: 'anthropic/claude-sonnet-4-6',
-      chatbotId: '',
       requestHeaders: {
         'anthropic-version': '2023-06-01',
         'anthropic-beta': 'fine-grained-tool-streaming-2025-05-14',
@@ -122,7 +121,6 @@ describe('container model router', () => {
       baseUrl: 'https://openrouter.ai/api/v1',
       apiKey: 'openrouter-test-key',
       model: 'openrouter/anthropic/claude-sonnet-4',
-      chatbotId: '',
       requestHeaders: {
         'X-OpenRouter-Title': 'HybridClaw',
         'X-OpenRouter-Categories': 'cli-agent,general-chat',
@@ -189,7 +187,6 @@ describe('container model router', () => {
       baseUrl: 'https://chatgpt.com/backend-api/codex',
       apiKey: 'codex-test-key',
       model: 'openai-codex/gpt-5-codex',
-      chatbotId: '',
       question: 'What does this chart show?',
       imageDataUrl: 'data:image/png;base64,ZmFrZQ==',
     });
@@ -211,7 +208,6 @@ describe('container model router', () => {
         >;
         expect(body).toMatchObject({
           model: 'gpt-5.4',
-          chatbot_id: 'bot_123',
           stream: true,
           stream_options: { include_usage: true },
           messages: [
@@ -247,7 +243,6 @@ describe('container model router', () => {
       baseUrl: 'https://hybridai.one',
       apiKey: 'hybridai-test-key',
       model: 'gpt-5.4',
-      chatbotId: 'bot_123',
       question: 'What is in this image?',
       imageDataUrl: 'data:image/png;base64,ZmFrZQ==',
     });
@@ -308,7 +303,6 @@ describe('container model router', () => {
       baseUrl: 'http://127.0.0.1:1234',
       apiKey: '',
       model: 'lmstudio/qwen/qwen2.5-vl',
-      chatbotId: '',
       question: 'What is in this image?',
       imageDataUrl: 'data:image/jpeg;base64,ZmFrZQ==',
     });

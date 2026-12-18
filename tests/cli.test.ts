@@ -1153,7 +1153,6 @@ async function importFreshCli(options?: {
       sessions: 1,
       activeContainers: 0,
       defaultModel: 'gpt-4.1-mini',
-      ragDefault: true,
       sandbox: options?.gatewayStatusSandboxMode
         ? {
             mode: options.gatewayStatusSandboxMode,

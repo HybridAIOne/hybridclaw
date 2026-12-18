@@ -29,8 +29,6 @@ const baseArgs = {
   baseUrl: 'https://api.openai.com/v1',
   apiKey: 'openai-key',
   model: 'openai/gpt-5.6-sol',
-  chatbotId: '',
-  enableRag: false,
   requestHeaders: {},
   messages,
   tools,

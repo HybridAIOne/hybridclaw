@@ -207,16 +207,12 @@ test('provider factory resolves HybridAI runtime credentials', async () => {
 
   const credentials = await factory.resolveModelRuntimeCredentials({
     model: 'gpt-5-nano',
-    chatbotId: 'bot_123',
-    enableRag: false,
     agentId: 'main',
   });
 
   expect(credentials).toMatchObject({
     provider: 'hybridai',
     apiKey: 'hai-provider-test',
-    chatbotId: 'bot_123',
-    enableRag: false,
     requestHeaders: {
       'User-Agent': expect.stringMatching(/^hybridclaw\/\d+\.\d+\.\d+/),
     },
@@ -244,7 +240,6 @@ test('provider factory includes discovered HybridAI context window metadata', as
 
   const credentials = await factory.resolveModelRuntimeCredentials({
     model: 'gpt-5-ultra',
-    chatbotId: 'bot_123',
     agentId: 'main',
   });
 
@@ -285,8 +280,6 @@ test('provider factory resolves OpenRouter runtime credentials', async () => {
     provider: 'openrouter',
     apiKey: 'or-provider-test',
     baseUrl: 'https://openrouter.ai/api/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {
       'HTTP-Referer': 'https://github.com/hybridaione/hybridclaw',
       'X-OpenRouter-Title': 'HybridClaw',
@@ -319,8 +312,6 @@ test('provider factory resolves OpenAI API runtime credentials', async () => {
     model: 'openai/gpt-5.6-sol',
     apiKey: 'openai-provider-test',
     baseUrl: 'https://api.openai.com/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -352,8 +343,6 @@ test('provider factory resolves Hugging Face runtime credentials', async () => {
     provider: 'huggingface',
     apiKey: 'hf-provider-test',
     baseUrl: 'https://router.huggingface.co/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -379,8 +368,6 @@ test('provider factory resolves Mistral runtime credentials', async () => {
     provider: 'mistral',
     apiKey: 'mistral-provider-test',
     baseUrl: 'https://api.mistral.ai/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -497,8 +484,6 @@ test.each([
     provider: providerId,
     apiKey: `${providerId}-test-key`,
     baseUrl,
-    chatbotId: '',
-    enableRag: false,
     agentId: 'main',
     isLocal: false,
   });
@@ -532,8 +517,6 @@ test('provider factory resolves Anthropic runtime credentials', async () => {
     provider: 'anthropic',
     apiKey: 'anthropic-provider-test',
     baseUrl: 'https://api.anthropic.com/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {
       'anthropic-version': '2023-06-01',
       'anthropic-beta': 'fine-grained-tool-streaming-2025-05-14',

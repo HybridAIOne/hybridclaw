@@ -18,7 +18,6 @@ import {
   normalizeAgentCv,
   normalizeAgentEscalationTarget,
   normalizeAgentIdentityFields,
-  normalizeAgentProxyConfig,
   validateAgentOrgChart,
 } from '../agents/agent-types.js';
 import {
@@ -61,8 +60,6 @@ type AgentRow = {
   model: string | null;
   skills: string | null;
   tools: string | null;
-  chatbot_id: string | null;
-  enable_rag: number | null;
   onboarding: number | null;
   workspace: string | null;
   owner: string | null;
@@ -73,7 +70,6 @@ type AgentRow = {
   cv: string | null;
   escalation_target: string | null;
   a2a: string | null;
-  proxy: string | null;
   extends_agent_id: string | null;
   created_at: string;
   updated_at: string;
@@ -269,25 +265,6 @@ function parseAgentA2AConfig(rawConfig: string | null): AgentConfig['a2a'] {
   }
 }
 
-function serializeAgentProxyConfig(proxy: AgentConfig['proxy']): string | null {
-  return proxy ? JSON.stringify(proxy) : null;
-}
-
-function parseAgentProxyConfig(rawConfig: string | null): AgentConfig['proxy'] {
-  const normalized = rawConfig?.trim() || '';
-  if (!normalized) return undefined;
-
-  try {
-    return normalizeAgentProxyConfig(JSON.parse(normalized), 'agents.proxy');
-  } catch {
-    logger.warn(
-      { configLength: normalized.length },
-      'Failed to parse persisted agent proxy configuration',
-    );
-    return undefined;
-  }
-}
-
 function normalizeStoredIdentityField(
   value: string | null,
   parseIdentity: (normalized: string) => { id: string },
@@ -448,7 +425,6 @@ function mapAgentRow(row: AgentRow): AgentConfig {
   const model = parseAgentModelConfig(row.model);
   const skills = parseAgentSkillsConfig(row.skills);
   const tools = parseAgentStringArray(row.tools, 'tools');
-  const chatbotId = row.chatbot_id?.trim() || '';
   const workspace = row.workspace?.trim() || '';
   const owner = row.owner?.trim() || '';
   const role = row.role?.trim() || '';
@@ -458,7 +434,6 @@ function mapAgentRow(row: AgentRow): AgentConfig {
   const cv = parseAgentCv(row.cv);
   const escalationTarget = parseAgentEscalationTarget(row.escalation_target);
   const a2a = parseAgentA2AConfig(row.a2a);
-  const proxy = parseAgentProxyConfig(row.proxy);
   const extendsAgentId = row.extends_agent_id?.trim() || '';
   return {
     id: row.id,
@@ -473,11 +448,7 @@ function mapAgentRow(row: AgentRow): AgentConfig {
     ...(model ? { model } : {}),
     ...(skills !== undefined ? { skills } : {}),
     ...(tools !== undefined ? { tools } : {}),
-    ...(chatbotId ? { chatbotId } : {}),
     ...(workspace ? { workspace } : {}),
-    ...(typeof row.enable_rag === 'number'
-      ? { enableRag: row.enable_rag !== 0 }
-      : {}),
     ...(typeof row.onboarding === 'number'
       ? { onboarding: row.onboarding !== 0 }
       : {}),
@@ -489,12 +460,11 @@ function mapAgentRow(row: AgentRow): AgentConfig {
     ...(cv ? { cv } : {}),
     ...(escalationTarget ? { escalationTarget } : {}),
     ...(a2a ? { a2a } : {}),
-    ...(proxy ? { proxy } : {}),
   };
 }
 
 const AGENT_SELECT_COLUMNS =
-  'id, archived, canonical_id, owner_user_id, name, display_name, image_asset, empty_chat_header, model, skills, tools, chatbot_id, enable_rag, onboarding, workspace, owner, role, reports_to, delegates_to, peers, cv, escalation_target, a2a, proxy, extends_agent_id, created_at, updated_at';
+  'id, archived, canonical_id, owner_user_id, name, display_name, image_asset, empty_chat_header, model, skills, tools, onboarding, workspace, owner, role, reports_to, delegates_to, peers, cv, escalation_target, a2a, extends_agent_id, created_at, updated_at';
 
 export function getAgentById(agentId: string): AgentConfig | null {
   const normalizedAgentId = agentId.trim();
@@ -528,8 +498,6 @@ interface SerializedAgentSettings {
   model: string | null;
   skills: string | null;
   tools: string | null;
-  chatbotId: string | null;
-  enableRag: number | null;
   onboarding: number | null;
   workspace: string | null;
   owner: string | null;
@@ -540,7 +508,6 @@ interface SerializedAgentSettings {
   cv: string | null;
   escalationTarget: string | null;
   a2a: string | null;
-  proxy: string | null;
   extendsAgentId: string | null;
 }
 
@@ -554,9 +521,6 @@ function serializeAgentSettings(agent: AgentConfig): SerializedAgentSettings {
     model: serializeAgentModelConfig(agent.model),
     skills: serializeAgentSkillsConfig(agent.skills),
     tools: serializeAgentStringArray(agent.tools),
-    chatbotId: agent.chatbotId?.trim() || null,
-    enableRag:
-      typeof agent.enableRag === 'boolean' ? (agent.enableRag ? 1 : 0) : null,
     onboarding:
       typeof agent.onboarding === 'boolean' ? (agent.onboarding ? 1 : 0) : null,
     workspace: agent.workspace?.trim() || null,
@@ -568,7 +532,6 @@ function serializeAgentSettings(agent: AgentConfig): SerializedAgentSettings {
     cv: serializeAgentCv(agent.cv),
     escalationTarget: serializeAgentEscalationTarget(agent.escalationTarget),
     a2a: serializeAgentA2AConfig(agent.a2a),
-    proxy: serializeAgentProxyConfig(agent.proxy),
   };
 }
 
@@ -683,8 +646,6 @@ export function upsertAgent(
        model,
        skills,
        tools,
-       chatbot_id,
-       enable_rag,
        onboarding,
        workspace,
        owner,
@@ -695,11 +656,10 @@ export function upsertAgent(
        cv,
        escalation_target,
        a2a,
-       proxy,
        extends_agent_id,
        created_at,
        updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
      ON CONFLICT(id) DO UPDATE SET
        archived = excluded.archived,
        canonical_id = excluded.canonical_id,
@@ -711,8 +671,6 @@ export function upsertAgent(
        model = excluded.model,
        skills = excluded.skills,
        tools = excluded.tools,
-       chatbot_id = excluded.chatbot_id,
-       enable_rag = excluded.enable_rag,
        onboarding = excluded.onboarding,
        workspace = excluded.workspace,
        owner = excluded.owner,
@@ -723,7 +681,6 @@ export function upsertAgent(
        cv = excluded.cv,
        escalation_target = excluded.escalation_target,
        a2a = excluded.a2a,
-       proxy = excluded.proxy,
        extends_agent_id = excluded.extends_agent_id,
        updated_at = datetime('now')`,
     )
@@ -739,8 +696,6 @@ export function upsertAgent(
       settings.model,
       settings.skills,
       settings.tools,
-      settings.chatbotId,
-      settings.enableRag,
       settings.onboarding,
       settings.workspace,
       settings.owner,
@@ -751,7 +706,6 @@ export function upsertAgent(
       settings.cv,
       settings.escalationTarget,
       settings.a2a,
-      settings.proxy,
       settings.extendsAgentId,
     );
   const storedAgent = getAgentById(normalizedId);

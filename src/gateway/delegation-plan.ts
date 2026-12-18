@@ -92,8 +92,6 @@ export interface DelegationTaskRunInput
   parentSessionId: string;
   childDepth: number;
   channelId: string;
-  chatbotId: string;
-  enableRag: boolean;
   agentId: string;
   mode: DelegationMode;
   task: NormalizedDelegationTask;

@@ -150,7 +150,6 @@ test('a phone turn returns the draft and history keeps it after reload', async (
     userId: 'user_a',
     username: 'web',
     model: 'hybridai/gpt-5-mini',
-    chatbotId: 'bot_a',
     content: 'Draft a reply to Franziska',
     client: 'mobile',
   });

@@ -69,8 +69,6 @@ function makeAgent(overrides: Partial<AdminAgent>): AdminAgent {
     model: 'gpt-5',
     skills: null,
     tools: null,
-    chatbotId: null,
-    enableRag: true,
     role: null,
     extends: null,
     reportsTo: null,

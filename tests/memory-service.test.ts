@@ -88,9 +88,7 @@ function makeSession(partial?: Partial<Session>): Session {
     guild_id: null,
     channel_id: 'channel:test',
     agent_id: 'main',
-    chatbot_id: null,
     model: null,
-    enable_rag: 1,
     message_count: 0,
     session_summary: null,
     summary_updated_at: null,
@@ -100,6 +98,7 @@ function makeSession(partial?: Partial<Session>): Session {
     full_auto_prompt: null,
     full_auto_started_at: null,
     show_mode: 'all',
+    approval_mode: 'auto',
     created_at: new Date().toISOString(),
     last_active: new Date().toISOString(),
     reset_count: 0,
@@ -2412,8 +2411,8 @@ describe.sequential('schema migrations', () => {
     legacy
       .prepare(
         `INSERT INTO sessions
-          (id, guild_id, channel_id, agent_id, chatbot_id, model, enable_rag, message_count, session_summary, summary_updated_at, compaction_count, memory_flush_at, full_auto_enabled, full_auto_prompt, full_auto_started_at, show_mode, created_at, last_active, reset_count, reset_at, legacy_session_id)
-         VALUES (?, ?, ?, ?, NULL, NULL, 1, 1, NULL, NULL, 0, NULL, 0, NULL, NULL, 'all', datetime('now'), datetime('now'), 0, NULL, NULL)`,
+          (id, guild_id, channel_id, agent_id, model, message_count, session_summary, summary_updated_at, compaction_count, memory_flush_at, full_auto_enabled, full_auto_prompt, full_auto_started_at, show_mode, created_at, last_active, reset_count, reset_at, legacy_session_id)
+         VALUES (?, ?, ?, ?, NULL, 1, NULL, NULL, 0, NULL, 0, NULL, NULL, 'all', datetime('now'), datetime('now'), 0, NULL, NULL)`,
       )
       .run('dm:439508376087560193', null, '439508376087560193', 'main');
     legacy

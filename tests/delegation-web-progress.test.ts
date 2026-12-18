@@ -108,8 +108,6 @@ test('background child calls update one durable progress message while the job r
     ],
     parentSessionId: 'parent',
     channelId: 'web',
-    chatbotId: 'test-bot',
-    enableRag: false,
     agentId: 'main',
     parentDepth: 0,
     runParentTurn: async () => ({

@@ -71,8 +71,6 @@ async function resolveOllamaRuntimeCredentials(
     model: `ollama/${modelName}`,
     apiKey: '',
     baseUrl: resolveOllamaApiBase(LOCAL_OLLAMA_BASE_URL),
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId,
     isLocal: true,

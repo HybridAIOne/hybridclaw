@@ -467,7 +467,6 @@ function serializeRequestLogJson(value: unknown): string | null {
 export function recordRequestLog(params: {
   sessionId: string;
   model?: string | null;
-  chatbotId?: string | null;
   messages?: unknown;
   status?: string | null;
   response?: string | null;
@@ -479,7 +478,6 @@ export function recordRequestLog(params: {
   const sessionId = resolveSessionIdCompat(params.sessionId.trim());
   if (!sessionId) return;
   const model = params.model?.trim() || null;
-  const chatbotId = params.chatbotId?.trim() || null;
   const status = params.status?.trim() || null;
   const response = params.response ?? null;
   const error = params.error ?? null;
@@ -495,7 +493,6 @@ export function recordRequestLog(params: {
       `INSERT INTO request_log (
        session_id,
        model,
-       chatbot_id,
        messages_json,
        status,
        response,
@@ -504,12 +501,11 @@ export function recordRequestLog(params: {
        tools_used,
        duration_ms,
        created_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       sessionId,
       model,
-      chatbotId,
       serializeRequestLogJson(params.messages),
       status,
       response,

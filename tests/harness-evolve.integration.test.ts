@@ -40,7 +40,6 @@ const MEMORY_EDIT = {
 interface ModelCall {
   url: string;
   model?: string;
-  chatbotId?: string;
   authorization?: string;
   systemPrompt: string;
 }
@@ -74,14 +73,12 @@ async function startFakeModelServer(): Promise<{
       }
       const parsed = JSON.parse(body || '{}') as {
         model?: string;
-        chatbot_id?: string;
         system?: string;
         messages?: Array<{ content?: string }>;
       };
       calls.push({
         url,
         model: parsed.model,
-        chatbotId: parsed.chatbot_id,
         authorization: req.headers.authorization,
         systemPrompt: String(parsed.system ?? parsed.messages?.[0]?.content ?? ''),
       });
@@ -146,7 +143,6 @@ function hybridaiOnlyConfig(origin: string) {
     hybridai: {
       baseUrl: origin,
       defaultModel: 'gpt-5',
-      defaultChatbotId: 'bot_test',
     },
   };
 }
@@ -321,7 +317,6 @@ describe('npm run eval -- harness-evolve', () => {
       expect.objectContaining({
         url: '/v1/chat/completions',
         model: 'gpt-5',
-        chatbotId: 'bot_test',
       }),
     ]);
     expect(readMemory(fixture.target)).toMatch(/stderr/);

@@ -43,8 +43,6 @@ test.each([
     const output = await runAgent({
       sessionId: 'synthetic',
       messages: [{ role: 'user', content: 'Read synthetic notes.' }],
-      chatbotId: '',
-      enableRag: false,
       model: 'test-model',
       ...(phase === 'no bound'
         ? {}

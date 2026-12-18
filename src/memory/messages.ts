@@ -63,7 +63,6 @@ export interface ResponseRatingTarget {
   role: string;
   model: string | null;
   provider: string | null;
-  chatbot_id: string | null;
   user_content: string | null;
   assistant_content: string;
   skill_observation_id: number | null;
@@ -500,7 +499,6 @@ export function getResponseRatingTarget(params: {
       agent_id: string | null;
       role: string;
       model: string | null;
-      chatbot_id: string | null;
       user_content: string | null;
       assistant_content: string;
       skill_observation_id: number | null;
@@ -518,7 +516,6 @@ export function getResponseRatingTarget(params: {
          m.role,
          COALESCE(m.content, '') AS assistant_content,
          m.created_at,
-         s.chatbot_id,
          s.model,
          (
            SELECT previous_user_message.content
@@ -564,7 +561,6 @@ export function getResponseRatingTarget(params: {
        target_message.agent_id,
        target_message.role,
        target_message.model,
-       target_message.chatbot_id,
        target_message.user_content,
        target_message.assistant_content,
        attributed_skill.id AS skill_observation_id,

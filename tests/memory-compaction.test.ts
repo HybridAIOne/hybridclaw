@@ -12,12 +12,13 @@ import type { Session, StoredMessage } from '../src/types/session.js';
 function makeSession(partial?: Partial<Session>): Session {
   return {
     id: 'session:compact',
+    session_key: 'session:compact',
+    main_session_key: 'session:compact',
+    is_current: 1,
     guild_id: null,
     channel_id: 'channel:compact',
     agent_id: 'main',
-    chatbot_id: 'bot-1',
     model: 'gpt-5-nano',
-    enable_rag: 1,
     message_count: 0,
     session_summary: '## Goals\n- Existing durable context.\n',
     summary_updated_at: null,
@@ -27,8 +28,13 @@ function makeSession(partial?: Partial<Session>): Session {
     full_auto_prompt: null,
     full_auto_started_at: null,
     show_mode: 'all',
+    approval_mode: 'auto',
     created_at: new Date().toISOString(),
     last_active: new Date().toISOString(),
+    reset_count: 0,
+    reset_at: null,
+    title: null,
+    title_source: null,
     ...(partial || {}),
   };
 }

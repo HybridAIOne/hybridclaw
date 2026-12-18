@@ -15,7 +15,6 @@ import {
   APP_VERSION,
   GATEWAY_CLIENT_BASE_URL,
   HYBRIDAI_BASE_URL,
-  HYBRIDAI_CHATBOT_ID,
   HYBRIDAI_MODEL,
 } from './config/config.js';
 import { createApprovalPresentation } from './gateway/approval-presentation.js';
@@ -654,7 +653,6 @@ function printBanner(
       sandboxMode,
       gatewayBaseUrl: GATEWAY_CLIENT_BASE_URL,
       hybridAIBaseUrl: HYBRIDAI_BASE_URL,
-      chatbotId: HYBRIDAI_CHATBOT_ID || 'unset',
       version: APP_VERSION,
       skillCategories,
     },
@@ -2813,7 +2811,6 @@ async function handleSlashCommand(
       break;
     }
     case 'info':
-      await runGatewayCommand(['bot', 'info'], rl);
       await runGatewayCommand(['model', 'info'], rl);
       await runGatewayCommand(['status'], rl);
       return true;

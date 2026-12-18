@@ -31,19 +31,11 @@ const TRIMMED_STRING_FIELDS = [
   'extends',
   'name',
   'model',
-  'chatbotId',
   'workspace',
   'role',
   'reportsTo',
 ] as const;
-const NULLABLE_FIELDS = [
-  'skills',
-  'tools',
-  'delegatesTo',
-  'peers',
-  'enableRag',
-  'proxy',
-] as const;
+const NULLABLE_FIELDS = ['skills', 'tools', 'delegatesTo', 'peers'] as const;
 
 /** `null` or an empty string clears a field; `undefined` leaves it alone. */
 export type GatewayAdminAgentCreateParams = {

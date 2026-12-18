@@ -38,8 +38,6 @@
 //                       so gateway output length is driven by the prompt alone.
 //   --no-thinking       Do not inject the adaptive-thinking block HybridClaw
 //                       adds for Claude models on the hai/vendor arms
-//   --chatbot-id <id>   chatbot_id for the hai arm (default: env
-//                       HYBRIDAI_CHATBOT_ID or config.hybridai.defaultChatbotId)
 //   --gateway-models <list>  Comma list of HybridClaw model ids to run through
 //                       the gateway, one arm each — compares HC providers
 //                       against each other, e.g.
@@ -103,7 +101,6 @@ function parseArgs(argv) {
     prompt: DEFAULT_PROMPT,
     maxTokens: 512,
     thinking: true,
-    chatbotId: '',
     gatewayModels: [],
     vendorModel: '',
     openaiMaxParam: 'auto',
@@ -150,9 +147,6 @@ function parseArgs(argv) {
         break;
       case '--no-thinking':
         options.thinking = false;
-        break;
-      case '--chatbot-id':
-        options.chatbotId = next();
         break;
       case '--gateway-models':
         options.gatewayModels = next()
@@ -344,10 +338,6 @@ function resolveTargets(options) {
       model: haiModel,
       token: process.env.HYBRIDAI_API_KEY || '',
       missing: 'HYBRIDAI_API_KEY',
-      chatbotId:
-        options.chatbotId ||
-        process.env.HYBRIDAI_CHATBOT_ID ||
-        String(config?.hybridai?.defaultChatbotId || ''),
     },
     vendor: {
       arm: 'vendor',
@@ -390,8 +380,6 @@ function buildRequest(target, options, stream) {
 
   const body = { model: target.model, messages };
   if (target.arm === 'hai') {
-    body.chatbot_id = target.chatbotId;
-    body.enable_rag = false;
     body.max_tokens = options.maxTokens;
     if (options.thinking && HAI_THINKING_MODEL_RE.test(target.model)) {
       body.thinking = { type: 'adaptive', display: 'summarized' };
@@ -797,12 +785,6 @@ async function main() {
     if (!target.token) {
       console.error(
         `[skip] ${target.label || arm}: missing credential (${target.missing})`,
-      );
-      continue;
-    }
-    if (arm === 'hai' && !target.chatbotId) {
-      console.error(
-        '[skip] hai: missing chatbot_id (set --chatbot-id, HYBRIDAI_CHATBOT_ID, or config.hybridai.defaultChatbotId)',
       );
       continue;
     }

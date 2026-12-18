@@ -21,7 +21,6 @@ async function loadConsolidationModule(
     resolveAgentForRequest: vi.fn((params?: { agentId?: string }) => ({
       agentId: params?.agentId || 'main',
       model: 'gpt-5-nano',
-      chatbotId: '',
     })),
   }));
   vi.doMock('../src/infra/ipc.js', () => ({

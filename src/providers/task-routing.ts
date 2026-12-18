@@ -221,7 +221,6 @@ export async function resolveTaskModelPolicy(
   task: AuxiliaryTask,
   params: {
     agentId?: string;
-    chatbotId?: string;
     /** The session/fallback model that would be used if no task override is
      *  configured.  For the `vision` task this is checked for vision capability
      *  so the router can substitute a capable model when necessary. */
@@ -283,8 +282,6 @@ export async function resolveTaskModelPolicy(
           try {
             const resolved = await resolveModelRuntimeCredentials({
               model: fallback,
-              chatbotId: params.chatbotId,
-              enableRag: false,
               agentId: params.agentId,
             });
             return {
@@ -300,7 +297,6 @@ export async function resolveTaskModelPolicy(
               ),
               thinkingFormat: resolved.thinkingFormat,
               model: fallback,
-              chatbotId: resolved.chatbotId,
               maxTokens:
                 maxTokens !== undefined
                   ? Math.min(
@@ -374,8 +370,6 @@ export async function resolveTaskModelPolicy(
   try {
     const resolved = await resolveModelRuntimeCredentials({
       model,
-      chatbotId: params.chatbotId,
-      enableRag: false,
       agentId: params.agentId,
     });
     if (expectedProvider && resolved.provider !== expectedProvider) {
@@ -394,7 +388,6 @@ export async function resolveTaskModelPolicy(
       modelBehavior: stripAdaptiveThinkingBehavior(resolved.modelBehavior),
       thinkingFormat: resolved.thinkingFormat,
       model: resolved.model || model,
-      chatbotId: resolved.chatbotId,
       maxTokens:
         maxTokens !== undefined
           ? Math.min(
@@ -425,7 +418,7 @@ export async function resolveTaskModelPolicy(
 }
 
 export async function resolveTaskModelPolicies(
-  params: { agentId?: string; chatbotId?: string; sessionModel?: string } = {},
+  params: { agentId?: string; sessionModel?: string } = {},
 ): Promise<TaskModelPolicies | undefined> {
   const taskModels: TaskModelPolicies = {};
   for (const task of TASK_MODEL_KEYS) {

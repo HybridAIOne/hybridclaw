@@ -137,8 +137,6 @@ const RESERVED_SKILL_COMMAND_NAMES = new Set<string>([
   'compact',
   'new',
   'status',
-  'bot',
-  'rag',
   'info',
   'stop',
   'abort',

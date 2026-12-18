@@ -35,7 +35,7 @@ test.each([false, true])('a run links evidence, actions, files and chat even if 
   });
   const onError = vi.fn();
   await runner.runIsolatedScheduledTask({ taskId, prompt: 'Prepare a brief', agentId: 'main',
-    channelId: 'web', chatbotId: 'test', model: 'gpt-4o-mini', originSessionId: session.id,
+    channelId: 'web', model: 'gpt-4o-mini', originSessionId: session.id,
     taskOwner: { userId: 'alice', sessionId: session.id }, onError,
     onResult: async result => {
       expect(store.readWork(workId)?.completedAt).not.toBeNull();
@@ -72,7 +72,7 @@ test('a run without a verified owner is not told to record its work', async () =
     channelId: 'tui', cronExpr: '0 9 * * *', prompt: 'Check the weather' });
   runAgent.mockResolvedValue({ status: 'success', result: 'Sunny.', toolExecutions: [] });
   await runner.runIsolatedScheduledTask({ taskId, prompt: 'Check the weather', agentId: 'main',
-    channelId: 'tui', chatbotId: 'test', model: 'gpt-4o-mini', originSessionId: session.id,
+    channelId: 'tui', model: 'gpt-4o-mini', originSessionId: session.id,
     onError: vi.fn(), onResult: vi.fn() });
   const prompt = runAgent.mock.calls[0][0].messages.at(-1).content;
   expect(prompt).toContain('Check the weather');
@@ -167,7 +167,6 @@ test('proactive checks save a mail once across tasks and stay quiet without new 
       prompt: task.prompt,
       agentId: 'main',
       channelId: 'web',
-      chatbotId: 'test',
       model: 'gpt-4o-mini',
       originSessionId: task.session_id,
       taskOwner: { userId: owner, sessionId: task.session_id },
