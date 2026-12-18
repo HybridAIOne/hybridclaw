@@ -394,6 +394,7 @@ import {
   maybeCompactSession,
   runPreCompactionMemoryFlush,
 } from '../session/session-maintenance.js';
+import { recordSessionReset } from '../session/session-maintenance-audit.js';
 import {
   buildSessionBoundaryPreview,
   SESSIONS_COMMAND_SNIPPET_MAX_LENGTH,
@@ -8809,6 +8810,7 @@ export async function prepareSessionAutoReset(params: {
     channelId: params.channelId,
     sessionSummary: existingSession.session_summary,
     olderMessages: memoryService.getRecentMessages(existingSession.id),
+    trigger: 'session_reset',
   });
   return expiryEvaluation;
 }
@@ -8932,6 +8934,7 @@ export async function handleGatewayCommand(
   if (autoResetSession) {
     const previousSessionId = req.sessionId;
     req.sessionId = autoResetSession.id;
+    recordSessionReset(previousSessionId, autoResetSession, expiryEvaluation);
     if (pluginManager) {
       await pluginManager.handleSessionReset({
         previousSessionId,

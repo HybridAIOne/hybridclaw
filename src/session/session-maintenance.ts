@@ -20,6 +20,7 @@ import {
 import { runAgent } from '../agent/agent.js';
 import type { PromptMode } from '../agent/prompt-hooks.js';
 import { buildSystemPromptFromHooks } from '../agent/prompt-hooks.js';
+import { makeAuditRunId } from '../audit/audit-events.js';
 import {
   PRE_COMPACTION_MEMORY_FLUSH_ENABLED,
   PRE_COMPACTION_MEMORY_FLUSH_MAX_CHARS,
@@ -49,7 +50,19 @@ import type { ContainerOutput } from '../types/container.js';
 import type { CompactionResult } from '../types/memory.js';
 import type { Session, StoredMessage } from '../types/session.js';
 import { resolveHistoryBudgetTokens } from './context-budget.js';
-import { memoryFlushExcerpts, verifiedMemoryFlush } from './memory-flush.js';
+import {
+  memoryFlushExcerpts,
+  memoryFlushFailure,
+  verifiedMemoryFlush,
+} from './memory-flush.js';
+import {
+  type CompactionOutcome,
+  type CompactionTrigger,
+  type MemoryFlushOutcome,
+  type MemoryFlushTrigger,
+  recordMemoryFlush,
+  recordSessionCompaction,
+} from './session-maintenance-audit.js';
 import { expandStoredMessage } from './tool-history.js';
 
 // Half the history budget stays verbatim after compaction (owner call,
@@ -160,6 +173,9 @@ export async function runPreCompactionMemoryFlush(params: {
   channelId: string;
   sessionSummary: string | null;
   olderMessages: StoredMessage[];
+  trigger: MemoryFlushTrigger;
+  /** The compaction's audit run; a flush before a reset has a run of its own. */
+  runId?: string;
 }): Promise<void> {
   if (!PRE_COMPACTION_MEMORY_FLUSH_ENABLED) return;
 
@@ -175,7 +191,22 @@ export async function runPreCompactionMemoryFlush(params: {
     memoryService.getSessionById(params.sessionId),
     params.agentId,
   );
-  if (isScopeRunError(scopeRun)) return;
+  let batchesVerified = 0;
+  const audit = (outcome: MemoryFlushOutcome) =>
+    recordMemoryFlush(
+      {
+        sessionId: params.sessionId,
+        runId: params.runId ?? makeAuditRunId('memory-flush'),
+        trigger: params.trigger,
+        batches: excerpts.length,
+        batchesVerified,
+      },
+      outcome,
+    );
+  if (isScopeRunError(scopeRun)) {
+    audit({ outcome: 'skipped', reason: 'scope_deleted' });
+    return;
+  }
 
   const workspaceDir =
     scopeRun?.workspaceDir ?? agentWorkspaceDir(params.agentId);
@@ -237,6 +268,7 @@ export async function runPreCompactionMemoryFlush(params: {
   }
 
   const flushSessionId = `memory-flush:${params.sessionId}:${Date.now()}`;
+  let outcome: MemoryFlushOutcome = { outcome: 'failed', reason: 'crashed' };
   try {
     const relativePath = `memory/${dateStamp}.md`;
     const filePath = path.join(workspaceDir, relativePath);
@@ -258,11 +290,14 @@ export async function runPreCompactionMemoryFlush(params: {
         },
         "Pre-compaction memory flush skipped: today's note is full",
       );
-    let failed = false;
+    let appended = false;
+    let noteFull = false;
+    let failure: ReturnType<typeof memoryFlushFailure> | undefined;
     for (const [index, excerpt] of excerpts.entries()) {
       const before = readNote();
       if (dailyNoteIsFull(before)) {
         skipFullNote('no_room', before.length);
+        noteFull = true;
         break;
       }
       const output = await runAgent({
@@ -283,17 +318,24 @@ export async function runPreCompactionMemoryFlush(params: {
         ...scopeRunAgentParams(scopeRun),
       });
       const after = readNote();
-      if (verifiedMemoryFlush(output, relativePath, before, after)) continue;
+      if (verifiedMemoryFlush(output, relativePath, before, after)) {
+        batchesVerified += 1;
+        appended ||= after !== before;
+        continue;
+      }
       if (appendRejectedForSize(output, relativePath)) {
         skipFullNote('append_rejected', after.length);
+        noteFull = true;
         break;
       }
-      failed = true;
+      const reason = memoryFlushFailure(output);
+      failure ??= reason;
       logger.warn(
         {
           sessionId: params.sessionId,
           batch: index + 1,
           batches: excerpts.length,
+          reason,
           error: output.error,
         },
         'Pre-compaction memory flush failed: no verified append or explicit skip',
@@ -302,7 +344,13 @@ export async function runPreCompactionMemoryFlush(params: {
       // nothing from this excerpt may still save the next one.
       if (output.status !== 'success') break;
     }
-    if (failed) return;
+    if (failure) {
+      outcome = { outcome: 'failed', reason: failure };
+      return;
+    }
+    if (noteFull) outcome = { outcome: 'skipped', reason: 'note_full' };
+    else if (appended) outcome = { outcome: 'verified' };
+    else outcome = { outcome: 'skipped', reason: 'model_skipped' };
     memoryService.markSessionMemoryFlush(params.sessionId);
     const pluginManager =
       await tryEnsurePluginManagerInitializedForSessionMaintenance({
@@ -326,6 +374,7 @@ export async function runPreCompactionMemoryFlush(params: {
     );
   } finally {
     hostRunner.stopSession(flushSessionId);
+    audit(outcome);
   }
 }
 
@@ -411,19 +460,35 @@ export async function compactSessionNow(
 ): Promise<CompactionResult | null> {
   const plan = planCompaction(params);
   if (!plan) return null;
-  return runCompaction(params, plan);
+  return runCompaction(params, plan, 'manual');
 }
 
 async function runCompaction(
   params: SessionCompactionTarget,
   plan: CompactionPlan,
+  trigger: CompactionTrigger,
 ): Promise<CompactionResult | null> {
   const { session, keepRecent } = plan;
+  const runId = makeAuditRunId('compaction');
+  const audit = (outcome: CompactionOutcome) =>
+    recordSessionCompaction(
+      {
+        sessionId: params.sessionId,
+        runId,
+        trigger,
+        historyTokens: plan.msgTokens,
+        historyBudgetTokens: plan.historyBudget,
+      },
+      outcome,
+    );
   const candidate = memoryService.getCompactionCandidateMessages(
     params.sessionId,
     keepRecent,
   );
-  if (!candidate || candidate.olderMessages.length === 0) return null;
+  if (!candidate || candidate.olderMessages.length === 0) {
+    audit({ outcome: 'skipped', reason: 'nothing_to_compact' });
+    return null;
+  }
 
   const pluginManager =
     await tryEnsurePluginManagerInitializedForSessionMaintenance({
@@ -452,6 +517,7 @@ async function runCompaction(
         },
         'Session compaction skipped because a plugin memory layer replaces built-in memory',
       );
+      audit({ outcome: 'skipped', reason: 'plugin_memory' });
       return null;
     }
   }
@@ -460,6 +526,8 @@ async function runCompaction(
     ...params,
     sessionSummary: session.session_summary,
     olderMessages: candidate.olderMessages,
+    trigger: 'compaction',
+    runId,
   });
 
   let result: CompactionResult;
@@ -468,9 +536,14 @@ async function runCompaction(
       retainRecentCount: keepRecent,
     });
   } catch (err) {
-    if (err instanceof NoCompactableMessagesError) return null;
+    if (err instanceof NoCompactableMessagesError) {
+      audit({ outcome: 'skipped', reason: 'nothing_to_compact' });
+      return null;
+    }
+    audit({ outcome: 'failed', reason: 'compaction_error' });
     throw err;
   }
+  audit({ outcome: 'completed', result });
 
   logger.info(
     {
@@ -532,5 +605,9 @@ export async function maybeCompactSession(
   );
 
   if (!shouldCompactForTokens && !shouldCompactForMessageCount) return;
-  await runCompaction(params, plan);
+  await runCompaction(
+    params,
+    plan,
+    shouldCompactForTokens ? 'tokens' : 'messages',
+  );
 }

@@ -743,11 +743,30 @@ test(
         channelId: 'tui',
         sessionSummary: 'summary',
         olderMessages: expect.any(Array),
+        trigger: 'session_reset',
       }),
     );
 
     const session = dbModule.getSessionById(result.sessionId || sessionId);
     expect(session?.reset_count).toBe(1);
     expect(session?.message_count).toBe(0);
+
+    // The reset is audited on the session that ended.
+    const { flushAuditTrail } = await import('../src/audit/audit-trail.ts');
+    await flushAuditTrail();
+    expect(
+      dbModule
+        .getRecentStructuredAuditForSession(sessionId)
+        .filter((row) => row.event_type === 'session.reset')
+        .map((row) => JSON.parse(row.payload)),
+    ).toEqual([
+      {
+        type: 'session.reset',
+        reason: 'idle',
+        previousSessionId: sessionId,
+        newSessionId: result.sessionId,
+        resetCount: 1,
+      },
+    ]);
   },
 );

@@ -128,3 +128,17 @@ export function verifiedMemoryFlush(
   }
   return appended;
 }
+
+// Why a run the verifier rejected saved nothing, for the audit trail.
+export function memoryFlushFailure(
+  output: ContainerOutput,
+): 'run_error' | 'no_tool_call' | 'tool_error' | 'unverified_append' {
+  if (output.status !== 'success') return 'run_error';
+  const memoryTools = (output.toolExecutions ?? []).filter(
+    (tool) => tool.name === 'memory',
+  );
+  if (!memoryTools.length) return 'no_tool_call';
+  return memoryTools.some((tool) => tool.isError || tool.blocked)
+    ? 'tool_error'
+    : 'unverified_append';
+}

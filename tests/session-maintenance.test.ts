@@ -14,9 +14,11 @@ const {
   loggerMock,
   memoryServiceMock,
   flushConfig,
+  recordAuditEventMock,
   scopeRunMock,
 } = vi.hoisted(() => ({
   flushConfig: { enabled: false },
+  recordAuditEventMock: vi.fn(),
   scopeRunMock: {
     resolveScopeRun: vi.fn().mockResolvedValue(null),
     scopeRunAgentParams: vi.fn().mockReturnValue({}),
@@ -38,6 +40,12 @@ const {
 
 vi.mock('../src/agent/agent.js', () => ({
   runAgent: vi.fn(),
+}));
+
+let auditRuns = 0;
+vi.mock('../src/audit/audit-events.js', () => ({
+  makeAuditRunId: (prefix: string) => `${prefix}_${++auditRuns}`,
+  recordAuditEvent: recordAuditEventMock,
 }));
 
 vi.mock('../src/agent/prompt-hooks.js', () => ({
@@ -157,8 +165,16 @@ const target = {
 
 const makeTempDir = useTempDir('memory-flush-');
 
+/** Recorded audit events of one type, as `{ sessionId, runId, event }`. */
+function audited(type: string) {
+  return recordAuditEventMock.mock.calls
+    .map(([input]) => input)
+    .filter((input) => input.event.type === type);
+}
+
 afterEach(() => {
   flushConfig.enabled = false;
+  recordAuditEventMock.mockReset();
   scopeRunMock.resolveScopeRun.mockReset().mockResolvedValue(null);
   scopeRunMock.scopeRunAgentParams.mockReset().mockReturnValue({});
   ensurePluginManagerInitializedMock.mockReset();
@@ -215,6 +231,15 @@ test('maybeCompactSession continues when plugin manager init fails', async () =>
     expect.objectContaining({ sessionId: 'session-1', compacted: 2 }),
     'Session compacted',
   );
+  // 25 stored messages reach the threshold of 20 while the tokens fit.
+  expect(audited('session.compaction')).toEqual([
+    expect.objectContaining({
+      event: expect.objectContaining({
+        outcome: 'completed',
+        trigger: 'messages',
+      }),
+    }),
+  ]);
 });
 
 test('maybeCompactSession skips built-in compaction when a plugin replaces memory', async () => {
@@ -264,6 +289,16 @@ test('maybeCompactSession skips built-in compaction when a plugin replaces memor
     }),
     'Session compaction skipped because a plugin memory layer replaces built-in memory',
   );
+  expect(audited('session.compaction').map((input) => input.event)).toEqual([
+    {
+      type: 'session.compaction',
+      outcome: 'skipped',
+      reason: 'plugin_memory',
+      trigger: 'messages',
+      tokensBefore: 16,
+      historyBudgetTokens: 2_000,
+    },
+  ]);
 });
 
 test('maybeCompactSession stays idle while stored history fits the budget', async () => {
@@ -299,6 +334,7 @@ test('maybeCompactSession stays idle while stored history fits the budget', asyn
     }),
     'Session compaction budget check',
   );
+  expect(recordAuditEventMock).not.toHaveBeenCalled();
 });
 
 test('maybeCompactSession compacts once stored history exceeds the history budget', async () => {
@@ -339,6 +375,26 @@ test('maybeCompactSession compacts once stored history exceeds the history budge
   expect(memoryServiceMock.compactSession).toHaveBeenCalledWith('session-1', {
     retainRecentCount: 4,
   });
+  // The flush is disabled here, so the compaction is the run's only event.
+  expect(recordAuditEventMock.mock.calls).toEqual([
+    [
+      {
+        sessionId: 'session-1',
+        runId: expect.stringMatching(/^compaction_/),
+        event: {
+          type: 'session.compaction',
+          outcome: 'completed',
+          trigger: 'tokens',
+          tokensBefore: 100,
+          tokensAfter: 40,
+          historyBudgetTokens: 2_000,
+          messagesCompacted: 2,
+          messagesPreserved: 1,
+          stages: 0,
+        },
+      },
+    ],
+  ]);
 });
 
 test('compactSessionNow runs the engine regardless of the trigger and reports nothing to compact', async () => {
@@ -384,6 +440,28 @@ test('compactSessionNow runs the engine regardless of the trigger and reports no
   memoryServiceMock.getCompactionCandidateMessages.mockReturnValue(null);
   await expect(compactSessionNow(target)).resolves.toBeNull();
   expect(memoryServiceMock.compactSession).toHaveBeenCalledTimes(2);
+
+  memoryServiceMock.getCompactionCandidateMessages.mockReturnValue({
+    olderMessages: allMessages.slice(0, 1),
+    cutoffId: 2,
+  });
+  memoryServiceMock.compactSession.mockRejectedValueOnce(
+    new Error('Archive directory is not writable.'),
+  );
+  await expect(compactSessionNow(target)).rejects.toThrow('not writable');
+
+  expect(
+    audited('session.compaction').map(({ event }) => [
+      event.trigger,
+      event.outcome,
+      event.reason,
+    ]),
+  ).toEqual([
+    ['manual', 'completed', undefined],
+    ['manual', 'skipped', 'nothing_to_compact'],
+    ['manual', 'skipped', 'nothing_to_compact'],
+    ['manual', 'failed', 'compaction_error'],
+  ]);
 });
 
 test('resolveRetainedMessageCount always keeps the newest turn whole', async () => {
@@ -415,6 +493,7 @@ async function prepareFlush() {
     ...target,
     sessionSummary: null,
     olderMessages: [makeStoredMessage(1, 'user', 'Prefer technical history.')],
+    trigger: 'session_reset' as const,
   };
   const append = () => {
     vi.mocked(runAgent).mockImplementation(async (input) => {
@@ -456,6 +535,21 @@ test('memory flush marks and notifies only after a real append', async () => {
     params.sessionId,
   );
   expect(notifyMemoryFlush).toHaveBeenCalledOnce();
+  expect(recordAuditEventMock.mock.calls).toEqual([
+    [
+      {
+        sessionId: params.sessionId,
+        runId: expect.stringMatching(/^memory-flush_/),
+        event: {
+          type: 'memory.flush',
+          outcome: 'verified',
+          trigger: 'session_reset',
+          batches: 1,
+          batchesVerified: 1,
+        },
+      },
+    ],
+  ]);
 });
 
 test('explicit skip completes maintenance without creating a note', async () => {
@@ -469,6 +563,12 @@ test('explicit skip completes maintenance without creating a note', async () => 
   ensurePluginManagerInitializedMock.mockResolvedValue(null);
   await runPreCompactionMemoryFlush(params);
   expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
+  expect(audited('memory.flush')[0].event).toMatchObject({
+    outcome: 'skipped',
+    reason: 'model_skipped',
+    batches: 1,
+    batchesVerified: 1,
+  });
 });
 
 test('a failed run ends the flush without marking it', async () => {
@@ -486,6 +586,12 @@ test('a failed run ends the flush without marking it', async () => {
   await runPreCompactionMemoryFlush(params);
   expect(runAgent).toHaveBeenCalledTimes(2);
   expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
+  expect(audited('memory.flush')[0].event).toMatchObject({
+    outcome: 'failed',
+    reason: 'run_error',
+    batches: 3,
+    batchesVerified: 1,
+  });
 });
 
 test('a batch the model does not save leaves the later batches their turn', async () => {
@@ -512,6 +618,12 @@ test('a batch the model does not save leaves the later batches their turn', asyn
       .split('Prefer technical history.'),
   ).toHaveLength(3);
   expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
+  expect(audited('memory.flush')[0].event).toMatchObject({
+    outcome: 'failed',
+    reason: 'no_tool_call',
+    batches: 3,
+    batchesVerified: 2,
+  });
 });
 
 test('every batch is flushed before the flush is marked complete', async () => {
@@ -559,6 +671,11 @@ test('a deleted scope cannot flush into the main workspace', async () => {
   await runPreCompactionMemoryFlush(params);
   expect(runAgent).not.toHaveBeenCalled();
   expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
+  expect(audited('memory.flush')[0].event).toMatchObject({
+    outcome: 'skipped',
+    reason: 'scope_deleted',
+    batchesVerified: 0,
+  });
 });
 
 function mockCompactionCandidate(olderMessages: StoredMessage[]) {
@@ -578,9 +695,10 @@ function mockCompactionCandidate(olderMessages: StoredMessage[]) {
   ensurePluginManagerInitializedMock.mockResolvedValue(null);
 }
 
-test.each<[string, () => Promise<ContainerOutput>]>([
+test.each<[string, string, () => Promise<ContainerOutput>]>([
   [
     'answers the excerpt instead of saving it',
+    'no_tool_call',
     async () => ({
       status: 'success',
       result: 'Technical history is a good choice.',
@@ -589,6 +707,7 @@ test.each<[string, () => Promise<ContainerOutput>]>([
   ],
   [
     'calls the memory tool with arguments it rejects',
+    'tool_error',
     async () => ({
       status: 'success',
       result: 'Saved.',
@@ -605,7 +724,25 @@ test.each<[string, () => Promise<ContainerOutput>]>([
     }),
   ],
   [
+    'reports an append the note does not hold',
+    'unverified_append',
+    async () => ({
+      status: 'success',
+      result: 'Saved.',
+      toolsUsed: ['memory'],
+      toolExecutions: [
+        {
+          name: 'memory',
+          arguments: JSON.stringify({ action: 'append', content: 'A fact.' }),
+          result: 'Saved.',
+          durationMs: 1,
+        },
+      ],
+    }),
+  ],
+  [
     'run fails',
+    'run_error',
     async () => ({
       status: 'error',
       result: null,
@@ -615,11 +752,12 @@ test.each<[string, () => Promise<ContainerOutput>]>([
   ],
   [
     'run crashes',
+    'crashed',
     async () => {
       throw new Error('Worker exited.');
     },
   ],
-])('a flush whose model %s does not hold back compaction', async (_label, run) => {
+])('a flush whose model %s does not hold back compaction', async (_label, reason, run) => {
   const { compactSessionNow, params, runAgent } = await prepareFlush();
   mockCompactionCandidate(params.olderMessages);
   runAgent.mockImplementation(run);
@@ -632,6 +770,25 @@ test.each<[string, () => Promise<ContainerOutput>]>([
     expect.objectContaining({ sessionId: params.sessionId }),
     expect.any(String),
   );
+  // The flush and its compaction share one audit run.
+  const [flush] = audited('memory.flush');
+  const [compaction] = audited('session.compaction');
+  expect(flush).toEqual({
+    sessionId: params.sessionId,
+    runId: compaction.runId,
+    event: {
+      type: 'memory.flush',
+      outcome: 'failed',
+      reason,
+      trigger: 'compaction',
+      batches: 1,
+      batchesVerified: 0,
+    },
+  });
+  expect(compaction.event).toMatchObject({
+    outcome: 'completed',
+    trigger: 'manual',
+  });
 });
 
 test('a full daily note compacts without spending a flush call', async () => {
@@ -650,6 +807,12 @@ test('a full daily note compacts without spending a flush call', async () => {
   await expect(compactSessionNow(params)).resolves.not.toBeNull();
   expect(runAgent).toHaveBeenCalledOnce();
   expect(memoryServiceMock.compactSession).toHaveBeenCalledTimes(2);
+  expect(
+    audited('memory.flush').map(({ event }) => [event.outcome, event.reason]),
+  ).toEqual([
+    ['verified', undefined],
+    ['skipped', 'note_full'],
+  ]);
 });
 
 test('an append rejected for the note size does not block compaction', async () => {
@@ -675,6 +838,10 @@ test('an append rejected for the note size does not block compaction', async () 
   await expect(compactSessionNow(params)).resolves.not.toBeNull();
   expect(runAgent).toHaveBeenCalledOnce();
   expect(memoryServiceMock.compactSession).toHaveBeenCalledOnce();
+  expect(audited('memory.flush')[0].event).toMatchObject({
+    outcome: 'skipped',
+    reason: 'note_full',
+  });
 });
 
 test('the flush names today’s note in the user’s time zone', async () => {

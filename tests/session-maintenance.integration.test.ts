@@ -4,6 +4,7 @@
  * spawned by the real host runner, and the real memory tool writing the daily
  * note. The scripted model answers a flush turn either with a `memory` append
  * or with prose, as a model that mistakes the excerpt for a question does.
+ * Audit events are read the way the observability push reads and maps them.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,8 +25,12 @@ const USER_TURN = 'Good morning, what is on today?';
 const TURN_TIMEOUT_MS = 60_000;
 
 const flushModels = [
-  ['appends the facts', true],
-  ['answers the excerpt without a tool call', false],
+  ['appends the facts', true, { outcome: 'verified' }],
+  [
+    'answers the excerpt without a tool call',
+    false,
+    { outcome: 'failed', reason: 'no_tool_call' },
+  ],
 ] as const;
 
 function messageText(message: ChatMessage | undefined): string {
@@ -129,6 +134,11 @@ async function startGateway() {
   const { currentDateStampInTimezone, readUserTimezoneFile } = await import(
     '@hybridclaw/shared/workspace-time'
   );
+  const { flushAuditTrail } = await import('../src/audit/audit-trail.js');
+  const { mapAuditRowToEvent } = await import(
+    '../src/audit/observability-events.js'
+  );
+  const { getStructuredAuditAfterId } = await import('../src/memory/db.js');
   ensureAgentDirs('main');
   const workspace = agentWorkspaceDir('main');
 
@@ -172,6 +182,23 @@ async function startGateway() {
             : `Turn ${index}: noted.`,
         });
       }
+    },
+    /** A session's maintenance events, as the observability push sends them. */
+    async pushedEvents(sessionId: string) {
+      await flushAuditTrail();
+      return getStructuredAuditAfterId(0, 5_000)
+        .filter((row) => row.session_id === sessionId)
+        .map((row) => mapAuditRowToEvent('node', 'main', row))
+        .filter((event) =>
+          ['session.compaction', 'memory.flush', 'session.reset'].includes(
+            String(event.event_type),
+          ),
+        )
+        .map(({ event_type, run_id, payload }) => ({
+          event_type,
+          run_id,
+          payload,
+        }));
     },
     storedMessages: (sessionId: string) =>
       sql(
@@ -226,7 +253,7 @@ function prepareFlushModel(appends: boolean, fact: string) {
 
 test.each(flushModels)(
   'an over-threshold session compacts when the flush model %s',
-  async (_label, appends) => {
+  async (_label, appends, flushed) => {
     const fact = `The user prefers primary sources (compaction, ${appends}).`;
     const sessionId = `compaction-${appends}`;
     prepareFlushModel(appends, fact);
@@ -251,13 +278,43 @@ test.each(flushModels)(
     expect(gateway.readNote().split(fact)).toHaveLength(appends ? 2 : 1);
     if (!appends) expect(gateway.readNote()).toBe(noteBefore);
     expect(Boolean(session?.memory_flush_at)).toBe(appends);
+
+    const events = await gateway.pushedEvents(sessionId);
+    expect(events).toEqual([
+      {
+        event_type: 'memory.flush',
+        run_id: expect.stringMatching(/^compaction_/),
+        payload: {
+          type: 'memory.flush',
+          ...flushed,
+          trigger: 'compaction',
+          batches: 1,
+          batchesVerified: appends ? 1 : 0,
+        },
+      },
+      {
+        event_type: 'session.compaction',
+        run_id: events[0]?.run_id,
+        payload: {
+          type: 'session.compaction',
+          outcome: 'completed',
+          trigger: 'messages',
+          tokensBefore: expect.any(Number),
+          tokensAfter: expect.any(Number),
+          historyBudgetTokens: expect.any(Number),
+          messagesCompacted: 20,
+          messagesPreserved: 4,
+          stages: expect.any(Number),
+        },
+      },
+    ]);
   },
   TURN_TIMEOUT_MS,
 );
 
 test.each(flushModels)(
   'an expired session resets when the flush model %s',
-  async (_label, appends) => {
+  async (_label, appends, flushed) => {
     const fact = `The user prefers primary sources (reset, ${appends}).`;
     const sessionId = `reset-${appends}`;
     prepareFlushModel(appends, fact);
@@ -293,6 +350,32 @@ test.each(flushModels)(
     expect(gateway.storedMessages(sessionId)).toBe(4);
     expect(gateway.readNote().split(fact)).toHaveLength(appends ? 2 : 1);
     if (!appends) expect(gateway.readNote()).toBe(noteBefore);
+
+    // The session that ended carries both events; the reset names its successor.
+    expect(await gateway.pushedEvents(sessionId)).toEqual([
+      {
+        event_type: 'memory.flush',
+        run_id: expect.stringMatching(/^memory-flush_/),
+        payload: {
+          type: 'memory.flush',
+          ...flushed,
+          trigger: 'session_reset',
+          batches: 1,
+          batchesVerified: appends ? 1 : 0,
+        },
+      },
+      {
+        event_type: 'session.reset',
+        run_id: expect.stringMatching(/^session-reset_/),
+        payload: {
+          type: 'session.reset',
+          reason: 'idle',
+          previousSessionId: sessionId,
+          newSessionId: result.sessionId,
+          resetCount: 1,
+        },
+      },
+    ]);
   },
   TURN_TIMEOUT_MS,
 );

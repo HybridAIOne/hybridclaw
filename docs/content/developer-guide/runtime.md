@@ -1699,6 +1699,24 @@ HybridClaw records forensic audit events by default:
 - first-run `BOOTSTRAP.md` hatching emits structured `onboarding.*` events
   for lifecycle state, visible messages, welcome mail, workspace file updates,
   completion, and abort paths
+- session maintenance emits three events whose payloads carry counts, ids and
+  machine-readable reasons, never message or memory text:
+
+  | Event | Payload |
+  | --- | --- |
+  | `session.compaction` | `outcome` (`completed`, `skipped`, `failed`), `reason` when not completed (`nothing_to_compact`, `plugin_memory`, `compaction_error`), `trigger` (`tokens`, `messages`, `manual` for `/compact`), `tokensBefore`, `historyBudgetTokens`, and when completed `tokensAfter`, `messagesCompacted`, `messagesPreserved`, `stages` |
+  | `memory.flush` | `outcome` (`verified`, `skipped`, `failed`), `reason` when not verified (`model_skipped`, `note_full`, `scope_deleted`; `no_tool_call`, `unverified_append`, `tool_error`, `run_error`, `crashed`), `trigger` (`compaction`, `session_reset`), `batches`, `batchesVerified` |
+  | `session.reset` | `reason` (`daily`, `idle`, `both`), `previousSessionId`, `newSessionId`, `resetCount` |
+
+  `session.compaction` is written only when compaction was due or requested,
+  not for the per-turn budget check, and `memory.flush` only when the flush is
+  enabled and there were messages to flush.
+  A compaction and its flush share one run id (`compaction_…`); a flush before
+  an automatic reset and the reset itself each have their own
+  (`memory-flush_…`, `session-reset_…`). `session.reset` is recorded on the
+  session that ended and names the instance that continues the chat. None of
+  these runs has a `session.start`, so the observability push assigns them the
+  session-key or default agent (see below).
 
 Useful maintainer commands:
 
