@@ -495,6 +495,8 @@ export async function summarizeWithFallback(params: {
   if (smallMessages.length > 0) {
     // A failure on messages that fit a prompt is the model's, not a size
     // limit: it fails the compaction, which then stores and deletes nothing.
+    // With no message to leave out, one more attempt would repeat the first.
+    if (oversizedNotes.length === 0) throw lastError;
     const summary = await runSummaryAttempt({
       session: params.session,
       promptRunner: params.promptRunner,
@@ -506,12 +508,10 @@ export async function summarizeWithFallback(params: {
       stageTotal: params.stageTotal,
       maxSummaryChars: params.config.maxSummaryChars,
     });
-    return oversizedNotes.length > 0
-      ? normalizeSummary(
-          `${summary}\n\n## Key Context\n${oversizedNotes.join('\n')}`,
-          params.config.maxSummaryChars,
-        )
-      : summary;
+    return normalizeSummary(
+      `${summary}\n\n## Key Context\n${oversizedNotes.join('\n')}`,
+      params.config.maxSummaryChars,
+    );
   }
 
   logger.warn(

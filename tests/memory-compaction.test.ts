@@ -424,15 +424,15 @@ describe('a summary the model does not produce', () => {
     ).toEqual([]);
   });
 
+  // Three shrinking targets, then once more without what is oversized.
   test.each([
-    ['every message fits a prompt', small],
-    ['one message is oversized', [...small, oversized]],
-  ])('rejects when the model fails and %s', async (_label, messages) => {
+    ['every message fits a prompt', small, 3],
+    ['one message is oversized', [...small, oversized], 4],
+  ])('rejects when the model fails and %s', async (_label, messages, attempts) => {
     const { promptRunner, summary } = summarize(messages, outage);
 
     await expect(summary).rejects.toThrow('Provider API error 502');
-    // Three shrinking targets, then once without what is oversized.
-    expect(promptRunner.run).toHaveBeenCalledTimes(4);
+    expect(promptRunner.run).toHaveBeenCalledTimes(attempts);
   });
 
   test('summarizes around an oversized message and names it', async () => {
