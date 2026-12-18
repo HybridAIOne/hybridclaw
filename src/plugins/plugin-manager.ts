@@ -297,7 +297,8 @@ function normalizeMemoryFilePath(rawPath: unknown): string | null {
 }
 
 function memoryFilePathFromResult(result: string): string | null {
-  const normalized = result.trim();
+  // The memory tool reports the note's capacity on the lines after this one.
+  const normalized = result.split('\n', 1)[0].trim();
   if (!normalized) return null;
   const directMatch =
     /^Appended \d+ chars to (.+)$/u.exec(normalized) ||
