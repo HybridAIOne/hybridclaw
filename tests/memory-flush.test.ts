@@ -215,6 +215,28 @@ test.each<[string, FlushRun, string, string]>([
     '',
     '',
   ],
+  [
+    'save plus skip',
+    (tool) => output([tool], 'MEMORY_FLUSH_SKIPPED'),
+    '',
+    'Prefer primary sources.\n',
+  ],
+  [
+    'blocked read plus skip',
+    (tool) =>
+      output(
+        [
+          {
+            ...tool,
+            arguments: JSON.stringify({ action: 'read' }),
+            blocked: true,
+          },
+        ],
+        'MEMORY_FLUSH_SKIPPED',
+      ),
+    '',
+    '',
+  ],
 ])('rejects %s', async (_label, run, before, after) => {
   const { tool } = await append();
   expect(verifiedMemoryFlush(await run(tool), note, before, after)).toBe(false);

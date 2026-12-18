@@ -2,12 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
   compactConversation,
   summarizeWithFallback,
 } from '../src/memory/compaction.js';
 import type { Session, StoredMessage } from '../src/types/session.js';
+import { useTempDir } from './test-utils.js';
 
 function makeSession(partial?: Partial<Session>): Session {
   return {
@@ -321,6 +322,107 @@ describe('memory compaction', () => {
     expect(result.stages.some((stage) => stage.kind === 'merge')).toBe(true);
     expect(stageKinds.some((stage) => stage.startsWith('part:'))).toBe(true);
     expect(stageKinds.some((stage) => stage.startsWith('merge:'))).toBe(true);
+  });
+});
+
+describe('a summary the model does not produce', () => {
+  const makeArchiveDir = useTempDir('hybridclaw-compact-failed-');
+  const outage = async (): Promise<string> => {
+    throw new Error('Provider API error 502');
+  };
+  // More than half of the model's context window: no summary prompt holds it.
+  const oversized = makeMessage(2, 'user', 'x'.repeat(2_000_000));
+  const small = [
+    makeMessage(1, 'user', 'first'),
+    makeMessage(3, 'assistant', 'third'),
+  ];
+  const summarize = (
+    messages: StoredMessage[],
+    run: (userPrompt: string) => Promise<string>,
+  ) => {
+    const promptRunner = { run: vi.fn(({ userPrompt }) => run(userPrompt)) };
+    const summary = summarizeWithFallback({
+      session: makeSession(),
+      promptRunner,
+      messages,
+      targetTokens: 1_000,
+      stageKind: 'part',
+      stageIndex: 0,
+      stageTotal: 1,
+      config: {
+        keepRecentMessages: 3,
+        compactRatio: 0.7,
+        baseChunkRatio: 0.4,
+        minChunkRatio: 0.15,
+        safetyMargin: 1.2,
+        maxSingleStageTokens: 50_000,
+        minSummaryTokens: 180,
+        maxSummaryTokens: 1_800,
+        maxSummaryChars: 8_000,
+      },
+    });
+    return { promptRunner, summary };
+  };
+
+  test('compaction rejects and leaves the session and the archive untouched', async () => {
+    const archiveBaseDir = makeArchiveDir();
+    const backend = {
+      deleteMessagesByIds: vi.fn((_id: string, ids: number[]) => ids.length),
+      storeSemanticMemory: vi.fn(() => 1),
+      updateSessionSummary: vi.fn(),
+    };
+
+    await expect(
+      compactConversation({
+        session: makeSession(),
+        messages: [...small, makeMessage(4, 'user', 'fourth')],
+        backend,
+        promptRunner: { run: outage },
+        config: { archiveBaseDir },
+        retainRecentCount: 1,
+      }),
+    ).rejects.toThrow('Provider API error 502');
+
+    expect(backend.updateSessionSummary).not.toHaveBeenCalled();
+    expect(backend.storeSemanticMemory).not.toHaveBeenCalled();
+    expect(backend.deleteMessagesByIds).not.toHaveBeenCalled();
+    expect(fs.readdirSync(archiveBaseDir)).toEqual([]);
+  });
+
+  test.each([
+    ['every message fits a prompt', small],
+    ['one message is oversized', [...small, oversized]],
+  ])('rejects when the model fails and %s', async (_label, messages) => {
+    const { promptRunner, summary } = summarize(messages, outage);
+
+    await expect(summary).rejects.toThrow('Provider API error 502');
+    // Three shrinking targets, then once without what is oversized.
+    expect(promptRunner.run).toHaveBeenCalledTimes(4);
+  });
+
+  test('summarizes around an oversized message and names it', async () => {
+    const { promptRunner, summary } = summarize(
+      [...small, oversized],
+      async (userPrompt) =>
+        userPrompt.includes(oversized.content)
+          ? outage()
+          : makeStructuredSummary('small-only'),
+    );
+
+    const text = await summary;
+    expect(text).toContain('small-only goals');
+    expect(text).toContain(`id=${oversized.id}`);
+    expect(promptRunner.run).toHaveBeenCalledTimes(4);
+  });
+
+  test('falls back to a placeholder summary when no message fits a prompt', async () => {
+    const { promptRunner, summary } = summarize([oversized], outage);
+
+    await expect(summary).resolves.toMatch(
+      /^## Goals\n[\s\S]*\n## Key Context\n/,
+    );
+    // Nothing is left to retry without the oversized message.
+    expect(promptRunner.run).toHaveBeenCalledTimes(3);
   });
 });
 
