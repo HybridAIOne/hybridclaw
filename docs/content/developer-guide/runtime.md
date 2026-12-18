@@ -1704,19 +1704,35 @@ HybridClaw records forensic audit events by default:
 
   | Event | Payload |
   | --- | --- |
-  | `session.compaction` | `outcome` (`completed`, `skipped`, `failed`), `reason` when not completed (`nothing_to_compact`, `plugin_memory`, `compaction_error`), `trigger` (`tokens`, `messages`, `manual` for `/compact`), `tokensBefore`, `historyBudgetTokens`, and when completed `tokensAfter`, `messagesCompacted`, `messagesPreserved`, `stages` |
-  | `memory.flush` | `outcome` (`verified`, `skipped`, `failed`), `reason` when not verified (`model_skipped`, `note_full`, `scope_deleted`; `no_tool_call`, `unverified_append`, `tool_error`, `run_error`, `crashed`), `trigger` (`compaction`, `session_reset`), `batches`, `batchesVerified` |
-  | `session.reset` | `reason` (`daily`, `idle`, `both`), `previousSessionId`, `newSessionId`, `resetCount` |
+  | `session.compaction` | `executingAgentId`, `outcome` (`completed`, `skipped`, `failed`), `reason` when not completed (`nothing_to_compact`, `plugin_memory`, `compaction_error`), `trigger` (`tokens`, `messages`, `manual` for `/compact`), `tokensBefore`, `historyBudgetTokens`, and when completed `tokensAfter`, `messagesCompacted`, `messagesPreserved`, `stages` |
+  | `memory.flush` | `executingAgentId`, `outcome` (`verified`, `skipped`, `failed`), `reason` when not verified (`model_skipped`, `note_full`, `scope_deleted`; `no_tool_call`, `unverified_append`, `tool_error`, `run_error`, `crashed`), `trigger` (`compaction`, `session_reset`), `batches`, `batchesVerified` |
+  | `session.reset` | `executingAgentId`, `reason` (`daily`, `idle`, `both`), `previousSessionId`, `newSessionId`, `resetCount` |
 
-  `session.compaction` is written only when compaction was due or requested,
-  not for the per-turn budget check, and `memory.flush` only when the flush is
-  enabled and there were messages to flush.
+  `session.compaction` is written once per run that was due or requested, not
+  for the per-turn budget check, and `memory.flush` only when the flush is
+  enabled and there were messages to flush. A caller that joins a running
+  compaction adds no events.
+  All three are recorded on a session instance id, never on a session key:
+  the compaction and the flush on the session being maintained,
+  `session.reset` on the instance that ended, which `previousSessionId`
+  repeats and `newSessionId` follows.
   A compaction and its flush share one run id (`compaction_…`); a flush before
   an automatic reset and the reset itself each have their own
-  (`memory-flush_…`, `session-reset_…`). `session.reset` is recorded on the
-  session that ended and names the instance that continues the chat. None of
-  these runs has a `session.start`, so the observability push assigns them the
-  session-key or default agent (see below).
+  (`memory-flush_…`, `session-reset_…`). None of these runs has a
+  `session.start`, so each event names its agent in `executingAgentId`: the
+  agent the compaction or flush ran as, and for a reset the agent of the
+  instance that ended.
+  A flush that ended on a batch that saved nothing is `failed` with that
+  batch's reason, whatever the batches before it saved. Otherwise it is
+  `verified` if any batch appended to the note, also when the note then
+  filled up, and `skipped` if none did: `scope_deleted` when the session's
+  scope is gone and no batch ran, `note_full` when the note ended it, else
+  `model_skipped`. `batchesVerified` counts the batches that ended in a
+  verified append or an explicit skip, of the `batches` it was split into.
+  `tokensBefore` is the stored-history estimate that is compared with
+  `historyBudgetTokens` to decide the trigger, in every outcome, and
+  `tokensAfter` is the same estimate of the history left after compaction.
+  The summary is prompt overhead rather than history and is in neither.
 
 Useful maintainer commands:
 
@@ -1750,7 +1766,9 @@ HybridClaw can forward audit-derived events to HybridAI ingest:
 - agent: each batch carries one `agent_id`, taken from the run's durable
   `session.start.executingAgentId`. All events in that session/run use this
   identity, including app-generated session IDs and delayed uploads after an
-  agent switch. Records without a captured execution identity retain the
+  agent switch. An event of a run with no `session.start`, such as session
+  maintenance, is exported under the `executingAgentId` it carries itself.
+  Records without a captured execution identity retain the
   session-key/default-agent fallback; already exported history is not rewritten.
 - persisted cursor: `observability_offsets`, keyed by ingest URL and node ID;
   cursors from other nodes and retired bot/agent keys are never reused

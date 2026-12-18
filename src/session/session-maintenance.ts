@@ -75,6 +75,14 @@ function estimateStoredMessageTokens(message: StoredMessage): number {
   return estimateMessageTokens(expandStoredMessage(message));
 }
 
+// The stored-history estimate that is compared with the history budget.
+function estimateHistoryTokens(messages: StoredMessage[]): number {
+  return messages.reduce(
+    (total, message) => total + estimateStoredMessageTokens(message),
+    0,
+  );
+}
+
 /**
  * Newest messages to keep verbatim: bounded by `keepRecent`, by the retained
  * token share, and aligned so the kept slice starts at a user turn. The newest
@@ -334,9 +342,13 @@ export async function runPreCompactionMemoryFlush(params: {
       outcome = { outcome: 'failed', reason };
       return;
     }
-    if (noteFull) outcome = { outcome: 'skipped', reason: 'note_full' };
-    else if (appended) outcome = { outcome: 'verified' };
-    else outcome = { outcome: 'skipped', reason: 'model_skipped' };
+    // A flush that saved something is verified, also when the note then filled up.
+    outcome = appended
+      ? { outcome: 'verified' }
+      : {
+          outcome: 'skipped',
+          reason: noteFull ? 'note_full' : 'model_skipped',
+        };
     memoryService.markSessionMemoryFlush(params.sessionId);
     const pluginManager =
       await tryEnsurePluginManagerInitializedForSessionMaintenance({
@@ -364,6 +376,7 @@ export async function runPreCompactionMemoryFlush(params: {
       {
         sessionId: params.sessionId,
         runId: params.runId ?? makeAuditRunId('memory-flush'),
+        agentId: params.agentId,
         trigger: params.trigger,
         batches: excerpts.length,
         batchesVerified,
@@ -406,10 +419,7 @@ function planCompaction(
 
   const threshold = Math.max(SESSION_COMPACTION_THRESHOLD, 20);
   const allMessages = memoryService.getRecentMessages(params.sessionId);
-  const msgTokens = allMessages.reduce(
-    (total, message) => total + estimateStoredMessageTokens(message),
-    0,
-  );
+  const msgTokens = estimateHistoryTokens(allMessages);
   const promptOverheadTokens =
     params.promptOverheadTokens ??
     estimateTextTokens(session.session_summary) +
@@ -490,6 +500,7 @@ async function flushAndCompact(
       {
         sessionId: params.sessionId,
         runId,
+        agentId: params.agentId,
         trigger,
         historyTokens: plan.msgTokens,
         historyBudgetTokens: plan.historyBudget,
@@ -558,7 +569,13 @@ async function flushAndCompact(
     audit({ outcome: 'failed', reason: 'compaction_error' });
     throw err;
   }
-  audit({ outcome: 'completed', result });
+  audit({
+    outcome: 'completed',
+    result,
+    historyTokensAfter: estimateHistoryTokens(
+      memoryService.getRecentMessages(params.sessionId),
+    ),
+  });
 
   logger.info(
     {

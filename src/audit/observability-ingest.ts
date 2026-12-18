@@ -43,6 +43,7 @@ import {
   describeExpectedTransportError,
   isExpectedTransportError,
 } from '../utils/transport-errors.js';
+import { readAuditPayload, readAuditString } from './audit-trail.js';
 import { mapAuditRowToEvent } from './observability-events.js';
 
 const PLATFORM_MAX_EVENTS = 1_000;
@@ -228,6 +229,9 @@ function agentIdForRow(
 ): string {
   return (
     getAuditRunAgentId(row.session_id, row.run_id) ||
+    // A run with no start, such as session maintenance, names its agent on
+    // each event.
+    readAuditString(readAuditPayload(row.payload), 'executingAgentId') ||
     parseSessionKey(row.session_id)?.agentId ||
     config.defaultAgentId
   );

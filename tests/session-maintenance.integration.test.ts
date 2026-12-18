@@ -4,14 +4,17 @@
  * spawned by the real host runner, and the real memory tool writing the daily
  * note. The scripted model answers a flush turn either with a `memory` append
  * or with prose, as a model that mistakes the excerpt for a question does.
- * Audit events are read the way the observability push reads and maps them.
+ * Audit events are read from the batches the observability push sends to a
+ * local ingest endpoint, so each comes with the agent it is exported under.
  */
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { buildSessionKey } from '@hybridclaw/shared/session-keys';
+import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import type { ChatMessage } from '../container/src/types.js';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
 import {
@@ -24,6 +27,8 @@ const MODEL = 'vllm/scripted';
 const SUMMARY = 'Scripted summary: the user prefers primary sources.';
 const USER_TURN = 'Good morning, what is on today?';
 const TURN_TIMEOUT_MS = 60_000;
+// Not the default agent, so its events are not exported under it by default.
+const OTHER_AGENT = 'research';
 
 const flushModels = [
   ['appends the facts', true, { outcome: 'verified' }],
@@ -41,6 +46,44 @@ function messageText(message: ChatMessage | undefined): string {
   return content
     .map((part) => ('text' in part && part.text ? part.text : ''))
     .join('\n');
+}
+
+const MAINTENANCE_EVENTS = [
+  'session.compaction',
+  'memory.flush',
+  'session.reset',
+];
+
+type PushedBatch = {
+  agent_id: string;
+  events: Array<{
+    session_id: string;
+    event_type: string;
+    run_id: string;
+    payload: Record<string, unknown>;
+  }>;
+};
+
+/** Stands in for the platform's ingest API and keeps every batch it is sent. */
+async function startIngestServer() {
+  const batches: PushedBatch[] = [];
+  const server = http.createServer(async (req, res) => {
+    let text = '';
+    for await (const chunk of req) text += chunk;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    if (req.url?.endsWith('/ingest-token:ensure')) {
+      res.end(JSON.stringify({ success: true, token: 'ingest-token' }));
+      return;
+    }
+    const batch = JSON.parse(text) as PushedBatch;
+    batches.push(batch);
+    res.end(
+      JSON.stringify({ status: 'ok', inserted_events: batch.events.length }),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  return { server, port, batches };
 }
 
 const script = { appends: true, fact: '', flushTurns: 0 };
@@ -87,6 +130,7 @@ async function startGateway() {
     },
     { model: 'scripted' },
   );
+  const ingest = await startIngestServer();
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-session-maint-'));
   tempDirs.push(root);
@@ -103,6 +147,10 @@ async function startGateway() {
       },
       agents: { defaults: { model: MODEL } },
       container: { sandboxMode: 'host' },
+      observability: {
+        enabled: true,
+        baseUrl: `http://127.0.0.1:${ingest.port}`,
+      },
       sessionCompaction: {
         enabled: true,
         threshold: 20,
@@ -116,6 +164,7 @@ async function startGateway() {
   );
   vi.stubEnv('HYBRIDCLAW_DATA_DIR', root);
   vi.stubEnv('HYBRIDCLAW_ACCEPT_TRUST', 'true');
+  vi.stubEnv('HYBRIDAI_API_KEY', 'test-key');
   vi.resetModules();
 
   const dbPath = path.join(root, 'test.db');
@@ -136,11 +185,16 @@ async function startGateway() {
     '@hybridclaw/shared/workspace-time'
   );
   const { flushAuditTrail } = await import('../src/audit/audit-trail.js');
-  const { mapAuditRowToEvent } = await import(
-    '../src/audit/observability-events.js'
+  const { startObservabilityIngest, stopObservabilityIngest } = await import(
+    '../src/audit/observability-ingest.js'
   );
   const { getStructuredAuditAfterId } = await import('../src/memory/db.js');
+  const { upsertRegisteredAgent } = await import(
+    '../src/agents/agent-registry.js'
+  );
+  upsertRegisteredAgent({ id: OTHER_AGENT, displayName: 'Research' });
   ensureAgentDirs('main');
+  ensureAgentDirs(OTHER_AGENT);
   const workspace = agentWorkspaceDir('main');
 
   const sql = <Row>(run: (database: Database.Database) => Row): Row => {
@@ -169,8 +223,8 @@ async function startGateway() {
         return '';
       }
     },
-    seedSession(sessionId: string, messages: number) {
-      memoryService.getOrCreateSession(sessionId, null, 'web');
+    seedSession(sessionId: string, messages: number, agentId?: string) {
+      memoryService.getOrCreateSession(sessionId, null, 'web', agentId);
       for (let index = 0; index < messages; index += 1) {
         const user = index % 2 === 0;
         memoryService.storeMessage({
@@ -184,22 +238,36 @@ async function startGateway() {
         });
       }
     },
-    /** A session's maintenance events, as the observability push sends them. */
+    /** The maintenance events the observability push sent for a session. */
     async pushedEvents(sessionId: string) {
       await flushAuditTrail();
-      return getStructuredAuditAfterId(0, 5_000)
-        .filter((row) => row.session_id === sessionId)
-        .map((row) => mapAuditRowToEvent('node', 'main', row))
-        .filter((event) =>
-          ['session.compaction', 'memory.flush', 'session.reset'].includes(
-            String(event.event_type),
-          ),
-        )
-        .map(({ event_type, run_id, payload }) => ({
-          event_type,
-          run_id,
-          payload,
-        }));
+      const recorded = getStructuredAuditAfterId(0, 5_000).length;
+      startObservabilityIngest();
+      try {
+        await vi.waitFor(
+          () =>
+            expect(
+              ingest.batches.reduce((sum, batch) => sum + batch.events.length, 0),
+            ).toBe(recorded),
+          { timeout: 10_000 },
+        );
+      } finally {
+        stopObservabilityIngest();
+      }
+      return ingest.batches.flatMap((batch) =>
+        batch.events
+          .filter(
+            (event) =>
+              event.session_id === sessionId &&
+              MAINTENANCE_EVENTS.includes(event.event_type),
+          )
+          .map(({ event_type, run_id, payload }) => ({
+            agent_id: batch.agent_id,
+            event_type,
+            run_id,
+            payload,
+          })),
+      );
     },
     storedMessages: (sessionId: string) =>
       sql(
@@ -223,10 +291,12 @@ async function startGateway() {
     },
     async stop() {
       stopAllExecutions();
-      await new Promise<void>((resolve) => {
-        model.server.close(() => resolve());
-        model.server.closeAllConnections();
-      });
+      for (const { server } of [model, ingest]) {
+        await new Promise<void>((resolve) => {
+          server.close(() => resolve());
+          server.closeAllConnections();
+        });
+      }
       await cleanupGatewayRuntime();
     },
   };
@@ -283,10 +353,12 @@ test.each(flushModels)(
     const events = await gateway.pushedEvents(sessionId);
     expect(events).toEqual([
       {
+        agent_id: 'main',
         event_type: 'memory.flush',
         run_id: expect.stringMatching(/^compaction_/),
         payload: {
           type: 'memory.flush',
+          executingAgentId: 'main',
           ...flushed,
           trigger: 'compaction',
           batches: 1,
@@ -294,10 +366,12 @@ test.each(flushModels)(
         },
       },
       {
+        agent_id: 'main',
         event_type: 'session.compaction',
         run_id: events[0]?.run_id,
         payload: {
           type: 'session.compaction',
+          executingAgentId: 'main',
           outcome: 'completed',
           trigger: 'messages',
           tokensBefore: expect.any(Number),
@@ -338,6 +412,78 @@ test(
     expect(script.flushTurns).toBe(1);
     expect(session?.compaction_count).toBe(1);
     expect(gateway.storedMessages(instanceId ?? '')).toBeLessThan(24);
+  },
+  TURN_TIMEOUT_MS,
+);
+
+test(
+  'maintenance of another agent\'s session addressed by its key is exported under that agent, on the instance',
+  async () => {
+    // What a channel sends: the conversation's key, which names the peer.
+    const sessionKey = buildSessionKey(OTHER_AGENT, 'web', 'dm', 'user_b');
+    prepareFlushModel(false, '');
+    gateway.seedSession(sessionKey, 24, OTHER_AGENT);
+    const ended = gateway.memoryService.getSessionById(sessionKey)?.id ?? '';
+    expect(ended).toMatch(/^sess_/);
+    // The estimate the trigger compares with the history budget.
+    const historyTokens = () =>
+      gateway.memoryService
+        .getRecentMessages(ended)
+        .reduce(
+          (total, { role, content }) =>
+            total +
+            estimateMessageTokens([
+              { role: role as ChatMessage['role'], content },
+            ]),
+          0,
+        );
+    const tokensBefore = historyTokens();
+
+    await gateway.maybeCompactSession({
+      sessionId: sessionKey,
+      agentId: OTHER_AGENT,
+      chatbotId: '',
+      enableRag: false,
+      model: MODEL,
+      channelId: 'web',
+    });
+    const tokensAfter = historyTokens();
+    gateway.expire(ended);
+    const result = await gateway.handleGatewayMessage({
+      sessionId: sessionKey,
+      guildId: null,
+      channelId: 'web',
+      userId: 'user_b',
+      username: 'user_b',
+      content: USER_TURN,
+      agentId: OTHER_AGENT,
+      model: MODEL,
+      chatbotId: '',
+    });
+    expect(result.status).toBe('success');
+    const continued = gateway.memoryService.getSessionById(sessionKey)?.id;
+    expect(continued).not.toBe(ended);
+
+    // Nothing is recorded on the key: all four events are on the instance.
+    expect(await gateway.pushedEvents(sessionKey)).toEqual([]);
+    const events = await gateway.pushedEvents(ended);
+    expect(events.map((event) => [event.agent_id, event.event_type])).toEqual([
+      [OTHER_AGENT, 'memory.flush'],
+      [OTHER_AGENT, 'session.compaction'],
+      [OTHER_AGENT, 'memory.flush'],
+      [OTHER_AGENT, 'session.reset'],
+    ]);
+    expect(events[1]?.payload).toMatchObject({ tokensBefore, tokensAfter });
+    expect(tokensAfter).toBeLessThan(tokensBefore);
+    expect(events[3]?.payload).toEqual({
+      type: 'session.reset',
+      executingAgentId: OTHER_AGENT,
+      reason: 'idle',
+      previousSessionId: ended,
+      newSessionId: continued,
+      resetCount: 1,
+    });
+    expect(JSON.stringify(events)).not.toContain('user_b');
   },
   TURN_TIMEOUT_MS,
 );
@@ -384,10 +530,12 @@ test.each(flushModels)(
     // The session that ended carries both events; the reset names its successor.
     expect(await gateway.pushedEvents(sessionId)).toEqual([
       {
+        agent_id: 'main',
         event_type: 'memory.flush',
         run_id: expect.stringMatching(/^memory-flush_/),
         payload: {
           type: 'memory.flush',
+          executingAgentId: 'main',
           ...flushed,
           trigger: 'session_reset',
           batches: 1,
@@ -395,10 +543,12 @@ test.each(flushModels)(
         },
       },
       {
+        agent_id: 'main',
         event_type: 'session.reset',
         run_id: expect.stringMatching(/^session-reset_/),
         payload: {
           type: 'session.reset',
+          executingAgentId: 'main',
           reason: 'idle',
           previousSessionId: sessionId,
           newSessionId: result.sessionId,

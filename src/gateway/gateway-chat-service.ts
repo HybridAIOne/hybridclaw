@@ -126,7 +126,6 @@ import {
   buildSessionContext,
   chatTypeFromSessionKey,
 } from '../session/session-context.js';
-import { recordSessionReset } from '../session/session-maintenance-audit.js';
 import { startSessionTitle } from '../session/session-title.js';
 import { buildEligibleSkillCatalog } from '../skills/skill-catalog.js';
 import {
@@ -796,7 +795,6 @@ async function handleGatewayMessageInner(
   if (autoResetSession) {
     const previousSessionId = req.sessionId;
     req.sessionId = autoResetSession.id;
-    recordSessionReset(previousSessionId, autoResetSession, expiryEvaluation);
     await bindSession(autoResetSession.id);
     if (pluginManager) {
       await pluginManager.handleSessionReset({
@@ -1190,11 +1188,6 @@ async function handleGatewayMessageInner(
     if (reboundSession) {
       const previousSessionId = req.sessionId;
       req.sessionId = reboundSession.id;
-      recordSessionReset(
-        previousSessionId,
-        reboundSession,
-        reboundExpiryEvaluation,
-      );
       await bindSession(reboundSession.id);
       if (pluginManager) {
         await pluginManager.handleSessionReset({
