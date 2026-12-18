@@ -168,6 +168,7 @@ export function readChatCompletionUsageTokens(response: ChatCompletionResponse):
 export function recordPerformanceSample(
   stats: TokenUsageStats,
   sample: ModelCallPerformanceSample,
+  usage: ChatCompletionResponse['usage'],
 ): void {
   if (
     sample.durationMs <= 0 ||
@@ -177,6 +178,7 @@ export function recordPerformanceSample(
   }
   if (!stats.performanceSamples) stats.performanceSamples = [];
   stats.performanceSamples.push({
+    ...readProviderCacheUsage(usage),
     promptTokens: Math.max(0, Math.floor(sample.promptTokens)),
     completionTokens: Math.max(0, Math.floor(sample.completionTokens)),
     totalTokens: Math.max(0, Math.floor(sample.totalTokens)),

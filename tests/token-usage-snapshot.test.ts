@@ -4,7 +4,10 @@ import {
   primaryTokenUsage,
   validateTokenUsage,
 } from '@hybridclaw/shared/token-usage';
-import { accumulateApiUsage } from '../container/src/token-usage.js';
+import {
+  accumulateApiUsage,
+  recordPerformanceSample,
+} from '../container/src/token-usage.js';
 import { isContainerOutput } from '../src/infra/ipc-output-validation.js';
 
 const sample = {
@@ -14,6 +17,22 @@ const sample = {
   durationMs: 10,
 };
 const output = { status: 'error', result: null, toolsUsed: [] };
+
+test('retains per-call cache evidence through IPC and recovery', () => {
+  const stats = createTokenUsageStats();
+  recordPerformanceSample(stats, sample, {
+    prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 20 },
+  });
+  recordPerformanceSample(stats, sample, { cache_read_input_tokens: 18 });
+  recordPerformanceSample(stats, sample, undefined);
+  const normalized = validateTokenUsage(stats);
+  expect(normalized.performanceSamples).toEqual([
+    { ...sample, cacheReadTokens: 0, cacheWriteTokens: 20 },
+    { ...sample, cacheReadTokens: 18 },
+    sample,
+  ]);
+  expect(isContainerOutput({ ...output, tokenUsage: normalized })).toBe(true);
+});
 
 test('normalizes available totals and copies cache and performance evidence', () => {
   const stats = {
@@ -105,6 +124,14 @@ test.each([
       apiCompletionTokens: 1,
       apiTotalTokens: 0,
     },
+  ],
+  [
+    'negative read',
+    { performanceSamples: [{ ...sample, cacheReadTokens: -1 }] },
+  ],
+  [
+    'invalid write',
+    { performanceSamples: [{ ...sample, cacheWriteTokens: 1.5 }] },
   ],
   ['invalid samples', { performanceSamples: {} }],
   ['invalid sample', { performanceSamples: [null] }],

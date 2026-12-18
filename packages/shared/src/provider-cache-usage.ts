@@ -3,13 +3,8 @@
  * Unlike token pricing, this reader only normalizes reported aliases; it never
  * derives cache hits from prompt totals or adds aliases for the same counter.
  */
+import type { ProviderCacheUsage } from '@hybridclaw/contracts/token-usage';
 import { isRecord, parseNonNegativeInteger } from './primitive-values.ts';
-
-/** Normalized reported cache counters; missing fields remain unknown. */
-export interface ProviderCacheUsage {
-  cacheReadTokens?: number;
-  cacheWriteTokens?: number;
-}
 
 function firstCounter(values: unknown[]): number | undefined {
   for (const value of values) {

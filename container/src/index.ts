@@ -1740,25 +1740,20 @@ async function processRequestInner(
     }
 
     const estimatedCompletionTokensForCall = estimateResponseTokens(response);
-    const apiUsageTokens = readChatCompletionUsageTokens(response);
-    const promptTokensForSample =
-      apiUsageTokens?.promptTokens ?? estimatedPromptTokensForCall;
-    const completionTokensForSample =
-      apiUsageTokens?.completionTokens ?? estimatedCompletionTokensForCall;
-    recordPerformanceSample(tokenUsage, {
-      promptTokens: promptTokensForSample,
-      completionTokens: completionTokensForSample,
+    const sampleTokens = readChatCompletionUsageTokens(response) ?? {
+      promptTokens: estimatedPromptTokensForCall,
+      completionTokens: estimatedCompletionTokensForCall,
       totalTokens:
-        apiUsageTokens?.totalTokens ??
-        promptTokensForSample + completionTokensForSample,
-      durationMs: response.timing?.durationMs ?? 0,
-      ...(response.timing?.firstTextDeltaMs != null
-        ? { firstTextDeltaMs: response.timing.firstTextDeltaMs }
-        : {}),
-    });
+        estimatedPromptTokensForCall + estimatedCompletionTokensForCall,
+    };
+    recordPerformanceSample(
+      tokenUsage,
+      { ...sampleTokens, durationMs: 0, ...response.timing },
+      response.usage,
+    );
 
     turnToolHistory.checkpointUsage();
-    localCompletionTokens += completionTokensForSample;
+    localCompletionTokens += sampleTokens.completionTokens;
     if (
       localReasoningExhausted({
         isLocal: Boolean(isLocal),

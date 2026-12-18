@@ -1700,6 +1700,12 @@ HybridClaw records forensic audit events by default:
   for lifecycle state, visible messages, welcome mail, workspace file updates,
   completion, and abort paths
 
+In a `model.usage` audit event, each timed call in `performanceSamples` includes
+`cacheReadTokens` and `cacheWriteTokens` when the provider reports them.
+An absent counter means unknown. A zero is a measured value. Use the per-call
+samples to find where cache reuse drops during tool calls. The event totals
+already include these counts.
+
 Useful maintainer commands:
 
 - `hybridclaw audit recent 50`
