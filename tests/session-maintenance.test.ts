@@ -522,6 +522,32 @@ test('a batch the model skips is not a failure, so the next batch runs', async (
   expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
 });
 
+test('a batch skipped while another writer appends to the note is still a skip', async () => {
+  const { runPreCompactionMemoryFlush, params, workspace, runAgent } =
+    await prepareFlush();
+  ensurePluginManagerInitializedMock.mockResolvedValue(null);
+  const relativePath = `memory/${currentDateStampInTimezone()}.md`;
+  runAgent
+    .mockImplementationOnce(async () => {
+      // The user's next turn saves a note while the flush model is running.
+      await appendWithMemoryTool(workspace, relativePath, 'Likes tea.');
+      return {
+        status: 'success',
+        result: 'MEMORY_FLUSH_SKIPPED',
+        toolsUsed: [],
+      };
+    })
+    .mockResolvedValue({
+      status: 'success',
+      result: 'MEMORY_FLUSH_SKIPPED',
+      toolsUsed: [],
+    });
+  params.olderMessages.push(makeStoredMessage(2, 'user', 'x'.repeat(8000)));
+  await runPreCompactionMemoryFlush(params);
+  expect(runAgent).toHaveBeenCalledTimes(3);
+  expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
+});
+
 test('every batch is flushed before the flush is marked complete', async () => {
   const { runPreCompactionMemoryFlush, params, runAgent, append } =
     await prepareFlush();

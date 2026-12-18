@@ -84,19 +84,18 @@ export function verifiedMemoryFlush(
     (tool) => tool.name === 'memory',
   );
   if (output.result?.trim() === 'MEMORY_FLUSH_SKIPPED') {
-    return (
-      before === after &&
-      memoryTools.every((tool) => {
-        if (tool.isError || tool.blocked) return false;
-        try {
-          return ['read', 'list', 'search'].includes(
-            JSON.parse(tool.arguments).action ?? 'read',
-          );
-        } catch {
-          return false;
-        }
-      })
-    );
+    // The run's own calls show whether it wrote; the note on disk may have
+    // been changed by another writer in the meantime.
+    return memoryTools.every((tool) => {
+      if (tool.isError || tool.blocked) return false;
+      try {
+        return ['read', 'list', 'search'].includes(
+          JSON.parse(tool.arguments).action ?? 'read',
+        );
+      } catch {
+        return false;
+      }
+    });
   }
   const previous = before.trimEnd();
   if (after === before || !after.startsWith(previous)) return false;

@@ -236,7 +236,7 @@ test('oversized Unicode instructions keep complete code points in every batch', 
   }
 });
 
-test('a skip cannot conceal a failed read or a disk change', async () => {
+test('a skip cannot conceal a failed read', async () => {
   const failedRead = {
     ...(await append()).tool,
     arguments: JSON.stringify({ action: 'read' }),
@@ -250,14 +250,21 @@ test('a skip cannot conceal a failed read or a disk change', async () => {
       '',
     ),
   ).toBe(false);
+});
+
+test('a skip stays a skip when another writer changed the note meanwhile', async () => {
+  const read = {
+    ...(await append()).tool,
+    arguments: JSON.stringify({ action: 'read' }),
+  };
   expect(
     verifiedMemoryFlush(
-      output([], 'MEMORY_FLUSH_SKIPPED'),
+      output([read], 'MEMORY_FLUSH_SKIPPED'),
       note,
-      '',
-      'Unexpected write.',
+      'Existing.\n',
+      'Existing.\n\nWritten by another session.\n',
     ),
-  ).toBe(false);
+  ).toBe(true);
 });
 
 test('a substring of unrelated new text is not a verified append', async () => {
