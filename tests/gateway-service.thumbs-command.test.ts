@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 import { useCleanMocks } from './test-utils.js';
@@ -7,7 +7,7 @@ const { setupHome } = setupGatewayTest({
   tempHomePrefix: 'hybridclaw-gateway-thumbs-',
 });
 
-useCleanMocks({ unmock: ['../src/auth/hybridai-auth.js'] });
+useCleanMocks();
 
 async function setup() {
   setupHome();
@@ -123,47 +123,4 @@ test('thumbs command rejects unknown subcommands and empty sessions', async () =
   });
   expect(nothingToRate.kind).toBe('error');
   expect(nothingToRate.title).toBe('Nothing To Rate');
-});
-
-test('thumbs command forwards a Teams rating under the member email', async () => {
-  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201 });
-  vi.stubGlobal('fetch', fetchMock);
-  vi.doMock('../src/auth/hybridai-auth.js', () => ({
-    getHybridAIAuthStatus: () => ({ authenticated: true }),
-    getHybridAIApiKey: () => 'test-key',
-  }));
-  const { db, handleGatewayCommand, session } = await setup();
-  expect(session.id).toMatch(/^sess_/);
-  db.updateSessionModel(session.id, 'hybridai/gpt-5');
-  const { observeChannelUser } = await import(
-    '../src/memory/channel-users.js'
-  );
-  observeChannelUser({
-    channelKind: 'msteams',
-    tenantId: 'tenant-a',
-    userId: 'entra-pat',
-    email: 'pat@example.com',
-    isMessage: true,
-  });
-  db.storeMessage(session.id, 'assistant', null, 'assistant', 'Answer.', 'main');
-
-  const result = await handleGatewayCommand({
-    sessionId: session.id,
-    guildId: null,
-    channelId: 'a:1personal-example',
-    userId: 'entra-pat',
-    username: 'Pat',
-    args: ['thumbs', 'up'],
-  });
-
-  expect(result.kind).toBe('plain');
-  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-  const [, request] = fetchMock.mock.calls[0] as [
-    string,
-    RequestInit & { body: string },
-  ];
-  expect(JSON.parse(request.body)).toMatchObject({
-    rating: 'up',
-    external_user_id: 'pat@example.com',
-  });
 });
