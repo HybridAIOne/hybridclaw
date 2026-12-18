@@ -323,6 +323,8 @@ export async function runPreCompactionMemoryFlush(params: {
       }
       if (appendRejectedForSize(output, relativePath)) {
         skipFullNote('append_rejected', after.length);
+        // An earlier append of the same batch may have reached the note.
+        appended ||= after !== before;
         noteFull = true;
         break;
       }
@@ -569,13 +571,20 @@ async function flushAndCompact(
     audit({ outcome: 'failed', reason: 'compaction_error' });
     throw err;
   }
-  audit({
-    outcome: 'completed',
-    result,
-    historyTokensAfter: estimateHistoryTokens(
+  // The compaction is done; a history that cannot be read back only costs
+  // the event its `tokensAfter`.
+  let historyTokensAfter: number | undefined;
+  try {
+    historyTokensAfter = estimateHistoryTokens(
       memoryService.getRecentMessages(params.sessionId),
-    ),
-  });
+    );
+  } catch (err) {
+    logger.warn(
+      { sessionId: params.sessionId, err },
+      'Could not read the history back after compaction',
+    );
+  }
+  audit({ outcome: 'completed', result, historyTokensAfter });
 
   logger.info(
     {

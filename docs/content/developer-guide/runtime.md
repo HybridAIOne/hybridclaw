@@ -1704,20 +1704,25 @@ HybridClaw records forensic audit events by default:
 
   | Event | Payload |
   | --- | --- |
-  | `session.compaction` | `executingAgentId`, `outcome` (`completed`, `skipped`, `failed`), `reason` when not completed (`nothing_to_compact`, `plugin_memory`, `compaction_error`), `trigger` (`tokens`, `messages`, `manual` for `/compact`), `tokensBefore`, `historyBudgetTokens`, and when completed `tokensAfter`, `messagesCompacted`, `messagesPreserved`, `stages` |
+  | `session.compaction` | `executingAgentId`, `outcome` (`completed`, `skipped`, `failed`), `reason` when not completed (`nothing_to_compact`, `plugin_memory`, `compaction_error`), `trigger` (`tokens`, `messages`, `manual` for `/compact`), `tokensBefore`, `historyBudgetTokens`, and when completed `tokensAfter` (when the history could be read back), `messagesCompacted`, `messagesPreserved`, `stages` |
   | `memory.flush` | `executingAgentId`, `outcome` (`verified`, `skipped`, `failed`), `reason` when not verified (`model_skipped`, `note_full`, `scope_deleted`; `no_tool_call`, `unverified_append`, `tool_error`, `run_error`, `crashed`), `trigger` (`compaction`, `session_reset`), `batches`, `batchesVerified` |
-  | `session.reset` | `executingAgentId`, `reason` (`daily`, `idle`, `both`), `previousSessionId`, `newSessionId`, `resetCount` |
+  | `session.reset` | `executingAgentId`, `reason` (`daily`, `idle`, `both`), `newSessionId`, `resetCount` |
 
   `session.compaction` is written once per run that was due or requested, not
   for the per-turn budget check, and `memory.flush` only when the flush is
   enabled and there were messages to flush. A caller that joins a running
-  compaction adds no events.
-  All three are recorded on a session instance id, never on a session key:
-  the compaction and the flush on the session being maintained,
-  `session.reset` on the instance that ended, which `previousSessionId`
-  repeats and `newSessionId` follows.
+  compaction adds no events. `session.reset` is written for a reset by
+  expiry (`daily`, `idle`), not for `/new`, `/clear`, `/reset` or the
+  rotation after a workspace reset.
+  All three are recorded on the stored id of a session instance, also when
+  the caller addressed the session by its key: the compaction and the flush
+  on the session being maintained, `session.reset` on the instance that
+  ended. Its payload names only the instance that follows, in `newSessionId`,
+  which is always a generated `sess_…` id. An instance created before session
+  keys and instance ids were split has its key as its id, so its events are
+  recorded on that key.
   A compaction and its flush share one run id (`compaction_…`); a flush before
-  an automatic reset and the reset itself each have their own
+  a reset by expiry and the reset itself each have their own
   (`memory-flush_…`, `session-reset_…`). None of these runs has a
   `session.start`, so each event names its agent in `executingAgentId`: the
   agent the compaction or flush ran as, and for a reset the agent of the
@@ -1727,11 +1732,19 @@ HybridClaw records forensic audit events by default:
   `verified` if any batch appended to the note, also when the note then
   filled up, and `skipped` if none did: `scope_deleted` when the session's
   scope is gone and no batch ran, `note_full` when the note ended it, else
-  `model_skipped`. `batchesVerified` counts the batches that ended in a
-  verified append or an explicit skip, of the `batches` it was split into.
+  `model_skipped`. Of the failure reasons, `no_tool_call` is a reply without
+  a `memory` call that writes (reading the note first does not count),
+  `tool_error` a `memory` call that failed or was blocked, and
+  `unverified_append` a write that is not an append the note holds.
+  `batchesVerified` counts the batches that ended in a verified append or an
+  explicit skip, of the `batches` it was split into. A batch whose append was
+  rejected for the note's size is not counted, also when an earlier append of
+  that batch reached the note, so a `verified` flush can have
+  `batchesVerified: 0`.
   `tokensBefore` is the stored-history estimate that is compared with
   `historyBudgetTokens` to decide the trigger, in every outcome, and
-  `tokensAfter` is the same estimate of the history left after compaction.
+  `tokensAfter` is the same estimate of the history left after compaction;
+  it is left out when that history could not be read back.
   The summary is prompt overhead rather than history and is in neither.
 
 Useful maintainer commands:

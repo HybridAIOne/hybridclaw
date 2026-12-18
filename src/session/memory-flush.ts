@@ -7,7 +7,9 @@
 import { memoryAppendReceipt } from '@hybridclaw/shared/daily-memory';
 import { readString } from '@hybridclaw/shared/primitive-values';
 import type { ContainerOutput } from '../types/container.js';
+import type { ToolExecution } from '../types/execution.js';
 import type { StoredMessage } from '../types/session.js';
+import type { MemoryFlushFailure } from './session-maintenance-audit.js';
 
 export function memoryFlushExcerpts(
   messages: StoredMessage[],
@@ -73,6 +75,19 @@ export function memoryFlushExcerpts(
   return excerpts;
 }
 
+const MEMORY_READ_ACTIONS = ['read', 'list', 'search'];
+
+// A `memory` call that cannot change a note. Arguments that do not parse might.
+function memoryCallOnlyReads(tool: ToolExecution): boolean {
+  try {
+    return MEMORY_READ_ACTIONS.includes(
+      JSON.parse(tool.arguments).action?.trim().toLowerCase() ?? 'read',
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function verifiedMemoryFlush(
   output: ContainerOutput,
   relativePath: string,
@@ -86,16 +101,9 @@ export function verifiedMemoryFlush(
   if (output.result?.trim() === 'MEMORY_FLUSH_SKIPPED') {
     return (
       before === after &&
-      memoryTools.every((tool) => {
-        if (tool.isError || tool.blocked) return false;
-        try {
-          return ['read', 'list', 'search'].includes(
-            JSON.parse(tool.arguments).action ?? 'read',
-          );
-        } catch {
-          return false;
-        }
-      })
+      memoryTools.every(
+        (tool) => !tool.isError && !tool.blocked && memoryCallOnlyReads(tool),
+      )
     );
   }
   const previous = before.trimEnd();
@@ -107,7 +115,7 @@ export function verifiedMemoryFlush(
     try {
       const args = JSON.parse(tool.arguments);
       const action = args.action?.trim().toLowerCase() ?? 'read';
-      if (['read', 'list', 'search'].includes(action)) continue;
+      if (MEMORY_READ_ACTIONS.includes(action)) continue;
       const content = readString(args.content);
       if (
         action !== 'append' ||
@@ -129,16 +137,18 @@ export function verifiedMemoryFlush(
   return appended;
 }
 
-// Why a run the verifier rejected saved nothing, for the audit trail.
+// Why a run the verifier rejected saved nothing, for the audit trail. Reading
+// the note is not an attempt to save: only a call that writes is an append.
 export function memoryFlushFailure(
   output: ContainerOutput,
-): 'run_error' | 'no_tool_call' | 'tool_error' | 'unverified_append' {
+): Exclude<MemoryFlushFailure, 'crashed'> {
   if (output.status !== 'success') return 'run_error';
   const memoryTools = (output.toolExecutions ?? []).filter(
     (tool) => tool.name === 'memory',
   );
-  if (!memoryTools.length) return 'no_tool_call';
-  return memoryTools.some((tool) => tool.isError || tool.blocked)
-    ? 'tool_error'
+  if (memoryTools.some((tool) => tool.isError || tool.blocked))
+    return 'tool_error';
+  return memoryTools.every(memoryCallOnlyReads)
+    ? 'no_tool_call'
     : 'unverified_append';
 }

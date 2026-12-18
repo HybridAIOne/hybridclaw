@@ -2,7 +2,9 @@
  * Audit events for session maintenance: `session.compaction`, `memory.flush`
  * and `session.reset`. This is the one definition of their payloads, which
  * carry counts, ids and machine-readable reasons, never message or memory text.
- * Each is recorded on a session instance id, never on a session key.
+ * Each is recorded on the stored id of a session instance, not on the key a
+ * caller addressed it by; only an instance from before keys and instance ids
+ * were split has its key as its id.
  *
  * NOT the events of a turn (`session.start`, `context.optimization`, ...): the
  * chat service records those under the turn's run. Maintenance has no turn, so
@@ -20,7 +22,8 @@ export type CompactionOutcome =
   | {
       outcome: 'completed';
       result: CompactionResult;
-      historyTokensAfter: number;
+      /** Absent when the history could not be read back after compaction. */
+      historyTokensAfter?: number;
     }
   | { outcome: 'skipped'; reason: 'nothing_to_compact' | 'plugin_memory' }
   | { outcome: 'failed'; reason: 'compaction_error' };
@@ -51,7 +54,9 @@ export function recordSessionCompaction(
       historyBudgetTokens: attempt.historyBudgetTokens,
       ...(outcome.outcome === 'completed'
         ? {
-            tokensAfter: outcome.historyTokensAfter,
+            ...(outcome.historyTokensAfter === undefined
+              ? {}
+              : { tokensAfter: outcome.historyTokensAfter }),
             messagesCompacted: outcome.result.messagesCompacted,
             messagesPreserved: outcome.result.messagesPreserved,
             stages: outcome.result.stages.length,
@@ -104,7 +109,8 @@ export function recordMemoryFlush(
 }
 
 // Recorded on the instance that ended, so its stream closes with the reset and
-// names the instance that continues the chat.
+// names the instance that continues the chat. The envelope's session id is the
+// one that ended; the payload does not repeat it.
 export function recordSessionReset(
   previous: Pick<Session, 'id' | 'agent_id'>,
   session: Pick<Session, 'id' | 'reset_count'>,
@@ -117,7 +123,6 @@ export function recordSessionReset(
       type: 'session.reset',
       executingAgentId: previous.agent_id,
       ...(reason ? { reason } : {}),
-      previousSessionId: previous.id,
       newSessionId: session.id,
       resetCount: session.reset_count,
     },

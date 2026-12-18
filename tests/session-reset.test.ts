@@ -764,7 +764,6 @@ test(
         type: 'session.reset',
         executingAgentId: 'main',
         reason: 'idle',
-        previousSessionId: sessionId,
         newSessionId: result.sessionId,
         resetCount: 1,
       },

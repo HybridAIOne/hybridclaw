@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { DAILY_MEMORY_MAX_CHARS } from '@hybridclaw/shared/daily-memory';
 import { currentDateStampInTimezone } from '@hybridclaw/shared/workspace-time';
 import type { ContainerOutput } from '../src/types/container.js';
+import type { ToolExecution } from '../src/types/execution.js';
 import type { CompactionResult } from '../src/types/memory.js';
 import type { StoredMessage } from '../src/types/session.js';
 import { appendWithMemoryTool } from './helpers/memory-tool-append.js';
@@ -338,7 +339,12 @@ test('maybeCompactSession stays idle while stored history fits the budget', asyn
   expect(recordAuditEventMock).not.toHaveBeenCalled();
 });
 
-test('maybeCompactSession compacts once stored history exceeds the history budget', async () => {
+// 25 stored messages also reach the message threshold of 20; the trigger
+// recorded is still the token budget.
+test.each([
+  ['alone', 6],
+  ['and the message threshold with it', 25],
+])('maybeCompactSession compacts once stored history exceeds the history budget %s', async (_label, messageCount) => {
   const allMessages = [
     makeStoredMessage(1, 'user', 'a'.repeat(900)),
     makeStoredMessage(2, 'assistant', 'b'.repeat(900)),
@@ -350,7 +356,7 @@ test('maybeCompactSession compacts once stored history exceeds the history budge
   memoryServiceMock.getSessionById.mockReturnValue({
     id: 'session-1',
     session_summary: null,
-    message_count: 6,
+    message_count: messageCount,
   });
   // The plan reads the whole history; the four kept turns are left afterwards.
   memoryServiceMock.getRecentMessages
@@ -402,6 +408,59 @@ test('maybeCompactSession compacts once stored history exceeds the history budge
         },
       },
     ],
+  ]);
+});
+
+test('a compaction whose history cannot be read back afterwards is still recorded and announced', async () => {
+  const allMessages = [
+    makeStoredMessage(1, 'user', 'first'),
+    makeStoredMessage(2, 'assistant', 'second'),
+    makeStoredMessage(3, 'user', 'third'),
+  ];
+  memoryServiceMock.getSessionById.mockReturnValue({
+    id: 'session-1',
+    session_summary: null,
+    message_count: 3,
+  });
+  // The plan reads the history; the read after the compaction fails.
+  memoryServiceMock.getRecentMessages
+    .mockReturnValueOnce(allMessages)
+    .mockImplementation(() => {
+      throw new Error('Database is locked.');
+    });
+  memoryServiceMock.getCompactionCandidateMessages.mockReturnValue({
+    olderMessages: allMessages.slice(0, 1),
+    cutoffId: 2,
+  });
+  memoryServiceMock.compactSession.mockResolvedValue(makeResult());
+  const notifyAfterCompaction = vi.fn(async () => {});
+  ensurePluginManagerInitializedMock.mockResolvedValue({
+    notifyBeforeCompaction: vi.fn(async () => {}),
+    getMemoryLayerBehavior: vi.fn(async () => ({
+      replacesBuiltInMemory: false,
+    })),
+    notifyAfterCompaction,
+  });
+
+  const { compactSessionNow } = await import(
+    '../src/session/session-maintenance.js'
+  );
+
+  await expect(compactSessionNow(target)).resolves.toEqual(makeResult());
+  expect(notifyAfterCompaction).toHaveBeenCalledOnce();
+  // Completed, without the estimate that could not be taken.
+  expect(audited('session.compaction').map(({ event }) => event)).toEqual([
+    {
+      type: 'session.compaction',
+      executingAgentId: 'main',
+      outcome: 'completed',
+      trigger: 'manual',
+      tokensBefore: 16,
+      historyBudgetTokens: 2_000,
+      messagesCompacted: 2,
+      messagesPreserved: 1,
+      stages: 0,
+    },
   ]);
 });
 
@@ -731,6 +790,26 @@ test.each<[string, string, () => Promise<ContainerOutput>]>([
     }),
   ],
   [
+    'reads the note, then answers in prose',
+    'no_tool_call',
+    async () => ({
+      status: 'success',
+      result: 'Technical history is already in the note.',
+      toolsUsed: ['memory'],
+      toolExecutions: [
+        {
+          name: 'memory',
+          arguments: JSON.stringify({
+            action: 'read',
+            file_path: `memory/${currentDateStampInTimezone()}.md`,
+          }),
+          result: '(empty)',
+          durationMs: 1,
+        },
+      ],
+    }),
+  ],
+  [
     'calls the memory tool with arguments it rejects',
     'tool_error',
     async () => ({
@@ -978,7 +1057,13 @@ test('an append rejected for the note size does not block compaction', async () 
   });
 });
 
-type ScriptedBatch = 'append' | 'fill' | 'skip' | 'oversized' | 'prose';
+type ScriptedBatch =
+  | 'append'
+  | 'fill'
+  | 'skip'
+  | 'oversized'
+  | 'append+oversized'
+  | 'prose';
 
 test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
   ['appends, then finds the note full', ['fill'], { outcome: 'verified' }, 1],
@@ -987,6 +1072,12 @@ test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
     ['append', 'oversized'],
     { outcome: 'verified' },
     1,
+  ],
+  [
+    'appends and has a second append of the same batch rejected for size',
+    ['append+oversized'],
+    { outcome: 'verified' },
+    0,
   ],
   [
     'appends, then skips the rest',
@@ -1021,7 +1112,12 @@ test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
   fs.writeFileSync(path.join(workspace, relativePath), 'x'.repeat(20_000));
   // 20,000 chars leave room for a fact; 3,600 more leave less than the
   // 500 a flush needs, and 5,000 more do not fit at all.
-  const appends = { append: 'A fact.', fill: 'y'.repeat(3_600) };
+  const contents = {
+    append: ['A fact.'],
+    fill: ['y'.repeat(3_600)],
+    oversized: ['y'.repeat(5_000)],
+    'append+oversized': ['A fact.', 'y'.repeat(5_000)],
+  };
   runAgent.mockImplementation(async () => {
     const batch = script[runAgent.mock.calls.length - 1];
     if (batch === 'prose') return unsavedBatch;
@@ -1032,17 +1128,17 @@ test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
         toolsUsed: [],
       };
     }
+    const toolExecutions: ToolExecution[] = [];
+    for (const content of contents[batch]) {
+      toolExecutions.push(
+        await appendWithMemoryTool(workspace, relativePath, content),
+      );
+    }
     return {
       status: 'success',
       result: 'Saved.',
       toolsUsed: ['memory'],
-      toolExecutions: [
-        await appendWithMemoryTool(
-          workspace,
-          relativePath,
-          batch === 'oversized' ? 'y'.repeat(5_000) : appends[batch],
-        ),
-      ],
+      toolExecutions,
     };
   });
   params.olderMessages.push(makeStoredMessage(2, 'user', 'x'.repeat(8000)));
