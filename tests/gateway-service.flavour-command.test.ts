@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { expect, test, vi } from 'vitest';
 
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
@@ -115,29 +118,58 @@ test('a flavour HybridAI does not offer yet is refused and the agent stays', asy
   expect((await send('/flavour set gemini')).kind).toBe('error');
 });
 
-test.each([
+const CHAT_MODEL_COMMANDS = [
   '/flavour set anthropic',
   '/agent model hybridai/anthropic/claude-opus-5-5',
-])('a model chosen in chat outlives the agent\'s config entry (%s)', async (command) => {
-  const { send, effectiveModel } = await load();
+];
+
+// An activated agent has an entry in config.json that names its model.
+async function loadAgentWithConfigEntry() {
+  const loaded = await load();
   offered.models = [
     'hybridai/gpt-6.1-sol',
     'hybridai/anthropic/claude-opus-5-5',
   ];
-  const { getRuntimeConfig, updateRuntimeConfig } = await import(
-    '../src/config/runtime-config.ts'
-  );
+  const { getRuntimeConfig, runtimeConfigPath, updateRuntimeConfig } =
+    await import('../src/config/runtime-config.ts');
   const { initAgentRegistry } = await import('../src/agents/agent-registry.ts');
-  // An activated agent has an entry in config.json that names its model.
+  // A gateway restart or a CLI run syncs the registry from config.json.
+  const syncRegistry = () => initAgentRegistry(getRuntimeConfig().agents);
   updateRuntimeConfig((draft) => {
     draft.agents.list = [{ id: 'main', model: 'hybridai/gpt-6.1-sol' }];
   });
-  initAgentRegistry(getRuntimeConfig().agents);
-  expect(effectiveModel()).toBe('hybridai/gpt-6.1-sol');
+  syncRegistry();
+  expect(loaded.effectiveModel()).toBe('hybridai/gpt-6.1-sol');
+  return { ...loaded, syncRegistry, configPath: runtimeConfigPath() };
+}
+
+test.each(
+  CHAT_MODEL_COMMANDS,
+)('a model chosen in chat outlives the agent\'s config entry (%s)', async (command) => {
+  const { send, effectiveModel, syncRegistry, configPath } =
+    await loadAgentWithConfigEntry();
 
   expect((await send(command)).kind).not.toBe('error');
-  // A gateway restart or a CLI run syncs the registry from config.json again.
-  initAgentRegistry(getRuntimeConfig().agents);
+  syncRegistry();
 
   expect(effectiveModel()).toBe('hybridai/anthropic/claude-opus-5-5');
+  expect(JSON.parse(fs.readFileSync(configPath, 'utf-8')).agents.list).toEqual([
+    { id: 'main', model: 'hybridai/anthropic/claude-opus-5-5' },
+  ]);
+});
+
+test.skipIf(process.getuid?.() === 0).each(
+  CHAT_MODEL_COMMANDS,
+)('a model that cannot be written to config.json is not kept (%s)', async (command) => {
+  const { send, effectiveModel, configPath } = await loadAgentWithConfigEntry();
+
+  const configDir = path.dirname(configPath);
+  fs.chmodSync(configDir, 0o555);
+  try {
+    await expect(send(command)).rejects.toThrow();
+  } finally {
+    fs.chmodSync(configDir, 0o755);
+  }
+
+  expect(effectiveModel()).toBe('hybridai/gpt-6.1-sol');
 });

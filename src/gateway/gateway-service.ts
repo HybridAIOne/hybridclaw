@@ -84,7 +84,6 @@ import {
   restoreRegisteredAgentTeamStructureRevision,
   upsertRegisteredAgent,
 } from '../agents/agent-registry.js';
-import { syncConfiguredAgentInRuntimeConfig } from '../agents/agent-runtime-config.js';
 import { type AgentConfig, DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import { listPersonalAgentIds } from '../agents/personal-agent.js';
 import { buildAgentTeamStructureSnapshot } from '../agents/team-structure.js';
@@ -486,6 +485,7 @@ import {
   deleteAdminAgentRecord,
   type GatewayAdminAgentCreateParams,
   type GatewayAdminAgentUpdateParams,
+  setAgentModelRecord,
   updateAdminAgentRecord,
 } from './admin-agents.js';
 import {
@@ -9249,15 +9249,10 @@ export async function handleGatewayCommand(
             );
           }
 
-          const updated = upsertRegisteredAgent({
-            ...storedAgent,
-            model: normalizedModelName,
-          });
-          // A config entry outvotes the stored agent on the next registry sync.
-          syncConfiguredAgentInRuntimeConfig(
-            updated.id,
-            { model: normalizedModelName },
-            { route: 'gateway.command.agent.model', source: 'gateway' },
+          const updated = setAgentModelRecord(
+            currentAgentId,
+            normalizedModelName,
+            'gateway.command.agent.model',
           );
           const effectiveModel = resolveAgentForRequest({ session }).model;
           const hasSessionOverride = sessionOverride !== '(none)';
