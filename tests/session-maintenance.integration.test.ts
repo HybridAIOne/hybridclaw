@@ -5,7 +5,9 @@
  * note. The scripted model answers a flush turn either with a `memory` append
  * or with prose, as a model that mistakes the excerpt for a question does.
  * Audit events are read from the batches the observability push sends to a
- * local ingest endpoint, so each comes with the agent it is exported under.
+ * local stand-in for the platform, so each comes with the agent it is exported
+ * under. The API key the push needs also enables the gateway's other platform
+ * calls, which is why that stand-in is the platform's base URL too.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -64,8 +66,12 @@ type PushedBatch = {
   }>;
 };
 
-/** Stands in for the platform's ingest API and keeps every batch it is sent. */
-async function startIngestServer() {
+/**
+ * Stands in for the platform, so that no request of the gateway or its
+ * workers leaves the machine. It keeps the event batches it is sent and
+ * answers everything else with an empty object.
+ */
+async function startPlatformServer() {
   const batches: PushedBatch[] = [];
   const server = http.createServer(async (req, res) => {
     let text = '';
@@ -73,6 +79,10 @@ async function startIngestServer() {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     if (req.url?.endsWith('/ingest-token:ensure')) {
       res.end(JSON.stringify({ success: true, token: 'ingest-token' }));
+      return;
+    }
+    if (!req.url?.endsWith('/events:batch')) {
+      res.end('{}');
       return;
     }
     const batch = JSON.parse(text) as PushedBatch;
@@ -130,7 +140,8 @@ async function startGateway() {
     },
     { model: 'scripted' },
   );
-  const ingest = await startIngestServer();
+  const platform = await startPlatformServer();
+  const platformUrl = `http://127.0.0.1:${platform.port}`;
 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-session-maint-'));
   tempDirs.push(root);
@@ -147,10 +158,9 @@ async function startGateway() {
       },
       agents: { defaults: { model: MODEL } },
       container: { sandboxMode: 'host' },
-      observability: {
-        enabled: true,
-        baseUrl: `http://127.0.0.1:${ingest.port}`,
-      },
+      // The API key below turns on every platform call, not only the push.
+      hybridai: { baseUrl: platformUrl },
+      observability: { enabled: true, baseUrl: platformUrl },
       sessionCompaction: {
         enabled: true,
         threshold: 20,
@@ -247,14 +257,14 @@ async function startGateway() {
         await vi.waitFor(
           () =>
             expect(
-              ingest.batches.reduce((sum, batch) => sum + batch.events.length, 0),
+              platform.batches.reduce((sum, batch) => sum + batch.events.length, 0),
             ).toBe(recorded),
           { timeout: 10_000 },
         );
       } finally {
         stopObservabilityIngest();
       }
-      return ingest.batches.flatMap((batch) =>
+      return platform.batches.flatMap((batch) =>
         batch.events
           .filter(
             (event) =>
@@ -291,7 +301,7 @@ async function startGateway() {
     },
     async stop() {
       stopAllExecutions();
-      for (const { server } of [model, ingest]) {
+      for (const { server } of [model, platform]) {
         await new Promise<void>((resolve) => {
           server.close(() => resolve());
           server.closeAllConnections();
