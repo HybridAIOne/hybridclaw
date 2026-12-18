@@ -501,9 +501,29 @@ function runCompaction(
   const sessionId = plan.session.id;
   const running = compactionsInFlight.get(sessionId);
   if (running) return running;
-  const run = flushAndCompact({ ...target, sessionId }, plan, trigger).finally(
-    () => compactionsInFlight.delete(sessionId),
-  );
+  const runId = makeAuditRunId('compaction');
+  let recorded = false;
+  const audit = (outcome: CompactionOutcome) => {
+    recorded = true;
+    recordSessionCompaction(
+      {
+        sessionId,
+        runId,
+        agentId: target.agentId,
+        trigger,
+        historyTokens: plan.msgTokens,
+        historyBudgetTokens: plan.historyBudget,
+      },
+      outcome,
+    );
+  };
+  const run = flushAndCompact({ ...target, sessionId }, plan, runId, audit)
+    .catch((err) => {
+      // One event per run: a throw before any outcome is a failed compaction.
+      if (!recorded) audit({ outcome: 'failed', reason: 'compaction_error' });
+      throw err;
+    })
+    .finally(() => compactionsInFlight.delete(sessionId));
   compactionsInFlight.set(sessionId, run);
   return run;
 }
@@ -511,22 +531,10 @@ function runCompaction(
 async function flushAndCompact(
   params: SessionCompactionTarget,
   plan: CompactionPlan,
-  trigger: CompactionTrigger,
+  runId: string,
+  audit: (outcome: CompactionOutcome) => void,
 ): Promise<CompactionResult | null> {
   const { session, keepRecent } = plan;
-  const runId = makeAuditRunId('compaction');
-  const audit = (outcome: CompactionOutcome) =>
-    recordSessionCompaction(
-      {
-        sessionId: params.sessionId,
-        runId,
-        agentId: params.agentId,
-        trigger,
-        historyTokens: plan.msgTokens,
-        historyBudgetTokens: plan.historyBudget,
-      },
-      outcome,
-    );
   const candidate = memoryService.getCompactionCandidateMessages(
     params.sessionId,
     keepRecent,
@@ -586,7 +594,6 @@ async function flushAndCompact(
       audit({ outcome: 'skipped', reason: 'nothing_to_compact' });
       return null;
     }
-    audit({ outcome: 'failed', reason: 'compaction_error' });
     throw err;
   }
   // The compaction is done; a history that cannot be read back only costs

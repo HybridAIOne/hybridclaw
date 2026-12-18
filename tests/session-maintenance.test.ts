@@ -534,6 +534,79 @@ test('compactSessionNow runs the engine regardless of the trigger and reports no
   ]);
 });
 
+test.each([
+  [
+    'reading the candidates',
+    () => {
+      memoryServiceMock.getCompactionCandidateMessages.mockImplementation(
+        () => {
+          throw new Error('Database is locked.');
+        },
+      );
+    },
+    { outcome: 'failed', reason: 'compaction_error' },
+    {},
+  ],
+  [
+    'the hook after a finished compaction',
+    () => {
+      ensurePluginManagerInitializedMock.mockResolvedValue({
+        notifyBeforeCompaction: vi.fn(async () => {}),
+        getMemoryLayerBehavior: vi.fn(async () => ({
+          replacesBuiltInMemory: false,
+        })),
+        notifyAfterCompaction: vi.fn(async () => {
+          throw new Error('Database is locked.');
+        }),
+      });
+    },
+    { outcome: 'completed' },
+    { tokensAfter: 16, messagesCompacted: 2, messagesPreserved: 1, stages: 0 },
+  ],
+])('a compaction that throws in %s rejects and is recorded once', async (_label, breakRun, outcome, counts) => {
+  const allMessages = [
+    makeStoredMessage(1, 'user', 'first'),
+    makeStoredMessage(2, 'assistant', 'second'),
+    makeStoredMessage(3, 'user', 'third'),
+  ];
+  memoryServiceMock.getSessionById.mockReturnValue({
+    id: 'session-1',
+    session_summary: null,
+    message_count: 25,
+  });
+  memoryServiceMock.getRecentMessages.mockReturnValue(allMessages);
+  memoryServiceMock.getCompactionCandidateMessages.mockReturnValue({
+    olderMessages: allMessages.slice(0, 1),
+    cutoffId: 2,
+  });
+  memoryServiceMock.compactSession.mockResolvedValue(makeResult());
+  ensurePluginManagerInitializedMock.mockResolvedValue(null);
+  breakRun();
+
+  const { maybeCompactSession } = await import(
+    '../src/session/session-maintenance.js'
+  );
+
+  await expect(maybeCompactSession(target)).rejects.toThrow(
+    'Database is locked.',
+  );
+  expect(recordAuditEventMock.mock.calls.map(([input]) => input)).toEqual([
+    {
+      sessionId: 'session-1',
+      runId: expect.stringMatching(/^compaction_/),
+      event: {
+        type: 'session.compaction',
+        executingAgentId: 'main',
+        ...outcome,
+        trigger: 'messages',
+        tokensBefore: 16,
+        historyBudgetTokens: 2_000,
+        ...counts,
+      },
+    },
+  ]);
+});
+
 test('resolveRetainedMessageCount always keeps the newest turn whole', async () => {
   const { resolveRetainedMessageCount } = await import(
     '../src/session/session-maintenance.js'
