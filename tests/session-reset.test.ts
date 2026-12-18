@@ -694,10 +694,10 @@ test('resetSessionIfExpired recomputes expiry when a cached evaluation is stale'
   );
 });
 
-test.each([true, false])(
-  'automatic reset requires a verified memory flush (%s)',
-  async (flushed) => {
-    runPreCompactionMemoryFlushMock.mockResolvedValue(flushed);
+test(
+  'automatic reset runs the memory flush, then resets whatever it saved',
+  async () => {
+    runPreCompactionMemoryFlushMock.mockResolvedValue(undefined);
     const { dbModule, memoryService, runtimeConfigModule, dbPath } =
       await initSessionTestContext();
     const sessionId = 'gateway-auto-reset';
@@ -747,7 +747,7 @@ test.each([true, false])(
     );
 
     const session = dbModule.getSessionById(result.sessionId || sessionId);
-    expect(session?.reset_count).toBe(flushed ? 1 : 0);
-    expect(session?.message_count).toBe(flushed ? 0 : 1);
+    expect(session?.reset_count).toBe(1);
+    expect(session?.message_count).toBe(0);
   },
 );

@@ -1,5 +1,7 @@
 /**
- * Session maintenance keeps history until its memory flush is verified or skipped.
+ * Session maintenance compacts history over its budget after a best-effort
+ * memory flush. A flush that fails is logged and never holds back compaction
+ * or a session reset: the archive and the summary keep what the note missed.
  * It handles compaction, not ordinary chat execution; a provider's successful
  * reply is not evidence that durable memory was stored.
  */
@@ -158,22 +160,22 @@ export async function runPreCompactionMemoryFlush(params: {
   channelId: string;
   sessionSummary: string | null;
   olderMessages: StoredMessage[];
-}): Promise<boolean> {
-  if (!PRE_COMPACTION_MEMORY_FLUSH_ENABLED) return true;
+}): Promise<void> {
+  if (!PRE_COMPACTION_MEMORY_FLUSH_ENABLED) return;
 
   const excerpts = memoryFlushExcerpts(
     params.olderMessages,
     PRE_COMPACTION_MEMORY_FLUSH_MAX_MESSAGES,
     PRE_COMPACTION_MEMORY_FLUSH_MAX_CHARS,
   );
-  if (!excerpts.length) return true;
+  if (!excerpts.length) return;
 
   // A scoped chat's notes go to its scope; a deleted scope keeps nothing.
   const scopeRun = await resolveScopeRun(
     memoryService.getSessionById(params.sessionId),
     params.agentId,
   );
-  if (isScopeRunError(scopeRun)) return false;
+  if (isScopeRunError(scopeRun)) return;
 
   const workspaceDir =
     scopeRun?.workspaceDir ?? agentWorkspaceDir(params.agentId);
@@ -256,6 +258,7 @@ export async function runPreCompactionMemoryFlush(params: {
         },
         "Pre-compaction memory flush skipped: today's note is full",
       );
+    let failed = false;
     for (const [index, excerpt] of excerpts.entries()) {
       const before = readNote();
       if (dailyNoteIsFull(before)) {
@@ -285,12 +288,21 @@ export async function runPreCompactionMemoryFlush(params: {
         skipFullNote('append_rejected', after.length);
         break;
       }
+      failed = true;
       logger.warn(
-        { sessionId: params.sessionId, error: output.error },
+        {
+          sessionId: params.sessionId,
+          batch: index + 1,
+          batches: excerpts.length,
+          error: output.error,
+        },
         'Pre-compaction memory flush failed: no verified append or explicit skip',
       );
-      return false;
+      // A failed run would fail the later batches too; a model that saved
+      // nothing from this excerpt may still save the next one.
+      if (output.status !== 'success') break;
     }
+    if (failed) return;
     memoryService.markSessionMemoryFlush(params.sessionId);
     const pluginManager =
       await tryEnsurePluginManagerInitializedForSessionMaintenance({
@@ -307,13 +319,11 @@ export async function runPreCompactionMemoryFlush(params: {
         olderMessages: params.olderMessages,
       });
     }
-    return true;
   } catch (err) {
     logger.warn(
       { sessionId: params.sessionId, err },
       'Pre-compaction memory flush crashed',
     );
-    return false;
   } finally {
     hostRunner.stopSession(flushSessionId);
   }
@@ -446,14 +456,11 @@ async function runCompaction(
     }
   }
 
-  if (
-    !(await runPreCompactionMemoryFlush({
-      ...params,
-      sessionSummary: session.session_summary,
-      olderMessages: candidate.olderMessages,
-    }))
-  )
-    return null;
+  await runPreCompactionMemoryFlush({
+    ...params,
+    sessionSummary: session.session_summary,
+    olderMessages: candidate.olderMessages,
+  });
 
   let result: CompactionResult;
   try {
