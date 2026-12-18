@@ -4,7 +4,10 @@
  * This prepares maintenance input; it does not alter stored conversation history.
  */
 
-import { memoryAppendReceipt } from '@hybridclaw/shared/daily-memory';
+import {
+  memoryAction,
+  memoryAppendReceipt,
+} from '@hybridclaw/shared/daily-memory';
 import { readString } from '@hybridclaw/shared/primitive-values';
 import type { ContainerOutput } from '../types/container.js';
 import type { ToolExecution } from '../types/execution.js';
@@ -76,13 +79,6 @@ export function memoryFlushExcerpts(
 }
 
 const MEMORY_READ_ACTIONS = ['read', 'list', 'search'];
-
-// The action as the memory tool reads it: one that is not a string is a read.
-function memoryAction(args: { action?: unknown }): string {
-  return typeof args.action === 'string'
-    ? args.action.trim().toLowerCase()
-    : 'read';
-}
 
 // A `memory` call that cannot change a note. Arguments that do not parse might.
 function memoryCallOnlyReads(tool: ToolExecution): boolean {
