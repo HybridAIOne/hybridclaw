@@ -365,14 +365,15 @@ export async function runPreCompactionMemoryFlush(params: {
       outcome = { outcome: 'failed', reason };
       return;
     }
-    // A flush that saved something is verified, also when the note then filled up.
+    memoryService.markSessionMemoryFlush(params.sessionId);
+    // Decided after the mark: a flush that could not be marked has crashed.
+    // One that saved something is verified, also when the note then filled up.
     outcome = appended
       ? { outcome: 'verified' }
       : {
           outcome: 'skipped',
           reason: noteFull ? 'note_full' : 'model_skipped',
         };
-    memoryService.markSessionMemoryFlush(params.sessionId);
     const pluginManager =
       await tryEnsurePluginManagerInitializedForSessionMaintenance({
         sessionId: params.sessionId,

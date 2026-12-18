@@ -716,6 +716,30 @@ test('explicit skip completes maintenance without creating a note', async () => 
   });
 });
 
+test('a flush that cannot be marked on its session is recorded as crashed', async () => {
+  const { runPreCompactionMemoryFlush, params, append } = await prepareFlush();
+  const notifyMemoryFlush = vi.fn();
+  ensurePluginManagerInitializedMock.mockResolvedValue({ notifyMemoryFlush });
+  memoryServiceMock.markSessionMemoryFlush.mockImplementation(() => {
+    throw new Error('Database is locked.');
+  });
+  append();
+  await runPreCompactionMemoryFlush(params);
+  expect(notifyMemoryFlush).not.toHaveBeenCalled();
+  // The append reached the note; the session does not say so.
+  expect(audited('memory.flush').map(({ event }) => event)).toEqual([
+    {
+      type: 'memory.flush',
+      executingAgentId: 'main',
+      outcome: 'failed',
+      reason: 'crashed',
+      trigger: 'session_reset',
+      batches: 1,
+      batchesVerified: 1,
+    },
+  ]);
+});
+
 test('a failed run ends the flush without marking it or notifying plugins', async () => {
   const { runPreCompactionMemoryFlush, params, runAgent, append } =
     await prepareFlush();
