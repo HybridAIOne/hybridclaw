@@ -2122,7 +2122,7 @@ Prompt and runtime internals:
   proceeds either way. Compacted messages stay in the archive and the summary,
   and a reset keeps the previous session's messages. A compaction whose
   summary the model fails to produce fails as a whole: the stored summary and
-  messages stay as they were, no archive is written, and it is tried again,
+  messages stay as they were, no archive is left, and it is tried again,
   flush included, after the next turn. Overlapping compactions of one session
   share one flush and one compaction.
 - prompt hook pipeline: `bootstrap`, `memory`, `safety`, `proactivity`

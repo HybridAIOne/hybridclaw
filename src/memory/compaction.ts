@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import {
   estimateMessageTokens,
   estimateTextTokens,
@@ -680,6 +681,13 @@ export async function compactConversation(
     throw new NoCompactableMessagesError(params.session.id);
   }
 
+  // Archived before the summary call: written after it, the archive of a
+  // session deleted meanwhile would come back with every message.
+  const archive = archiveTranscript({
+    sessionId: params.session.id,
+    messages: params.messages,
+    baseDir: config.archiveBaseDir,
+  });
   const previousSummary = params.session.session_summary?.trim() || null;
   const { summary, stages } = await summarizeInStages({
     session: params.session,
@@ -687,13 +695,10 @@ export async function compactConversation(
     messages: split.compactable,
     previousSummary,
     config,
-  });
-  // Archived once there is a summary: a compaction that fails is retried
-  // after every turn and must not leave a file behind each time.
-  const archive = archiveTranscript({
-    sessionId: params.session.id,
-    messages: params.messages,
-    baseDir: config.archiveBaseDir,
+  }).catch((err: unknown) => {
+    // A failed compaction is retried after every turn: no file each time it fails.
+    fs.rmSync(archive.path, { force: true });
+    throw err;
   });
 
   const normalizedSummary = normalizeSummary(summary, config.maxSummaryChars);
