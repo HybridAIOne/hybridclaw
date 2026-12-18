@@ -22,6 +22,7 @@ import { cleanupTrackedTempDirs } from './test-utils.js';
 const MODEL = 'vllm/scripted';
 const SUMMARY = 'Scripted summary: the user prefers primary sources.';
 const USER_TURN = 'Good morning, what is on today?';
+const OUTAGE = 'scripted provider outage';
 const TURN_TIMEOUT_MS = 60_000;
 
 const flushModels = [
@@ -38,13 +39,15 @@ function messageText(message: ChatMessage | undefined): string {
     .join('\n');
 }
 
-const script = { appends: true, fact: '', flushTurns: 0 };
+const script = { appends: true, fact: '', flushTurns: 0, outage: false };
 const tempDirs: string[] = [];
 let gateway: Awaited<ReturnType<typeof startGateway>>;
 
 async function startGateway() {
   const model = await startScriptedModelServer(
     (body: ModelRequestBody) => {
+      // The scripted server answers a reply that throws with a 502.
+      if (script.outage) throw new Error(OUTAGE);
       // Only an agent run offers tools: the user's turn or a memory flush.
       if (!body.tools?.length) return { role: 'assistant', content: SUMMARY };
       const last = body.messages.at(-1);
@@ -116,6 +119,7 @@ async function startGateway() {
   const dbPath = path.join(root, 'test.db');
   const { initDatabase } = await import('../src/memory/db.js');
   initDatabase({ quiet: true, dbPath });
+  const config = await import('../src/config/config.js');
   const { memoryService } = await import('../src/memory/memory-service.js');
   const { agentWorkspaceDir, ensureAgentDirs } = await import(
     '../src/infra/ipc.js'
@@ -146,6 +150,17 @@ async function startGateway() {
     memoryService,
     maybeCompactSession,
     handleGatewayMessage,
+    archives(sessionId: string) {
+      const dir = path.join(config.DATA_DIR, 'compaction-archives', sessionId);
+      return fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+    },
+    setSummary(sessionId: string, summary: string) {
+      sql((database) =>
+        database
+          .prepare('UPDATE sessions SET session_summary = ? WHERE id = ?')
+          .run(summary, sessionId),
+      );
+    },
     readNote() {
       const stamp = currentDateStampInTimezone(
         readUserTimezoneFile(path.join(workspace, 'USER.md')),
@@ -219,10 +234,11 @@ afterAll(async () => {
   }
 });
 
-function prepareFlushModel(appends: boolean, fact: string) {
+function prepareFlushModel(appends: boolean, fact: string, outage = false) {
   script.appends = appends;
   script.fact = fact;
   script.flushTurns = 0;
+  script.outage = outage;
 }
 
 test.each(flushModels)(
@@ -252,6 +268,45 @@ test.each(flushModels)(
     expect(gateway.readNote().split(fact)).toHaveLength(appends ? 2 : 1);
     if (!appends) expect(gateway.readNote()).toBe(noteBefore);
     expect(Boolean(session?.memory_flush_at)).toBe(appends);
+  },
+  TURN_TIMEOUT_MS,
+);
+
+test(
+  'a provider outage leaves the session as it was, and it compacts once the model answers again',
+  async () => {
+    const sessionId = 'compaction-outage';
+    const previousSummary = 'Earlier summary: the user plans a trip.';
+    const target = {
+      sessionId,
+      agentId: 'main',
+      chatbotId: '',
+      enableRag: false,
+      model: MODEL,
+      channelId: 'web',
+    };
+    gateway.seedSession(sessionId, 24);
+    gateway.setSummary(sessionId, previousSummary);
+
+    prepareFlushModel(false, '', true);
+    await expect(gateway.maybeCompactSession(target)).rejects.toThrow(
+      OUTAGE,
+    );
+
+    const failed = gateway.memoryService.getSessionById(sessionId);
+    expect(failed?.session_summary).toBe(previousSummary);
+    expect(failed?.compaction_count).toBe(0);
+    expect(gateway.storedMessages(sessionId)).toBe(24);
+    expect(gateway.archives(sessionId)).toEqual([]);
+
+    prepareFlushModel(false, '');
+    await gateway.maybeCompactSession(target);
+
+    const compacted = gateway.memoryService.getSessionById(sessionId);
+    expect(compacted?.session_summary).toContain(SUMMARY);
+    expect(compacted?.compaction_count).toBe(1);
+    expect(gateway.storedMessages(sessionId)).toBeLessThan(24);
+    expect(gateway.archives(sessionId)).toHaveLength(1);
   },
   TURN_TIMEOUT_MS,
 );
