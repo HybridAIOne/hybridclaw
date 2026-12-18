@@ -1153,12 +1153,16 @@ test('overlapping compactions of one session share one flush and one compaction'
     ['session.compaction', 'messages', 'completed'],
   ]);
 
-  // A run that throws leaves nothing behind for the next caller to join.
+  // A run that throws rejects for the caller that joined it as well, and
+  // leaves nothing behind for the next caller to join.
   memoryServiceMock.compactSession.mockRejectedValueOnce(
     new Error('Disk full.'),
   );
   runAgent.mockResolvedValue(unsavedBatch);
-  await expect(compactSessionNow(params)).rejects.toThrow('Disk full.');
+  await Promise.all([
+    expect(compactSessionNow(params)).rejects.toThrow('Disk full.'),
+    expect(maybeCompactSession(params)).rejects.toThrow('Disk full.'),
+  ]);
   await expect(compactSessionNow(params)).resolves.toEqual(makeResult());
   expect(memoryServiceMock.compactSession).toHaveBeenCalledTimes(3);
 });

@@ -72,6 +72,8 @@ function makeStructuredSummary(label: string): string {
   ].join('\n');
 }
 
+const makeArchiveDir = useTempDir('hybridclaw-compact-');
+
 describe('memory compaction', () => {
   test('summaries receive tool evidence with its owning assistant message, not the turn context', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-tool-compaction-'));
@@ -323,10 +325,41 @@ describe('memory compaction', () => {
     expect(stageKinds.some((stage) => stage.startsWith('part:'))).toBe(true);
     expect(stageKinds.some((stage) => stage.startsWith('merge:'))).toBe(true);
   });
+
+  test('a session deleted while its summary is produced gets no archive back', async () => {
+    const archiveBaseDir = makeArchiveDir();
+
+    await compactConversation({
+      session: makeSession(),
+      messages: [
+        makeMessage(1, 'user', 'first'),
+        makeMessage(2, 'assistant', 'second'),
+        makeMessage(3, 'user', 'third'),
+      ],
+      backend: {
+        deleteMessagesByIds: (_sessionId, ids) => ids.length,
+        storeSemanticMemory: () => 1,
+        updateSessionSummary: () => {},
+      },
+      promptRunner: {
+        run: async () => {
+          // What deleting the chat or resetting its agent does meanwhile.
+          fs.rmSync(path.join(archiveBaseDir, 'session_compact'), {
+            recursive: true,
+            force: true,
+          });
+          return makeStructuredSummary('deleted-meanwhile');
+        },
+      },
+      config: { archiveBaseDir },
+      retainRecentCount: 1,
+    });
+
+    expect(fs.readdirSync(archiveBaseDir)).toEqual([]);
+  });
 });
 
 describe('a summary the model does not produce', () => {
-  const makeArchiveDir = useTempDir('hybridclaw-compact-failed-');
   const outage = async (): Promise<string> => {
     throw new Error('Provider API error 502');
   };
@@ -386,18 +419,20 @@ describe('a summary the model does not produce', () => {
     expect(backend.updateSessionSummary).not.toHaveBeenCalled();
     expect(backend.storeSemanticMemory).not.toHaveBeenCalled();
     expect(backend.deleteMessagesByIds).not.toHaveBeenCalled();
-    expect(fs.readdirSync(archiveBaseDir)).toEqual([]);
+    expect(
+      fs.readdirSync(path.join(archiveBaseDir, 'session_compact')),
+    ).toEqual([]);
   });
 
+  // Three shrinking targets, then once more without what is oversized.
   test.each([
-    ['every message fits a prompt', small],
-    ['one message is oversized', [...small, oversized]],
-  ])('rejects when the model fails and %s', async (_label, messages) => {
+    ['every message fits a prompt', small, 3],
+    ['one message is oversized', [...small, oversized], 4],
+  ])('rejects when the model fails and %s', async (_label, messages, attempts) => {
     const { promptRunner, summary } = summarize(messages, outage);
 
     await expect(summary).rejects.toThrow('Provider API error 502');
-    // Three shrinking targets, then once without what is oversized.
-    expect(promptRunner.run).toHaveBeenCalledTimes(4);
+    expect(promptRunner.run).toHaveBeenCalledTimes(attempts);
   });
 
   test('summarizes around an oversized message and names it', async () => {
