@@ -343,8 +343,8 @@ saved revision history directly.
   their own chat reaches it, and `@name`, `@team`, `@all` and `/agent` in other
   chats skip it.
 - Response ratings from `/thumbs`, web chat, and channel reactions are stored
-  locally and, when HybridAI credentials are configured, forwarded to
-  HybridAI's feedback endpoint, scoped to the account that owns the API key.
+  locally and recorded as `response.rating` audit events, which
+  `observability.*` forwards to HybridAI when enabled.
 - `agents.list[].skills` and `agents.list[].tools` restrict which skills that
   agent may load and which tools it may call. Omit either key to leave the
   agent unrestricted, including for skills and tools installed later; an empty

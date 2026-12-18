@@ -2,29 +2,20 @@
  * Response ratings attribute feedback to the submitting user, while the rated
  * agent remains subject metadata. Unlike the audit reader, this service knows
  * who performed the action; it does not infer actors from response ownership.
- * Ratings are forwarded to HybridAI's feedback endpoint for the account that
- * owns the configured API key.
+ * HybridAI receives a rating only as the `response.rating` audit event the
+ * observability push relays; this module sends nothing to it directly.
  */
 
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
-import {
-  getHybridAIApiKey,
-  getHybridAIAuthStatus,
-} from '../auth/hybridai-auth.js';
-import { HYBRIDAI_BASE_URL } from '../config/config.js';
 import { createUserActor } from '../identity/actor.js';
 import { formatLocalOwnerUserId } from '../identity/agent-id.js';
-import { logger } from '../logger.js';
-import { findChannelUserEmail } from '../memory/channel-users.js';
 import {
   clearResponseRating,
   getResponseRatingsForMessages,
   getResponseRatingTarget,
-  type ResponseRatingTarget,
   upsertResponseRating,
 } from '../memory/db.js';
 import { deviceDataExcludesImprovement } from '../memory/device-data-privacy.js';
-import { normalizeBaseUrl } from '../providers/utils.js';
 import { recordSkillFeedbackForObservation } from '../skills/skills-observation.js';
 import type { ResponseRatingValue } from '../types/session.js';
 
@@ -50,127 +41,6 @@ export class ResponseRatingNotFoundError extends Error {
   constructor() {
     super('Response message was not found.');
     this.name = 'ResponseRatingNotFoundError';
-  }
-}
-
-const HYBRIDAI_CHAT_FEEDBACK_TIMEOUT_MS = 10_000;
-const HYBRIDAI_CHAT_FEEDBACK_URL = `${normalizeBaseUrl(
-  HYBRIDAI_BASE_URL,
-)}/api/chat_feedback`;
-const HYBRIDAI_DATA_CONTROLS_URL = `${normalizeBaseUrl(
-  HYBRIDAI_BASE_URL,
-)}/v1/account/data-controls`;
-
-function resolveHybridAIChatFeedbackUserId(
-  operatorUserId: string,
-  sourceSurface: string,
-): string {
-  // Teams ids are opaque Entra object ids; reviewers need the member's email.
-  if (sourceSurface !== 'msteams') return operatorUserId;
-  return findChannelUserEmail('msteams', operatorUserId) || operatorUserId;
-}
-
-function warnHybridAIChatFeedbackForwardingFailed(
-  context: Record<string, unknown>,
-): void {
-  logger.warn(context, 'HybridAI chat feedback forwarding failed');
-}
-
-/**
- * Whether the account agreed that HybridAI may use its ratings to improve the
- * app. The person sets it in the app; the platform keeps it. Anything but a
- * clear yes, an unreachable platform or one without the route included, is no.
- */
-async function hasHybridAIProductImprovementConsent(
-  apiKey: string,
-): Promise<boolean> {
-  try {
-    const response = await fetch(HYBRIDAI_DATA_CONTROLS_URL, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(HYBRIDAI_CHAT_FEEDBACK_TIMEOUT_MS),
-    });
-    if (!response.ok) return false;
-    const body = (await response.json()) as { product_improvement?: unknown };
-    return body.product_improvement === true;
-  } catch {
-    return false;
-  }
-}
-
-function resolveHybridAIChatFeedbackBrowserId(sessionId: string): string {
-  // HybridAI's feedback API requires a stable opaque browser_id. Web ratings
-  // are session-scoped and do not expose a separate browser fingerprint here,
-  // so use the HybridClaw session id rather than adding user-identifying data.
-  return sessionId;
-}
-
-async function forwardHybridAIChatFeedbackForRating(input: {
-  sessionId: string;
-  messageId: number;
-  operatorUserId: string;
-  sourceSurface: string;
-  rating: ResponseRatingValue;
-  comment: string | null;
-  target: ResponseRatingTarget;
-}): Promise<void> {
-  let apiKey = '';
-  try {
-    if (!getHybridAIAuthStatus().authenticated) return;
-    apiKey = getHybridAIApiKey();
-  } catch {
-    return;
-  }
-
-  // The phone app's user rates their own assistant; HybridAI gets the rating
-  // only with their consent, unlike a workspace's ratings of its own agents.
-  if (
-    input.sourceSurface === 'mobile' &&
-    !(await hasHybridAIProductImprovementConsent(apiKey))
-  ) {
-    return;
-  }
-
-  // Consent lookup can yield while protected device data arrives.
-  if (deviceDataExcludesImprovement(input.target.agent_id)) return;
-  const agentId = input.target.agent_id?.trim();
-  const payload = {
-    browser_id: resolveHybridAIChatFeedbackBrowserId(input.sessionId),
-    ...(agentId ? { agent_id: agentId } : {}),
-    rating: input.rating,
-    user_message: input.target.user_content ?? '',
-    bot_response: input.target.assistant_content,
-    external_user_id: resolveHybridAIChatFeedbackUserId(
-      input.operatorUserId,
-      input.sourceSurface,
-    ),
-    ...(input.rating === 'down' && input.comment
-      ? { better_response: input.comment }
-      : {}),
-  };
-
-  try {
-    const response = await fetch(HYBRIDAI_CHAT_FEEDBACK_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(HYBRIDAI_CHAT_FEEDBACK_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      warnHybridAIChatFeedbackForwardingFailed({
-        sessionId: input.sessionId,
-        messageId: input.messageId,
-        status: response.status,
-      });
-    }
-  } catch (err) {
-    warnHybridAIChatFeedbackForwardingFailed({
-      sessionId: input.sessionId,
-      messageId: input.messageId,
-      err,
-    });
   }
 }
 
@@ -297,18 +167,6 @@ export function submitResponseRating(
       ratedAt: new Date().toISOString(),
     },
   });
-
-  if (input.rating) {
-    void forwardHybridAIChatFeedbackForRating({
-      sessionId,
-      messageId: input.messageId,
-      operatorUserId,
-      sourceSurface,
-      rating: input.rating,
-      comment,
-      target,
-    });
-  }
 
   return {
     sessionId,

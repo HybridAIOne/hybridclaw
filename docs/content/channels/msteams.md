@@ -338,11 +338,9 @@ Two ways to rate a HybridClaw answer from Teams:
   interpreted — hearts, laughs, and other emojis are ignored.
 
 Ratings are stored per user and feed the same response-rating pipeline as the
-web console thumbs (audit trail, adaptive-skill feedback, and HybridAI chat
-feedback forwarding). Forwarded Teams ratings identify the rater by the email
-Teams reports for the member (looked up once per user), falling back to the
-Entra object ID. HybridAI scopes forwarded feedback to the account that owns
-the configured API key.
+web console thumbs (audit trail and adaptive-skill feedback). With
+`observability.enabled`, HybridAI receives them as `response.rating` audit
+events.
 
 Teams has no slash-command menu. In a team channel or group chat, mention the
 bot so the command reaches it, for example `@BotName /thumbs down Wrong total`.

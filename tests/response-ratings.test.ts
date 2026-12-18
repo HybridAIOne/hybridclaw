@@ -7,7 +7,6 @@ import { useCleanMocks, useTempDir } from './test-utils.ts';
 const makeTempDir = useTempDir('hybridclaw-response-ratings-');
 const { setupHome } = setupGatewayTest({
   tempHomePrefix: 'hybridclaw-response-ratings-home-',
-  envVars: ['HYBRIDAI_BASE_URL'],
 });
 
 useCleanMocks({
@@ -16,38 +15,17 @@ useCleanMocks({
   unstubAllGlobals: true,
   unmock: [
     '../src/audit/audit-events.js',
-    '../src/auth/hybridai-auth.js',
     '../src/skills/skills-observation.js',
   ],
 });
 
-async function setup(options?: {
-  agentId?: string;
-  apiKey?: string;
-  authenticated?: boolean;
-  hybridAIBaseUrl?: string;
-  model?: string;
-}) {
-  setupHome({
-    HYBRIDAI_BASE_URL: options?.hybridAIBaseUrl ?? '',
-  });
+async function setup(options?: { agentId?: string; model?: string }) {
+  setupHome();
   const recordAuditEvent = vi.fn();
   const recordSkillFeedbackForObservation = vi.fn();
   vi.doMock('../src/audit/audit-events.js', () => ({
     makeAuditRunId: () => 'rating_run',
     recordAuditEvent,
-  }));
-  vi.doMock('../src/auth/hybridai-auth.js', () => ({
-    getHybridAIAuthStatus: () => ({
-      authenticated: options?.authenticated ?? Boolean(options?.apiKey),
-      path: 'test',
-      maskedApiKey: options?.apiKey ? 'hai-…test' : null,
-      source: options?.apiKey ? 'env' : null,
-    }),
-    getHybridAIApiKey: () => {
-      if (options?.apiKey) return options.apiKey;
-      throw new Error('HYBRIDAI_API_KEY is not configured.');
-    },
   }));
   vi.doMock('../src/skills/skills-observation.js', () => ({
     recordSkillFeedbackForObservation,
@@ -274,14 +252,9 @@ describe('response ratings', () => {
   });
 
   test('persists comment and source surface and propagates them to sinks', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 201,
-    });
+    const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    const service = await setup({
-      apiKey: 'hai-feedback-test-key',
-    });
+    const service = await setup();
 
     const result = service.submitResponseRating({
       sessionId: service.sessionId,
@@ -318,20 +291,8 @@ describe('response ratings', () => {
         sentiment: 'negative',
       }),
     );
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const [, request] = fetchMock.mock.calls[0] as [
-      string,
-      RequestInit & { body: string },
-    ];
-    expect(JSON.parse(request.body)).toEqual({
-      browser_id: service.sessionId,
-      agent_id: 'main',
-      rating: 'down',
-      user_message: 'Hello',
-      bot_response: 'Hi there',
-      external_user_id: 'operator-a',
-      better_response: 'Correct answer is: 200',
-    });
+    // HybridAI gets the rating only through the audit event above.
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   test('applies reaction rating changes with matching-removal semantics', async () => {
@@ -429,217 +390,6 @@ describe('response ratings', () => {
     expect(service.getLatestAssistantMessageId('missing-session')).toBeNull();
   });
 
-  test('forwards accepted ratings to chat feedback endpoint with stored prompt and response', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 201,
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const service = await setup({
-      apiKey: 'hai-feedback-test-key',
-      hybridAIBaseUrl: 'https://hybridai.example/',
-    });
-
-    service.submitResponseRating({
-      sessionId: service.sessionId,
-      messageId: service.assistantMessageId,
-      operatorUserId: 'operator-a',
-      rating: 'up',
-    });
-
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    const [url, request] = fetchMock.mock.calls[0] as [
-      string,
-      RequestInit & { body: string },
-    ];
-    expect(url).toBe('https://hybridai.example/api/chat_feedback');
-    expect(request.method).toBe('POST');
-    expect(request.headers).toMatchObject({
-      Authorization: 'Bearer hai-feedback-test-key',
-      'Content-Type': 'application/json',
-    });
-    expect(JSON.parse(request.body)).toEqual({
-      browser_id: service.sessionId,
-      agent_id: 'main',
-      rating: 'up',
-      user_message: 'Hello',
-      bot_response: 'Hi there',
-      external_user_id: 'operator-a',
-    });
-  });
-
-  test.each([
-    ['operator-a', 'operator-a'],
-    ['entra-a', 'member@example.com'],
-  ])('forwards %s Teams ratings as %s', async (operatorUserId, externalUserId) => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201 });
-    vi.stubGlobal('fetch', fetchMock);
-    const service = await setup({
-      apiKey: 'hai-feedback-test-key',
-    });
-    const { observeChannelUser } = await import(
-      '../src/memory/channel-users.js'
-    );
-    observeChannelUser({
-      channelKind: 'msteams',
-      tenantId: 'tenant-a',
-      userId: 'entra-a',
-      email: 'member@example.com',
-      isMessage: true,
-    });
-
-    service.submitResponseRating({
-      sessionId: service.sessionId,
-      messageId: service.assistantMessageId,
-      operatorUserId,
-      rating: 'up',
-      sourceSurface: 'msteams',
-    });
-
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    const [, request] = fetchMock.mock.calls[0] as [
-      string,
-      RequestInit & { body: string },
-    ];
-    expect(JSON.parse(request.body)).toMatchObject({
-      external_user_id: externalUserId,
-    });
-  });
-
-  test('forwards non-HybridAI model ratings to the HybridAI account', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 201,
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const service = await setup({
-      apiKey: 'hai-feedback-test-key',
-      model: 'vllm/Qwen/Qwen3.6-27B-FP8',
-    });
-
-    service.submitResponseRating({
-      sessionId: service.sessionId,
-      messageId: service.assistantMessageId,
-      operatorUserId: 'operator-a',
-      rating: 'up',
-    });
-
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    const [, request] = fetchMock.mock.calls[0] as [
-      string,
-      RequestInit & { body: string },
-    ];
-    expect(JSON.parse(request.body)).toMatchObject({
-      agent_id: 'main',
-      rating: 'up',
-      user_message: 'Hello',
-      bot_response: 'Hi there',
-    });
-  });
-
-  test.each([
-    ['no consent', { ok: true, status: 200, json: { product_improvement: false } }],
-    ['a platform without the route', { ok: false, status: 404, json: {} }],
-  ])(
-    'keeps a phone rating from HybridAI with %s',
-    async (_label, controls) => {
-      const fetchMock = vi.fn().mockResolvedValue({
-        ok: controls.ok,
-        status: controls.status,
-        json: async () => controls.json,
-      });
-      vi.stubGlobal('fetch', fetchMock);
-      const service = await setup({
-        apiKey: 'hai-feedback-test-key',
-        hybridAIBaseUrl: 'https://hybridai.example/',
-      });
-
-      service.submitResponseRating({
-        sessionId: service.sessionId,
-        messageId: service.assistantMessageId,
-        operatorUserId: 'operator-a',
-        rating: 'down',
-        sourceSurface: 'mobile',
-      });
-
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-      const [url, request] = fetchMock.mock.calls[0] as [string, RequestInit];
-      expect(url).toBe('https://hybridai.example/v1/account/data-controls');
-      expect(request.headers).toMatchObject({
-        Authorization: 'Bearer hai-feedback-test-key',
-      });
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(fetchMock).toHaveBeenCalledOnce();
-      // The rating still counts in the sandbox itself.
-      expect(service.recordSkillFeedbackForObservation).toHaveBeenCalled();
-    },
-  );
-
-  test('forwards a phone rating once its user agreed', async () => {
-    const fetchMock = vi.fn().mockImplementation(async (url: string) =>
-      url.endsWith('/v1/account/data-controls')
-        ? { ok: true, status: 200, json: async () => ({ product_improvement: true }) }
-        : { ok: true, status: 201 },
-    );
-    vi.stubGlobal('fetch', fetchMock);
-    const service = await setup({
-      apiKey: 'hai-feedback-test-key',
-      hybridAIBaseUrl: 'https://hybridai.example/',
-    });
-
-    service.submitResponseRating({
-      sessionId: service.sessionId,
-      messageId: service.assistantMessageId,
-      operatorUserId: 'operator-a',
-      rating: 'up',
-      sourceSurface: 'mobile',
-    });
-
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(fetchMock.mock.calls[1]?.[0]).toBe(
-      'https://hybridai.example/api/chat_feedback',
-    );
-  });
-
-  test('does not forward without a HybridAI key', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 201,
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    const service = await setup();
-    service.submitResponseRating({
-      sessionId: service.sessionId,
-      messageId: service.assistantMessageId,
-      operatorUserId: 'operator-a',
-      rating: 'up',
-    });
-
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  test('does not forward when HybridAI auth is inactive', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 201,
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    const service = await setup({
-      apiKey: 'hai-feedback-test-key',
-      authenticated: false,
-    });
-    service.submitResponseRating({
-      sessionId: service.sessionId,
-      messageId: service.assistantMessageId,
-      operatorUserId: 'operator-a',
-      rating: 'up',
-    });
-
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   test('rejects missing and non-assistant response identifiers', async () => {
     const service = await setup();
 
@@ -690,34 +440,12 @@ describe('response ratings', () => {
     expect(service.recordSkillFeedbackForObservation).not.toHaveBeenCalled();
   });
 
-  test('does not forward cleared ratings', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 201,
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const service = await setup({
-      apiKey: 'hai-feedback-test-key',
-    });
-
-    service.submitResponseRating({
-      sessionId: service.sessionId,
-      messageId: service.assistantMessageId,
-      operatorUserId: 'operator-a',
-      rating: null,
-    });
-
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
 });
 
 test.each(['health', 'contacts'])(
   'protected %s content never enters rating pipelines, even after disconnect',
   async (source) => {
-    const service = await setup({
-      agentId: 'hy',
-      apiKey: 'test-key',
-    });
+    const service = await setup({ agentId: 'hy' });
     const device = await import('../src/gateway/device-data.js');
     const privacy = await import('../src/memory/device-data-privacy.js');
     const fetchMock = vi.fn();
@@ -751,17 +479,12 @@ test.each(['health', 'contacts'])(
 );
 
 test.each(['main', 'sales-companion', 'leap-coach'])(
-  '%s keeps ratings, skill feedback and forwarding when Hy has protected data',
+  '%s keeps ratings and skill feedback when Hy has protected data',
   async (agentId) => {
-    const service = await setup({
-      agentId,
-      apiKey: 'test-key',
-    });
+    const service = await setup({ agentId });
     const device = await import('../src/gateway/device-data.js');
     device.writeDeviceSources('user_a', { health: 'Daily steps: 5000' });
     device.clearDeviceSources('user_a');
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201 });
-    vi.stubGlobal('fetch', fetchMock);
     for (const sourceSurface of ['web', 'msteams']) {
       expect(
         service.submitResponseRating({
@@ -773,7 +496,6 @@ test.each(['main', 'sales-companion', 'leap-coach'])(
         }).rating,
       ).toBe('up');
     }
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(service.recordSkillFeedbackForObservation).toHaveBeenCalledTimes(2);
     expect(service.recordAuditEvent).toHaveBeenCalledTimes(2);
     expect(
