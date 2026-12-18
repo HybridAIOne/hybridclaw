@@ -1,10 +1,10 @@
 /**
  * Session maintenance compacts history over its budget after a best-effort
  * memory flush, one run per session at a time. A flush that fails is logged
- * and never holds back compaction or a session reset: the archive and the
- * summary keep what the note missed. It handles compaction, not ordinary chat
- * execution; a provider's successful reply is not evidence that durable
- * memory was stored.
+ * and never holds back compaction or a session reset: compaction archives
+ * and summarizes what the note missed, and a reset leaves the ended instance's
+ * messages stored. It handles compaction, not ordinary chat execution; a
+ * provider's successful reply is not evidence that durable memory was stored.
  */
 import fs from 'node:fs';
 import path from 'node:path';
