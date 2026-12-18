@@ -156,6 +156,13 @@ test.each<[string, FlushRun, string, string]>([
     'Prefer primary sources.\n',
   ],
   [
+    'receipt with more after the note path',
+    (tool) =>
+      output([{ ...tool, result: tool.result.replace(note, `${note}.bak`) }]),
+    '',
+    'Prefer primary sources.\n',
+  ],
+  [
     'receipt for other content',
     (tool) =>
       output([{ ...tool, result: tool.result.replace(/\d+/, (n) => `${n}0`) }]),

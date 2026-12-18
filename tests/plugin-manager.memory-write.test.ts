@@ -65,28 +65,48 @@ function writeMemoryWriteHookPlugin(rootDir: string): void {
 const NOTE = 'memory/2026-04-08.md';
 const CONTENT = 'Remember Clerk reduced auth integration time.';
 
-// One row per write action: the call's arguments and what the hook adds.
+// One row per way a write names its note: the call's arguments and what the hook adds.
 test.each<{
+  names: string;
   args: Record<string, unknown> & { action: string };
   fields: object;
 }>([
   {
+    names: 'no file',
     args: { action: 'append', content: CONTENT },
     fields: { content: CONTENT },
   },
   {
+    names: 'no file',
     args: { action: 'write', content: CONTENT, confirm_overwrite: true },
     fields: { content: CONTENT },
   },
   {
+    names: 'no file',
     args: { action: 'replace', old_text: 'Earlier note.', new_text: CONTENT },
     fields: { oldText: 'Earlier note.', newText: CONTENT },
   },
   {
+    names: 'no file',
     args: { action: 'remove', old_text: 'Earlier note.' },
     fields: { oldText: 'Earlier note.' },
   },
-])('plugin manager emits a memory_write hook for a native memory $args.action that names no file', async ({
+  {
+    names: 'a daily target and date',
+    args: {
+      action: 'append',
+      content: CONTENT,
+      target: 'daily',
+      date: '2026-04-08',
+    },
+    fields: { content: CONTENT },
+  },
+  {
+    names: 'a file path',
+    args: { action: 'append', content: CONTENT, file_path: NOTE },
+    fields: { content: CONTENT },
+  },
+])('plugin manager emits a memory_write hook for a native memory $args.action that names $names', async ({
   args,
   fields,
 }) => {
@@ -118,7 +138,7 @@ test.each<{
     agentId: 'main',
     channelId: 'web',
     toolExecutions: [
-      // The call names no file, so only the tool's result says which note it wrote.
+      // Where the call names no file, only the tool's result says which note it wrote.
       { ...written, arguments: JSON.stringify(args) },
       {
         name: 'memory',

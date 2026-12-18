@@ -471,9 +471,11 @@ test('explicit skip completes maintenance without creating a note', async () => 
   expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
 });
 
-test('a failed run ends the flush without marking it', async () => {
+test('a failed run ends the flush without marking it or notifying plugins', async () => {
   const { runPreCompactionMemoryFlush, params, runAgent, append } =
     await prepareFlush();
+  const notifyMemoryFlush = vi.fn();
+  ensurePluginManagerInitializedMock.mockResolvedValue({ notifyMemoryFlush });
   append();
   const successful = runAgent.getMockImplementation();
   runAgent.mockImplementationOnce(successful!).mockResolvedValue({
@@ -486,6 +488,7 @@ test('a failed run ends the flush without marking it', async () => {
   await runPreCompactionMemoryFlush(params);
   expect(runAgent).toHaveBeenCalledTimes(2);
   expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
+  expect(notifyMemoryFlush).not.toHaveBeenCalled();
 });
 
 const unsavedBatch: ContainerOutput = {
