@@ -259,7 +259,7 @@ test.each(flushModels)(
 test(
   'an over-threshold session addressed by its key compacts',
   async () => {
-    // What the heartbeat and channel callers pass instead of an instance id.
+    // What the heartbeat passes instead of an instance id.
     const sessionKey = buildSessionKey('main', 'web', 'dm', 'user_a');
     prepareFlushModel(false, '');
     gateway.seedSession(sessionKey, 24);
@@ -281,6 +281,37 @@ test(
     expect(script.flushTurns).toBe(1);
     expect(session?.compaction_count).toBe(1);
     expect(gateway.storedMessages(instanceId ?? '')).toBeLessThan(24);
+  },
+  TURN_TIMEOUT_MS,
+);
+
+test(
+  'callers by key and by instance id overlap into one flush and one compaction',
+  async () => {
+    const sessionKey = buildSessionKey('main', 'web', 'dm', 'user_b');
+    prepareFlushModel(false, '');
+    gateway.seedSession(sessionKey, 24);
+    const instanceId =
+      gateway.memoryService.getSessionById(sessionKey)?.id ?? '';
+    expect(instanceId).not.toBe(sessionKey);
+    const target = {
+      agentId: 'main',
+      chatbotId: '',
+      enableRag: false,
+      model: MODEL,
+      channelId: 'web',
+    };
+
+    // A heartbeat's compaction and a chat turn's, started together.
+    await Promise.all([
+      gateway.maybeCompactSession({ ...target, sessionId: sessionKey }),
+      gateway.maybeCompactSession({ ...target, sessionId: instanceId }),
+    ]);
+
+    expect(script.flushTurns).toBe(1);
+    expect(
+      gateway.memoryService.getSessionById(instanceId)?.compaction_count,
+    ).toBe(1);
   },
   TURN_TIMEOUT_MS,
 );
