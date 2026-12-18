@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { DAILY_MEMORY_MAX_CHARS } from '@hybridclaw/shared/daily-memory';
+import { buildSessionKey } from '@hybridclaw/shared/session-keys';
 import { currentDateStampInTimezone } from '@hybridclaw/shared/workspace-time';
 import type { ContainerOutput } from '../src/types/container.js';
 import type { ToolExecution } from '../src/types/execution.js';
@@ -1112,6 +1113,63 @@ test('overlapping compactions of one session share one flush and one compaction'
   await expect(compactSessionNow(params)).rejects.toThrow('Disk full.');
   await expect(compactSessionNow(params)).resolves.toEqual(makeResult());
   expect(memoryServiceMock.compactSession).toHaveBeenCalledTimes(3);
+});
+
+test('a compaction is recorded under the id its caller addressed the session by', async () => {
+  const { compactSessionNow, maybeCompactSession, params, runAgent } =
+    await prepareFlush();
+  mockCompactionCandidate(params.olderMessages);
+  // What the heartbeat passes, and records its own turns under.
+  const sessionKey = buildSessionKey('main', 'heartbeat', 'system', 'default');
+  const instanceId = 'sess_20260101_000000_abcdef12';
+  memoryServiceMock.getSessionById.mockReturnValue({
+    id: instanceId,
+    session_summary: null,
+    message_count: 25,
+  });
+  const flushes: Array<(output: ContainerOutput) => void> = [];
+  runAgent.mockImplementation(
+    () => new Promise((resolve) => flushes.push(resolve)),
+  );
+
+  const byKey = maybeCompactSession({ ...params, sessionId: sessionKey });
+  // A caller by instance id joins the run and adds no event of its own.
+  const byInstanceId = compactSessionNow({ ...params, sessionId: instanceId });
+  await vi.waitFor(() => expect(runAgent).toHaveBeenCalled());
+  flushes[0]({
+    status: 'success',
+    result: 'MEMORY_FLUSH_SKIPPED',
+    toolsUsed: [],
+  });
+  await byKey;
+  await expect(byInstanceId).resolves.toEqual(makeResult());
+
+  // The history is read, flushed and compacted under the stored instance id.
+  expect(memoryServiceMock.getCompactionCandidateMessages).toHaveBeenCalledWith(
+    instanceId,
+    expect.any(Number),
+  );
+  expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledWith(
+    instanceId,
+  );
+  expect(memoryServiceMock.compactSession).toHaveBeenCalledWith(
+    instanceId,
+    expect.anything(),
+  );
+  // Both events are in the stream of the caller that started the run.
+  const [flush, compaction] = recordAuditEventMock.mock.calls.map(
+    ([input]) => input,
+  );
+  expect(flush).toMatchObject({
+    sessionId: sessionKey,
+    runId: compaction.runId,
+    event: { type: 'memory.flush' },
+  });
+  expect(compaction).toMatchObject({
+    sessionId: sessionKey,
+    event: { type: 'session.compaction', trigger: 'messages' },
+  });
+  expect(recordAuditEventMock).toHaveBeenCalledTimes(2);
 });
 
 test('a full daily note compacts without spending a flush call', async () => {

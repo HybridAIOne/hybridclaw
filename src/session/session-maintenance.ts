@@ -192,8 +192,11 @@ export async function runPreCompactionMemoryFlush(params: {
   sessionSummary: string | null;
   olderMessages: StoredMessage[];
   trigger: MemoryFlushTrigger;
-  /** The compaction's audit run; a flush before a reset has a run of its own. */
-  runId?: string;
+  /**
+   * The compaction's audit stream and run. A flush before a reset is recorded
+   * on the instance it flushes, in a run of its own.
+   */
+  audit?: { sessionId: string; runId: string };
 }): Promise<void> {
   if (!PRE_COMPACTION_MEMORY_FLUSH_ENABLED) return;
 
@@ -394,8 +397,8 @@ export async function runPreCompactionMemoryFlush(params: {
     hostRunner.stopSession(flushSessionId);
     recordMemoryFlush(
       {
-        sessionId: params.sessionId,
-        runId: params.runId ?? makeAuditRunId('memory-flush'),
+        sessionId: params.audit?.sessionId ?? params.sessionId,
+        runId: params.audit?.runId ?? makeAuditRunId('memory-flush'),
         agentId: params.agentId,
         trigger: params.trigger,
         batches: excerpts.length,
@@ -501,14 +504,18 @@ function runCompaction(
   const sessionId = plan.session.id;
   const running = compactionsInFlight.get(sessionId);
   if (running) return running;
-  const runId = makeAuditRunId('compaction');
+  // The run's events go where its caller's turns are: under the id that
+  // caller addressed the session by.
+  const auditRun = {
+    sessionId: target.sessionId,
+    runId: makeAuditRunId('compaction'),
+  };
   let recorded = false;
   const audit = (outcome: CompactionOutcome) => {
     recorded = true;
     recordSessionCompaction(
       {
-        sessionId,
-        runId,
+        ...auditRun,
         agentId: target.agentId,
         trigger,
         historyTokens: plan.msgTokens,
@@ -517,7 +524,7 @@ function runCompaction(
       outcome,
     );
   };
-  const run = flushAndCompact({ ...target, sessionId }, plan, runId, audit)
+  const run = flushAndCompact({ ...target, sessionId }, plan, auditRun, audit)
     .catch((err) => {
       // One event per run: a throw before any outcome is a failed compaction.
       if (!recorded) audit({ outcome: 'failed', reason: 'compaction_error' });
@@ -531,7 +538,7 @@ function runCompaction(
 async function flushAndCompact(
   params: SessionCompactionTarget,
   plan: CompactionPlan,
-  runId: string,
+  auditRun: { sessionId: string; runId: string },
   audit: (outcome: CompactionOutcome) => void,
 ): Promise<CompactionResult | null> {
   const { session, keepRecent } = plan;
@@ -581,7 +588,7 @@ async function flushAndCompact(
     sessionSummary: session.session_summary,
     olderMessages: candidate.olderMessages,
     trigger: 'compaction',
-    runId,
+    audit: auditRun,
   });
 
   let result: CompactionResult;

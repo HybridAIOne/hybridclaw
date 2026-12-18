@@ -18,6 +18,7 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { buildSessionKey } from '@hybridclaw/shared/session-keys';
 import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import type { ChatMessage } from '../container/src/types.js';
+import { HEARTBEAT_POLL_PROMPT } from '../src/scheduler/heartbeat-prompt.js';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
 import {
   type ModelRequestBody,
@@ -103,11 +104,15 @@ let gateway: Awaited<ReturnType<typeof startGateway>>;
 async function startGateway() {
   const model = await startScriptedModelServer(
     (body: ModelRequestBody) => {
-      // Only an agent run offers tools: the user's turn or a memory flush.
+      // Only an agent run offers tools: a turn or a memory flush.
       if (!body.tools?.length) return { role: 'assistant', content: SUMMARY };
       const last = body.messages.at(-1);
       if (last?.role === 'tool') return { role: 'assistant', content: 'Saved.' };
-      if (messageText(last).includes(USER_TURN)) {
+      if (
+        [USER_TURN, HEARTBEAT_POLL_PROMPT].some((turn) =>
+          messageText(last).includes(turn),
+        )
+      ) {
         return { role: 'assistant', content: 'Nothing is planned.' };
       }
       script.flushTurns += 1;
@@ -202,6 +207,9 @@ async function startGateway() {
   const { upsertRegisteredAgent } = await import(
     '../src/agents/agent-registry.js'
   );
+  const { startHeartbeat, stopHeartbeat } = await import(
+    '../src/scheduler/heartbeat.js'
+  );
   upsertRegisteredAgent({ id: OTHER_AGENT, displayName: 'Research' });
   ensureAgentDirs('main');
   ensureAgentDirs(OTHER_AGENT);
@@ -248,8 +256,24 @@ async function startGateway() {
         });
       }
     },
-    /** The maintenance events the observability push sent for a session. */
-    async pushedEvents(sessionId: string) {
+    /** One tick of the real heartbeat; resolves with what it delivers. */
+    heartbeat() {
+      fs.writeFileSync(
+        path.join(workspace, 'HEARTBEAT.md'),
+        '- Report what is planned for today.\n',
+      );
+      return new Promise<string>((resolve) => {
+        startHeartbeat('main', 50, (text) => {
+          stopHeartbeat();
+          resolve(text);
+        });
+      });
+    },
+    /**
+     * The events the observability push sent for a session: its maintenance
+     * events, or with `all` every event.
+     */
+    async pushedEvents(sessionId: string, all = false) {
       await flushAuditTrail();
       const recorded = getStructuredAuditAfterId(0, 5_000).length;
       startObservabilityIngest();
@@ -269,7 +293,7 @@ async function startGateway() {
           .filter(
             (event) =>
               event.session_id === sessionId &&
-              MAINTENANCE_EVENTS.includes(event.event_type),
+              (all || MAINTENANCE_EVENTS.includes(event.event_type)),
           )
           .map(({ event_type, run_id, payload }) => ({
             agent_id: batch.agent_id,
@@ -300,6 +324,7 @@ async function startGateway() {
       );
     },
     async stop() {
+      stopHeartbeat();
       stopAllExecutions();
       for (const { server } of [model, platform]) {
         await new Promise<void>((resolve) => {
@@ -458,7 +483,51 @@ test(
 );
 
 test(
-  'maintenance of another agent\'s session addressed by its key is exported under that agent, on the instance',
+  'a heartbeat\'s compaction is recorded in the same stream as its turns',
+  async () => {
+    const sessionKey = buildSessionKey(
+      'main',
+      'heartbeat',
+      'system',
+      'default',
+    );
+    prepareFlushModel(false, '');
+    gateway.seedSession(sessionKey, 24);
+    const instanceId =
+      gateway.memoryService.getSessionById(sessionKey)?.id ?? '';
+    expect(instanceId).toMatch(/^sess_/);
+
+    // The heartbeat stores its turn and starts the compaction on its own.
+    expect(await gateway.heartbeat()).toBe('Nothing is planned.');
+    await vi.waitFor(
+      () =>
+        expect(
+          gateway.memoryService.getSessionById(instanceId)?.compaction_count,
+        ).toBe(1),
+      { timeout: TURN_TIMEOUT_MS },
+    );
+
+    // The heartbeat records its turn under the key, so that is where a reader
+    // of its stream finds the maintenance too; the instance id has no stream.
+    expect(await gateway.pushedEvents(instanceId, true)).toEqual([]);
+    const stream = (await gateway.pushedEvents(sessionKey, true)).map(
+      (event) => [event.run_id.split('_')[0], event.event_type],
+    );
+    for (const event of [
+      ['heartbeat', 'session.start'],
+      ['heartbeat', 'turn.start'],
+      ['heartbeat', 'turn.end'],
+      ['compaction', 'memory.flush'],
+      ['compaction', 'session.compaction'],
+    ]) {
+      expect(stream).toContainEqual(event);
+    }
+  },
+  TURN_TIMEOUT_MS,
+);
+
+test(
+  'maintenance of another agent\'s session is exported under that agent',
   async () => {
     // What a channel sends: the conversation's key, which names the peer.
     const sessionKey = buildSessionKey(OTHER_AGENT, 'web', 'dm', 'user_b');
@@ -505,25 +574,36 @@ test(
     const continued = gateway.memoryService.getSessionById(sessionKey)?.id;
     expect(continued).not.toBe(ended);
 
-    // Nothing is recorded on the key: all four events are on the instance.
-    expect(await gateway.pushedEvents(sessionKey)).toEqual([]);
-    const events = await gateway.pushedEvents(ended);
-    expect(events.map((event) => [event.agent_id, event.event_type])).toEqual([
-      [OTHER_AGENT, 'memory.flush'],
-      [OTHER_AGENT, 'session.compaction'],
-      [OTHER_AGENT, 'memory.flush'],
-      [OTHER_AGENT, 'session.reset'],
+    // The compaction was asked for by key, so it is recorded on the key. The
+    // chat turn runs on the instance: its flush and the reset are on the one
+    // that ended.
+    const compaction = await gateway.pushedEvents(sessionKey);
+    const reset = await gateway.pushedEvents(ended);
+    expect(
+      [compaction, reset].map((events) =>
+        events.map((event) => [event.agent_id, event.event_type]),
+      ),
+    ).toEqual([
+      [
+        [OTHER_AGENT, 'memory.flush'],
+        [OTHER_AGENT, 'session.compaction'],
+      ],
+      [
+        [OTHER_AGENT, 'memory.flush'],
+        [OTHER_AGENT, 'session.reset'],
+      ],
     ]);
-    expect(events[1]?.payload).toMatchObject({ tokensBefore, tokensAfter });
+    expect(compaction[1]?.payload).toMatchObject({ tokensBefore, tokensAfter });
     expect(tokensAfter).toBeLessThan(tokensBefore);
-    expect(events[3]?.payload).toEqual({
+    expect(reset[1]?.payload).toEqual({
       type: 'session.reset',
       executingAgentId: OTHER_AGENT,
       reason: 'idle',
       newSessionId: continued,
       resetCount: 1,
     });
-    expect(JSON.stringify(events)).not.toContain('user_b');
+    // No payload names the peer; only the envelope of a run by key does.
+    expect(JSON.stringify([compaction, reset])).not.toContain('user_b');
   },
   TURN_TIMEOUT_MS,
 );

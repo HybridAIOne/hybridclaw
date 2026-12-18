@@ -2,9 +2,9 @@
  * Audit events for session maintenance: `session.compaction`, `memory.flush`
  * and `session.reset`. This is the one definition of their payloads, which
  * carry counts, ids and machine-readable reasons, never message or memory text.
- * Each is recorded on the stored id of a session instance, not on the key a
- * caller addressed it by; only an instance from before keys and instance ids
- * were split has its key as its id.
+ * A compaction and its flush are recorded under the id their caller addressed
+ * the session by, which is where that caller's turns are; a reset, and the
+ * flush before it, on the stored id of the instance that ended.
  *
  * NOT the events of a turn (`session.start`, `context.optimization`, ...): the
  * chat service records those under the turn's run. Maintenance has no turn, so
