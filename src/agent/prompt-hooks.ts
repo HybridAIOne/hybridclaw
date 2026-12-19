@@ -326,26 +326,24 @@ function buildSelectedSkillsPrompt(context: PromptHookContext): string {
     ),
     context,
   );
-  const prompt =
-    context.skillPromptMode === 'compact'
-      ? buildSkillsPrompt(
-          selection.skills.map((skill) => ({
-            ...skill,
-            always: false,
-            mini: false,
-          })),
-          'lines',
-          context.runtimeInfo?.skillWorkspacePath,
-        )
-      : buildSkillsSection(
-          selection.skills,
-          'lines',
-          context.runtimeInfo?.skillWorkspacePath,
-        );
   const directoryAvailable = isToolOffered(context, 'skills_list');
+  const compact = context.skillPromptMode === 'compact';
+  const render = compact ? buildSkillsPrompt : buildSkillsSection;
+  const prompt = render(
+    compact
+      ? selection.skills.map((skill) => ({
+          ...skill,
+          always: false,
+          mini: false,
+        }))
+      : selection.skills,
+    'lines',
+    context.runtimeInfo?.skillWorkspacePath,
+    directoryAvailable,
+  );
   const directory =
     selection.discovery && directoryAvailable
-      ? 'Additional skills: use skills_list for a missing specialist workflow. Follow a complete mini-card directly or execute its next call to load instructions.'
+      ? 'Additional skills: use skills_list for a missing specialist workflow. If none fits, proceed directly. Follow a matching mini-card directly or execute its next call to load instructions.'
       : '';
   return [prompt, directory].filter(Boolean).join('\n\n');
 }

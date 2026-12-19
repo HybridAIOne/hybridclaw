@@ -1541,11 +1541,13 @@ replacement cannot broaden the old connection's trust, and revocation takes
 effect even if reconnect fails. Discovery and config are rebuilt after worker
 replacement; no session-only trust decision is retained.
 
-Skill routing metadata uses a one-line catalog with its 30,000-character entry
-budget. Default bundled paths are stated once; custom paths remain explicit.
-Descriptions shorten before names are omitted, and `skills_list` retains the
-complete directory. Always-on skill bodies keep their separate 10,000-character
-budget. System prompt and tool schemas stay stable throughout a request.
+Skill routing metadata uses a one-line catalog. When `skills_list` is available,
+entries share 8,000 characters and the directory retains the full metadata.
+Without that tool the entry budget is 30,000 characters. The prompt states
+default paths once, keeps custom paths explicit and shortens descriptions
+before dropping names. Always-on and mini-skill bodies share a separate
+10,000-character budget. Search results stay in tool responses so the user's
+query never changes the catalog in the system prompt.
 
 Tool results above 16,000 characters are saved in full under
 `.tool-results/<session>/<tool-call>.txt` in the owning state workspace. Model
