@@ -32,7 +32,7 @@ function formatElapsed(elapsedMs: number): string {
 }
 
 export function startProgressIndicator(
-  message: string,
+  message: string | (() => string),
   stream: NodeJS.WriteStream = process.stdout,
 ): ProgressIndicator {
   const animated = isAnimated(stream);
@@ -41,12 +41,19 @@ export function startProgressIndicator(
   let timer: NodeJS.Timeout | null = null;
   let finished = false;
 
+  const label = () => (typeof message === 'string' ? message : message());
   const render = () => {
     const glyph = SPINNER_FRAMES[frame % SPINNER_FRAMES.length];
     frame += 1;
     const elapsed = formatElapsed(Date.now() - startedAt);
+    const text = label();
+    const width = Math.max(
+      1,
+      (stream.columns || Infinity) - elapsed.length - 6,
+    );
+    const visible = text.length > width ? `${text.slice(0, width - 1)}…` : text;
     stream.write(
-      `${CLEAR_LINE}${CYAN}${glyph}${RESET} ${message} ${DIM}(${elapsed})${RESET}`,
+      `${CLEAR_LINE}${CYAN}${glyph}${RESET} ${visible} ${DIM}(${elapsed})${RESET}`,
     );
   };
 
@@ -55,7 +62,7 @@ export function startProgressIndicator(
     timer = setInterval(render, FRAME_INTERVAL_MS);
     timer.unref?.();
   } else {
-    console.log(message);
+    console.log(label());
   }
 
   const stop = () => {

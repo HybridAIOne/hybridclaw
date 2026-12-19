@@ -6,6 +6,7 @@ import { errorMessage } from '@hybridclaw/shared/errors';
 import { APP_VERSION, CONTAINER_IMAGE } from '../config/config.js';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import { isRecord } from '../utils/type-guards.js';
+import { createBuildProgress } from './build-progress.js';
 import { startProgressIndicator } from './progress-indicator.js';
 
 export type ContainerRebuildPolicy = 'if-stale' | 'always' | 'never';
@@ -50,6 +51,7 @@ function runCommand(
   options?: {
     env?: NodeJS.ProcessEnv;
     captureStdout?: boolean;
+    onStderr?: (chunk: string) => void;
   },
 ): Promise<{ code: number | null; out?: string; err?: string }> {
   return new Promise((resolve) => {
@@ -70,7 +72,9 @@ function runCommand(
       out += chunk.toString('utf-8');
     });
     proc.stderr?.on('data', (chunk) => {
-      err += chunk.toString('utf-8');
+      const text = chunk.toString('utf-8');
+      err += text;
+      options?.onStderr?.(text);
     });
     proc.on('close', (code) => {
       resolve({ code, out, err });
@@ -307,10 +311,13 @@ async function tagContainerImage(
 async function buildContainerImage(
   cwd: string,
   imageName: string,
+  onStderr: (chunk: string) => void,
 ): Promise<void> {
   const result = await runCommand('npm', ['run', 'build:container'], cwd, {
+    onStderr,
     env: {
       ...process.env,
+      BUILDKIT_PROGRESS: 'plain',
       HYBRIDCLAW_CONTAINER_IMAGE: imageName,
     },
   });
@@ -685,11 +692,12 @@ async function buildAndValidateImage(params: {
     return;
   }
 
+  const build = createBuildProgress();
   const indicator = startProgressIndicator(
-    `${progressLabel} — building image…`,
+    () => `${progressLabel} — ${build.label() || 'building image…'}`,
   );
   try {
-    await buildContainerImage(cwd, imageName);
+    await buildContainerImage(cwd, imageName, build.write);
     recordImageState(cwd, imageName, fingerprint);
     indicator.succeed('Agent runtime ready.');
   } catch (buildError) {
