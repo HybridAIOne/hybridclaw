@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { formatMemoryCapacity } from '../container/src/tools/memory-write.js';
 import {
   memoryFlushExcerpts,
   verifiedMemoryFlush,
@@ -109,6 +110,22 @@ test('a successful append requires its new content on disk', () => {
       'Existing.\n\nPrefer primary sources.\n',
     ),
   ).toBe(true);
+});
+
+test('capacity metadata cannot substitute for matching append evidence', () => {
+  const content = 'Include maps 🗺️.';
+  const after = `${content}\n`;
+  const tool = append(content);
+  const receipt = `${tool.result}\n${formatMemoryCapacity(after)}`;
+  const verify = (result: string, disk = after) =>
+    verifiedMemoryFlush(output([{ ...tool, result }]), note, '', disk);
+  expect(verify(receipt)).toBe(true);
+  expect(verify(receipt, '')).toBe(false);
+  expect(verify(receipt.replace(note, `${note}.bak`))).toBe(false);
+  expect(verify(receipt.replace(String(content.length), '0'))).toBe(false);
+  expect(verify(`${tool.result}\nError: write failed`)).toBe(false);
+  expect(verify(`${tool.result}\nCapacity: invalid`)).toBe(false);
+  expect(verify(`${receipt}\nUnexpected output`)).toBe(false);
 });
 
 test.each([

@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { memoryWriteReceipt } from '@hybridclaw/shared/daily-memory';
 import { parseJsonObject } from '@hybridclaw/shared/json';
 import { checkNodeVersion } from '@hybridclaw/shared/node-version';
 import { readOptionalString } from '@hybridclaw/shared/primitive-values';
@@ -297,7 +298,7 @@ function normalizeMemoryFilePath(rawPath: unknown): string | null {
 }
 
 function memoryFilePathFromResult(result: string): string | null {
-  const normalized = result.trim();
+  const normalized = memoryWriteReceipt(result.trim());
   if (!normalized) return null;
   const directMatch =
     /^Appended \d+ chars to (.+)$/u.exec(normalized) ||

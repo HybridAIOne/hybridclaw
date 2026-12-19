@@ -4,6 +4,10 @@
  * This prepares maintenance input; it does not alter stored conversation history.
  */
 
+import {
+  memoryAppendReceipt,
+  memoryWriteReceipt,
+} from '@hybridclaw/shared/daily-memory';
 import { readString } from '@hybridclaw/shared/primitive-values';
 import type { ContainerOutput } from '../types/container.js';
 import type { StoredMessage } from '../types/session.js';
@@ -111,7 +115,8 @@ export function verifiedMemoryFlush(
       if (
         action !== 'append' ||
         !content ||
-        tool.result !== `Appended ${content.length} chars to ${relativePath}` ||
+        memoryWriteReceipt(tool.result) !==
+          memoryAppendReceipt(content, relativePath) ||
         !(
           added.includes(`\n\n${content}\n`) ||
           (!previous && added.startsWith(`${content}\n`))

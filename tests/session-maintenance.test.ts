@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { DAILY_MEMORY_MAX_CHARS } from '@hybridclaw/shared/daily-memory';
 import { currentDateStampInTimezone } from '@hybridclaw/shared/workspace-time';
+import { runMemoryWrite } from '../container/src/tools/memory-write.js';
 import type { CompactionResult } from '../src/types/memory.js';
 import type { StoredMessage } from '../src/types/session.js';
 import { useTempDir } from './test-utils.js';
@@ -423,13 +424,17 @@ async function prepareFlush() {
       if (!relativePath) throw new Error('Missing note path');
       const filePath = path.join(workspace, relativePath);
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      const content = 'Prefer technical history.';
-      const previous = fs.existsSync(filePath)
-        ? fs.readFileSync(filePath, 'utf8').trimEnd()
-        : '';
-      fs.writeFileSync(
+      const args = {
+        action: 'append',
+        file_path: relativePath,
+        content: 'Prefer technical history.',
+      };
+      const write = await runMemoryWrite(
+        args.action,
+        relativePath,
         filePath,
-        (previous ? previous + '\n\n' : '') + content + '\n',
+        args,
+        input.sessionId,
       );
       return {
         status: 'success',
@@ -438,12 +443,9 @@ async function prepareFlush() {
         toolExecutions: [
           {
             name: 'memory',
-            arguments: JSON.stringify({
-              action: 'append',
-              file_path: relativePath,
-              content,
-            }),
-            result: `Appended ${content.length} chars to ${relativePath}`,
+            arguments: JSON.stringify(args),
+            result: write.output,
+            isError: write.isError,
             durationMs: 1,
           },
         ],
@@ -590,7 +592,7 @@ function mockCompactionCandidate(olderMessages: StoredMessage[]) {
   ensurePluginManagerInitializedMock.mockResolvedValue(null);
 }
 
-test('a full daily note compacts without spending a flush call', async () => {
+test('compaction accepts append results with capacity and skips the next flush if full', async () => {
   const { compactSessionNow, params, workspace, runAgent, append } =
     await prepareFlush();
   mockCompactionCandidate(params.olderMessages);
@@ -598,6 +600,7 @@ test('a full daily note compacts without spending a flush call', async () => {
 
   await expect(compactSessionNow(params)).resolves.not.toBeNull();
   expect(runAgent).toHaveBeenCalledOnce();
+  expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
 
   fs.writeFileSync(
     path.join(workspace, `memory/${currentDateStampInTimezone()}.md`),

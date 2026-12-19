@@ -1357,7 +1357,7 @@ test('plugin manager loads configured plugins, applies config defaults, and expo
   ]);
 });
 
-test('plugin manager emits memory_write hooks for successful native memory writes', async () => {
+test.each([{ target: 'daily', date: '2026-04-08' }, {}])('memory_write hooks resolve daily notes with %j', async (target) => {
   const homeDir = makeTempDir('hybridclaw-plugin-home-');
   const cwd = makeTempDir('hybridclaw-plugin-project-');
   writeMemoryWriteHookPlugin(cwd);
@@ -1371,7 +1371,9 @@ test('plugin manager emits memory_write hooks for successful native memory write
     cwd,
     getRuntimeConfig: () => config,
   });
-
+  const content = 'Include maps.';
+  const result =
+    'Appended 13 chars to memory/2026-04-08.md\nCapacity: {"current_chars":14}';
   await manager.ensureInitialized();
   await manager.notifyMemoryWrites({
     sessionId: 'session-1',
@@ -1380,9 +1382,8 @@ test('plugin manager emits memory_write hooks for successful native memory write
     toolExecutions: [
       {
         name: 'memory',
-        arguments:
-          '{"action":"append","target":"daily","date":"2026-04-08","content":"Remember Clerk reduced auth integration time."}',
-        result: 'Appended 45 chars to memory/2026-04-08.md',
+        arguments: JSON.stringify({ action: 'append', ...target, content }),
+        result,
         durationMs: 8,
       },
       {
@@ -1410,12 +1411,10 @@ test('plugin manager emits memory_write hooks for successful native memory write
 
   const command = manager.findCommand('memory_events');
   expect(command).toBeDefined();
-  const rawEvents = await Promise.resolve(
-    command?.handler([], {
-      sessionId: 'session-1',
-      channelId: 'web',
-    }),
-  );
+  const rawEvents = await command?.handler([], {
+    sessionId: 'session-1',
+    channelId: 'web',
+  });
   expect(JSON.parse(String(rawEvents))).toEqual([
     expect.objectContaining({
       sessionId: 'session-1',
@@ -1423,8 +1422,8 @@ test('plugin manager emits memory_write hooks for successful native memory write
       channelId: 'web',
       action: 'append',
       memoryFilePath: 'memory/2026-04-08.md',
-      content: 'Remember Clerk reduced auth integration time.',
-      result: 'Appended 45 chars to memory/2026-04-08.md',
+      content,
+      result,
     }),
   ]);
 });
