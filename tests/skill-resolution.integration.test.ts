@@ -89,6 +89,24 @@ describe('skill resolution integration', () => {
     expect(names).toContain('current-time');
   });
 
+  it('ranks the bundled UI workflow ahead of slides for a React app', async ({ onTestFinished }) => {
+    const { runSkillsList, setEligibleSkillsCatalog } = await import(
+      '../container/src/tools/skills-list.js'
+    );
+    onTestFinished(() => setEligibleSkillsCatalog(undefined));
+    setEligibleSkillsCatalog([
+      ...skillsMod.loadSkills('main').filter((skill) => skill.name === 'ui-smells'),
+      {
+        name: 'web-slides',
+        description: 'Present web app screenshots in a slide deck.',
+        category: 'office',
+        location: 'skills/web-slides/SKILL.md',
+      },
+    ]);
+    const result = JSON.parse(runSkillsList({ query: 'React web app design' }));
+    expect(result.skills[0]?.name).toBe('ui-smells');
+  });
+
   it('bundled pdf skill description advertises creation and invoice workflows', () => {
     const catalog = skillsMod.loadSkillCatalog();
     const pdfSkill = catalog.find((skill) => skill.name === 'pdf');

@@ -421,13 +421,16 @@ export function startHeartbeat(
         username: null,
         content: result,
       });
-      await maybeCompactSession({
+      // Delivery does not wait for compaction or depend on its outcome.
+      void maybeCompactSession({
         sessionId,
         agentId: resolvedAgentId,
         chatbotId,
         enableRag,
         model,
         channelId: heartbeatChannelId,
+      }).catch((err) => {
+        logger.warn({ sessionId, err }, 'Background session compaction failed');
       });
       logger.info(
         { length: result.length },

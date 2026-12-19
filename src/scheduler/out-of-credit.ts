@@ -60,8 +60,8 @@ export function outOfCreditReply(
   timeZone?: string | null,
 ): string {
   if (!credit.resetsAt)
-    return `Hy is out of credit. ${plansLink()} to keep going.`;
-  return `Hy's free use is used up until ${resetTime(credit.resetsAt, timeZone)}. ${plansLink()} to keep going now.`;
+    return `This agent is out of credit. ${plansLink()} to keep going.`;
+  return `This agent's free use is used up until ${resetTime(credit.resetsAt, timeZone)}. ${plansLink()} to keep going now.`;
 }
 
 // Chat → until when it has been told.
@@ -80,8 +80,8 @@ export function outOfCreditNotice(
   if ((told.get(chat) ?? 0) > now) return null;
   told.set(chat, credit.resetsAt ?? now + REPEAT_MS);
   if (!credit.resetsAt)
-    return `Hy is out of credit, so your routines are waiting. ${plansLink()} to get them running again.`;
-  return `Hy's free use is used up until ${resetTime(credit.resetsAt, timeZone)}, so your routines wait until then. ${plansLink()} to keep them going now.`;
+    return `This agent is out of credit, so your routines are waiting. ${plansLink()} to get them running again.`;
+  return `This agent's free use is used up until ${resetTime(credit.resetsAt, timeZone)}, so your routines wait until then. ${plansLink()} to keep them going now.`;
 }
 
 export function resetOutOfCreditNotices(): void {

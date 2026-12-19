@@ -55,6 +55,11 @@ When the image is missing, startup logic in `src/infra/container-setup.ts` does:
    Docker Hub `v<app-version>`, then `latest`.
 2. For source checkouts, build a local image with `npm run build:container`.
 
+During automatic builds, interactive terminals show the active BuildKit stage,
+step number, Dockerfile instruction, cached step count and elapsed time.
+Step numbers are relative to each stage. Stages can run in parallel. When
+step information is unavailable the timer continues with a generic label.
+
 Release-built images carry an OCI version label, and
 `hybridclaw gateway status` uses that metadata plus the image id to report
 which container image is currently active.
@@ -1005,6 +1010,14 @@ HTTP 429 honors the server delay and retries before filesystem discovery.
 Mutations require outcome verification before retrying. Empty results require
 checking query filters and target arguments before polling again; unchanged
 output is not progress.
+
+Within a turn, the loop guard stops a third identical `glob` or `grep` after two
+matching results, even across reordered batches. A changed result starts a new
+streak. The agent can read a match or continue with the results it has. The
+guard stops a fourth identical `read` after three unchanged results. Blocked
+calls stay in the transcript without replacing or evicting results from the
+guard's history.
+
 The per-turn loop guard stops a fourth identical HTTP request after three
 successful, unchanged collection responses, ignoring volatile headers and
 intervening waits. Collections may contain existing records; new or changed records
@@ -1541,11 +1554,13 @@ replacement cannot broaden the old connection's trust, and revocation takes
 effect even if reconnect fails. Discovery and config are rebuilt after worker
 replacement; no session-only trust decision is retained.
 
-Skill routing metadata uses a one-line catalog with its 30,000-character entry
-budget. Default bundled paths are stated once; custom paths remain explicit.
-Descriptions shorten before names are omitted, and `skills_list` retains the
-complete directory. Always-on skill bodies keep their separate 10,000-character
-budget. System prompt and tool schemas stay stable throughout a request.
+Skill routing metadata uses a one-line catalog. When `skills_list` is available,
+entries share 8,000 characters and the directory retains the full metadata.
+Without that tool the entry budget is 30,000 characters. The prompt states
+default paths once, keeps custom paths explicit and shortens descriptions
+before dropping names. Always-on and mini-skill bodies share a separate
+10,000-character budget. Search results stay in tool responses so the user's
+query never changes the catalog in the system prompt.
 
 Tool results above 16,000 characters are saved in full under
 `.tool-results/<session>/<tool-call>.txt` in the owning state workspace. Model
@@ -1699,6 +1714,90 @@ HybridClaw records forensic audit events by default:
 - first-run `BOOTSTRAP.md` hatching emits structured `onboarding.*` events
   for lifecycle state, visible messages, welcome mail, workspace file updates,
   completion, and abort paths
+- session maintenance emits three events whose payloads carry counts, ids and
+  machine-readable reasons, never message or memory text:
+
+  | Event | Payload |
+  | --- | --- |
+  | `session.compaction` | `executingAgentId`, `outcome` (`completed`, `skipped`, `failed`), `reason` when not completed (`nothing_to_compact`, `plugin_memory`, `compaction_error`), `trigger` (`tokens`, `messages`, `manual` for `/compact`), `tokensBefore`, `historyBudgetTokens`, and when completed `tokensAfter` (when the history could be read back), `messagesCompacted`, `messagesPreserved`, `stages` |
+  | `memory.flush` | `executingAgentId`, `outcome` (`verified`, `skipped`, `failed`), `reason` when not verified (`model_skipped`, `note_full`, `scope_deleted`; `no_tool_call`, `unverified_append`, `tool_error`, `run_error`, `crashed`), `trigger` (`compaction`, `session_reset`), `batches`, `batchesVerified` |
+  | `session.reset` | `executingAgentId`, `reason` (`daily`, `idle`, `both`), `newSessionId`, `resetCount` |
+
+  `session.compaction` is written once per run that was due or requested, not
+  for the per-turn budget check, and `memory.flush` only when the flush is
+  enabled and there were messages to flush. A run starts once its plan is
+  made, which reads the session and its stored history and estimates the
+  budget; a throw before that records nothing, for `/compact` too. A run that
+  throws before its outcome is recorded is `failed` with `compaction_error`,
+  wherever in the run it threw: while the messages to compact are read, in a
+  plugin hook before the compaction, or in the compaction engine, which
+  includes a summary the model failed to produce. `session.reset` is written
+  for a reset by expiry (`daily`, `idle`), not for `/new`, `/clear`, `/reset`
+  or the rotation after a workspace reset.
+  A compaction and its flush are recorded under the id their caller addressed
+  the session by: the stored instance id for a chat turn, `/compact` and the
+  doctor's cleanup, the session key for the heartbeat. The stored instance id
+  is a generated `sess_…` id or an id a client chose; a session created before
+  keys and instance ids were separated has its canonical key as its id, which
+  can name a channel peer in the event envelope, as it does for that session's
+  turn events. A chat turn and the heartbeat record their own turn events
+  under the id they compact by, so those compactions are in the audit stream
+  of the session's turns. The doctor's cleanup addresses every session by its
+  instance id, so its compaction of a heartbeat session is recorded under the
+  instance id while that session's turns are under the key. The messages are
+  read and compacted under the stored instance id whichever id the caller
+  used. A caller that joins a running compaction adds no events; the run's
+  events carry the id and the trigger of the caller that started it. The
+  flush before a reset by expiry and `session.reset` are recorded on the
+  stored id of the instance that ended, which is where a chat records its
+  turns. The payload of `session.reset` names only the instance that follows,
+  in `newSessionId`, which is always a generated `sess_…` id.
+  A compaction and its flush share one run id (`compaction_…`); a flush before
+  a reset by expiry and the reset itself each have their own
+  (`memory-flush_…`, `session-reset_…`). None of these runs has a
+  `session.start`, so each event names its agent in `executingAgentId`: the
+  agent the compaction or flush ran as, and for a reset the agent of the
+  instance that ended.
+  A flush goes through its batches in order and its outcome is decided in
+  this order. It is `failed` if it ended on a failed batch, with that batch's
+  reason, whatever the batches before it saved, or if it crashed. Otherwise
+  it is `verified` if the run of at least one batch was a verified append: it
+  wrote with `memory`, every write is an append that the note holds, and the
+  reply is not `MEMORY_FLUSH_SKIPPED`. Otherwise it is `skipped`:
+  `scope_deleted` when the session's scope is gone and no batch ran,
+  `note_full` when the note ended the flush, else `model_skipped`, where
+  every batch was an explicit skip.
+  An explicit skip is the reply `MEMORY_FLUSH_SKIPPED` from a run with no
+  `memory` call that failed, was blocked or could write; the note may be
+  changed by another writer in the meantime, which neither fails the batch
+  nor counts as an append. A call's action is read as the memory tool reads
+  it: trimmed and lower-cased, and a read when it is not a string. The note
+  ends the flush when it has no room left before a batch, or when a write of
+  a batch was rejected for its size and no other `memory` call of that batch
+  failed or was blocked. Such a batch is not a failed one, and the rest of
+  its run is judged without the rejected writes: an append before the
+  rejection still makes the flush `verified`, a `replace` after it does not.
+  Of the failure reasons, `run_error` is a model run that did not succeed and
+  `crashed` an exception before the outcome is decided: while the flush is set
+  up, in a batch, or while the finished flush is marked on its session. A
+  throw in the `memory_flush` plugin hook, which runs after that, is logged
+  and leaves the event as decided. The other three are decided on the run's
+  `memory` calls: `tool_error` if one failed or was blocked for another
+  reason than the note's size; otherwise `no_tool_call` if none of them
+  writes (reading the note first does not count); otherwise
+  `unverified_append`, a run whose writes and reply do not add up to a
+  verified append or an explicit skip, such as a write that is not an append
+  the note holds, or an append followed by the reply `MEMORY_FLUSH_SKIPPED`.
+  `batchesVerified` counts the batches that ended in a verified append or an
+  explicit skip, of the `batches` the flush was split into. A batch in which
+  a write was rejected for the note's size is not counted, also when an
+  earlier append of that batch reached the note, so a `verified` flush can
+  have `batchesVerified: 0`.
+  `tokensBefore` is the stored-history estimate that is compared with
+  `historyBudgetTokens` to decide the trigger, in every outcome, and
+  `tokensAfter` is the same estimate of the history left after compaction;
+  it is left out when that history could not be read back.
+  The summary is prompt overhead rather than history and is in neither.
 
 Useful maintainer commands:
 
@@ -1732,7 +1831,9 @@ HybridClaw can forward audit-derived events to HybridAI ingest:
 - agent: each batch carries one `agent_id`, taken from the run's durable
   `session.start.executingAgentId`. All events in that session/run use this
   identity, including app-generated session IDs and delayed uploads after an
-  agent switch. Records without a captured execution identity retain the
+  agent switch. An event of a run with no `session.start`, such as session
+  maintenance, is exported under the `executingAgentId` it carries itself.
+  Records without a captured execution identity retain the
   session-key/default-agent fallback; already exported history is not rewritten.
 - persisted cursor: `observability_offsets`, keyed by ingest URL and node ID;
   cursors from other nodes and retired bot/agent keys are never reused
@@ -2115,9 +2216,16 @@ Prompt and runtime internals:
   A blocked write keeps that evidence; the loop guard does not grant permissions.
 - session compaction with pre-compaction memory flush: complete instructions
   are processed in bounded batches, duplicate failed requests are collapsed,
-  and completion requires an append confirmed in the daily note or an explicit
-  no-memory skip. Unverified saves defer compaction and automatic session reset;
-  model claims alone do not mark the flush complete.
+  and a batch counts as saved only with an append confirmed in the daily note
+  or an explicit no-memory skip; model claims alone do not mark the flush
+  complete. The flush is best-effort: the first batch that saves nothing is
+  logged and ends the flush, and compaction or automatic session reset
+  proceeds either way. Compacted messages stay in the archive and the summary,
+  and a reset keeps the previous session's messages. A compaction whose
+  summary the model fails to produce fails as a whole: the stored summary and
+  messages stay as they were, no archive is left, and it is tried again,
+  flush included, after the next turn. Overlapping compactions of one session
+  share one flush and one compaction.
 - prompt hook pipeline: `bootstrap`, `memory`, `safety`, `proactivity`
 - hook config lives in `config.promptHooks`
 - delegated agent runs persist request logs, audit tool events, and model

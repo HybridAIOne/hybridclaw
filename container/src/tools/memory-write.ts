@@ -6,7 +6,10 @@
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { DAILY_MEMORY_MAX_CHARS } from '@hybridclaw/shared/daily-memory';
+import {
+  DAILY_MEMORY_MAX_CHARS,
+  memoryAppendReceipt,
+} from '@hybridclaw/shared/daily-memory';
 import {
   waitForMemoryFileLock,
   writeMemoryFileAtomic,
@@ -100,7 +103,7 @@ export async function runMemoryWrite(
         const trimmed = existing.trimEnd();
         next = `${trimmed}${trimmed ? '\n\n' : ''}${content}\n`;
         payload = content;
-        result = `Appended ${content.length} chars to ${relativePath}`;
+        result = memoryAppendReceipt(content.length, relativePath);
         break;
       }
       case 'write':

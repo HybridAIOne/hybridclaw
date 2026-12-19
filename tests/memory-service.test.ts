@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
 import { useTempDir } from './test-utils.js';
 
 import {
@@ -58,7 +59,11 @@ import type { SemanticMemoryEntry } from '../src/types/memory.js';
 import type { Session, StoredMessage } from '../src/types/session.js';
 
 const makeTempDir = useTempDir('hybridclaw-memory-');
-afterEach(() => closeDatabase());
+afterEach(async () => {
+  // A reset by expiry queues an audit write under the test home.
+  await cleanupGatewayRuntime();
+  closeDatabase();
+});
 
 function createTempDbPath(): string {
   const dir = makeTempDir();

@@ -11,10 +11,7 @@ import {
   normalizeOllamaBaseUrl,
 } from '@hybridclaw/shared/provider-wire/ollama-chat';
 import { extractResponseTextContent } from '@hybridclaw/shared/response-text';
-import {
-  LOCAL_OLLAMA_BASE_URL,
-  LOCAL_OLLAMA_MODEL_BEHAVIOR,
-} from '../config/config.js';
+import { LOCAL_OLLAMA_MODEL_BEHAVIOR } from '../config/config.js';
 import type { ChatMessage } from '../types/api.js';
 import {
   type AuxiliaryRequestOptions,
@@ -54,7 +51,7 @@ async function resolveOllamaRuntimeCredentials(
   const explicitBehavior = normalizeModelBehavior(
     endpoint?.modelBehavior ||
       modelInfo?.modelBehavior ||
-      LOCAL_OLLAMA_MODEL_BEHAVIOR,
+      (endpoint ? undefined : LOCAL_OLLAMA_MODEL_BEHAVIOR),
   );
   const thinkingFormat =
     explicitBehavior?.thinkingFormat || modelInfo?.thinkingFormat;
@@ -71,7 +68,7 @@ async function resolveOllamaRuntimeCredentials(
     model: `ollama/${modelName}`,
     ...(endpoint ? { routingModel: params.model } : {}),
     apiKey: endpoint?.apiKey || '',
-    baseUrl: resolveOllamaApiBase(endpoint?.baseUrl || LOCAL_OLLAMA_BASE_URL),
+    baseUrl: resolveOllamaApiBase(endpoint?.baseUrl),
     chatbotId: '',
     enableRag: false,
     requestHeaders: endpoint?.apiKey

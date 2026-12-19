@@ -64,9 +64,8 @@ const KNOWN_PROVIDER_BY_ID: ReadonlyMap<RuntimeProviderId, AIProvider> =
   );
 
 function isProviderEnabledAtStartup(id: RuntimeProviderId): boolean {
-  const config = getRuntimeConfig();
   if (id === 'openai' || isOpenAICompatRemoteProviderId(id)) {
-    return config[id].enabled;
+    return getRuntimeConfig()[id].enabled;
   }
   return true;
 }
@@ -96,7 +95,7 @@ function resolvePrefixedProvider(model: string, prefix: string): AIProvider {
     !getRuntimeConfig().local.backends[prefix].enabled
   ) {
     throw new UnknownModelProviderError(
-      `Local backend "${prefix}" is disabled. Enable it or select a named endpoint.`,
+      `Local backend "${prefix}" is disabled. Run hybridclaw auth login local ${prefix} or select a named endpoint.`,
     );
   }
   const provider = PROVIDER_BY_MODEL_PREFIX.get(prefix);

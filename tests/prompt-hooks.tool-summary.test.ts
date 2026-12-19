@@ -14,6 +14,7 @@ import {
   SILENT_TOOL_CALL_STYLE_LINES,
   TOOL_STATUS_STYLE_LINES,
 } from '../src/agent/prompt-hooks.js';
+import { PERSONAL_FOLLOW_UP_LINES } from '../src/agent/routine-prompt.js';
 import { buildToolsSummary } from '../src/agent/tool-summary.js';
 import { EMAIL_CAPABILITIES } from '../src/channels/channel.js';
 import {
@@ -120,16 +121,21 @@ function makeSkill(overrides: Partial<Skill> = {}): Skill {
   };
 }
 
-test('prerequisites follow a large skill catalog in the production block composition', () => {
+test('mobile follow-ups and prerequisites follow a large skill catalog', () => {
   const blocks = buildSystemPromptBlocksFromHooks({
     agentId: 'catalog-order-test',
+    runtimeInfo: { client: 'mobile' },
     skills: Array.from({ length: 80 }, (_, i) => makeSkill({ name: `fixture-${i}` })),
   });
   const policy = ACTION_PREREQUISITE_LINES.join('\n');
   expect(blocks.length).toBeGreaterThan(1);
   expect(blocks[0]).not.toContain(policy);
   expect(blocks.at(-1)).toContain('fixture-79');
-  expect(blocks.at(-1)?.endsWith(policy)).toBe(true);
+  const last = blocks.at(-1)!;
+  expect(last.indexOf(PERSONAL_FOLLOW_UP_LINES.join('\n'))).toBeGreaterThan(
+    last.indexOf('fixture-79'),
+  );
+  expect(last.endsWith(policy)).toBe(true);
   expect(blocks.join('\n').split(policy)).toHaveLength(2);
 });
 
