@@ -2,6 +2,53 @@
 
 ## Unreleased
 
+## [0.49.2](https://github.com/HybridAIOne/hybridclaw/tree/v0.49.2) - 2026-12-19
+
+### Added
+
+- Paste an [Apps gallery link](docs/content/guides/apps.md#update-an-app)
+  into web chat with the same agent to edit the original HTML file. Even
+  when you convert the app to React, it keeps its gallery link and runs
+  as a single page (#2517).
+- Interactive terminals show the current Docker step, cache hits and
+  elapsed time during automatic agent image builds (#2505).
+- The [audit trail](docs/content/developer-guide/runtime.md#audit-trail-internals)
+  records session compaction, memory saves and resets due to expiry as
+  `session.compaction`, `memory.flush` and `session.reset`. The events
+  omit message and memory text (#2509).
+
+### Changed
+
+- Hy can suggest a check before a decision without scheduling it just
+  because you mentioned a deadline. Agreed follow-ups take later
+  corrections and your backup plan into account (#2503).
+- Large skill catalogs take up less prompt space. Searches prioritize
+  exact names and distinctive keywords, and repeated file searches stop
+  sooner when the results stay the same (#2515, #2514).
+- Output Guard skips model calls for empty profiles. If a policy file or
+  pattern error leaves no usable rules or guidance, the configured
+  `failureMode` applies (#2513).
+
+### Fixed
+
+- A failed memory save no longer stalls compaction or automatic resets.
+  If the model cannot summarize a conversation, the original messages
+  and summary stay intact for another attempt after the next turn.
+  The `memory_write` hook also runs for writes to the default note (#2508, #2509).
+- Models selected with `/agent model` or `/flavour set` survive
+  configuration syncs and gateway restarts (#2506).
+- [Local model settings](docs/content/guides/local-providers.md) take effect
+  on reload. Disabled local backends report a setup error, named Ollama
+  endpoints use their own address and llama.cpp reports its active context
+  window (#2504).
+- Credit notices from custom agents no longer identify them as Hy (#2507).
+
+### Upgrading
+
+- If you deploy the gateway and worker separately, update both to v0.49.2.
+  The worker distinguishes a follow-up offer from an agreed check, and
+  the gateway records that choice when it saves the task (#2503).
+
 ## [0.49.1](https://github.com/HybridAIOne/hybridclaw/tree/v0.49.1) - 2026-12-16
 
 ### Added
