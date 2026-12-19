@@ -7,6 +7,7 @@
 import {
   memoryAction,
   memoryAppendReceipt,
+  memoryWriteReceipt,
 } from '@hybridclaw/shared/daily-memory';
 import { readString } from '@hybridclaw/shared/primitive-values';
 import type { ContainerOutput } from '../types/container.js';
@@ -139,8 +140,7 @@ export function verifiedMemoryFlush(
       if (
         action !== 'append' ||
         !content ||
-        // The tool reports the note's capacity on the lines after its receipt.
-        tool.result.split('\n', 1)[0] !==
+        memoryWriteReceipt(tool.result) !==
           memoryAppendReceipt(content.length, relativePath) ||
         !(
           added.includes(`\n\n${content}\n`) ||

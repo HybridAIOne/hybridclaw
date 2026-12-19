@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import {
   DAILY_MEMORY_MAX_CHARS,
+  MEMORY_CAPACITY_PREFIX,
   memoryAppendReceipt,
 } from '@hybridclaw/shared/daily-memory';
 import {
@@ -33,7 +34,7 @@ function capacity(content: string) {
 }
 
 export function formatMemoryCapacity(content: string): string {
-  return `Capacity: ${JSON.stringify(capacity(content))}`;
+  return `${MEMORY_CAPACITY_PREFIX}${JSON.stringify(capacity(content))}`;
 }
 
 function digest(value: unknown): string {

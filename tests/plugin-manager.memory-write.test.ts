@@ -141,6 +141,11 @@ test.each<{
       // Where the call names no file, only the tool's result says which note it wrote.
       { ...written, arguments: JSON.stringify(args) },
       {
+        ...written,
+        arguments: JSON.stringify({ action: args.action }),
+        result: `${written.result}\nUnexpected output`,
+      },
+      {
         name: 'memory',
         arguments: '{"action":"search","query":"Clerk"}',
         result: 'memory/2026-04-08.md:1: Clerk',

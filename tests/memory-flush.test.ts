@@ -122,6 +122,18 @@ test.each([
   },
 );
 
+test('only the capacity report may follow a daily append receipt', async () => {
+  const { tool, after } = await append('Include maps 🗺️.');
+  const receipt = tool.result.split('\n', 1)[0];
+  const verify = (result: string) =>
+    verifiedMemoryFlush(output([{ ...tool, result }]), note, '', after);
+  expect(verify(receipt)).toBe(true);
+  expect(verify(tool.result)).toBe(true);
+  expect(verify(`${receipt}\nError: write failed`)).toBe(false);
+  expect(verify(`${receipt}\nCapacity: invalid`)).toBe(false);
+  expect(verify(`${tool.result}\nUnexpected output`)).toBe(false);
+});
+
 type FlushRun = (
   tool: ToolExecution,
 ) => ContainerOutput | Promise<ContainerOutput>;
