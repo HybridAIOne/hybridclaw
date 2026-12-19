@@ -94,10 +94,13 @@ async function setup(
 test.each(['llamacpp', 'vllm', 'lmstudio', 'ollama'])(
   'disabled %s prefix cannot resolve remote credentials',
   async (backend) => {
-    const { resolveModelRuntimeCredentials, fetch } = await setup();
-    await expect(
-      resolveModelRuntimeCredentials({ model: backend + '/example-model' }),
-    ).rejects.toThrow(/disabled/i);
+    const { resolveModelProvider, resolveModelRuntimeCredentials, fetch } =
+      await setup();
+    const model = backend + '/example-model';
+    expect(resolveModelProvider(model)).toBe(backend);
+    await expect(resolveModelRuntimeCredentials({ model })).rejects.toThrow(
+      /disabled/i,
+    );
     expect(fetch).not.toHaveBeenCalled();
   },
 );
@@ -313,6 +316,20 @@ test('named Ollama uses its own native API, credentials and capability metadata'
       'Bearer test-key',
     );
   }
+});
+
+test('a disabled explicit provider cannot retry a bare ID remotely', async () => {
+  const { fetch } = await setup();
+  const { callAuxiliaryModel } = await import('../src/providers/auxiliary.js');
+  await expect(
+    callAuxiliaryModel({
+      task: 'btw',
+      provider: 'llamacpp',
+      model: 'example-model',
+      messages: [{ role: 'user', content: 'Example' }],
+    }),
+  ).rejects.toThrow(/disabled/i);
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 test.each([

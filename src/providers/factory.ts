@@ -1,7 +1,7 @@
 /**
- * Unknown providers and disabled local backends fail before credential lookup.
- * Startup may handle UnknownModelProviderError to keep configuration accessible;
- * this factory never substitutes a provider for an unknown model prefix.
+ * Gateway metadata can identify a local backend even when it is disabled.
+ * Resolving a provider for dispatch rejects disabled local backends and unknown
+ * prefixes before credential lookup, without substituting a remote provider.
  */
 import { HYBRIDAI_ENABLE_RAG, HYBRIDAI_MODEL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
@@ -136,6 +136,8 @@ export function resolveProviderForModel(model: string): AIProvider {
 }
 
 export function resolveModelProvider(model: string): RuntimeProviderId {
+  const prefix = getModelPrefix(normalizeModel(model));
+  if (prefix && isLocalBackendType(prefix)) return prefix;
   return resolveProviderForModel(model).id;
 }
 

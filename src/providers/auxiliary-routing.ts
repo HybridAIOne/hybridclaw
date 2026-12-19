@@ -25,6 +25,8 @@ import {
 import {
   resolveModelProvider,
   resolveModelRuntimeCredentials,
+  resolveProviderForModel,
+  UnknownModelProviderError,
 } from './factory.js';
 import { discoverAllLocalModels } from './local-discovery.js';
 import { localBackendsProbe } from './local-health.js';
@@ -524,7 +526,7 @@ async function withAuxiliaryFallbackChain(
   // A disabled route or mismatched endpoint is a selection error. Never
   // reinterpret it as permission to send the prompt through a fallback.
   if (modelHint) {
-    const selected = resolveModelProvider(modelHint);
+    const selected = resolveProviderForModel(modelHint).id;
     if (
       isLocalBackendType(selected) &&
       primaryProvider &&
@@ -599,7 +601,11 @@ async function resolveExplicitTextCallContextWithFallback(
   try {
     return await resolveExplicitTextCallContext(params);
   } catch (error) {
-    if (params.allowFallback === false) throw error;
+    if (
+      params.allowFallback === false ||
+      error instanceof UnknownModelProviderError
+    )
+      throw error;
     return withAuxiliaryFallbackChain(
       params,
       error,
