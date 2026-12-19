@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { readAgentRoster } from './helpers/gateway-http.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
 const {
@@ -218,6 +219,9 @@ test('agent list includes agents from trusted peer Agent Cards', async () => {
     },
   ]);
   expect(cachedResult.remotePeers).toEqual(result.remotePeers);
+  const roster = await readAgentRoster();
+  expect(roster.remote).toEqual(result.remotePeers?.[0]?.agents);
+  expect(roster.local.map((agent) => agent.id)).toEqual(['main']);
 });
 
 test('@team fans out with child to fields without making the last agent sticky', async () => {

@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { expect, test, vi } from 'vitest';
 
+import { readAgentRoster } from './helpers/gateway-http.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
 const { setupHome } = setupGatewayTest({
@@ -504,8 +505,17 @@ test('archives agents without deleting their admin record and omits them from se
   expect(approvals.selectedAgentId).toBe('main');
   expect(approvals.agents.map((agent) => agent.id)).not.toContain('test-agent');
 
+  expect((await readAgentRoster(true)).local).toContainEqual({
+    id: 'test-agent',
+    selectable: false,
+  });
   const restored = updateGatewayAdminAgent('test-agent', { archived: false });
   expect(restored.agent.archived).toBe(false);
+  expect((await readAgentRoster()).local).toContainEqual({
+    id: 'test-agent',
+    name: 'Test Agent',
+    selectable: true,
+  });
   expect((await getGatewayAgentList()).agents.map((agent) => agent.id)).toContain(
     'test-agent',
   );
@@ -551,6 +561,17 @@ test('the agent selector lists a child agent unless someone is assigned to it', 
   const listed = (await getGatewayAgentList()).agents.map((agent) => agent.id);
   expect(listed).toEqual(expect.arrayContaining(['main', 'main-fast']));
   expect(listed).not.toContain(personal.id);
+  const { local } = await readAgentRoster();
+  expect(local).toContainEqual({ id: personal.id, selectable: false });
+  expect((await readAgentRoster(true)).local).toContainEqual({
+    id: personal.id,
+    selectable: false,
+    personalParent: 'main',
+    name: 'Main · Ada',
+  });
+  expect(local.filter((row) => row.selectable).map((row) => row.id)).toEqual(
+    listed,
+  );
 });
 
 test('refuses to archive the default agent', async () => {

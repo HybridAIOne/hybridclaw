@@ -177,6 +177,18 @@ no claims and may run them all.
 The gateway takes these actions from the verified credential, never from the
 request body. A device token holds none of them.
 
+## Agent inventory
+
+With the master bearer credential, `GET /api/admin/agents?view=roster&nonce=<32 lowercase hex digits>`
+returns the request nonce, `complete: true`, `localCount`, `local` and `remote`.
+Each local entry has an `id` and the same `selectable` decision as
+`/api/agents/list`. Only selectable entries include a name by default.
+An administrator requesting `includePersonal=1` also gets the name and
+`personalParent` of each unarchived personal agent for organization views.
+These agents remain unselectable.
+Verify the fresh nonce and count before reconciling local ids. Remote entries
+are best-effort discoveries from trusted peers. Their absence cannot establish deletion.
+
 ## Agent-Scoped Tokens
 
 An API token with an `agentIds` claim can only talk to those agents. Create

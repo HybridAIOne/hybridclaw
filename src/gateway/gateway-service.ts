@@ -8398,12 +8398,21 @@ let remoteAgentListCache: {
   refresh: Promise<GatewayRemoteAgentListPeer[]> | null;
 } | null = null;
 
-function getGatewayLocalAgentListItems(): GatewayAgentListResponse['agents'] {
-  // Personal agents hold one person's memory; only their own channel reaches them.
+export async function getGatewayAgentRoster() {
+  const remotePeers = await getGatewayRemoteAgentListPeers();
   const personal = listPersonalAgentIds();
-  return listAgents()
-    .filter((agent) => !agent.archived && !personal.has(agent.id))
-    .map((agent) => {
+  const local = listAgents().map((agent) => ({
+    agent,
+    selectable: !agent.archived && !personal.has(agent.id),
+  }));
+  return { local, remotePeers };
+}
+
+export async function getGatewayAgentList(): Promise<GatewayAgentListResponse> {
+  const { local, remotePeers } = await getGatewayAgentRoster();
+  const agents = local
+    .filter(({ selectable }) => selectable)
+    .map(({ agent }) => {
       const presentation = getGatewayAssistantPresentationForAgent(agent.id);
       return {
         id: agent.id,
@@ -8414,6 +8423,7 @@ function getGatewayLocalAgentListItems(): GatewayAgentListResponse['agents'] {
           : {}),
       };
     });
+  return { agents, ...(remotePeers.length > 0 ? { remotePeers } : {}) };
 }
 
 function readRemoteAgentCardString(value: unknown, property: string): string {
@@ -8600,14 +8610,6 @@ async function getGatewayRemoteAgentListPeers(): Promise<
   }
 
   return refreshGatewayRemoteAgentListPeers(key, peers);
-}
-
-export async function getGatewayAgentList(): Promise<GatewayAgentListResponse> {
-  const remotePeers = await getGatewayRemoteAgentListPeers();
-  return {
-    agents: getGatewayLocalAgentListItems(),
-    ...(remotePeers.length > 0 ? { remotePeers } : {}),
-  };
 }
 
 function isProtectedNoUserChatCleanupSession(session: Session): boolean {
