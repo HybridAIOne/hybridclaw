@@ -1,5 +1,5 @@
 /**
- * Model resolution rejects unknown providers before credentials or requests are used.
+ * Unknown providers and disabled local backends fail before credential lookup.
  * Startup may handle UnknownModelProviderError to keep configuration accessible;
  * this factory never substitutes a provider for an unknown model prefix.
  */
@@ -68,9 +68,6 @@ function isProviderEnabledAtStartup(id: RuntimeProviderId): boolean {
   if (id === 'openai' || isOpenAICompatRemoteProviderId(id)) {
     return config[id].enabled;
   }
-  if (isLocalBackendType(id) && id !== 'mlx') {
-    return config.local.backends[id].enabled;
-  }
   return true;
 }
 
@@ -93,6 +90,15 @@ export class UnknownModelProviderError extends Error {
 }
 
 function resolvePrefixedProvider(model: string, prefix: string): AIProvider {
+  if (
+    isLocalBackendType(prefix) &&
+    prefix !== 'mlx' &&
+    !getRuntimeConfig().local.backends[prefix].enabled
+  ) {
+    throw new UnknownModelProviderError(
+      `Local backend "${prefix}" is disabled. Enable it or select a named endpoint.`,
+    );
+  }
   const provider = PROVIDER_BY_MODEL_PREFIX.get(prefix);
   if (provider) return provider;
 
@@ -111,11 +117,6 @@ function resolvePrefixedProvider(model: string, prefix: string): AIProvider {
 }
 
 function resolveBareModelProvider(model: string): AIProvider {
-  const endpointBackend = resolveLocalBackendFromEndpointModel(model);
-  if (endpointBackend) {
-    const provider = KNOWN_PROVIDER_BY_ID.get(endpointBackend);
-    if (provider) return provider;
-  }
   const localBackend = getLocalModelInfo(model)?.backend;
   if (localBackend) {
     const provider = KNOWN_PROVIDER_BY_ID.get(localBackend);
@@ -152,8 +153,14 @@ export function isCodexModel(model: string): boolean {
 export async function resolveModelRuntimeCredentials(
   params?: ResolveProviderRuntimeParams,
 ): Promise<ResolvedModelRuntimeCredentials> {
-  const model =
-    String(params?.model || HYBRIDAI_MODEL).trim() || HYBRIDAI_MODEL;
+  const selected =
+    normalizeModel(params?.model || HYBRIDAI_MODEL) || HYBRIDAI_MODEL;
+  const discovered = getModelPrefix(selected)
+    ? null
+    : getLocalModelInfo(selected);
+  const model = discovered
+    ? `${discovered.endpointName || discovered.backend}/${selected}`
+    : selected;
   const provider = resolveProviderForModel(model);
   const resolved = await provider.resolveRuntimeCredentials({
     model,

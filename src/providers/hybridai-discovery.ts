@@ -37,6 +37,7 @@ import {
   isRecord,
   normalizeBaseUrl,
   readModelListEntries,
+  readModelVisionCapability,
 } from './utils.js';
 
 const HYBRIDAI_DISCOVERY_PATHS = ['/models', '/v1/models'] as const;
@@ -96,53 +97,6 @@ function readHybridAIContextWindow(
   entry: Record<string, unknown>,
 ): number | null {
   return parsePositiveInteger(entry.context_length);
-}
-
-function readBooleanVisionCapability(value: unknown): boolean | null {
-  if (typeof value === 'boolean') return value;
-  if (isRecord(value) && typeof value.supported === 'boolean') {
-    return value.supported;
-  }
-  return null;
-}
-
-function arrayIncludesImageInput(value: unknown): boolean | null {
-  if (!Array.isArray(value)) return null;
-  return value.some(
-    (item) => typeof item === 'string' && /^(image|vision)$/i.test(item),
-  );
-}
-
-function readHybridAIVisionCapability(
-  entry: Record<string, unknown>,
-): boolean | null {
-  const capabilities = isRecord(entry.capabilities) ? entry.capabilities : null;
-  if (capabilities) {
-    const explicit =
-      readBooleanVisionCapability(capabilities.vision) ??
-      readBooleanVisionCapability(capabilities.image);
-    if (explicit != null) return explicit;
-  }
-  if (Array.isArray(entry.capabilities)) {
-    return entry.capabilities.some(
-      (cap: unknown) => typeof cap === 'string' && /vision|image/i.test(cap),
-    );
-  }
-
-  const architecture = isRecord(entry.architecture) ? entry.architecture : null;
-  const modality = String(architecture?.modality || '').toLowerCase();
-  if (modality) {
-    const inputSide = modality.includes('->')
-      ? (modality.split('->').at(0) ?? '')
-      : modality;
-    return inputSide.includes('image');
-  }
-
-  return (
-    arrayIncludesImageInput(entry.input_modalities) ??
-    arrayIncludesImageInput(entry.inputModalities) ??
-    arrayIncludesImageInput(entry.modalities)
-  );
 }
 
 function readHybridAIErrorMessage(payload: unknown): string | null {
@@ -422,7 +376,7 @@ export function createHybridAIDiscoveryStore(): HybridAIDiscoveryStore {
       if (modelMaxTokens != null) {
         maxTokens.set(normalized, modelMaxTokens);
       }
-      const visionCapability = readHybridAIVisionCapability(entry);
+      const visionCapability = readModelVisionCapability(entry);
       if (visionCapability != null) {
         visionCapabilities.set(normalized, visionCapability);
       }

@@ -15,6 +15,7 @@ export interface LocalModelInfo {
   contextWindow: number;
   maxTokens: number;
   isReasoning: boolean;
+  vision?: boolean;
   backend: LocalBackendType;
   endpointName?: string;
   thinkingFormat?: LocalThinkingFormat;

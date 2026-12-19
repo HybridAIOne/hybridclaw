@@ -20,6 +20,58 @@ export function readModelListEntries(payload: unknown): unknown[] {
   return [];
 }
 
+function readBooleanVisionCapability(value: unknown): boolean | null {
+  if (typeof value === 'boolean') return value;
+  if (isRecord(value) && typeof value.supported === 'boolean') {
+    return value.supported;
+  }
+  return null;
+}
+
+function arrayIncludesImageInput(value: unknown): boolean | null {
+  if (!Array.isArray(value)) return null;
+  return value.some(
+    (item) => typeof item === 'string' && /^(image|vision)$/i.test(item),
+  );
+}
+
+export function readModelVisionCapability(
+  entry: Record<string, unknown>,
+): boolean | null {
+  const capabilities = isRecord(entry.capabilities) ? entry.capabilities : null;
+  if (capabilities) {
+    const explicit =
+      readBooleanVisionCapability(capabilities.vision) ??
+      readBooleanVisionCapability(capabilities.image);
+    if (explicit != null) return explicit;
+  }
+  if (Array.isArray(entry.capabilities)) {
+    return entry.capabilities.some(
+      (cap: unknown) => typeof cap === 'string' && /vision|image/i.test(cap),
+    );
+  }
+
+  const architecture = isRecord(entry.architecture) ? entry.architecture : null;
+  if (isRecord(entry.modalities)) {
+    const vision = readBooleanVisionCapability(entry.modalities.vision);
+    if (vision != null) return vision;
+  }
+  const modality = String(architecture?.modality || '').toLowerCase();
+  if (modality) {
+    const inputSide = modality.includes('->')
+      ? (modality.split('->').at(0) ?? '')
+      : modality;
+    return inputSide.includes('image');
+  }
+
+  return (
+    arrayIncludesImageInput(architecture?.input_modalities) ??
+    arrayIncludesImageInput(entry.input_modalities) ??
+    arrayIncludesImageInput(entry.inputModalities) ??
+    arrayIncludesImageInput(entry.modalities)
+  );
+}
+
 interface DiscoveryStoreStateUpdate<T> {
   _tag: 'update';
   state: T;

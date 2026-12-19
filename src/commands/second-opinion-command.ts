@@ -13,6 +13,7 @@ import { getUsageTotals } from '../memory/db.js';
 import { memoryService } from '../memory/memory-service.js';
 import type { UsageAttribution } from '../memory/usage.js';
 import { callAuxiliaryModel } from '../providers/auxiliary.js';
+import { resolveLocalBackendFromEndpointModel } from '../providers/local-endpoints.js';
 import {
   getAvailableModelList,
   getModelCatalogMetadata,
@@ -291,16 +292,6 @@ function findLastAssistantDraft(messages: StoredMessage[]): {
   return { draft: null, question: '' };
 }
 
-function providerForModel(model: string): RuntimeProviderId | undefined {
-  return inferProviderFromModelPrefix(model) || undefined;
-}
-
-function isLocalSecondOpinionProvider(
-  provider: RuntimeProviderId | undefined,
-): boolean {
-  return Boolean(provider && isLocalBackendType(provider));
-}
-
 function validateAvailableTarget(target: SecondOpinionTarget): void {
   if (!target.provider) {
     throw new Error(
@@ -310,11 +301,12 @@ function validateAvailableTarget(target: SecondOpinionTarget): void {
   const available = getAvailableModelList(target.provider);
   const isAvailable =
     available.includes(target.model) ||
-    available.some(
-      (model) =>
-        normalizeSecondOpinionModelPreferenceKey(model) ===
-        normalizeSecondOpinionModelPreferenceKey(target.model),
-    );
+    (!isLocalBackendType(target.provider) &&
+      available.some(
+        (model) =>
+          normalizeSecondOpinionModelPreferenceKey(model) ===
+          normalizeSecondOpinionModelPreferenceKey(target.model),
+      ));
   if (!isAvailable) {
     const source =
       target.selection === 'requested'
@@ -542,9 +534,10 @@ async function resolveSecondOpinionTarget(
     const target: SecondOpinionTarget = {
       model,
       selection: parsed.model ? 'requested' : 'configured',
-      ...((provider ?? providerForModel(model))
-        ? { provider: provider ?? providerForModel(model) }
-        : {}),
+      provider:
+        provider ??
+        inferProviderFromModelPrefix(model) ??
+        resolveLocalBackendFromEndpointModel(model),
     };
     validateAvailableTarget(target);
     return target;
@@ -788,8 +781,7 @@ export async function runSecondOpinionCommand(
     truncateQuestionForSecondOpinion(rawQuestion);
 
   const target = await resolveSecondOpinionTarget(parsed);
-  const auditProvider =
-    target.provider ?? inferProviderFromModelPrefix(target.model) ?? 'unknown';
+  const auditProvider = target.provider ?? 'unknown';
   const resolved = resolveAgentForRequest({ session });
   const contextMessages = recentStoredMessages
     .map(toContextChatMessage)
@@ -888,8 +880,12 @@ export async function runSecondOpinionCommand(
     webSearchEvidence,
   });
   const serializedMessages = JSON.stringify(messages);
+  const localTarget =
+    target.provider &&
+    isLocalBackendType(target.provider) &&
+    getModelCatalogMetadata(target.model).zone === 'local';
   const outboundConfidentialScan =
-    confidential.enabled && !isLocalSecondOpinionProvider(target.provider)
+    confidential.enabled && !localTarget
       ? scanForLeaks(serializedMessages, confidential.ruleSet)
       : null;
   const hasCriticalConfidentialRule =

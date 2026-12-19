@@ -92,19 +92,12 @@ function validateContext(
   if (contextError) throw new Error(contextError);
 }
 
-function buildResolvedContext(params: {
-  task: AuxiliaryTextTask;
-  provider: RuntimeProvider;
-  providerMethod?: string;
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  chatbotId: string;
-  enableRag: boolean;
-  requestHeaders?: Record<string, string>;
-  maxTokens?: number;
-  discoveredMaxTokens?: number;
-}): AuxiliaryTextCallContext {
+function buildResolvedContext(
+  params: AuxiliaryTextCallContext & {
+    task: AuxiliaryTextTask;
+    discoveredMaxTokens?: number;
+  },
+): AuxiliaryTextCallContext {
   const providerMaxTokens = resolveProviderRequestMaxTokens({
     model: params.model,
     discoveredMaxTokens: params.discoveredMaxTokens,
@@ -115,6 +108,7 @@ function buildResolvedContext(params: {
     baseUrl: params.baseUrl.trim(),
     apiKey: params.apiKey.trim(),
     model: params.model.trim(),
+    routingModel: params.routingModel,
     chatbotId: params.chatbotId.trim(),
     enableRag: params.enableRag,
     requestHeaders: params.requestHeaders ? { ...params.requestHeaders } : {},
@@ -158,6 +152,7 @@ async function resolveContextFromModel(params: {
     baseUrl: resolved.baseUrl,
     apiKey: resolved.apiKey,
     model: resolved.model || model,
+    routingModel: resolved.routingModel,
     chatbotId: resolved.chatbotId,
     enableRag: resolved.enableRag,
     requestHeaders: resolved.requestHeaders,
@@ -526,6 +521,17 @@ async function withAuxiliaryFallbackChain(
   maxTokens?: number,
 ): Promise<AuxiliaryTextCallContext> {
   if (params.allowFallback === false) throw primaryError;
+  // A disabled route or mismatched endpoint is a selection error. Never
+  // reinterpret it as permission to send the prompt through a fallback.
+  if (modelHint) {
+    const selected = resolveModelProvider(modelHint);
+    if (
+      isLocalBackendType(selected) &&
+      primaryProvider &&
+      primaryProvider !== selected
+    )
+      throw primaryError;
+  }
   const localFallback = await resolveLocalFallbackContext({
     params,
     primaryError,
@@ -628,6 +634,7 @@ async function resolveTaskOverrideTextCallContext(
     baseUrl: taskOverride.baseUrl?.trim() ?? '',
     apiKey: taskOverride.apiKey?.trim() ?? '',
     model: taskOverride.model.trim(),
+    routingModel: taskOverride.routingModel,
     chatbotId: taskOverride.chatbotId?.trim() ?? '',
     enableRag: false,
     requestHeaders: taskOverride.requestHeaders,

@@ -224,7 +224,7 @@ export async function runPreCompactionMemoryFlush(params: {
         'Pre-compaction memory flush auxiliary model is misconfigured; falling back to the active model',
       );
     } else if (taskModel?.model) {
-      model = taskModel.model;
+      model = taskModel.routingModel ?? taskModel.model;
       chatbotId = String(taskModel.chatbotId || '').trim() || params.chatbotId;
     }
   } catch (err) {

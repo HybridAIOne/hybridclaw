@@ -112,7 +112,7 @@ async function callAuxiliaryTextProviderWithLogging(
   const traceModel =
     params.allowFallback === false && params.model
       ? params.model
-      : context.model;
+      : (context.routingModel ?? context.model);
   const routingAttempt = startRoutingTraceAttempt(
     traceModel,
     'auxiliary',
@@ -123,7 +123,7 @@ async function callAuxiliaryTextProviderWithLogging(
       {
         task: params.task,
         provider: context.provider,
-        model: context.model,
+        model: traceModel,
         messages: messages.length,
         tools: params.tools?.length ?? 0,
         maxTokens: context.maxTokens,
@@ -162,7 +162,7 @@ async function callAuxiliaryTextProviderWithLogging(
         {
           task: params.task,
           provider: context.provider,
-          model: context.model,
+          model: traceModel,
           durationMs: Date.now() - startedAt,
           usage: response.usage,
         },
@@ -182,7 +182,7 @@ async function callAuxiliaryTextProviderWithLogging(
         {
           task: params.task,
           provider: context.provider,
-          model: context.model,
+          model: traceModel,
           durationMs: Date.now() - startedAt,
           error: serializeAuxiliaryError(error),
         },
@@ -219,16 +219,18 @@ async function callAuxiliaryTextProviderWithFallback(
     ) {
       throw error;
     }
+    const primaryModelHint = context.routingModel ?? context.model;
     const attempted = new Set([auxiliaryContextKey(context)]);
     const fallbackErrors: string[] = [];
     for (const fallbackContext of await resolveAuxiliaryFallbackContexts({
       params,
-      modelHint: context.model,
+      modelHint: primaryModelHint,
       maxTokens: context.maxTokens,
     })) {
       const key = auxiliaryContextKey(fallbackContext);
       if (attempted.has(key)) continue;
       attempted.add(key);
+      const modelHint = fallbackContext.routingModel ?? fallbackContext.model;
       const log = isLocalBackendType(fallbackContext.provider)
         ? logger.debug.bind(logger)
         : logger.warn.bind(logger);
@@ -237,8 +239,8 @@ async function callAuxiliaryTextProviderWithFallback(
           task: params.task,
           primaryProvider: context.provider,
           fallbackProvider: fallbackContext.provider,
-          modelHint: fallbackContext.model,
-          primaryModelHint: context.model,
+          modelHint,
+          primaryModelHint,
           primaryError: serializeAuxiliaryError(error),
         },
         isLocalBackendType(fallbackContext.provider)
@@ -257,13 +259,13 @@ async function callAuxiliaryTextProviderWithFallback(
         };
       } catch (fallbackError) {
         fallbackErrors.push(
-          `${fallbackContext.provider}/${fallbackContext.model}: ${errorMessage(fallbackError)}`,
+          `${fallbackContext.provider}/${modelHint}: ${errorMessage(fallbackError)}`,
         );
         logger.warn(
           {
             task: params.task,
             fallbackProvider: fallbackContext.provider,
-            modelHint: fallbackContext.model,
+            modelHint,
             error: serializeAuxiliaryError(fallbackError),
           },
           'Auxiliary fallback provider call failed; trying next fallback',
@@ -296,7 +298,7 @@ export async function callAuxiliaryModel(
   );
   return {
     provider: context.provider,
-    model: context.model,
+    model: context.routingModel ?? context.model,
     content: response.content,
     ...(response.usage ? { usage: response.usage } : {}),
   };
