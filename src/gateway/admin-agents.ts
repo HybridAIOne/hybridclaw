@@ -140,6 +140,27 @@ export function updateAdminAgentRecord(
   return resolveAgentConfig(id);
 }
 
+/** A model picked in chat. A config entry outvotes the stored agent on the next registry sync, so it follows. */
+export function setAgentModelRecord(
+  agentId: string,
+  model: string,
+  route: string,
+): AgentConfig {
+  const previous = getStoredAgentConfig(agentId);
+  const updated = upsertRegisteredAgent({
+    ...(previous ?? { id: agentId }),
+    model,
+  });
+  restoreOnFailure(agentId, previous, () =>
+    syncConfiguredAgentInRuntimeConfig(
+      agentId,
+      { model },
+      { route, source: 'gateway' },
+    ),
+  );
+  return updated;
+}
+
 export function deleteAdminAgentRecord(agentId: string): {
   deleted: boolean;
   agentId: string;

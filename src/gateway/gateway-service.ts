@@ -485,6 +485,7 @@ import {
   deleteAdminAgentRecord,
   type GatewayAdminAgentCreateParams,
   type GatewayAdminAgentUpdateParams,
+  setAgentModelRecord,
   updateAdminAgentRecord,
 } from './admin-agents.js';
 import {
@@ -9248,10 +9249,11 @@ export async function handleGatewayCommand(
             );
           }
 
-          const updated = upsertRegisteredAgent({
-            ...storedAgent,
-            model: normalizedModelName,
-          });
+          const updated = setAgentModelRecord(
+            currentAgentId,
+            normalizedModelName,
+            'gateway.command.agent.model',
+          );
           const effectiveModel = resolveAgentForRequest({ session }).model;
           const hasSessionOverride = sessionOverride !== '(none)';
           return infoCommand(
