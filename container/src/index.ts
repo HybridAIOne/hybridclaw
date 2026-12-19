@@ -2506,7 +2506,7 @@ async function main(): Promise<void> {
   setScheduleSideEffectsEnabled(
     firstInput.scheduleSideEffectsEnabled !== false,
   );
-  setSessionContext(firstInput.sessionId);
+  setSessionContext(firstInput.sessionId, firstInput.client);
   setFileWriteGuardSession(
     firstInput.sessionId,
     firstInput.fileWriteGuardSessionId,
@@ -2699,7 +2699,7 @@ async function main(): Promise<void> {
     resetSideEffects();
     setEligibleSkillsCatalog(input.skillCatalog);
     setScheduleSideEffectsEnabled(input.scheduleSideEffectsEnabled !== false);
-    setSessionContext(input.sessionId);
+    setSessionContext(input.sessionId, input.client);
     setFileWriteGuardSession(
       input.sessionId,
       input.fileWriteGuardSessionId,

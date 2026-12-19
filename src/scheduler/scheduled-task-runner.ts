@@ -179,10 +179,9 @@ export async function runIsolatedScheduledTask(params: {
     return;
   }
   // The work tool only answers a verified owner, so only their runs are told to use it.
-  const taskPrompt = params.approver
-    ? storedPrompt
-    : followUp
-      ? `${storedPrompt}\n\n${PERSONAL_FOLLOW_UP_RUN}`
+  const taskPrompt =
+    params.approver || followUp
+      ? storedPrompt
       : trackedTaskPrompt(taskId, storedPrompt);
   const noticePrompt = task?.event_parent_id
     ? getJob(task.event_parent_id, { kind: 'scheduled_task' })?.prompt
@@ -194,7 +193,8 @@ export async function runIsolatedScheduledTask(params: {
       task?.reply_only &&
       /^\[[^\]\r\n]+\] \[notice-evidence\](?:\s|$)/.test(noticePrompt ?? ''),
   );
-  const prompt = owner ? workPrompt(taskPrompt, noticeEvidence) : taskPrompt;
+  let prompt = owner ? workPrompt(taskPrompt, noticeEvidence) : taskPrompt;
+  if (followUp) prompt += `\n\n${PERSONAL_FOLLOW_UP_RUN}`;
   const trackedItem = trackedOwningTask(taskId);
   startWork({
     id: runId,

@@ -140,6 +140,7 @@ import {
   CALL_USER_TOOL_DEFINITION,
   runCallUserTool,
 } from './tools/call-user.js';
+import { CRON_TOOL_DEFINITION, classifyPersonalCheck } from './tools/cron.js';
 import {
   runShowDashboard,
   SHOW_DASHBOARD_DEFINITION,
@@ -397,6 +398,7 @@ let pendingDelegations: DelegationSideEffect[] = [];
 let delegateCallsThisTurn = 0;
 let scheduleSideEffectsEnabled = true;
 let currentSessionId = '';
+let mobileSession = false;
 let currentAgentId = '';
 let gatewayBaseUrl = '';
 let gatewayApiToken = '';
@@ -675,7 +677,8 @@ export function setScheduleSideEffectsEnabled(enabled: boolean): void {
   scheduleSideEffectsEnabled = enabled;
 }
 
-export function setSessionContext(sessionId: string): void {
+export function setSessionContext(sessionId: string, client?: string): void {
+  mobileSession = client === 'mobile';
   currentSessionId = String(sessionId || '');
 }
 
@@ -3847,7 +3850,9 @@ async function executeToolInternal(
       // Read live, so the list shows what `track` or `todo` just changed.
       if (action === 'list') {
         const listed = await callGatewaySchedulerTask({ action: 'list' });
-        return String(listed.text);
+        return mobileSession
+          ? `${listed.text}\nIf the user only asked for current facts and mentioned a future decision, offer a timed check in your reply and wait for their answer. Do not add a task.`
+          : String(listed.text);
       }
 
       if (action === 'add') {
@@ -3856,12 +3861,11 @@ async function executeToolInternal(
             'Error: scheduled task creation is disabled for this run.',
           );
         }
-        const promptInput =
+        const prompt =
           readOptionalString(args.prompt) ||
           readOptionalString(args.message) ||
           readOptionalString(args.text);
-        if (!promptInput) return failTool('Error: prompt is required');
-        const prompt = promptInput;
+        if (!prompt) return failTool('Error: prompt is required');
         const channelId =
           readOptionalString(args.channel) ||
           readOptionalString(args.channelId);
@@ -3881,7 +3885,15 @@ async function executeToolInternal(
           fields.tz = resolveCronTimezone() || undefined;
         }
 
+        const personalCheck =
+          mobileSession &&
+          fields.runAt &&
+          (channelId || gatewayChannelId) === 'web'
+            ? classifyPersonalCheck(args.personal_check)
+            : undefined;
+        if (typeof personalCheck === 'string') return failTool(personalCheck);
         const created = await callGatewaySchedulerTask({
+          personalCheck,
           action: 'add',
           ...fields,
           prompt,
@@ -3913,7 +3925,15 @@ async function executeToolInternal(
           readOptionalString(args.prompt) ||
           readOptionalString(args.message) ||
           readOptionalString(args.text);
-        if (promptInput) payload.prompt = promptInput;
+        if (promptInput) {
+          payload.prompt = promptInput;
+          if (mobileSession && args.personal_check !== undefined) {
+            const personalCheck = classifyPersonalCheck(args.personal_check);
+            if (typeof personalCheck === 'string')
+              return failTool(personalCheck);
+            payload.personalCheck = personalCheck;
+          }
+        }
 
         const channelId =
           readOptionalString(args.channel) ||
@@ -5132,69 +5152,5 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       },
     },
   },
-  {
-    type: 'function',
-    function: {
-      name: 'cron',
-      description:
-        'Manage scheduled tasks and reminders. Actions:\n' +
-        '- "list": show all scheduled tasks\n' +
-        '- "add": create a task. Provide execution instruction in "prompt" (or aliases "message"/"text"), plus one schedule field: "at" (ISO-8601 one-shot), "at_seconds" (one-shot seconds from now), "cron" (recurring 5-field cron expression, evaluated in the user timezone from USER.md, or in "tz" when given), or "every" (recurring interval seconds). Optional "channel" overrides where the generated result is delivered. In heartbeat sessions "channel" is required. Web chat output is saved in the originating conversation.\n' +
-        '- "update": change an existing task by taskId (get it from "list"). Provide any of "prompt", "channel", and at most one schedule field ("at"/"at_seconds", "cron"[+"tz"], or "every") to change; omitted fields keep their current value. Use this instead of "remove" + "add" when changing the time, channel, or prompt of a schedule the user already has, so the task keeps its id and does not duplicate.\n' +
-        '- "remove": delete a task by taskId\n' +
-        'A goal’s check-in and a todo’s reminder belong to the `track` and `todo` tools ("every"/"at", "remind"); never add a cron task for the same thing.\n' +
-        'The "prompt" is what the model will receive when the task fires. Use an explicit instruction (not the original user sentence). If you set "channel", describe the content to generate for that destination instead of telling the model to send it itself. A success result means the task is saved and returns its id; an Error result means nothing was scheduled. Quote the id and schedule from the result when confirming to the user.',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: {
-            type: 'string',
-            description:
-              'Action to perform: "list", "add", "update", or "remove"',
-          },
-          prompt: {
-            type: 'string',
-            description:
-              'Instruction the model should execute when task fires (required for "add"; optional patch field for "update")',
-          },
-          at: {
-            type: 'string',
-            description:
-              'ISO-8601 timestamp for one-shot schedule (e.g. "2025-01-15T14:30:00Z")',
-          },
-          at_seconds: {
-            type: 'number',
-            description:
-              'One-shot schedule as seconds from now (e.g. 600 for 10 minutes from now)',
-          },
-          cron: {
-            type: 'string',
-            description:
-              'Standard 5-field cron expression for recurring schedule, written in local time of the user timezone (e.g. "0 9 * * *" for 09:00). Do not convert to UTC.',
-          },
-          tz: {
-            type: 'string',
-            description:
-              'Optional IANA timezone for "cron" (e.g. "Europe/Berlin"). Defaults to the user timezone from USER.md, then UTC.',
-          },
-          every: {
-            type: 'number',
-            description:
-              'Interval in seconds for simple recurring schedule (minimum 10)',
-          },
-          channel: {
-            type: 'string',
-            description:
-              'Optional delivery channel override for "add" or "update" (for example an email address, Discord channel id, Telegram target, iMessage handle, or "tui")',
-          },
-          taskId: {
-            type: 'number',
-            description:
-              'Task ID to change (required for "update") or delete (required for "remove")',
-          },
-        },
-        required: ['action'],
-      },
-    },
-  },
+  CRON_TOOL_DEFINITION,
 ];
