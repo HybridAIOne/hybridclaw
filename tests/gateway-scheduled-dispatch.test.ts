@@ -119,7 +119,7 @@ test('runs refused for lack of credit tell each chat once, with the plans that k
   expect(mocks.deliverWeb).toHaveBeenCalledTimes(1);
   expect(mocks.deliverWeb).toHaveBeenCalledWith(
     'main:a',
-    "Hy's free use is used up until Sat, Nov 28, 05:00 UTC, so your routines wait until then. [See plans](https://hybridai.one/app/admin/account) to keep them going now.",
+    "This agent's free use is used up until Sat, Nov 28, 05:00 UTC, so your routines wait until then. [See plans](https://hybridai.one/app/admin/account) to keep them going now.",
     'schedule-job:daily:failure',
   );
   await expect(runScheduledTask({ ...job, agentId: 'b' }, dependencies())).rejects.toThrow('Free usage limit');
