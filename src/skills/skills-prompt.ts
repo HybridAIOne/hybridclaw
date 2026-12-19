@@ -1,5 +1,5 @@
 /**
- * Skill prompts preserve routing identity under a bounded catalog budget.
+ * Skill prompts budget routing metadata by directory availability, never by turn.
  * Complete always/mini bodies load inline; omitted cards stay discoverable.
  * Eligibility belongs to the scanner, not this prompt renderer.
  */
@@ -8,6 +8,9 @@ import { loadMiniSkillInstructions } from './mini-skills.js';
 import { loadSkillBody, type Skill } from './skills.js';
 
 const MAX_SKILLS_PROMPT_CHARS = 30_000;
+// Engineering choice, 2026-12-19: spend about 2k estimated tokens on line
+// entries when discovery can recover details. Inline workflows budget separately.
+const DISCOVERABLE_CATALOG_CHARS = 8_000;
 const MAX_ALWAYS_CHARS = 10_000;
 
 /**
@@ -25,7 +28,11 @@ interface SkillListFormat {
   render: (skill: Skill, description: string) => string;
   /** Characters a non-empty description adds besides its own text. */
   descriptionChars: number;
-  notice: (compactedDescriptions: number, omittedSkills: number) => string;
+  notice: (
+    compactedDescriptions: number,
+    omittedSkills: number,
+    discovery: string,
+  ) => string;
   /** The rules that name the catalog's fields. */
   scanRule: string;
   namedRule: string;
@@ -63,8 +70,8 @@ const SKILL_LIST_FORMATS: Record<SkillListFormatName, SkillListFormat> = {
         '  </skill>',
       ].join('\n'),
     descriptionChars: '\n    <description></description>'.length,
-    notice: (compactedDescriptions, omittedSkills) =>
-      `  <skills_catalog_notice compacted_descriptions="${compactedDescriptions}" omitted_skills="${omittedSkills}">Catalog constrained by maxSkillsPromptChars=${MAX_SKILLS_PROMPT_CHARS}. Use skills_list to search the complete eligible catalog.</skills_catalog_notice>`,
+    notice: (compactedDescriptions, omittedSkills, discovery) =>
+      `  <skills_catalog_notice compacted_descriptions="${compactedDescriptions}" omitted_skills="${omittedSkills}">Catalog constrained by maxSkillsPromptChars=${MAX_SKILLS_PROMPT_CHARS}.${discovery}</skills_catalog_notice>`,
     scanRule:
       'Choose a workflow from `<available_skills>` `<name>`, `<category>`, and `<description>` entries. Recheck when a later step introduces a different workflow.',
     namedRule:
@@ -93,10 +100,10 @@ function lineFormat(workspace?: string): SkillListFormat {
       return `- ${flattenLine(skill.name)} [${flattenLine(skill.category)}]${path}${description ? `: ${description}` : ''}`;
     },
     descriptionChars: ': '.length,
-    notice: (compactedDescriptions, omittedSkills) =>
-      `(${compactedDescriptions} descriptions shortened and ${omittedSkills} skills left out to fit the prompt. Use skills_list to search the complete eligible catalog.)`,
+    notice: (compactedDescriptions, omittedSkills, discovery) =>
+      `(${compactedDescriptions} descriptions shortened and ${omittedSkills} skills left out to fit the prompt.${discovery})`,
     scanRule:
-      'Choose a workflow from the skill list below. Each line is `- name [category]: description`. Recheck when a later step introduces a different workflow.',
+      'Check whether a listed workflow fits. Each line is `- name [category]: description`. Recheck when a later step introduces a different workflow.',
     namedRule:
       '- If the user explicitly names a listed skill, treat that skill as selected.',
     readRule:
@@ -111,7 +118,12 @@ export function buildSkillsPrompt(
   skills: Skill[],
   formatName: SkillListFormatName = 'xml',
   workspace?: string,
+  directoryAvailable = true,
 ): string {
+  const budget =
+    formatName === 'lines' && directoryAvailable
+      ? DISCOVERABLE_CATALOG_CHARS
+      : MAX_SKILLS_PROMPT_CHARS;
   const format =
     formatName === 'lines' && workspace
       ? lineFormat(workspace)
@@ -183,7 +195,7 @@ export function buildSkillsPrompt(
         skill,
         rawDescription,
         escapedDescription: format.escape(rawDescription),
-        identityChars: format.render(skill, '').length,
+        identityChars: format.render(skill, '').length + 1,
       };
     });
     type SkillSummary = (typeof summaries)[number];
@@ -193,6 +205,11 @@ export function buildSkillsPrompt(
       if (limit <= 0) return '';
       if (summary.escapedDescription.length <= limit) {
         return summary.escapedDescription;
+      }
+      const short = summary.skill.metadata.hybridclaw.shortDescription;
+      if (short) {
+        const escaped = format.escape(short);
+        if (escaped.length <= limit) return escaped;
       }
       if (limit === 1) return '…';
       let compacted = '';
@@ -224,12 +241,12 @@ export function buildSkillsPrompt(
       0,
     );
     let descriptionLimit = maxDescriptionLength;
-    if (projectedLength(descriptionLimit) > MAX_SKILLS_PROMPT_CHARS) {
+    if (projectedLength(descriptionLimit) > budget) {
       let low = 0;
       let high = maxDescriptionLength;
       while (low < high) {
         const middle = Math.ceil((low + high) / 2);
-        if (projectedLength(middle) <= MAX_SKILLS_PROMPT_CHARS) low = middle;
+        if (projectedLength(middle) <= budget) low = middle;
         else high = middle - 1;
       }
       descriptionLimit = low;
@@ -245,9 +262,9 @@ export function buildSkillsPrompt(
       // The binary search bottoms out at descriptionLimit = 0 without being able
       // to guarantee a fit, so identity-only blocks can still overflow. Skip
       // those instead of breaking, and report them as omitted below.
-      if (chars + serialized.length > MAX_SKILLS_PROMPT_CHARS) continue;
+      if (chars + serialized.length + 1 > budget) continue;
       lines.push(serialized);
-      chars += serialized.length;
+      chars += serialized.length + 1;
       includedCount += 1;
     }
 
@@ -256,14 +273,21 @@ export function buildSkillsPrompt(
     ).length;
     const omittedSkills = summaryCandidates.length - includedCount;
     if (compactedDescriptions > 0 || omittedSkills > 0) {
-      lines.push(format.notice(compactedDescriptions, omittedSkills));
+      const discovery = directoryAvailable
+        ? ' Use skills_list to search the complete eligible catalog when a specialist is needed.'
+        : '';
+      lines.push(
+        format.notice(compactedDescriptions, omittedSkills, discovery),
+      );
+    }
+    if (omittedSkills > 0) {
       logger.warn(
         {
           eligibleSkills: summaryCandidates.length,
           includedSkills: includedCount,
           compactedDescriptions,
           omittedSkills,
-          maxSkillsPromptChars: MAX_SKILLS_PROMPT_CHARS,
+          maxSkillsPromptChars: budget,
         },
         'Compacted skill catalog for system prompt',
       );
@@ -280,12 +304,18 @@ export function buildSkillsSection(
   skills: Skill[],
   formatName: SkillListFormatName = 'xml',
   workspace?: string,
+  directoryAvailable = true,
 ): string {
   const format =
     formatName === 'lines' && workspace
       ? lineFormat(workspace)
       : SKILL_LIST_FORMATS[formatName];
-  const catalog = buildSkillsPrompt(skills, formatName, workspace);
+  const catalog = buildSkillsPrompt(
+    skills,
+    formatName,
+    workspace,
+    directoryAvailable,
+  );
   if (!catalog) return '';
   if (!catalog.includes(format.open)) return catalog;
 
@@ -299,7 +329,12 @@ export function buildSkillsSection(
     '- Read the selected SKILL.md before the first operation in its workflow, including inspecting an input artifact for a broader task. After reading SKILL.md, use ordinary available tools exactly as the skill instructs.',
     '- If multiple could apply: choose the most specific one, then read/follow it.',
     '- Treat direct format-name matches like "PDF", "DOCX", "XLSX", and "PPTX" as strong evidence for the same-named skill when the request is to create, edit, inspect, extract, or convert that format.',
-    '- For a routine lookup supported by an available tool, call it directly. Search skills_list only for a requested or needed specialist workflow missing from this list.',
+    '- For routine lookups or when no specialist workflow fits, proceed directly without reading unrelated skills.',
+    ...(directoryAvailable
+      ? [
+          '- Search skills_list only for a requested or needed specialist workflow missing from this list. Use distinctive keywords.',
+        ]
+      : []),
     '- Do not claim a listed skill is unavailable when the user named it.',
     '- Treat paths under `skills/` as bundled, read-only skill assets for normal user work.',
     '- Only write under `skills/` when the user explicitly asked to create or edit a skill.',
