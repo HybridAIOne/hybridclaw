@@ -1,15 +1,16 @@
 /**
  * Per-turn no-progress detection, not authorization or durable session state.
- * Discovery repeats and unchanged HTTP collections stop before another
- * identical call; asynchronous status payloads keep their existing behavior.
- * Executed possible writes invalidate prior outcomes, including partial failures;
- * blocked calls do not.
+ * Only executed calls contribute evidence in both draft and committed history.
+ * Possible writes invalidate prior outcomes even on partial failure. Refusals
+ * stay in the transcript without changing the last observed result.
  */
 import { createHash } from 'node:crypto';
 import { asRecord } from '@hybridclaw/shared/primitive-values';
+import type { ToolExecution } from './types.js';
 
-const GUARDED_TOOL_NAMES = new Set(['read', 'glob', 'grep']);
 const LOOP_GUARD_PREFIX = 'Tool loop guard:';
+const DISCOVERY_GUIDANCE =
+  'Proceed with prior results. Read an unexamined match or report the missing input.';
 // 2026-11-04, Codex: unchanged collection polls exhausted a task deadline;
 // general asynchronous status polling is deliberately excluded.
 const HTTP_COLLECTION_RESULT_PREFIX = 'http-collection:';
@@ -17,6 +18,14 @@ const HTTP_COLLECTION_RESULT_PREFIX = 'http-collection:';
 export const TOOL_CALL_HISTORY_SIZE = 24;
 export const NO_PROGRESS_REPEAT_THRESHOLD = 4;
 export const PING_PONG_THRESHOLD = 6;
+// 2026-12-19, Codex: allow one verification search per pattern, then stop
+// repeated batches even when reordered. Keep read and polling limits intact.
+const SEARCH_REPEAT_THRESHOLD = 3;
+const DISCOVERY_THRESHOLDS = new Map([
+  ['read', NO_PROGRESS_REPEAT_THRESHOLD],
+  ['glob', SEARCH_REPEAT_THRESHOLD],
+  ['grep', SEARCH_REPEAT_THRESHOLD],
+]);
 
 export interface ToolCallHistoryEntry {
   toolName: string;
@@ -29,7 +38,7 @@ export function isLoopGuardedToolName(toolName: string): boolean {
   const name = String(toolName || '')
     .trim()
     .toLowerCase();
-  return name === 'http_request' || GUARDED_TOOL_NAMES.has(name);
+  return name === 'http_request' || DISCOVERY_THRESHOLDS.has(name);
 }
 
 export type ToolLoopDetectionResult =
@@ -135,7 +144,7 @@ function getPingPongStreak(
     const entry = history[i];
     if (!entry) continue;
     if (entry.argsHash === last.argsHash) continue;
-    if (!GUARDED_TOOL_NAMES.has(entry.toolName)) continue;
+    if (!DISCOVERY_THRESHOLDS.has(entry.toolName)) continue;
     otherSignature = entry.argsHash;
     break;
   }
@@ -238,24 +247,19 @@ function httpCollection(output: string, isError: boolean): unknown {
 
 export function recordToolCallOutcome(
   history: ToolCallHistoryEntry[],
-  toolName: string,
-  rawArgs: string,
-  output: string,
-  isError: boolean,
-  mayHaveChangedState: boolean,
+  execution: Pick<
+    ToolExecution,
+    'name' | 'arguments' | 'result' | 'isError' | 'blocked' | 'writeIntent'
+  >,
 ): void {
-  if (mayHaveChangedState) history.length = 0;
-  if (
-    toolName === 'http_request' &&
-    isError &&
-    output.startsWith(LOOP_GUARD_PREFIX)
-  )
-    return;
+  if (execution.blocked) return;
+  if (execution.writeIntent) history.length = 0;
+  const { name: toolName, result: output, isError = false } = execution;
   const collection =
     toolName === 'http_request' ? httpCollection(output, isError) : undefined;
   history.push({
     toolName,
-    argsHash: hashToolCall(toolName, rawArgs),
+    argsHash: hashToolCall(toolName, execution.arguments),
     resultHash:
       collection === undefined
         ? hashToolOutcome(output, isError)
@@ -284,8 +288,20 @@ export function detectToolCallLoop(
   ) {
     return { stuck: false };
   }
+  const pingPong = getPingPongStreak(history, currentSignature);
+  if (pingPong.noProgressEvidence && pingPong.count >= PING_PONG_THRESHOLD) {
+    return {
+      stuck: true,
+      detector: 'ping_pong',
+      count: pingPong.count,
+      message: `${LOOP_GUARD_PREFIX} Alternating calls returned unchanged results. ${DISCOVERY_GUIDANCE}`,
+    };
+  }
+
   const repeatedAttemptCount = noProgress.count + 1;
-  if (repeatedAttemptCount >= NO_PROGRESS_REPEAT_THRESHOLD) {
+  const threshold =
+    DISCOVERY_THRESHOLDS.get(toolName) ?? NO_PROGRESS_REPEAT_THRESHOLD;
+  if (repeatedAttemptCount >= threshold) {
     return {
       stuck: true,
       detector: 'generic_repeat',
@@ -293,20 +309,7 @@ export function detectToolCallLoop(
       message:
         toolName === 'http_request'
           ? `${LOOP_GUARD_PREFIX} ${noProgress.count} prior identical HTTP requests returned the same collection without new data. Verify query filters, target arguments and source prerequisites. Stop unchanged polling; choose a materially different permitted step or report the unmet dependency.`
-          : `${LOOP_GUARD_PREFIX} ${toolName} would repeat identical arguments and ` +
-            `identical output ${repeatedAttemptCount} times. Stop re-discovering and act on the files/content you already have.`,
-    };
-  }
-
-  const pingPong = getPingPongStreak(history, currentSignature);
-  if (pingPong.noProgressEvidence && pingPong.count >= PING_PONG_THRESHOLD) {
-    return {
-      stuck: true,
-      detector: 'ping_pong',
-      count: pingPong.count,
-      message:
-        `${LOOP_GUARD_PREFIX} you are alternating between the same discovery ` +
-        `patterns with no new information (${pingPong.count} consecutive calls). Stop searching again and use the current inputs or report what is missing.`,
+          : `${LOOP_GUARD_PREFIX} ${toolName} returned the same result ${noProgress.count} times. ${DISCOVERY_GUIDANCE}`,
     };
   }
 

@@ -1005,6 +1005,14 @@ HTTP 429 honors the server delay and retries before filesystem discovery.
 Mutations require outcome verification before retrying. Empty results require
 checking query filters and target arguments before polling again; unchanged
 output is not progress.
+
+Within a turn, the loop guard stops a third identical `glob` or `grep` after two
+matching results, even across reordered batches. A changed result starts a new
+streak. The agent can read a match or continue with the results it has. The
+guard stops a fourth identical `read` after three unchanged results. Blocked
+calls stay in the transcript without replacing or evicting results from the
+guard's history.
+
 The per-turn loop guard stops a fourth identical HTTP request after three
 successful, unchanged collection responses, ignoring volatile headers and
 intervening waits. Collections may contain existing records; new or changed records
