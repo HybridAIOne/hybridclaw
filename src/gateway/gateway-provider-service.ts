@@ -207,28 +207,22 @@ export function diagnoseProviderForModels(
     case 'ollama':
     case 'lmstudio':
     case 'llamacpp':
-    case 'mlx': {
-      if (
-        !config.local.endpoints.some(
-          (endpoint) => endpoint.type === 'mlx' && endpoint.enabled,
-        )
-      )
-        return disabled(filter, 'local setup');
-      return null;
-    }
+    case 'mlx':
     case 'vllm': {
-      if (config.local.backends[filter]?.enabled !== true) {
+      const builtin = filter !== 'mlx' && config.local.backends[filter].enabled;
+      const named = config.local.endpoints.some(
+        (endpoint) => endpoint.type === filter && endpoint.enabled,
+      );
+      if (!builtin && !named) {
         return disabled(
           filter,
-          `config set local.backends.${filter}.enabled true`,
+          filter === 'mlx'
+            ? 'hybridclaw local setup'
+            : `hybridclaw auth login local ${filter}`,
         );
       }
-      if (providerHealth?.[filter]?.reachable !== true) {
-        return unreachable(
-          filter,
-          config.local.backends[filter]?.baseUrl ?? null,
-        );
-      }
+      if (providerHealth?.[filter]?.reachable === false)
+        return unreachable(filter, null);
       return null;
     }
   }
