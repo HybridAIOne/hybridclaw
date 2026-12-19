@@ -1,3 +1,7 @@
+/**
+ * Only a selected profile with usable guidance or rules reaches the models.
+ * Config resolution records policy errors separately from an empty profile.
+ */
 import { resolveOutputGuardProfileSelection } from './config.js';
 import { callOutputGuardModel, tryParseClassifierVerdict } from './llm.js';
 import { detectRuleViolations, summarizeViolations } from './rules.js';
@@ -20,7 +24,7 @@ const REWRITER_SYSTEM_PROMPT = [
 ].join(' ');
 
 function buildClassifierPrompt(context, policyBrief, violations) {
-  const sections = [`Output guard brief:\n${policyBrief || '(none provided)'}`];
+  const sections = [`Output guard brief:\n${policyBrief}`];
   if (violations.length > 0) {
     sections.push(
       `Detected rule violations: ${summarizeViolations(violations)}`,
@@ -40,7 +44,7 @@ function buildRewriterPrompt(
   violations,
   classifierReasons,
 ) {
-  const sections = [`Output guard brief:\n${policyBrief || '(none provided)'}`];
+  const sections = [`Output guard brief:\n${policyBrief}`];
   if (violations.length > 0) {
     sections.push(`Rule violations to fix: ${summarizeViolations(violations)}`);
   }
@@ -87,6 +91,15 @@ export function createOutputGuardGuard({ api, config }) {
         context.channelId,
       );
       const policyBrief = profile.policyBrief;
+      if (!policyBrief) {
+        if (profile.hasPolicyErrors) {
+          return {
+            action: config.failureMode,
+            reason: 'Output guard policy unavailable.',
+          };
+        }
+        return { action: 'allow' };
+      }
       const violations = detectRuleViolations(text, profile);
       let classifierVerdict = null;
       try {

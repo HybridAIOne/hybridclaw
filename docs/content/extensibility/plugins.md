@@ -185,10 +185,12 @@ in a hand-edited config are dropped when the plugin loads.
 - `transformers-embeddings` registers the `transformers` embedding provider
   for built-in semantic memory, running a local Transformers.js (ONNX) model
   in a worker thread; select it with `memory.embedding.provider`
-- `output-guard` registers `post_receive` middleware that checks final
-  responses against configured policy guidance, banned phrases or regexes,
-  required phrases, and optional classifier/rewriter models. It can flag,
-  rewrite, or block non-compliant output before the message is returned to the user.
+- `output-guard` uses `post_receive` middleware to flag, rewrite, or block
+  replies based on the selected profile's guidance, banned phrases or patterns,
+  and required phrases. Empty profiles skip both the classifier and rewriter.
+  If a policy file is unreadable or a pattern is invalid, the guard applies
+  any remaining rules and guidance. If none remain, it follows `failureMode`
+  (`allow` by default, or `block`).
 - `concierge-router` registers routing middleware and `/concierge` commands to
   ask or infer urgency before model selection, then map `asap`, `balanced`, and
   `no_hurry` profiles to configured execution models. It stores pending choice
