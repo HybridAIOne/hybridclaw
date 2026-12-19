@@ -5,9 +5,8 @@
  * Only existing files inside the agent workspace are returned; a path that
  * escapes it is dropped. Three signals, strongest first: a document the turn
  * wrote with `write`/`edit` and the reply names; a binary deliverable the
- * reply mentions; a text document the reply links to. A text document that is
- * merely mentioned is not enough, because replies routinely name bootstrap
- * files such as MEMORY.md without meaning to send them.
+ * reply mentions; a text document the reply links to. Chat Apps shares the
+ * written-file check, but editing an app need not attach it to the reply.
  *
  * NOT the container's end-of-turn discovery (`container/src/artifacts.ts`),
  * which attaches new binary files whether or not the reply mentions them.
@@ -117,10 +116,18 @@ function parseToolPathArgument(argumentsJson: string): string | null {
   }
 }
 
-function resolveWrittenDeliverable(
+export function resolveWrittenDeliverable(
   workspacePath: string,
-  rawPath: string,
+  execution: ToolExecution,
 ): string | null {
+  if (
+    !FILE_WRITE_TOOL_NAMES.has(execution.name) ||
+    execution.isError ||
+    execution.blocked
+  )
+    return null;
+  const rawPath = parseToolPathArgument(execution.arguments);
+  if (!rawPath) return null;
   let relativePath = normalizeArtifactTextPath(rawPath.trim());
   const prefix = workspacePrefix(workspacePath);
   if (relativePath.startsWith(prefix)) {
@@ -162,12 +169,7 @@ function extractWrittenDeliverables(params: {
   const references: Array<{ filePath: string; filename: string }> = [];
   const seen = new Set<string>();
   for (const execution of params.toolExecutions) {
-    if (!FILE_WRITE_TOOL_NAMES.has(execution.name) || execution.isError) {
-      continue;
-    }
-    const rawPath = parseToolPathArgument(execution.arguments);
-    const filePath =
-      rawPath && resolveWrittenDeliverable(params.workspacePath, rawPath);
+    const filePath = resolveWrittenDeliverable(params.workspacePath, execution);
     if (!filePath || seen.has(filePath)) continue;
     const filename = path.basename(filePath);
     if (!textNamesFile(params.textVariants, filename)) continue;

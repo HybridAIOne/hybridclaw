@@ -16,6 +16,16 @@ const CATEGORY_GUIDANCE: Record<AppCategory, string> = {
   scratch: 'whatever the user describes',
 };
 
+// React 18 exposes browser globals. Keep JSX inside the document and mount it explicitly.
+export const REACT_APP_GUIDANCE = [
+  'For React, use a browser-ready bundle inline or this pattern with your own App component. Avoid module imports and storage that requires a same-origin frame.',
+  '<div id="root"></div>',
+  '<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>',
+  '<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>',
+  '<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.10/babel.min.js"></script>',
+  '<script type="text/babel" data-presets="react">function App(){const [count, setCount] = React.useState(0); return <button onClick={() => setCount(count + 1)}>Count {count}</button>} ReactDOM.createRoot(document.getElementById("root")).render(<App/>);</script>',
+].join('\n');
+
 const SYSTEM_PROMPT = [
   'You are an expert front-end engineer that builds single-file web artifacts.',
   'Return ONE complete, self-contained HTML document and nothing else.',
@@ -26,6 +36,7 @@ const SYSTEM_PROMPT = [
   '- You MAY load libraries only from a public CDN (e.g. cdnjs, jsDelivr, unpkg) via <script>/<link>.',
   '- Do NOT call backend APIs, local files, or anything requiring secrets. It must work fully client-side, offline if possible.',
   '- Make it responsive, accessible, and visually polished. Include a clear <title>.',
+  REACT_APP_GUIDANCE,
   '- Keep everything in the single returned document.',
 ].join('\n');
 
