@@ -846,6 +846,56 @@ test('second-opinion fails loud when no stronger default model is configured', a
   expect(result.text).toContain('No available openai-codex model');
 });
 
+test('second-opinion requires the selected local endpoint to advertise the requested ID', async () => {
+  setupHome();
+  mockModelCatalog({
+    llamacpp: ['studio/example-model', 'other/another-model'],
+  });
+  const call = vi.fn(async () => ({
+    provider: 'llamacpp',
+    model: 'studio/example-model',
+    content: JSON.stringify({
+      verdict: 'Agreed.',
+      revised_answer: 'Use a sample.',
+      confidence: 'high',
+    }),
+  }));
+  vi.doMock('../src/providers/auxiliary.js', () => ({
+    callAuxiliaryModel: call,
+  }));
+  const { updateRuntimeConfig } = await import(
+    '../src/config/runtime-config.js'
+  );
+  updateRuntimeConfig((config) => {
+    config.local.endpoints = ['studio', 'other'].map((name, index) => ({
+      type: 'llamacpp',
+      name,
+      enabled: true,
+      baseUrl: `http://127.0.0.1:${8123 + index}/v1`,
+    }));
+  });
+  const { memoryService } = await loadGatewayFixture();
+  const { runSecondOpinionCommand } = await import(
+    '../src/commands/second-opinion-command.js'
+  );
+  const session = seedSession(memoryService, 'session-review', [
+    { role: 'user', content: 'How should this be tested?' },
+    { role: 'assistant', content: 'Use a sample.' },
+  ]);
+  await expect(
+    runSecondOpinionCommand(session, ['validate', 'other/example-model']),
+  ).rejects.toThrow(/not available/i);
+  expect(call).not.toHaveBeenCalled();
+  await runSecondOpinionCommand(session, ['validate', 'studio/example-model']);
+  expect(call).toHaveBeenCalledWith(
+    expect.objectContaining({
+      provider: 'llamacpp',
+      model: 'studio/example-model',
+      allowFallback: false,
+    }),
+  );
+});
+
 test('second-opinion rejects an explicit unavailable stronger model before dispatch', async () => {
   setupHome();
   mockModelCatalog(['openai-codex/gpt-5.5']);
@@ -1010,9 +1060,9 @@ test('second-opinion parser keeps confidential placeholders JSON-safe before reh
   ).toThrow();
 });
 
-test('second-opinion blocks critical confidential payloads for remote stronger models', async () => {
+test.each(['openai-codex/gpt-5.5', 'studio/example-model'])('second-opinion blocks critical confidential payloads for remote target %s', async model => {
   setupHome();
-  mockModelCatalog(['openai-codex/gpt-5.5']);
+  mockModelCatalog({ 'openai-codex': ['openai-codex/gpt-5.5'], llamacpp: ['studio/example-model'] });
 
   const callAuxiliaryModelMock = vi.fn();
   vi.doMock('../src/providers/auxiliary.js', () => ({
@@ -1030,6 +1080,10 @@ test('second-opinion blocks critical confidential payloads for remote stronger m
   );
   updateRuntimeConfig((draft) => {
     draft.security.confidentialRedactionEnabled = true;
+    draft.local.endpoints = [{
+      name: 'studio', type: 'llamacpp', enabled: true, zone: 'cloud',
+      baseUrl: 'https://example.com/v1',
+    }];
   });
   setConfidentialRuleSetForTesting(
     parseConfidentialYaml(
@@ -1047,7 +1101,7 @@ test('second-opinion blocks critical confidential payloads for remote stronger m
     sessionId: session.id,
     guildId: null,
     channelId: 'web',
-    args: ['second-opinion', 'validate'],
+    args: ['second-opinion', 'validate', model],
   });
 
   expect(result.kind).toBe('error');

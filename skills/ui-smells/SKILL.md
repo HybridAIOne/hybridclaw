@@ -1,11 +1,11 @@
 ---
 name: ui-smells
-description: Build or review user interfaces without LLM UI slop — unmotivated decoration, fake status badges, context leaking into copy, marketing filler, purple gradients, card nesting, and emoji icons. Use when generating, restyling, or auditing a page, component, dashboard, or UI copy.
+description: Build, restyle or review a web app, React component, page or dashboard. Use for user interface design, form layout and UI copy. Avoid unmotivated decoration, fake status badges, context leaking into copy, marketing filler, purple gradients, nested cards and emoji icons.
 user-invocable: true
 metadata:
   hybridclaw:
     category: development
-    short_description: "Restrained UI: every flourish must earn its place."
+    short_description: Web app and React UI design
     tags:
       - ui
       - design

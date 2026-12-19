@@ -874,6 +874,8 @@ export async function checkSessionCompactionBacklog(
         summary: `Compact ${backlog.length} oversized ${pluralize(backlog.length, 'idle session', 'idle sessions')}`,
         requiresApproval: critical,
         apply: async () => {
+          // A session whose compaction fails must not hold back the rest.
+          const errors: unknown[] = [];
           for (const session of backlog) {
             const resolved = resolveAgentForRequest({
               agentId: session.agentId,
@@ -884,7 +886,12 @@ export async function checkSessionCompactionBacklog(
               agentId: resolved.agentId,
               model: resolved.model,
               channelId: session.channelId || 'scheduler',
-            });
+            }).catch((error: unknown) => errors.push(error));
+          }
+          if (errors.length > 0) {
+            throw new Error(
+              `Compaction failed for ${errors.length} of ${backlog.length} sessions (first error: ${errorMessage(errors[0])})`,
+            );
           }
         },
       },

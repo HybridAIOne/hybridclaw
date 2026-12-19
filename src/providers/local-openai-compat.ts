@@ -1,5 +1,5 @@
 /**
- * Local compatible adapters preserve the selected backend and its limits.
+ * Named endpoints keep their routing identity and limits separate from wire IDs.
  * Managed MLX requires authenticated discovery on literal loopback; it cannot
  * use generic fallback credentials or fabricate a context window while offline.
  * A missing MLX entry triggers fresh discovery, including after local startup.
@@ -24,44 +24,15 @@ import { assertMlxEndpoint } from '../inference/mlx-endpoint.js';
 import {
   discoverAllLocalModels,
   getLocalModelInfo,
-  resolveLocalModelBehavior,
-  resolveLocalModelThinkingFormat,
 } from './local-discovery.js';
 import { resolveLocalEndpointForModel } from './local-endpoints.js';
 import type { LocalBackendType, LocalModelBehavior } from './local-types.js';
+import { stripProviderPrefix } from './model-names.js';
 import type {
   AIProvider,
   ResolvedModelRuntimeCredentials,
   ResolveProviderRuntimeParams,
 } from './types.js';
-
-function resolveLocalRuntimeModel(
-  model: string,
-  backend: LocalBackendType,
-): {
-  modelId: string;
-  baseUrl?: string;
-  apiKey?: string;
-  endpointName?: string;
-  modelBehavior?: LocalModelBehavior;
-} {
-  const trimmed = String(model || '').trim();
-  const endpoint = resolveLocalEndpointForModel(trimmed, backend);
-  if (endpoint) {
-    return {
-      modelId: endpoint.modelId,
-      baseUrl: endpoint.endpoint.baseUrl,
-      apiKey: endpoint.endpoint.apiKey || '',
-      endpointName: endpoint.endpoint.name,
-      modelBehavior: endpoint.endpoint.modelBehavior,
-    };
-  }
-  const prefix = `${backend}/`;
-  if (!trimmed.toLowerCase().startsWith(prefix)) {
-    return { modelId: trimmed };
-  }
-  return { modelId: trimmed.slice(prefix.length) || trimmed };
-}
 
 function createLocalOpenAICompatProvider(params: {
   backend: Extract<LocalBackendType, 'llamacpp' | 'lmstudio' | 'vllm' | 'mlx'>;
@@ -87,52 +58,40 @@ function createLocalOpenAICompatProvider(params: {
     async resolveRuntimeCredentials(
       runtimeParams: ResolveProviderRuntimeParams,
     ): Promise<ResolvedModelRuntimeCredentials> {
-      const resolvedModel = resolveLocalRuntimeModel(
+      const selection = resolveLocalEndpointForModel(
         runtimeParams.model,
         backend,
       );
+      const endpoint = selection?.endpoint;
       if (backend === 'mlx') {
-        if (!resolvedModel.endpointName || !resolvedModel.apiKey) {
+        if (!endpoint?.apiKey) {
           throw new Error(
             'MLX requires an authenticated named endpoint. Run hybridclaw local setup.',
           );
         }
-        assertMlxEndpoint(resolvedModel.baseUrl || '');
+        assertMlxEndpoint(endpoint.baseUrl);
       }
-      const normalizedModel = resolvedModel.modelId;
-      let modelInfo =
-        getLocalModelInfo(runtimeParams.model) ||
-        (backend === 'mlx' ? null : getLocalModelInfo(normalizedModel));
-      if (!modelInfo && resolvedModel.endpointName) {
-        // An empty cached result can predate startup. MLX requires the exact
-        // named endpoint's live limits before the first inference request.
+      const normalizedModel =
+        selection?.modelId ?? stripProviderPrefix(runtimeParams.model, backend);
+      let modelInfo = getLocalModelInfo(runtimeParams.model);
+      if (!modelInfo && endpoint) {
         await discoverAllLocalModels(
           backend === 'mlx' ? { force: true } : undefined,
         );
-        modelInfo =
-          getLocalModelInfo(runtimeParams.model) ||
-          (backend === 'mlx' ? null : getLocalModelInfo(normalizedModel));
-      }
-      if (backend === 'mlx') {
         modelInfo = getLocalModelInfo(runtimeParams.model);
-        if (modelInfo?.backend !== 'mlx')
-          throw new Error(
-            'The selected MLX model is unavailable. Start the local model first.',
-          );
+      }
+      if (backend === 'mlx' && modelInfo?.backend !== 'mlx') {
+        throw new Error(
+          'The selected MLX model is unavailable. Start the local model first.',
+        );
       }
       const configuredBehavior = normalizeModelBehavior(
-        resolvedModel.modelBehavior ||
+        endpoint?.modelBehavior ||
           modelInfo?.modelBehavior ||
-          resolveLocalModelBehavior(runtimeParams.model) ||
-          resolveLocalModelBehavior(normalizedModel) ||
           backendModelBehavior?.(),
       );
       const thinkingFormat =
-        configuredBehavior?.thinkingFormat ||
-        modelInfo?.thinkingFormat ||
-        resolveLocalModelThinkingFormat(runtimeParams.model) ||
-        resolveLocalModelThinkingFormat(normalizedModel) ||
-        undefined;
+        configuredBehavior?.thinkingFormat || modelInfo?.thinkingFormat;
       const resolvedBehavior = resolveModelBehavior({
         model: normalizedModel,
         configured: {
@@ -145,10 +104,9 @@ function createLocalOpenAICompatProvider(params: {
       return {
         provider: backend,
         model: `${backend}/${normalizedModel}`,
-        apiKey: resolvedModel.apiKey ?? apiKey?.() ?? '',
-        baseUrl: (resolvedModel.baseUrl ?? baseUrl())
-          .trim()
-          .replace(/\/+$/g, ''),
+        ...(endpoint ? { routingModel: runtimeParams.model } : {}),
+        apiKey: endpoint ? endpoint.apiKey || '' : (apiKey?.() ?? ''),
+        baseUrl: (endpoint?.baseUrl ?? baseUrl()).trim().replace(/\/+$/g, ''),
         requestHeaders: {},
         agentId,
         isLocal: true,

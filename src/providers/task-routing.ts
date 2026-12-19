@@ -1,7 +1,7 @@
 /**
  * Auxiliary policies keep task budgets separate from model capacity and routing.
  * Explicit disables survive IPC; unknown image support retains endpoint negotiation.
- * Known text-only models use fallback. Skills Hub does not control the classifier.
+ * Gateway callers retain endpoint names. Worker policies carry transport IDs and resolved URLs.
  */
 
 import { errorMessage } from '@hybridclaw/shared/errors';
@@ -26,7 +26,10 @@ import {
 } from '../types/models.js';
 import { parsePositiveInteger } from '../utils/number-normalization.js';
 import { resolveModelRuntimeCredentials } from './factory.js';
-import { isLocalEndpointModelForBackend } from './local-endpoints.js';
+import {
+  findLocalEndpointByName,
+  splitLocalEndpointModel,
+} from './local-endpoints.js';
 import {
   canModelAcceptVisualMedia,
   findVisionCapableModel,
@@ -187,6 +190,16 @@ export function normalizeAuxiliaryProviderModel(params: {
     return resolveDefaultAuxiliaryModelForProvider(params.provider) || '';
   }
 
+  const selection = splitLocalEndpointModel(trimmed);
+  const endpoint = selection && findLocalEndpointByName(selection.endpointName);
+  if (endpoint) {
+    if (!endpoint.enabled || endpoint.type !== params.provider) {
+      throw new Error(
+        `Endpoint "${endpoint.name}" is unavailable for provider "${params.provider}".`,
+      );
+    }
+    return trimmed;
+  }
   const explicitPrefix = inferProviderFromModelPrefix(trimmed);
   if (params.provider === 'hybridai') {
     if (explicitPrefix) {
@@ -197,15 +210,12 @@ export function normalizeAuxiliaryProviderModel(params: {
     return trimmed;
   }
 
-  if (params.provider === 'openrouter' && explicitPrefix !== 'openrouter') {
-    return `${providerModelPrefix('openrouter')}${trimmed}`;
-  }
-
   if (
-    isLocalBackendType(params.provider) &&
-    isLocalEndpointModelForBackend(trimmed, params.provider)
+    params.provider === 'openrouter' &&
+    explicitPrefix !== 'openrouter' &&
+    !isLocalBackendType(explicitPrefix ?? '')
   ) {
-    return trimmed;
+    return `${providerModelPrefix('openrouter')}${trimmed}`;
   }
 
   if (explicitPrefix && explicitPrefix !== params.provider) {
@@ -217,6 +227,45 @@ export function normalizeAuxiliaryProviderModel(params: {
   return `${providerModelPrefix(params.provider)}${trimmed}`;
 }
 
+async function selectTierVisionModel(models: string[]): Promise<string> {
+  let unknown: string | undefined;
+  for (const candidate of models) {
+    if (!(await canModelAcceptVisualMedia(candidate))) continue;
+    if (isModelVisionCapable(candidate)) return candidate;
+    unknown ??= candidate;
+  }
+  if (unknown) return unknown;
+  throw new Error(
+    'No model in the configured auxiliary tier supports vision/image inputs.',
+  );
+}
+
+async function selectSessionVisionModel(sessionModel: string): Promise<string> {
+  if (await canModelAcceptVisualMedia(sessionModel)) return sessionModel;
+  const discovered = await discoverOpenRouterModels();
+  if (await canModelAcceptVisualMedia(sessionModel)) return sessionModel;
+  const fallback = findVisionCapableModel(sessionModel);
+  if (!fallback || !(await canModelAcceptVisualMedia(fallback))) {
+    logger.warn(
+      {
+        task: 'vision',
+        sessionModel,
+        openrouterDiscoveredModels: discovered.length,
+      },
+      'Session model lacks vision support and no capable fallback model is available',
+    );
+    throw new Error(
+      `Session model "${sessionModel}" does not support vision/image inputs, ` +
+        'and no vision-capable fallback model is available.',
+    );
+  }
+  logger.info(
+    { task: 'vision', sessionModel, visionFallback: fallback },
+    'Session model lacks vision support; routing vision task to capable model',
+  );
+  return fallback;
+}
+
 export async function resolveTaskModelPolicy(
   task: AuxiliaryTask,
   params: {
@@ -226,10 +275,9 @@ export async function resolveTaskModelPolicy(
      *  so the router can substitute a capable model when necessary. */
     sessionModel?: string;
   } = {},
-): Promise<TaskModelPolicy | undefined> {
+): Promise<(TaskModelPolicy & { routingModel?: string }) | undefined> {
   const configured = getConfiguredTaskSelection(task);
   const providerSelection = getSelectedTaskProvider(task);
-  let rawModel = getSelectedTaskModel(task);
   const maxTokens =
     normalizeMaxTokens(configured.maxTokens) ??
     (task === 'vision'
@@ -241,133 +289,41 @@ export async function resolveTaskModelPolicy(
     return { model: '', error: `${task} auxiliary model is disabled.` };
   }
 
-  if (providerSelection === 'auto' && !rawModel) {
-    const routing = getRuntimeConfig().routing;
-    const bottomTier = routing.enabled ? routing.tiers[0] : undefined;
-    rawModel =
-      (task === 'vision'
-        ? bottomTier?.models.find((candidate) =>
-            isModelVisionCapable(candidate),
-          ) || bottomTier?.models[0]
-        : bottomTier?.models[0]) || '';
-  }
-
-  if (providerSelection === 'auto' && !rawModel) {
-    // For the vision task, verify that the session/fallback model actually
-    // supports image inputs. Known text-only models need a capable override;
-    // unfamiliar models keep the same endpoint negotiation as image attachments.
-    if (task === 'vision' && params.sessionModel) {
-      let sessionModelIsVisionCapable = await canModelAcceptVisualMedia(
-        params.sessionModel,
-      );
-      let discoveredOpenRouterModels: string[] = [];
-      if (!sessionModelIsVisionCapable) {
-        discoveredOpenRouterModels = await discoverOpenRouterModels();
-        sessionModelIsVisionCapable = await canModelAcceptVisualMedia(
-          params.sessionModel,
+  let model = getSelectedTaskModel(task);
+  try {
+    if (providerSelection === 'auto' && !model) {
+      const routing = getRuntimeConfig().routing;
+      const candidates = routing.enabled ? routing.tiers[0]?.models : undefined;
+      if (candidates?.length) {
+        model = candidates[0];
+        if (task === 'vision') model = await selectTierVisionModel(candidates);
+      } else {
+        if (!maxTokens || !params.sessionModel) return undefined;
+        model = params.sessionModel;
+        if (task === 'vision') model = await selectSessionVisionModel(model);
+      }
+    } else {
+      if (providerSelection !== 'auto') {
+        model = normalizeAuxiliaryProviderModel({
+          provider: providerSelection,
+          model,
+        });
+      }
+      if (!model) {
+        throw new Error(
+          `Provider "${providerSelection}" is selected for task "${task}", but no default model is configured.`,
         );
       }
-
-      if (!sessionModelIsVisionCapable) {
-        const fallback = findVisionCapableModel(params.sessionModel);
-        if (fallback) {
-          logger.info(
-            {
-              task,
-              sessionModel: params.sessionModel,
-              visionFallback: fallback,
-            },
-            'Session model lacks vision support; routing vision task to capable model',
-          );
-          try {
-            const resolved = await resolveModelRuntimeCredentials({
-              model: fallback,
-              agentId: params.agentId,
-            });
-            return {
-              provider: resolved.provider,
-              providerMethod: resolved.providerMethod,
-              baseUrl: resolved.baseUrl,
-              apiKey: resolved.apiKey,
-              requestHeaders: { ...resolved.requestHeaders },
-              isLocal: resolved.isLocal,
-              contextWindow: resolved.contextWindow,
-              modelBehavior: stripAdaptiveThinkingBehavior(
-                resolved.modelBehavior,
-              ),
-              thinkingFormat: resolved.thinkingFormat,
-              model: fallback,
-              maxTokens:
-                maxTokens !== undefined
-                  ? Math.min(
-                      maxTokens,
-                      normalizeMaxTokens(resolved.maxTokens) ?? maxTokens,
-                    )
-                  : resolveProviderRequestMaxTokens({
-                      model: fallback,
-                      discoveredMaxTokens: resolved.maxTokens,
-                    }),
-            };
-          } catch (err) {
-            logger.warn(
-              { task, visionFallback: fallback, err },
-              'Failed to resolve vision fallback model credentials',
-            );
-            return {
-              provider: inferProviderFromModelPrefix(fallback),
-              model: fallback,
-              maxTokens,
-              error:
-                `Session model "${params.sessionModel}" does not support vision/image inputs, ` +
-                `and fallback model "${fallback}" could not be resolved: ${errorMessage(err)}`,
-            };
-          }
-        } else {
-          logger.warn(
-            {
-              task,
-              sessionModel: params.sessionModel,
-              openrouterDiscoveredModels: discoveredOpenRouterModels.length,
-            },
-            'Session model lacks vision support and no capable fallback model is available',
-          );
-          return {
-            provider: inferProviderFromModelPrefix(params.sessionModel),
-            model: params.sessionModel,
-            maxTokens,
-            error:
-              `Session model "${params.sessionModel}" does not support vision/image inputs, ` +
-              'and no vision-capable fallback model is available.',
-          };
-        }
+      if (task === 'vision' && !(await canModelAcceptVisualMedia(model))) {
+        throw new Error(
+          `Model "${model}" does not support vision/image inputs.`,
+        );
       }
     }
-    if (!maxTokens || !params.sessionModel) return undefined;
-    rawModel = params.sessionModel;
-  }
-
-  const model =
-    providerSelection === 'auto'
-      ? rawModel
-      : normalizeAuxiliaryProviderModel({
-          provider: providerSelection,
-          model: rawModel,
-        });
-
-  if (!model) {
-    return {
-      model: '',
-      maxTokens,
-      error: `Provider "${providerSelection}" is selected for task "${task}", but no default model is configured.`,
-    };
-  }
-
-  const expectedProvider =
-    providerSelection === 'auto'
-      ? inferProviderFromModelPrefix(model)
-      : providerSelection;
-
-  try {
+    const expectedProvider =
+      providerSelection === 'auto'
+        ? inferProviderFromModelPrefix(model)
+        : providerSelection;
     const resolved = await resolveModelRuntimeCredentials({
       model,
       agentId: params.agentId,
@@ -388,6 +344,7 @@ export async function resolveTaskModelPolicy(
       modelBehavior: stripAdaptiveThinkingBehavior(resolved.modelBehavior),
       thinkingFormat: resolved.thinkingFormat,
       model: resolved.model || model,
+      routingModel: resolved.routingModel,
       maxTokens:
         maxTokens !== undefined
           ? Math.min(
@@ -410,6 +367,10 @@ export async function resolveTaskModelPolicy(
       'Failed to resolve auxiliary task model policy',
     );
     return {
+      provider:
+        providerSelection === 'auto'
+          ? inferProviderFromModelPrefix(model)
+          : providerSelection,
       model,
       maxTokens,
       error: errorMessage(err),
@@ -424,7 +385,8 @@ export async function resolveTaskModelPolicies(
   for (const task of TASK_MODEL_KEYS) {
     const policy = await resolveTaskModelPolicy(task, params);
     if (policy) {
-      taskModels[task] = policy;
+      const { routingModel: _, ...workerPolicy } = policy;
+      taskModels[task] = workerPolicy;
     }
   }
   return Object.keys(taskModels).length > 0 ? taskModels : undefined;

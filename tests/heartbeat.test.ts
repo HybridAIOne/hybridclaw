@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
     warn: vi.fn(),
   },
   makeAuditRunId: vi.fn(() => 'heartbeat-run'),
-  maybeCompactSession: vi.fn(),
+  maybeCompactSession: vi.fn(async () => {}),
   memoryService: {
     buildPromptMemoryContext: vi.fn(() => ({ promptSummary: '' })),
     getConversationHistory: vi.fn(() => []),
@@ -223,6 +223,40 @@ test('delivers substantive heartbeat messages', async () => {
   expect(mocks.memoryService.storeTurn).toHaveBeenCalledTimes(1);
   expect(mocks.appendSessionTranscript).toHaveBeenCalledTimes(2);
   expect(mocks.maybeCompactSession).toHaveBeenCalledTimes(1);
+});
+
+const compactionError = new Error('Summary failed.');
+
+test.each<[string, () => Promise<void>, Error | null]>([
+  ['is still running', () => new Promise<void>(() => {}), null],
+  ['fails', () => Promise.reject(compactionError), compactionError],
+])('delivers the heartbeat message when compaction %s', async (_label, compaction, logged) => {
+  vi.useFakeTimers();
+  mocks.runAgent.mockResolvedValue({
+    status: 'success',
+    result: 'Review the queued tasks today.',
+    toolExecutions: [],
+  });
+  mocks.maybeCompactSession.mockImplementationOnce(compaction);
+
+  const { startHeartbeat, stopHeartbeat } = await import(
+    '../src/scheduler/heartbeat.ts'
+  );
+  const onMessage = vi.fn();
+
+  startHeartbeat('vllm', 1_000, onMessage);
+  await vi.advanceTimersByTimeAsync(1_000);
+  stopHeartbeat();
+
+  expect(mocks.maybeCompactSession).toHaveBeenCalledTimes(1);
+  expect(onMessage).toHaveBeenCalledWith('Review the queued tasks today.');
+  expect(mocks.logger.error).not.toHaveBeenCalled();
+  if (logged) {
+    expect(mocks.logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ err: logged }),
+      expect.any(String),
+    );
+  }
 });
 
 test('pages red agent liveness transitions through heartbeat delivery', async () => {

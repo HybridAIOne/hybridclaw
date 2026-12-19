@@ -120,7 +120,7 @@ configSchema:
       type: string
       enum: [allow, block]
       default: allow
-      description: What to do when the classifier or rewriter errors.
+      description: What to do when a model fails or policy errors leave no usable guidance or rules.
     classifier:
       type: object
       additionalProperties: false

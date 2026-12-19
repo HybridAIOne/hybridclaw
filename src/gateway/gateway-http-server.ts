@@ -20,6 +20,10 @@ import {
 import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { platformApprovalId } from '@hybridclaw/shared/connector-approval';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import {
+  APP_VIEW_SUFFIX,
+  parseApiAppId,
+} from '@hybridclaw/shared/gallery-apps';
 import { parseMcpAppViewContexts } from '@hybridclaw/shared/mcp-apps';
 import {
   EML_MIME_TYPE,
@@ -62,11 +66,7 @@ import {
   DEFAULT_AGENT_ID,
   resolveSnakeCamelAlias,
 } from '../agents/agent-types.js';
-import {
-  deriveAppTitle,
-  extractHtmlDocument,
-  generateApp,
-} from '../apps/app-generator.js';
+import { generateApp } from '../apps/app-generator.js';
 import { appendAuditEvent } from '../audit/audit-trail.js';
 import { getHybridAIApiKey } from '../auth/hybridai-auth.js';
 import { getBoardBudgetSummaries } from '../board/budget-chip.js';
@@ -138,7 +138,6 @@ import {
   listApps,
   type StoredApp,
   updateAppVisibility,
-  upsertAppArtifact,
 } from '../memory/apps.js';
 import {
   enqueueProactiveMessage,
@@ -233,7 +232,6 @@ import {
   createAdminTerminalManager,
 } from './admin-terminal.js';
 import type { AdminTerminalServerMessage } from './admin-terminal-protocol.js';
-import { WIDGET_MIME_TYPE } from './app-widgets.js';
 import { approvalAnswerText, parseApprovalAnswer } from './approval-answer.js';
 import { handleApprovalSettingsAdmin } from './approval-settings-admin.js';
 import {
@@ -2541,16 +2539,14 @@ function isScopedCallerAllowedForRoute(
   return isAdminActionAllowed(context.payload, action);
 }
 
-function isApiTokenAllowedForApp(
-  context: ResolvedAuthContext,
-  appId: string,
-): boolean {
-  if (context.kind !== 'apiToken') return true;
-  const appIds = context.payload?.appIds;
-  if (!Array.isArray(appIds)) return false;
-  return appIds.some(
-    (entry) => typeof entry === 'string' && entry.trim() === appId,
-  );
+function apiTokenAppIds(context: ResolvedAuthContext): string[] | undefined {
+  if (context.kind !== 'apiToken') return undefined;
+  const ids = context.payload?.appIds;
+  return Array.isArray(ids)
+    ? ids.flatMap((id) =>
+        typeof id === 'string' && id.trim() ? [id.trim()] : [],
+      )
+    : [];
 }
 
 function enforceAdminRouteRbac(
@@ -3580,6 +3576,18 @@ async function handleApiChat(
     ...(agentScope !== null ? { allowedAgentIds: agentScope } : {}),
     model: body.model,
     reasoningEffort: body.reasoningEffort,
+    ...(channelId === 'web' &&
+    agentScope === null &&
+    isAdminRouteActionAllowed(authContext, 'apps.read') &&
+    isAdminRouteActionAllowed(authContext, 'apps.view') &&
+    isAdminRouteActionAllowed(authContext, 'apps.write')
+      ? {
+          gallery: {
+            origin: resolveRequestOrigin(req),
+            appIds: apiTokenAppIds(authContext),
+          },
+        }
+      : {}),
     ...(body.appBuild ? { appBuild: true } : {}),
     ...(typeof body.appCategory === 'string'
       ? { appCategory: body.appCategory }
@@ -3651,8 +3659,6 @@ async function handleApiChat(
     processedResult,
   );
   await rememberChatApproval(chatRequest, result);
-  const capturedApps = await maybeCaptureChatArtifacts(chatRequest, result);
-  if (capturedApps.length > 0) result.apps = capturedApps;
   notifyWebChatResult(operatorId, chatRequest, result);
   sendJson(res, result.status === 'success' ? 200 : 500, result);
 }
@@ -4162,12 +4168,6 @@ async function handleApiChatStream(
     if (pendingApproval && pendingApproval.approvalId !== streamedApprovalId) {
       sendEvent(pendingApproval);
     }
-    const capturedApps = await maybeCaptureChatArtifacts(
-      chatRequest,
-      filteredResult,
-    );
-    if (capturedApps.length > 0) filteredResult.apps = capturedApps;
-    tail.mark('captureArtifacts');
     notifyWebChatResult(
       operatorId,
       chatRequest,
@@ -7608,27 +7608,6 @@ async function handleApiArtifact(
   });
 }
 
-/**
- * Parse `/api/apps/<id>` (or `/api/apps/<id><suffix>`, e.g. `/view`) into the
- * app id. Returns null for non-matching paths or malformed ids rather than
- * throwing, so it is safe to call from the pre-auth dispatch section.
- */
-function parseApiAppId(pathname: string, suffix = ''): string | null {
-  const prefix = '/api/apps/';
-  if (!pathname.startsWith(prefix)) return null;
-  let rest = pathname.slice(prefix.length);
-  if (suffix) {
-    if (!rest.endsWith(suffix)) return null;
-    rest = rest.slice(0, rest.length - suffix.length);
-  }
-  if (!rest || rest.includes('/')) return null;
-  try {
-    return decodeURIComponent(rest);
-  } catch {
-    return null;
-  }
-}
-
 function parsePublicationShellToken(pathname: string): string | null {
   const prefix = '/pub/';
   if (!pathname.startsWith(prefix)) return null;
@@ -8476,7 +8455,7 @@ async function handleApiAppBridgeTool(
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
   }
-  if (!isApiTokenAllowedForApp(authContext, id)) {
+  if (apiTokenAppIds(authContext)?.includes(id) === false) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
   }
@@ -8563,7 +8542,7 @@ async function handleApiAppView(
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
   }
-  if (!isApiTokenAllowedForApp(authContext, id)) {
+  if (apiTokenAppIds(authContext)?.includes(id) === false) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
   }
@@ -9860,130 +9839,6 @@ async function handleApiAppGenerate(
   sendJson(res, 201, { app });
 }
 
-/**
- * Persist self-contained HTML produced in a chat turn into the Apps gallery.
- * Runs for every chat (not just the Apps builder): each HTML artifact file
- * becomes a gallery entry keyed by (session, filename), updated in place as the
- * conversation iterates. App-builder turns additionally capture HTML inlined in
- * the assistant text and tag the entry with category / kind.
- * Best-effort: never throws into the chat response path.
- */
-async function maybeCaptureChatArtifacts(
-  chatRequest: GatewayChatRequest,
-  result: GatewayChatResult,
-): Promise<NonNullable<GatewayChatResult['apps']>> {
-  const captured: NonNullable<GatewayChatResult['apps']> = [];
-  if (result.status !== 'success') return captured;
-  const sessionId = result.sessionId || chatRequest.sessionId;
-  if (!sessionId) return captured;
-  const kind = chatRequest.appKind === 'live' ? 'live' : 'web';
-  const category = chatRequest.appBuild
-    ? (chatRequest.appCategory ?? null)
-    : null;
-  const agentId = result.agentId ?? chatRequest.agentId ?? null;
-  try {
-    for (const artifact of result.artifacts ?? []) {
-      if (!artifact.mimeType?.toLowerCase().includes('html')) continue;
-      if (artifact.mimeType.toLowerCase() === WIDGET_MIME_TYPE) continue;
-      if (!artifact.path) continue;
-      let html: string;
-      try {
-        const content = await fs.promises.readFile(artifact.path, 'utf8');
-        html = extractHtmlDocument(content) ?? content;
-      } catch {
-        continue;
-      }
-      const app = upsertAppArtifact({
-        sessionId,
-        sourceKey: artifact.filename || artifact.path,
-        title: deriveAppTitle(html, artifact.filename || ''),
-        html,
-        category,
-        kind,
-        agentId,
-      });
-      captured.push({ id: app.id, title: app.title, kind: app.kind });
-      logger.debug(
-        { sessionId, appId: app.id, title: app.title, kind },
-        'Captured HTML artifact into Apps gallery',
-      );
-    }
-    const workspaceDir =
-      captured.length === 0 && chatRequest.appBuild
-        ? agentWorkspaceDir(
-            agentId || resolveDefaultAgentId(getRuntimeConfig()),
-          )
-        : null;
-
-    const captureWorkspaceHtml = async (
-      ref: string,
-      filePath: string,
-    ): Promise<void> => {
-      let content: string;
-      try {
-        content = await fs.promises.readFile(filePath, 'utf8');
-      } catch {
-        return;
-      }
-      const html = extractHtmlDocument(content) ?? content;
-      if (!/<html|<!doctype html/i.test(html)) return;
-      const app = upsertAppArtifact({
-        sessionId,
-        sourceKey: ref,
-        title: deriveAppTitle(html, path.basename(ref)),
-        html,
-        category,
-        kind,
-        agentId,
-      });
-      captured.push({ id: app.id, title: app.title, kind: app.kind });
-      logger.debug(
-        { sessionId, appId: app.id, title: app.title, kind, ref },
-        'Captured workspace HTML file into Apps gallery',
-      );
-    };
-
-    // App-builder turns write the HTML to a file in the `apps/` folder (per the
-    // build instructions) and reference it in the reply (e.g.
-    // "apps/dashboard.html"). Resolve those *.html references inside the agent
-    // workspace and capture them.
-    if (workspaceDir) {
-      const seen = new Set<string>();
-      for (const match of (result.result ?? '').matchAll(
-        /([A-Za-z0-9_][A-Za-z0-9_./-]*\.html)\b/g,
-      )) {
-        const ref = match[1];
-        if (seen.has(ref)) continue;
-        seen.add(ref);
-        const filePath = resolveWorkspaceRelativePath(workspaceDir, ref);
-        if (filePath) await captureWorkspaceHtml(ref, filePath);
-      }
-    }
-    // Or the HTML may be inlined in the reply instead of a file.
-    if (captured.length === 0 && chatRequest.appBuild) {
-      const html = extractHtmlDocument(result.result ?? '');
-      if (!html) return captured;
-      const app = upsertAppArtifact({
-        sessionId,
-        sourceKey: 'inline',
-        title: deriveAppTitle(html, ''),
-        html,
-        category,
-        kind,
-        agentId,
-      });
-      captured.push({ id: app.id, title: app.title, kind: app.kind });
-      logger.debug(
-        { sessionId, appId: app.id, title: app.title, kind },
-        'Captured inline app build into Apps gallery',
-      );
-    }
-  } catch (err) {
-    logger.warn({ err, sessionId }, 'Failed to capture chat artifacts');
-  }
-  return captured;
-}
-
 async function handleApiAdminTerminal(
   req: IncomingMessage,
   res: ServerResponse,
@@ -10464,7 +10319,7 @@ export function startGatewayHttpServer(): GatewayHttpServer {
         return;
       }
       {
-        const appViewId = parseApiAppId(pathname, '/view');
+        const appViewId = parseApiAppId(pathname, APP_VIEW_SUFFIX);
         if (appViewId !== null && (method === 'GET' || method === 'POST')) {
           void handleApiAppView(req, res, url, appViewId).catch(
             (err: unknown) => {

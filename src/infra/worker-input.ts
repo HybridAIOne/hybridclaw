@@ -104,6 +104,13 @@ export function buildWorkerInput(
     runtimeEnv,
   } = context;
   const runtimeModel = modelRuntime.model || model;
+  // The host-side MLX relay needs literal loopback. Other local policies
+  // reach the host through the same address mapping as the foreground call.
+  for (const policy of Object.values(taskModels ?? {})) {
+    if (policy?.isLocal && policy.provider !== 'mlx' && policy.baseUrl) {
+      policy.baseUrl = context.mapHostUrl(policy.baseUrl);
+    }
+  }
   const webSearchRuntime = resolveWebSearchRuntimeConfig(agentId);
   const input: ContainerInput = {
     sessionId,

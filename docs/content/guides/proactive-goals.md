@@ -28,7 +28,8 @@ When fresh information could help with a decision, Hy can offer one check
 before the deadline. For example, if you are choosing between two evening
 classes, Hy can offer to check for open seats before registration closes.
 Accept the offer, ask directly or give a standing instruction that covers it.
-Mentioning an interest alone gives no permission to schedule work.
+Asking for the current status or mentioning a deadline alone gives no
+permission to schedule work. You can decline the offer.
 
 Hy checks for existing plans and uses the regular scheduler for a one-time
 check. You can change the time or cancel in chat. Ongoing goals and watches
@@ -36,11 +37,13 @@ keep their existing check-ins. A follow-up runs separately and the result
 goes to your main chat when available, otherwise to the original chat.
 
 Hy is instructed to check memory and later messages for changes, verify
-current facts and leave external actions for you to approve. Ask for a report
-to hear about missing evidence too, or set a condition to hear only when it
-is met. The model decides when to offer a check and whether the evidence
-qualifies. The scheduler suppresses a pending result if you cancel or move
-the check during research.
+current facts and explain what fits your latest constraints. If you shared
+a fallback, Hy can tell you when to use it. You decide whether to act.
+
+Ask for a report to hear about missing evidence too, or set a condition to
+hear only when it is met. The model decides when to offer a check and
+whether the evidence qualifies. The scheduler suppresses a pending result
+if you cancel or move the check during research.
 
 ## Proactive preferences
 

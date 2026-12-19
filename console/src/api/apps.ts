@@ -1,3 +1,4 @@
+import { appViewPath } from '@hybridclaw/shared/gallery-apps';
 import { requestBlob, requestJson } from './client';
 
 export type AppCategory =
@@ -245,7 +246,7 @@ export function submitAppView(id: string, token: string, target: string): void {
   const form = document.createElement('form');
   form.hidden = true;
   form.method = 'POST';
-  form.action = `/api/apps/${encodeURIComponent(id)}/view`;
+  form.action = appViewPath(id);
   form.target = target;
   if (target === '_blank') form.rel = 'noopener noreferrer';
   const field = document.createElement('input');

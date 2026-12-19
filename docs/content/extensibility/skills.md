@@ -75,23 +75,28 @@ the active channel never reaches the prompt), `id` duplicates `name`, and
 `version` and `capabilities` matter only once the skill is loaded. Declared
 credential ids stay reachable through `skills_list`.
 
-The prompt budget preserves skill names and locations before spending space on
-descriptions. When the catalog is too large, descriptions are shortened first.
-If even the identity-only catalog cannot fit, the prompt includes an explicit
-compaction notice and the runtime emits a structured warning with included and
-omitted counts.
+The prompt reserves space for names and locations before descriptions. If a
+description needs shortening, the renderer uses `metadata.hybridclaw.short_description`
+when it fits, then falls back to a truncated description. A notice reports
+compaction. If names must be omitted too, the runtime logs included and
+omitted counts. The catalog stays the same across queries.
 
 The read-only `skills_list` tool discovers skills eligible for the current
 agent and channel in stages:
 
-1. Search with `query` keywords, optionally filtered by `category`, or browse
-   with empty arguments. Results contain short summaries and a `next` call for
-   each match. `offset`/`limit` paginate the results; the default page has ten
-   entries.
+1. Search with distinctive `query` keywords, optionally filtered by `category`,
+   or browse with empty arguments. Multiword searches favor rare terms in the
+   filtered catalog and can return no match when only common words overlap.
+   Hits on just one distinctive term are limited to the first ten positions.
+   Exact names take priority. Single-keyword search and category browsing keep
+   all matches. Use `offset` and `limit` to page through results.
 2. Select an exact `name` to retrieve the skill's metadata, location, declared
    credential ids, and the next call to read its instructions.
 3. Execute that read call and read any remaining pages before following the
    instructions. Load linked files only when the task needs them.
+
+When no specialist workflow fits, proceed directly with available tools.
+For a required workflow, try its exact name or browse the directory.
 
 The directory is a recovery path when prompt metadata was compacted. It never
 opens files, loads credentials, or exposes disabled or policy-filtered skills.

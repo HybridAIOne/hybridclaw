@@ -252,6 +252,7 @@ test('the pre-compaction flush writes into the scope, from the scope', async () 
     channelId: 'web',
     sessionSummary: null,
     olderMessages: db.getRecentMessages('ios-work'),
+    trigger: 'compaction',
   });
 
   const request = runAgentMock.mock.calls[0]?.[0] as ExecutorRequest;

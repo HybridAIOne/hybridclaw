@@ -417,6 +417,9 @@ tokens without one.
 A larger budget keeps more turns verbatim and compacts less often, and it also
 lets each prompt grow: a turn sent after the provider's prompt cache expired
 pays for the whole history again. Set `tokenBudget` to bound that cost.
+If the scaled cap leaves less than 2,000 tokens after prompt overhead, history
+stays at the floor and even short exchanges can trigger repeated compaction.
+Set `sessionCompaction.tokenBudget` to `0` to use the model window again.
 
 | Limit | Default | Meaning |
 | --- | ---: | --- |
@@ -444,6 +447,11 @@ message includes a `## History Window` note with the omitted turn count.
 | transcript archive | `<data dir>/compaction-archives/<session>/` | every compaction writes the full pre-compaction transcript before deleting rows |
 
 ### Pre-Compaction Memory Flush
+
+The gateway checks the append receipt against the expected daily note and the
+text added on disk. The tool can report remaining space on a second line.
+Unexpected output leaves the append unverified. Compaction can still proceed,
+and the audit trail records the flush outcome.
 
 | Limit | Default | Meaning |
 | --- | ---: | --- |

@@ -2228,7 +2228,6 @@ function configureLocalBackend(args: string[]): void {
     );
   }
   console.log('Next:');
-  console.log('  hybridclaw gateway restart --foreground --sandbox=host');
   console.log('  hybridclaw gateway status');
   console.log('  hybridclaw tui');
   if (fullModelName) {

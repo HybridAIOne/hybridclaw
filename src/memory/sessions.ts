@@ -28,6 +28,7 @@ import {
   migrateLegacySessionKey,
   parseSessionKey,
 } from '../session/session-key.js';
+import { recordSessionReset } from '../session/session-maintenance-audit.js';
 import {
   buildSessionBoundaryPreview,
   buildSessionSearchSnippet,
@@ -176,6 +177,7 @@ export function resetSessionIfExpired(
   if (!expiryEvaluation.isExpired) return null;
 
   const rotated = createFreshSessionInstance(existing.id);
+  recordSessionReset(existing, rotated.session, expiryEvaluation.reason);
   logger.info(
     {
       previousSessionId: existing.id,

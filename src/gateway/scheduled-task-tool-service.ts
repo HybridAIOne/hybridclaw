@@ -16,6 +16,10 @@
 
 import { readString } from '@hybridclaw/shared/primitive-values';
 import { isValidTimezone } from '@hybridclaw/shared/workspace-time';
+import {
+  isPersonalFollowUp,
+  markPersonalFollowUp,
+} from '../agent/routine-prompt.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import { logger } from '../logger.js';
 import { getSessionById } from '../memory/db.js';
@@ -151,9 +155,10 @@ function toResult(
 
 /** Shared by "add" (fields read straight from the request) and "update"
  * (fields merged onto the stored job first), so both enforce the same rules. */
-function validateScheduledTaskFields(
+function prepareScheduledTaskFields(
   fields: ScheduledTaskFields,
   session: Session,
+  personalCheck: boolean,
 ): void {
   const scheduleFields = [
     fields.cronExpr,
@@ -192,6 +197,9 @@ function validateScheduledTaskFields(
     );
   }
   assertOwnTeamsTarget(fields.channelId, session);
+  if (personalCheck && fields.runAt && fields.channelId === 'web') {
+    fields.prompt = markPersonalFollowUp(fields.prompt);
+  }
 }
 
 export function runScheduledTaskToolAction(
@@ -265,7 +273,7 @@ export function runScheduledTaskToolAction(
     // A patch schedule field (cronExpr/runAt/everyMs) replaces the stored
     // schedule wholesale; everything else defaults to the stored job so an
     // omitted field is a no-op. Giving more than one schedule field at once
-    // is caught by validateScheduledTaskFields below, same as "add".
+    // is caught by prepareScheduledTaskFields below, same as "add".
     const cronExprPatch = readString(body.cronExpr);
     const runAtPatch = readString(body.runAt);
     const everyMsPatch =
@@ -283,7 +291,13 @@ export function runScheduledTaskToolAction(
       prompt: readString(body.prompt) || job.prompt,
       channelId: readString(body.channelId) || job.channel_id,
     };
-    validateScheduledTaskFields(fields, session);
+    prepareScheduledTaskFields(
+      fields,
+      session,
+      typeof body.personalCheck === 'boolean'
+        ? body.personalCheck
+        : isPersonalFollowUp(job),
+    );
 
     updateScheduledTask(taskId, {
       cronExpr: fields.cronExpr || undefined,
@@ -309,7 +323,7 @@ export function runScheduledTaskToolAction(
     prompt: readString(body.prompt),
     channelId: readString(body.channelId) || readString(session.channel_id),
   };
-  validateScheduledTaskFields(fields, session);
+  prepareScheduledTaskFields(fields, session, body.personalCheck === true);
 
   const taskId = createJob({
     kind: 'scheduled_task',

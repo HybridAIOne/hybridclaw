@@ -190,7 +190,7 @@ export function activateAgentInRuntimeConfig(agent: AgentConfig): boolean {
   return true;
 }
 
-/** Mirrors an admin edit into the agent's `agents.list[]` entry, if any. */
+/** Mirrors an edit of an agent into its `agents.list[]` entry, if any. */
 export function syncConfiguredAgentInRuntimeConfig(
   agentId: string,
   patch: Partial<AgentConfig>,

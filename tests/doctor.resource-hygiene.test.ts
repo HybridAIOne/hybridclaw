@@ -140,10 +140,11 @@ test('stale workspace check separates safe orphaned workspaces from git-backed o
   expect(fs.existsSync(riskyWorkspaceRoot)).toBe(true);
 });
 
-test('session compaction backlog fix compacts oversized idle sessions and reports the oldest idle activity', async () => {
-  const maybeCompactSessionMock = vi.fn(async () => {});
+async function seedCompactionBacklog(
+  maybeCompactSession: (params: { sessionId: string }) => Promise<void>,
+) {
   vi.doMock('../src/session/session-maintenance.js', () => ({
-    maybeCompactSession: maybeCompactSessionMock,
+    maybeCompactSession,
   }));
 
   const homeDir = makeTempHome();
@@ -182,6 +183,13 @@ test('session compaction backlog fix compacts oversized idle sessions and report
   );
 
   const [result] = await checkSessionCompactionBacklog();
+  return { newerLargerSession, olderSmallerSession, result };
+}
+
+test('session compaction backlog fix compacts oversized idle sessions and reports the oldest idle activity', async () => {
+  const maybeCompactSessionMock = vi.fn(async () => {});
+  const { newerLargerSession, olderSmallerSession, result } =
+    await seedCompactionBacklog(maybeCompactSessionMock);
 
   expect(result).toMatchObject({
     label: 'Session compaction backlog',
@@ -204,6 +212,22 @@ test('session compaction backlog fix compacts oversized idle sessions and report
       channelId: 'web',
     }),
   );
+});
+
+test('session compaction backlog fix compacts the sessions after one whose compaction fails, then reports the failure', async () => {
+  const compacted: string[] = [];
+  const { newerLargerSession, olderSmallerSession, result } =
+    await seedCompactionBacklog(async ({ sessionId }) => {
+      compacted.push(sessionId);
+      // The largest session is compacted first.
+      if (compacted.length === 1) throw new Error('Provider API error 502');
+    });
+
+  await expect(result.fix?.apply()).rejects.toThrow(
+    'Compaction failed for 1 of 2 sessions (first error: Provider API error 502)',
+  );
+
+  expect(compacted).toEqual([newerLargerSession.id, olderSmallerSession.id]);
 });
 
 test('unstarted session check prunes stale sessions with no user messages', async () => {

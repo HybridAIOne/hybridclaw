@@ -1,7 +1,7 @@
 /**
- * Model resolution rejects unknown providers before credentials or requests are used.
- * Startup may handle UnknownModelProviderError to keep configuration accessible;
- * this factory never substitutes a provider for an unknown model prefix.
+ * Gateway metadata can identify a local backend even when it is disabled.
+ * Resolving a provider for dispatch rejects disabled local backends and unknown
+ * prefixes before credential lookup, without substituting a remote provider.
  */
 import { HYBRIDAI_MODEL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
@@ -64,12 +64,8 @@ const KNOWN_PROVIDER_BY_ID: ReadonlyMap<RuntimeProviderId, AIProvider> =
   );
 
 function isProviderEnabledAtStartup(id: RuntimeProviderId): boolean {
-  const config = getRuntimeConfig();
   if (id === 'openai' || isOpenAICompatRemoteProviderId(id)) {
-    return config[id].enabled;
-  }
-  if (isLocalBackendType(id) && id !== 'mlx') {
-    return config.local.backends[id].enabled;
+    return getRuntimeConfig()[id].enabled;
   }
   return true;
 }
@@ -93,6 +89,15 @@ export class UnknownModelProviderError extends Error {
 }
 
 function resolvePrefixedProvider(model: string, prefix: string): AIProvider {
+  if (
+    isLocalBackendType(prefix) &&
+    prefix !== 'mlx' &&
+    !getRuntimeConfig().local.backends[prefix].enabled
+  ) {
+    throw new UnknownModelProviderError(
+      `Local backend "${prefix}" is disabled. Run hybridclaw auth login local ${prefix} or select a named endpoint.`,
+    );
+  }
   const provider = PROVIDER_BY_MODEL_PREFIX.get(prefix);
   if (provider) return provider;
 
@@ -111,11 +116,6 @@ function resolvePrefixedProvider(model: string, prefix: string): AIProvider {
 }
 
 function resolveBareModelProvider(model: string): AIProvider {
-  const endpointBackend = resolveLocalBackendFromEndpointModel(model);
-  if (endpointBackend) {
-    const provider = KNOWN_PROVIDER_BY_ID.get(endpointBackend);
-    if (provider) return provider;
-  }
   const localBackend = getLocalModelInfo(model)?.backend;
   if (localBackend) {
     const provider = KNOWN_PROVIDER_BY_ID.get(localBackend);
@@ -135,6 +135,8 @@ export function resolveProviderForModel(model: string): AIProvider {
 }
 
 export function resolveModelProvider(model: string): RuntimeProviderId {
+  const prefix = getModelPrefix(normalizeModel(model));
+  if (prefix && isLocalBackendType(prefix)) return prefix;
   return resolveProviderForModel(model).id;
 }
 
@@ -152,8 +154,14 @@ export function isCodexModel(model: string): boolean {
 export async function resolveModelRuntimeCredentials(
   params?: ResolveProviderRuntimeParams,
 ): Promise<ResolvedModelRuntimeCredentials> {
-  const model =
-    String(params?.model || HYBRIDAI_MODEL).trim() || HYBRIDAI_MODEL;
+  const selected =
+    normalizeModel(params?.model || HYBRIDAI_MODEL) || HYBRIDAI_MODEL;
+  const discovered = getModelPrefix(selected)
+    ? null
+    : getLocalModelInfo(selected);
+  const model = discovered
+    ? `${discovered.endpointName || discovered.backend}/${selected}`
+    : selected;
   const provider = resolveProviderForModel(model);
   const resolved = await provider.resolveRuntimeCredentials({
     model,

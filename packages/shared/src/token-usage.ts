@@ -143,9 +143,17 @@ function validateCounters(value: unknown): TokenUsageStats {
           'totalTokens',
           'durationMs',
           'firstTextDeltaMs',
+          'cacheReadTokens',
+          'cacheWriteTokens',
         ]) {
           const actual = sample[key] as number;
-          if (key === 'firstTextDeltaMs' && actual === undefined) continue;
+          if (
+            actual === undefined &&
+            (key === 'firstTextDeltaMs' ||
+              key === 'cacheReadTokens' ||
+              key === 'cacheWriteTokens')
+          )
+            continue;
           if (!Number.isSafeInteger(actual) || actual < 0)
             throw new Error('Invalid checkpoint performance sample.');
           copy[key] = actual;

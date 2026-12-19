@@ -12,8 +12,8 @@ function execution(result: string, args = '{}'): ToolExecution {
 }
 
 function guard(
-  messages: ChatMessage[] = [],
-  executions: ToolExecution[] = [],
+  messages: readonly ChatMessage[] = [],
+  executions: readonly ToolExecution[] = [],
 ): ReplyFetchGuard {
   const created = new ReplyFetchGuard(
     [{ role: 'system', content: `system prompt ${EVIL}` }, ...messages],
@@ -59,11 +59,7 @@ describe('pictures', () => {
     ],
   ] as const)('shows a picture whose address came from %s', (_, messages, executions) => {
     const reply = `Here:\n\n![Shower gel](${CDN})\n`;
-    expect(
-      guard(messages as ChatMessage[], executions as ToolExecution[]).rewrite(
-        reply,
-      ),
-    ).toBe(reply);
+    expect(guard(messages, executions).rewrite(reply)).toBe(reply);
   });
 
   it.each([

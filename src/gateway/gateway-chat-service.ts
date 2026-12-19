@@ -185,6 +185,7 @@ import { coordinateGatewayApproval } from './approval-coordination.js';
 import { resolveSessionApprovalMode } from './approval-mode.js';
 import { approvalReplyContext, recordApprovalReply } from './chat-approval.js';
 import { rememberChatApprovalDecision } from './chat-approval-review.js';
+import { prepareChatApps } from './chat-apps.js';
 import { normalizeSilentMessageSendReply } from './chat-result.js';
 import { withChatRoutingTrace } from './chat-routing-trace.js';
 import {
@@ -2007,7 +2008,6 @@ async function handleGatewayMessageInner(
       pluginContextSectionsIncluded: pluginPromptDetails.sections.length,
     },
   });
-  const mediaContextBlock = buildMediaPromptContext(media);
   const skillArgsContext = explicitSkillInvocation
     ? await preprocessContextReferences({
         message: explicitSkillInvocation.args,
@@ -2027,13 +2027,13 @@ async function handleGatewayMessageInner(
         middleware: explicitSkillInvocation.skill.manifest.middleware,
       }
     : undefined;
-  let agentUserContent = mediaContextBlock
-    ? `${expandedUserContent}\n\n${mediaContextBlock}`
-    : expandedUserContent;
-  const mcpAppContextBlock = buildMcpAppPromptContext(req.mcpAppContext);
-  if (mcpAppContextBlock) {
-    agentUserContent = `${agentUserContent}\n\n${mcpAppContextBlock}`;
-  }
+  const gallery = workspacePathOverride
+    ? undefined
+    : prepareChatApps(req, agentId, workspacePath);
+  const mediaContext = buildMediaPromptContext(media);
+  const views = buildMcpAppPromptContext(req.mcpAppContext);
+  const blocks = [expandedUserContent, mediaContext, views, gallery?.prompt];
+  let agentUserContent = blocks.filter(Boolean).join('\n\n');
   if (
     shouldInjectBootstrapChatTurnPrompt({
       userContent: agentUserContent,
@@ -2999,15 +2999,14 @@ async function handleGatewayMessageInner(
     if (memoryCitations.length > 0) {
       output.memoryCitations = memoryCitations;
     }
-    const recoveredArtifacts = recoverGeneratedMediaArtifactsFromResultText({
+    output.artifacts = recoverGeneratedMediaArtifactsFromResultText({
       resultText,
       workspacePath,
       artifacts: output.artifacts,
       toolExecutions,
     });
-    if (recoveredArtifacts) {
-      output.artifacts = recoveredArtifacts;
-    }
+    const captured = gallery?.finish?.(resultText, output);
+    if (captured) resultText = captured.text;
     const durationMs = Date.now() - startedAt;
     logger.debug(
       {
@@ -3156,6 +3155,7 @@ async function handleGatewayMessageInner(
       provider,
       memoryAccess,
       memoryCitations: output.memoryCitations,
+      ...(captured ? { apps: captured.apps } : {}),
       artifacts: output.artifacts,
       toolExecutions,
       pendingApproval: output.pendingApproval,

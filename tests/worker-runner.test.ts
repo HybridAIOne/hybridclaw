@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +14,7 @@ const makeTempDir = useTempDir('hybridclaw-worker-runner-');
 useCleanMocks({
   resetModules: true,
   unstubAllEnvs: true,
+  unstubAllGlobals: true,
   unmock: [
     '../src/config/config.js',
     '../src/infra/ipc.js',
@@ -61,6 +64,7 @@ async function loadRunner(params: {
   strategy?: Partial<WorkerStrategy>;
   readOutput?: ReadOutput;
   maxConcurrent?: number;
+  realProviders?: boolean;
 }) {
   vi.stubEnv('HOME', makeTempDir());
   const readOutput = vi.fn(params.readOutput ?? (async () => success));
@@ -73,18 +77,19 @@ async function loadRunner(params: {
     ...(await importOriginal<typeof import('../src/infra/ipc.js')>()),
     readOutput,
   }));
-  vi.doMock('../src/providers/factory.js', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../src/providers/factory.js')>()),
-    resolveModelRuntimeCredentials: async () => ({
-      provider: 'hybridai' as const,
-      apiKey: 'test-key',
-      baseUrl: 'http://localhost:4000/v1',
-      requestHeaders: {},
-      agentId: 'main',
-      isLocal: false,
-      contextWindow: 128_000,
-    }),
-  }));
+  if (!params.realProviders)
+    vi.doMock('../src/providers/factory.js', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../src/providers/factory.js')>()),
+      resolveModelRuntimeCredentials: async () => ({
+        provider: 'hybridai' as const,
+        apiKey: 'test-key',
+        baseUrl: 'http://localhost:4000/v1',
+        requestHeaders: {},
+        agentId: 'main',
+        isLocal: false,
+        contextWindow: 128_000,
+      }),
+    }));
   vi.doMock('../src/logger.js', () => ({
     logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   }));
@@ -134,6 +139,65 @@ function firstStdinInput(child: FakeChild): ContainerInput {
 }
 
 describe('createWorkerRunner strategy seam', () => {
+  it('pins task credentials to the selected endpoint and refuses a disabled backend before spawn', async () => {
+    const root = makeTempDir();
+    vi.stubEnv('HYBRIDCLAW_DATA_DIR', root);
+    vi.stubEnv('HYBRIDCLAW_DISABLE_CONFIG_WATCHER', '1');
+    vi.stubEnv('HYBRIDAI_API_KEY', 'test-key');
+    const fetch = vi.fn(async () =>
+      Response.json({
+        data: [{ id: 'vendor/example-model', capabilities: { vision: true } }],
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    fs.writeFileSync(
+      path.join(root, 'config.json'),
+      JSON.stringify({
+        local: {
+          backends: { llamacpp: { enabled: false } },
+          endpoints: [
+            {
+              name: 'studio',
+              type: 'llamacpp',
+              enabled: true,
+              baseUrl: 'http://localhost:8123/v1',
+              apiKey: 'test-endpoint-key',
+            },
+          ],
+        },
+        routing: { enabled: false },
+      }),
+    );
+    const { runner, children } = await loadRunner({ realProviders: true });
+    const model = 'llamacpp/vendor/example-model';
+    await runner.exec(
+      request('named', { model: 'studio/vendor/example-model' }),
+    );
+    const input = firstStdinInput(children[0]);
+    const expected = {
+      model,
+      provider: 'llamacpp',
+      isLocal: true,
+      baseUrl: 'http://gateway.example.com:8123/v1',
+      apiKey: 'test-endpoint-key',
+    };
+    expect(input).toMatchObject(expected);
+    for (const task of [
+      'vision',
+      'compression',
+      'btw',
+      'second_opinion',
+    ] as const) {
+      expect(input.taskModels?.[task]).toMatchObject(expected);
+      expect(input.taskModels?.[task]?.error).toBeUndefined();
+    }
+    await expect(runner.exec(request('disabled', { model }))).rejects.toThrow(
+      /disabled/i,
+    );
+    expect(children).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('sends the stored runtime env and maps host URLs', async () => {
     const { runner, children } = await loadRunner({});
 

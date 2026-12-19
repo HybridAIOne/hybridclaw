@@ -267,9 +267,8 @@ export interface GatewayChatRequestBody {
   model?: string | null;
   reasoningEffort?: ReasoningEffort;
   /**
-   * Marks an Apps-builder conversation. HTML artifacts are captured into the
-   * gallery for every chat, but `appBuild` also captures inline HTML from the
-   * assistant text and tags the entry with `appCategory` / `appKind`.
+   * In eligible web chats, app builds also capture inline HTML and tag the
+   * gallery entry with `appCategory` and `appKind`.
    */
   appBuild?: boolean;
   appCategory?: string | null;
@@ -324,6 +323,7 @@ export interface GatewayChatRequestBody {
 
 export interface GatewayChatRequest
   extends ApprovalReplyContext,
+    Pick<GatewayChatRequestBody, 'appBuild' | 'appCategory' | 'appKind'>,
     ExecutionDeadline,
     ToolCallLimits {
   /** Internal gateway claim; never accepted from HTTP request bodies. */
@@ -332,9 +332,8 @@ export interface GatewayChatRequest
   operatorId?: string;
   /** Tenant captured by the authenticated Teams transport, never supplied by HTTP chat clients. */
   msteamsTenantId?: string;
-  appBuild?: boolean;
-  appCategory?: string | null;
-  appKind?: 'web' | 'live';
+  /** HTTP-authorized Apps gallery access. A token can only edit its listed apps. */
+  gallery?: { origin: string; appIds?: string[] };
   client?: GatewayChatRequestBody['client'];
   toolStatus?: GatewayChatRequestBody['toolStatus'];
   mcpApps?: GatewayChatRequestBody['mcpApps'];

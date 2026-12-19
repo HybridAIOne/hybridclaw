@@ -265,8 +265,8 @@ function matchesProviderFilter(
   }
 
   return (
-    resolveModelProvider(normalized) === 'hybridai' &&
-    !isLocalPrefixedModel(normalized)
+    !isLocalPrefixedModel(normalized) &&
+    resolveModelProviderOrNull(normalized) === 'hybridai'
   );
 }
 
@@ -779,8 +779,9 @@ export function findCheapestModelMeetingCapabilities(
 export function isModelVisionCapable(model: string): boolean {
   const normalized = String(model || '').trim();
   if (!normalized) return false;
-  if (isLocalPrefixedModel(normalized)) {
-    return isStaticModelVisionCapable(normalized);
+  const local = getLocalModelInfo(normalized);
+  if (local || isLocalPrefixedModel(normalized)) {
+    return local?.vision ?? isStaticModelVisionCapable(normalized);
   }
   if (hasModelPrefix(normalized, OPENROUTER_MODEL_PREFIX)) {
     return isDiscoveredOpenRouterModelVisionCapable(normalized);
@@ -802,6 +803,11 @@ export function isModelVisionCapable(model: string): boolean {
 export async function canModelAcceptVisualMedia(
   model: string,
 ): Promise<boolean> {
+  if (isLocalPrefixedModel(model) && resolveModelProviderOrNull(model)) {
+    await discoverAllLocalModels();
+  }
+  const localVision = getLocalModelInfo(model)?.vision;
+  if (localVision != null) return localVision;
   if (hasModelPrefix(model, OPENROUTER_MODEL_PREFIX)) {
     // The executor resolves credentials later; first-turn IPC needs discovery now.
     await discoverOpenRouterModels();

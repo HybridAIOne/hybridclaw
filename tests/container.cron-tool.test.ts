@@ -57,6 +57,35 @@ describe.sequential('container cron tool', () => {
     setSessionContext('');
   });
 
+  test.each(['accepted', 'requested_later', 'standing', 'other'])(
+    'requires an explicit mobile one-shot classification (%s) before persistence',
+    async (personalCheck) => {
+      setSessionContext('session-cron', 'mobile');
+      setGatewayContext(GATEWAY_URL, 'gateway-token', 'web');
+      const calls = installGatewayFetch();
+      const args = { action: 'add', at_seconds: 90, prompt: 'Test task' };
+      expect(await executeTool('cron', JSON.stringify(args))).toContain(
+        'personal_check',
+      );
+      await executeTool(
+        'cron',
+        JSON.stringify({ ...args, personal_check: 'offer' }),
+      );
+      expect(calls).toHaveLength(0);
+      await executeTool(
+        'cron',
+        JSON.stringify({ ...args, personal_check: personalCheck }),
+      );
+      expect(readRequestBody(calls[0]).personalCheck).toBe(
+        personalCheck !== 'other',
+      );
+      // A warm worker can serve a non-mobile turn next.
+      setSessionContext('session-cron');
+      await executeTool('cron', JSON.stringify(args));
+      expect(readRequestBody(calls[1])).not.toHaveProperty('personalCheck');
+    },
+  );
+
   test('creates the job through the gateway and returns the persisted id', async () => {
     const calls = installGatewayFetch();
 

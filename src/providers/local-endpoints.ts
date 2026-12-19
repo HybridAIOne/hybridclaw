@@ -76,10 +76,3 @@ export function resolveLocalBackendFromEndpointModel(
 ): LocalBackendType | undefined {
   return resolveLocalEndpointForModel(model)?.endpoint.type;
 }
-
-export function isLocalEndpointModelForBackend(
-  model: string,
-  backend: LocalBackendType,
-): boolean {
-  return Boolean(resolveLocalEndpointForModel(model, backend));
-}

@@ -1,3 +1,7 @@
+/**
+ * Ollama transport uses the selected endpoint and its own model metadata.
+ * The native chat API receives a bare model ID, while routing retains the name.
+ */
 import {
   normalizeModelBehavior,
   resolveModelBehavior,
@@ -7,10 +11,7 @@ import {
   normalizeOllamaBaseUrl,
 } from '@hybridclaw/shared/provider-wire/ollama-chat';
 import { extractResponseTextContent } from '@hybridclaw/shared/response-text';
-import {
-  LOCAL_OLLAMA_BASE_URL,
-  LOCAL_OLLAMA_MODEL_BEHAVIOR,
-} from '../config/config.js';
+import { LOCAL_OLLAMA_MODEL_BEHAVIOR } from '../config/config.js';
 import type { ChatMessage } from '../types/api.js';
 import {
   type AuxiliaryRequestOptions,
@@ -24,10 +25,9 @@ import {
 import {
   defaultOllamaContextWindow,
   getLocalModelInfo,
-  resolveLocalModelBehavior,
-  resolveLocalModelThinkingFormat,
   resolveOllamaApiBase,
 } from './local-discovery.js';
+import { resolveLocalEndpointForModel } from './local-endpoints.js';
 import { stripProviderPrefix } from './model-names.js';
 import { providerModelPrefix } from './provider-ids.js';
 import { normalizeAgentId } from './provider-utils.js';
@@ -43,21 +43,18 @@ const OLLAMA_MODEL_PREFIX = providerModelPrefix('ollama');
 async function resolveOllamaRuntimeCredentials(
   params: ResolveProviderRuntimeParams,
 ): Promise<ResolvedModelRuntimeCredentials> {
-  const modelName = stripProviderPrefix(params.model, 'ollama');
-  const modelInfo =
-    getLocalModelInfo(params.model) || getLocalModelInfo(modelName);
+  const selection = resolveLocalEndpointForModel(params.model, 'ollama');
+  const endpoint = selection?.endpoint;
+  const modelName =
+    selection?.modelId ?? stripProviderPrefix(params.model, 'ollama');
+  const modelInfo = getLocalModelInfo(params.model);
   const explicitBehavior = normalizeModelBehavior(
-    modelInfo?.modelBehavior ||
-      resolveLocalModelBehavior(params.model) ||
-      resolveLocalModelBehavior(modelName) ||
-      LOCAL_OLLAMA_MODEL_BEHAVIOR,
+    endpoint?.modelBehavior ||
+      modelInfo?.modelBehavior ||
+      (endpoint ? undefined : LOCAL_OLLAMA_MODEL_BEHAVIOR),
   );
   const thinkingFormat =
-    explicitBehavior?.thinkingFormat ||
-    modelInfo?.thinkingFormat ||
-    resolveLocalModelThinkingFormat(params.model) ||
-    resolveLocalModelThinkingFormat(modelName) ||
-    undefined;
+    explicitBehavior?.thinkingFormat || modelInfo?.thinkingFormat;
   const modelBehavior = resolveModelBehavior({
     model: modelName,
     configured: {
@@ -69,9 +66,12 @@ async function resolveOllamaRuntimeCredentials(
   return {
     provider: 'ollama',
     model: `ollama/${modelName}`,
-    apiKey: '',
-    baseUrl: resolveOllamaApiBase(LOCAL_OLLAMA_BASE_URL),
-    requestHeaders: {},
+    ...(endpoint ? { routingModel: params.model } : {}),
+    apiKey: endpoint?.apiKey || '',
+    baseUrl: resolveOllamaApiBase(endpoint?.baseUrl),
+    requestHeaders: endpoint?.apiKey
+      ? { Authorization: `Bearer ${endpoint.apiKey}` }
+      : {},
     agentId,
     isLocal: true,
     contextWindow: modelInfo?.contextWindow ?? defaultOllamaContextWindow(),
@@ -86,6 +86,7 @@ export const ollamaProvider: AIProvider = {
     const normalized = String(model || '').trim();
     if (!normalized) return false;
     if (normalized.toLowerCase().startsWith(OLLAMA_MODEL_PREFIX)) return true;
+    if (resolveLocalEndpointForModel(normalized, 'ollama')) return true;
     return getLocalModelInfo(normalized)?.backend === 'ollama';
   },
   resolveRuntimeCredentials: resolveOllamaRuntimeCredentials,
@@ -103,7 +104,7 @@ export async function callOllamaTextModel(
     tools: options.tools,
     stream: false,
     contextWindow:
-      getLocalModelInfo(context.model)?.contextWindow ??
+      getLocalModelInfo(context.routingModel ?? context.model)?.contextWindow ??
       defaultOllamaContextWindow(),
     maxTokens: context.maxTokens,
     temperature: options.temperature,

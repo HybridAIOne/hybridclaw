@@ -100,14 +100,7 @@
     "7016-6b43b5f7e048c2d3"
   ],
   "tests/channel-message-approval-details.test.ts": ["2739-83585e69e7e3d7b1"],
-  "tests/chat-result.test.ts": [
-    "2741-248da1e97bc1c634",
-    "2741-4c53ba3194b6f1ff",
-    "2741-4c53ba3194b6f1ff",
-    "2741-b1c15187e2636d2b",
-    "2741-e00d777088460a45",
-    "2741-ff180b2ee7b67d46"
-  ],
+  "tests/chat-result.test.ts": ["2741-b1c15187e2636d2b"],
   "tests/cli.test.ts": [
     "2322-3fe1e3ab6d05f20f",
     "2322-7384894dd9459e9d",
@@ -213,9 +206,6 @@
     "2339-889d885fc1b32f73",
     "2493-00aa04282c049d77",
     "2493-681fc1162ebb15f2"
-  ],
-  "tests/container.approval-reply.integration.test.ts": [
-    "2322-915c687ad46f8490"
   ],
   "tests/container.auxiliary-retry.test.ts": ["2769-de2a8151fa35097a"],
   "tests/container.inbox-cleanup-tool.test.ts": ["2322-ea224b8c03418417"],
@@ -1282,10 +1272,6 @@
     "7016-fb4ea8392ade6118",
     "7034-5f45fa4fdf7b72b7"
   ],
-  "tests/reply-fetch-guard.test.ts": [
-    "2352-a5413c2c478375ce",
-    "2352-d69781cc96ff174d"
-  ],
   "tests/runtime-config.migration-logging.test.ts": [
     "2322-4e51aca0f490eaf9",
     "2322-91424f6c0fc80bae",
@@ -1355,10 +1341,6 @@
     "2739-2f19cfb16e1f5ec5"
   ],
   "tests/session-worker-release.capacity.test.ts": ["7053-2bfd1f206a4d3cfd"],
-  "tests/silent-reply.test.ts": [
-    "2741-cac696b7117aec79",
-    "2741-cac696b7117aec79"
-  ],
   "tests/skills-inspection.test.ts": ["2349-9f38015780815604"],
   "tests/skills-observation.test.ts": [
     "18047-87ada9d19225e7ef",

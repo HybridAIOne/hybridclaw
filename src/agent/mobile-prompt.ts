@@ -47,6 +47,7 @@ export const SOURCE_FOLDER_LINES = [
 ];
 
 export const WEB_CHAT_ARTIFACT_LINES = [
+  'For a runnable gallery app in web chat, deliver a single workspace HTML file, even for React. Mount the component in the page with browser-ready scripts. Name the HTML file in your reply and let the gallery add its link.',
   'In web chat, return deliverables through the assistant final response; do not call `message` to deliver files or explain that the web channel cannot deliver files via `message`.',
   'In web chat, image, PDF, and video artifacts can be previewed in the final response. For generated images and videos, return the image/MP4 as an artifact card from tool output `artifacts[]`; never provide only a host-local workspace path because browser users cannot open it directly.',
   'Do not hand-write `/api/artifact` links from relative paths such as `.generated-images/...` or `.generated-videos/...`. If an artifact URL is needed in text, use only a browser route produced by the gateway or an artifact path already surfaced in `artifacts[]`.',

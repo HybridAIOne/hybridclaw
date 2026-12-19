@@ -25,6 +25,8 @@ import {
 import {
   resolveModelProvider,
   resolveModelRuntimeCredentials,
+  resolveProviderForModel,
+  UnknownModelProviderError,
 } from './factory.js';
 import { discoverAllLocalModels } from './local-discovery.js';
 import { localBackendsProbe } from './local-health.js';
@@ -92,17 +94,12 @@ function validateContext(
   if (contextError) throw new Error(contextError);
 }
 
-function buildResolvedContext(params: {
-  task: AuxiliaryTextTask;
-  provider: RuntimeProvider;
-  providerMethod?: string;
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  requestHeaders?: Record<string, string>;
-  maxTokens?: number;
-  discoveredMaxTokens?: number;
-}): AuxiliaryTextCallContext {
+function buildResolvedContext(
+  params: AuxiliaryTextCallContext & {
+    task: AuxiliaryTextTask;
+    discoveredMaxTokens?: number;
+  },
+): AuxiliaryTextCallContext {
   const providerMaxTokens = resolveProviderRequestMaxTokens({
     model: params.model,
     discoveredMaxTokens: params.discoveredMaxTokens,
@@ -113,6 +110,7 @@ function buildResolvedContext(params: {
     baseUrl: params.baseUrl.trim(),
     apiKey: params.apiKey.trim(),
     model: params.model.trim(),
+    routingModel: params.routingModel,
     requestHeaders: params.requestHeaders ? { ...params.requestHeaders } : {},
     maxTokens: normalizeMaxTokens(params.maxTokens) ?? providerMaxTokens,
   };
@@ -150,6 +148,7 @@ async function resolveContextFromModel(params: {
     baseUrl: resolved.baseUrl,
     apiKey: resolved.apiKey,
     model: resolved.model || model,
+    routingModel: resolved.routingModel,
     requestHeaders: resolved.requestHeaders,
     maxTokens: params.maxTokens,
     discoveredMaxTokens: resolved.maxTokens,
@@ -509,6 +508,17 @@ async function withAuxiliaryFallbackChain(
   maxTokens?: number,
 ): Promise<AuxiliaryTextCallContext> {
   if (params.allowFallback === false) throw primaryError;
+  // A disabled route or mismatched endpoint is a selection error. Never
+  // reinterpret it as permission to send the prompt through a fallback.
+  if (modelHint) {
+    const selected = resolveProviderForModel(modelHint).id;
+    if (
+      isLocalBackendType(selected) &&
+      primaryProvider &&
+      primaryProvider !== selected
+    )
+      throw primaryError;
+  }
   const localFallback = await resolveLocalFallbackContext({
     params,
     primaryError,
@@ -576,7 +586,11 @@ async function resolveExplicitTextCallContextWithFallback(
   try {
     return await resolveExplicitTextCallContext(params);
   } catch (error) {
-    if (params.allowFallback === false) throw error;
+    if (
+      params.allowFallback === false ||
+      error instanceof UnknownModelProviderError
+    )
+      throw error;
     return withAuxiliaryFallbackChain(
       params,
       error,
@@ -610,6 +624,7 @@ async function resolveTaskOverrideTextCallContext(
     baseUrl: taskOverride.baseUrl?.trim() ?? '',
     apiKey: taskOverride.apiKey?.trim() ?? '',
     model: taskOverride.model.trim(),
+    routingModel: taskOverride.routingModel,
     requestHeaders: taskOverride.requestHeaders,
     maxTokens: requestedMaxTokens ?? taskOverride.maxTokens,
   });

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { DAILY_MEMORY_MAX_CHARS, readDailyMemoryFile, truncateDailyMemoryText } from '@hybridclaw/shared/daily-memory';
+import { DAILY_MEMORY_MAX_CHARS, memoryAction, readDailyMemoryFile, truncateDailyMemoryText } from '@hybridclaw/shared/daily-memory';
 const directories: string[] = [];
 afterEach(() => { for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true }); });
 function writeNote(content: string) {
@@ -27,4 +27,14 @@ test('oversized external notes retain their head and appended tail within the ca
 });
 test('small truncation budgets remain bounded', () => {
   for (let budget = 0; budget < 30; budget++) expect(truncateDailyMemoryText('x'.repeat(100), budget).length).toBeLessThanOrEqual(budget);
+});
+test.each([
+  ['append', 'append'],
+  [' Read ', 'read'],
+  ['REPLACE', 'replace'],
+  [5, 'read'],
+  [null, 'read'],
+  [undefined, 'read'],
+])('a memory call with action %j is read as %s', (action, expected) => {
+  expect(memoryAction({ action })).toBe(expected);
 });

@@ -325,26 +325,24 @@ function buildSelectedSkillsPrompt(context: PromptHookContext): string {
     ),
     context,
   );
-  const prompt =
-    context.skillPromptMode === 'compact'
-      ? buildSkillsPrompt(
-          selection.skills.map((skill) => ({
-            ...skill,
-            always: false,
-            mini: false,
-          })),
-          'lines',
-          context.runtimeInfo?.skillWorkspacePath,
-        )
-      : buildSkillsSection(
-          selection.skills,
-          'lines',
-          context.runtimeInfo?.skillWorkspacePath,
-        );
   const directoryAvailable = isToolOffered(context, 'skills_list');
+  const compact = context.skillPromptMode === 'compact';
+  const render = compact ? buildSkillsPrompt : buildSkillsSection;
+  const prompt = render(
+    compact
+      ? selection.skills.map((skill) => ({
+          ...skill,
+          always: false,
+          mini: false,
+        }))
+      : selection.skills,
+    'lines',
+    context.runtimeInfo?.skillWorkspacePath,
+    directoryAvailable,
+  );
   const directory =
     selection.discovery && directoryAvailable
-      ? 'Additional skills: use skills_list for a missing specialist workflow. Follow a complete mini-card directly or execute its next call to load instructions.'
+      ? 'Additional skills: use skills_list for a missing specialist workflow. If none fits, proceed directly. Follow a matching mini-card directly or execute its next call to load instructions.'
       : '';
   return [prompt, directory].filter(Boolean).join('\n\n');
 }
@@ -673,22 +671,11 @@ function buildSafetyHook(context: PromptHookContext): string {
 }
 
 function buildProactivityHook(context: PromptHookContext): string {
-  const runtime = getRuntimeConfig();
-  const activeHours = runtime.proactive.activeHours;
-  const delegation = runtime.proactive.delegation;
-  const personal =
-    isMobileClient(context) &&
-    context.purpose !== 'memory-flush' &&
-    !isAppDataChat(context.runtimeInfo?.sessionContext?.sessionKey ?? '') &&
-    ['cron', 'track', 'session_search'].every((name) =>
-      isToolOffered(context, name),
-    );
-
+  const { activeHours, delegation } = getRuntimeConfig().proactive;
   const lines = [
     '## Proactive Behavior',
     'Act proactively when it improves outcomes, but stay aligned with user intent and safety constraints.',
     PROACTIVE_PREFERENCES_GUIDANCE,
-    ...(personal ? PERSONAL_FOLLOW_UP_LINES : []),
     'Capture durable memory proactively using the `memory` tool when you learn stable preferences, constraints, recurring workflows, or decisions.',
     'When relevant historical context is likely missing, proactively run `session_search` before asking the user to repeat information.',
     '',
@@ -950,14 +937,27 @@ export function buildSystemPromptFromHooks(context: PromptHookContext): string {
   return appendToolDecisionPolicies(
     hooks.map((hook) => hook.content),
     hooks,
+    context,
   ).join('\n\n');
 }
 
 function appendToolDecisionPolicies(
   blocks: string[],
   hooks: PromptHookOutput[],
+  context: PromptHookContext,
 ): string[] {
-  // Keep the common cache prefix stable; decision checks follow long catalogs.
+  // Decision checks follow long catalogs.
+  if (
+    hooks.some((hook) => hook.name === 'proactivity') &&
+    isMobileClient(context) &&
+    context.purpose !== 'memory-flush' &&
+    !isAppDataChat(context.runtimeInfo?.sessionContext?.sessionKey ?? '') &&
+    ['cron', 'track', 'session_search'].every((name) =>
+      isToolOffered(context, name),
+    )
+  ) {
+    blocks[blocks.length - 1] += `\n\n${PERSONAL_FOLLOW_UP_LINES.join('\n')}`;
+  }
   if (hooks.some((hook) => hook.name === 'safety')) {
     blocks[blocks.length - 1] +=
       `\n\n${TOOL_RECOVERY_LINES.join('\n')}\n\n${ACTION_PREREQUISITE_LINES.join('\n')}`;
@@ -992,5 +992,6 @@ export function buildSystemPromptBlocksFromHooks(
   return appendToolDecisionPolicies(
     [staticCore, bootstrap.workspaceMemory, bootstrap.skills].filter(Boolean),
     hookResults,
+    context,
   );
 }

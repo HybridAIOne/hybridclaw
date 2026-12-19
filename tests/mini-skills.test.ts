@@ -199,3 +199,50 @@ test('mini cards consume only the inline budget remaining after always skills', 
   );
   expect(prompt).toContain('mandatory instructions');
 });
+
+test('a large directory keeps a stable, small prompt with complete required and mini workflows', () => {
+  const miniBody = 'Verify the route and date before reporting.';
+  const requiredBody = 'Check the workspace settings first.';
+  const mini = makeSkill(miniBody);
+  const always = makeSkill(requiredBody, {
+    name: 'workspace-rules',
+    mini: false,
+    always: true,
+  });
+  const summaries = Array.from({ length: 159 }, (_, i) => {
+    const name = i === 158 ? 'pdf' : `vendor-${i}`;
+    return {
+      ...mini,
+      name,
+      mini: false,
+      category: 'office',
+      description: `Detailed instructions for ${name}. ${'Inspect and prepare the requested documents. '.repeat(5)}`,
+      location: i === 0 ? 'custom/assets/SKILL.md' : `skills/${name}/SKILL.md`,
+    };
+  });
+  const pdf = summaries[158];
+  pdf.metadata = {
+    hybridclaw: { ...pdf.metadata.hybridclaw, shortDescription: 'PDF\nediting' },
+  };
+  const skills = [...summaries, mini, always];
+  const context = { agentId: 'main', skills, includePromptParts: ['skills' as const] };
+  const prompt = buildSystemPromptFromHooks(context);
+  expect(prompt.length).toBeLessThan(11_000);
+  expect(prompt).toContain(requiredBody);
+  expect(prompt).toContain(miniBody);
+  expect(prompt).toContain('custom/assets/SKILL.md');
+  expect(prompt).toContain('- pdf [office]: PDF editing');
+  for (const { name } of summaries) expect(prompt).toContain(`- ${name} [office]`);
+  expect(buildSystemPromptFromHooks({
+    ...context, explicitSkillInvocation: { skill: pdf, args: 'extract page 2' },
+  })).toBe(prompt);
+  const compact = buildSystemPromptFromHooks({ ...context, skillPromptMode: 'compact' });
+  expect(compact.length).toBeLessThan(8_500);
+  expect(compact).toContain('- workspace-rules [');
+  expect(compact).not.toContain(miniBody);
+  const restricted = buildSystemPromptFromHooks({ ...context, blockedTools: ['skills_list'] });
+  expect(restricted).not.toContain('skills_list');
+  expect(restricted.length).toBeGreaterThan(prompt.length);
+  setEligibleSkillsCatalog(buildEligibleSkillCatalog(skills));
+  expect(JSON.parse(runSkillsList({ name: 'pdf' })).skill.description).toBe(pdf.description);
+});

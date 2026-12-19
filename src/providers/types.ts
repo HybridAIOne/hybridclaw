@@ -9,6 +9,8 @@ export type { RuntimeProviderId } from './provider-ids.js';
 export interface ResolvedModelRuntimeCredentials {
   provider: RuntimeProviderId;
   providerMethod?: string;
+  /** Gateway selection when the transport model would lose the endpoint name. */
+  routingModel?: string;
   model?: string;
   apiKey: string;
   baseUrl: string;

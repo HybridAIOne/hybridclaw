@@ -194,6 +194,17 @@ test('lists tools without a target name and still requires names for execution',
 });
 
 
+test('tool discovery retains common and partial matches across pages', () => {
+  const tools = Array.from({ length: 24 }, (_, i) => tool(`store__item_${i}`, 'Search the directory.'));
+  const catalog = new ToolCatalog([...tools, tool('store__archive', 'Search the archive.')], []);
+  const list = (offset: number) => JSON.parse(catalog.discoveryResult(
+    catalogCall({ action: 'list', query: 'search archive', offset }),
+  )!.output);
+  expect(list(0)).toMatchObject({ total: 25, nextOffset: 10 });
+  expect(list(0).tools[0].name).toBe('store__archive');
+  expect(list(20).tools).toHaveLength(5);
+});
+
 test('ranks multiword capabilities and parameter names, with inline input schemas', () => {
   const lookup = tool('mcp__calendar_search', 'Find scheduled events.');
   lookup.function.parameters = { type: 'object', properties: { attendee_email: { type: 'string' } }, required: ['attendee_email'] };

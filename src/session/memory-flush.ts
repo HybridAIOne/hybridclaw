@@ -4,9 +4,16 @@
  * This prepares maintenance input; it does not alter stored conversation history.
  */
 
+import {
+  memoryAction,
+  memoryAppendReceipt,
+  memoryWriteReceipt,
+} from '@hybridclaw/shared/daily-memory';
 import { readString } from '@hybridclaw/shared/primitive-values';
 import type { ContainerOutput } from '../types/container.js';
+import type { ToolExecution } from '../types/execution.js';
 import type { StoredMessage } from '../types/session.js';
+import type { MemoryFlushFailure } from './session-maintenance-audit.js';
 
 export function memoryFlushExcerpts(
   messages: StoredMessage[],
@@ -72,6 +79,36 @@ export function memoryFlushExcerpts(
   return excerpts;
 }
 
+const MEMORY_READ_ACTIONS = ['read', 'list', 'search'];
+
+// A `memory` call that cannot change a note. Arguments that do not parse might.
+function memoryCallOnlyReads(tool: ToolExecution): boolean {
+  try {
+    return MEMORY_READ_ACTIONS.includes(
+      memoryAction(JSON.parse(tool.arguments)),
+    );
+  } catch {
+    return false;
+  }
+}
+
+function explicitSkip(output: ContainerOutput): boolean {
+  return output.result?.trim() === 'MEMORY_FLUSH_SKIPPED';
+}
+
+// A verified flush that appended to the note, as opposed to an explicit skip.
+export function verifiedMemoryAppend(
+  output: ContainerOutput,
+  relativePath: string,
+  before: string,
+  after: string,
+): boolean {
+  return (
+    !explicitSkip(output) &&
+    verifiedMemoryFlush(output, relativePath, before, after)
+  );
+}
+
 export function verifiedMemoryFlush(
   output: ContainerOutput,
   relativePath: string,
@@ -82,19 +119,11 @@ export function verifiedMemoryFlush(
   const memoryTools = (output.toolExecutions ?? []).filter(
     (tool) => tool.name === 'memory',
   );
-  if (output.result?.trim() === 'MEMORY_FLUSH_SKIPPED') {
-    return (
-      before === after &&
-      memoryTools.every((tool) => {
-        if (tool.isError || tool.blocked) return false;
-        try {
-          return ['read', 'list', 'search'].includes(
-            JSON.parse(tool.arguments).action ?? 'read',
-          );
-        } catch {
-          return false;
-        }
-      })
+  if (explicitSkip(output)) {
+    // The run's own calls show whether it wrote; the note on disk may have
+    // been changed by another writer in the meantime.
+    return memoryTools.every(
+      (tool) => !tool.isError && !tool.blocked && memoryCallOnlyReads(tool),
     );
   }
   const previous = before.trimEnd();
@@ -105,13 +134,14 @@ export function verifiedMemoryFlush(
     if (tool.isError || tool.blocked) return false;
     try {
       const args = JSON.parse(tool.arguments);
-      const action = args.action?.trim().toLowerCase() ?? 'read';
-      if (['read', 'list', 'search'].includes(action)) continue;
+      const action = memoryAction(args);
+      if (MEMORY_READ_ACTIONS.includes(action)) continue;
       const content = readString(args.content);
       if (
         action !== 'append' ||
         !content ||
-        tool.result !== `Appended ${content.length} chars to ${relativePath}` ||
+        memoryWriteReceipt(tool.result) !==
+          memoryAppendReceipt(content.length, relativePath) ||
         !(
           added.includes(`\n\n${content}\n`) ||
           (!previous && added.startsWith(`${content}\n`))
@@ -124,4 +154,21 @@ export function verifiedMemoryFlush(
     }
   }
   return appended;
+}
+
+// Why a run the verifier rejected saved nothing, for the audit trail. Reading
+// the note is not an attempt to save. `unverified_append` is a run whose writes
+// and reply do not add up to a verified append or a clean skip.
+export function memoryFlushFailure(
+  output: ContainerOutput,
+): Exclude<MemoryFlushFailure, 'crashed'> {
+  if (output.status !== 'success') return 'run_error';
+  const memoryTools = (output.toolExecutions ?? []).filter(
+    (tool) => tool.name === 'memory',
+  );
+  if (memoryTools.some((tool) => tool.isError || tool.blocked))
+    return 'tool_error';
+  return memoryTools.every(memoryCallOnlyReads)
+    ? 'no_tool_call'
+    : 'unverified_append';
 }
