@@ -2115,9 +2115,16 @@ Prompt and runtime internals:
   A blocked write keeps that evidence; the loop guard does not grant permissions.
 - session compaction with pre-compaction memory flush: complete instructions
   are processed in bounded batches, duplicate failed requests are collapsed,
-  and completion requires an append confirmed in the daily note or an explicit
-  no-memory skip. Unverified saves defer compaction and automatic session reset;
-  model claims alone do not mark the flush complete.
+  and a batch counts as saved only with an append confirmed in the daily note
+  or an explicit no-memory skip; model claims alone do not mark the flush
+  complete. The flush is best-effort: the first batch that saves nothing is
+  logged and ends the flush, and compaction or automatic session reset
+  proceeds either way. Compacted messages stay in the archive and the summary,
+  and a reset keeps the previous session's messages. A compaction whose
+  summary the model fails to produce fails as a whole: the stored summary and
+  messages stay as they were, no archive is left, and it is tried again,
+  flush included, after the next turn. Overlapping compactions of one session
+  share one flush and one compaction.
 - prompt hook pipeline: `bootstrap`, `memory`, `safety`, `proactivity`
 - hook config lives in `config.promptHooks`
 - delegated agent runs persist request logs, audit tool events, and model

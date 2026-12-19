@@ -8801,7 +8801,7 @@ export async function prepareSessionAutoReset(params: {
     chatbotId: params.chatbotId,
   });
 
-  const flushed = await runPreCompactionMemoryFlush({
+  await runPreCompactionMemoryFlush({
     sessionId: existingSession.id,
     agentId: resolvedRuntime.agentId,
     chatbotId: resolvedRuntime.chatbotId,
@@ -8811,9 +8811,7 @@ export async function prepareSessionAutoReset(params: {
     sessionSummary: existingSession.session_summary,
     olderMessages: memoryService.getRecentMessages(existingSession.id),
   });
-  return flushed
-    ? expiryEvaluation
-    : { ...expiryEvaluation, isExpired: false, reason: null };
+  return expiryEvaluation;
 }
 
 function buildGatewaySessionContextUsageSnapshot(

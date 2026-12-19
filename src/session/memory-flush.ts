@@ -4,6 +4,7 @@
  * This prepares maintenance input; it does not alter stored conversation history.
  */
 
+import { memoryAppendReceipt } from '@hybridclaw/shared/daily-memory';
 import { readString } from '@hybridclaw/shared/primitive-values';
 import type { ContainerOutput } from '../types/container.js';
 import type { StoredMessage } from '../types/session.js';
@@ -83,19 +84,18 @@ export function verifiedMemoryFlush(
     (tool) => tool.name === 'memory',
   );
   if (output.result?.trim() === 'MEMORY_FLUSH_SKIPPED') {
-    return (
-      before === after &&
-      memoryTools.every((tool) => {
-        if (tool.isError || tool.blocked) return false;
-        try {
-          return ['read', 'list', 'search'].includes(
-            JSON.parse(tool.arguments).action ?? 'read',
-          );
-        } catch {
-          return false;
-        }
-      })
-    );
+    // The run's own calls show whether it wrote; the note on disk may have
+    // been changed by another writer in the meantime.
+    return memoryTools.every((tool) => {
+      if (tool.isError || tool.blocked) return false;
+      try {
+        return ['read', 'list', 'search'].includes(
+          JSON.parse(tool.arguments).action ?? 'read',
+        );
+      } catch {
+        return false;
+      }
+    });
   }
   const previous = before.trimEnd();
   if (after === before || !after.startsWith(previous)) return false;
@@ -111,7 +111,9 @@ export function verifiedMemoryFlush(
       if (
         action !== 'append' ||
         !content ||
-        tool.result !== `Appended ${content.length} chars to ${relativePath}` ||
+        // The tool reports the note's capacity on the lines after its receipt.
+        tool.result.split('\n', 1)[0] !==
+          memoryAppendReceipt(content.length, relativePath) ||
         !(
           added.includes(`\n\n${content}\n`) ||
           (!previous && added.startsWith(`${content}\n`))

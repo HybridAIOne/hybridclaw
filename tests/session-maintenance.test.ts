@@ -3,8 +3,10 @@ import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { DAILY_MEMORY_MAX_CHARS } from '@hybridclaw/shared/daily-memory';
 import { currentDateStampInTimezone } from '@hybridclaw/shared/workspace-time';
+import type { ContainerOutput } from '../src/types/container.js';
 import type { CompactionResult } from '../src/types/memory.js';
 import type { StoredMessage } from '../src/types/session.js';
+import { appendWithMemoryTool } from './helpers/memory-tool-append.js';
 import { useTempDir } from './test-utils.js';
 
 const {
@@ -421,31 +423,16 @@ async function prepareFlush() {
         /memory\/\d{4}-\d{2}-\d{2}\.md/,
       )?.[0];
       if (!relativePath) throw new Error('Missing note path');
-      const filePath = path.join(workspace, relativePath);
-      fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      const content = 'Prefer technical history.';
-      const previous = fs.existsSync(filePath)
-        ? fs.readFileSync(filePath, 'utf8').trimEnd()
-        : '';
-      fs.writeFileSync(
-        filePath,
-        (previous ? previous + '\n\n' : '') + content + '\n',
-      );
       return {
         status: 'success',
         result: 'Saved.',
         toolsUsed: ['memory'],
         toolExecutions: [
-          {
-            name: 'memory',
-            arguments: JSON.stringify({
-              action: 'append',
-              file_path: relativePath,
-              content,
-            }),
-            result: `Appended ${content.length} chars to ${relativePath}`,
-            durationMs: 1,
-          },
+          await appendWithMemoryTool(
+            workspace,
+            relativePath,
+            'Prefer technical history.',
+          ),
         ],
       };
     });
@@ -464,36 +451,11 @@ test('memory flush marks and notifies only after a real append', async () => {
   const notifyMemoryFlush = vi.fn();
   ensurePluginManagerInitializedMock.mockResolvedValue({ notifyMemoryFlush });
   append();
-  await expect(runPreCompactionMemoryFlush(params)).resolves.toBe(true);
+  await runPreCompactionMemoryFlush(params);
   expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledWith(
     params.sessionId,
   );
   expect(notifyMemoryFlush).toHaveBeenCalledOnce();
-});
-
-test('unverified claims leave memory pending and prevent compaction', async () => {
-  const { compactSessionNow, params, runAgent } = await prepareFlush();
-  runAgent.mockResolvedValue({
-    status: 'success',
-    result: 'Saved.',
-    toolsUsed: [],
-  });
-  memoryServiceMock.getSessionById.mockReturnValue({
-    id: params.sessionId,
-    session_summary: null,
-  });
-  memoryServiceMock.getRecentMessages.mockReturnValue([
-    ...params.olderMessages,
-    makeStoredMessage(2, 'user', 'Next request.'),
-  ]);
-  memoryServiceMock.getCompactionCandidateMessages.mockReturnValue({
-    olderMessages: params.olderMessages,
-    cutoffId: 2,
-  });
-  ensurePluginManagerInitializedMock.mockResolvedValue(null);
-  await expect(compactSessionNow(params)).resolves.toBeNull();
-  expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
-  expect(memoryServiceMock.compactSession).not.toHaveBeenCalled();
 });
 
 test('explicit skip completes maintenance without creating a note', async () => {
@@ -505,13 +467,15 @@ test('explicit skip completes maintenance without creating a note', async () => 
     toolsUsed: [],
   });
   ensurePluginManagerInitializedMock.mockResolvedValue(null);
-  await expect(runPreCompactionMemoryFlush(params)).resolves.toBe(true);
+  await runPreCompactionMemoryFlush(params);
   expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
 });
 
-test('a later batch failure leaves the flush pending', async () => {
+test('a failed run ends the flush without marking it or notifying plugins', async () => {
   const { runPreCompactionMemoryFlush, params, runAgent, append } =
     await prepareFlush();
+  const notifyMemoryFlush = vi.fn();
+  ensurePluginManagerInitializedMock.mockResolvedValue({ notifyMemoryFlush });
   append();
   const successful = runAgent.getMockImplementation();
   runAgent.mockImplementationOnce(successful!).mockResolvedValue({
@@ -521,18 +485,79 @@ test('a later batch failure leaves the flush pending', async () => {
     error: 'Provider unavailable.',
   });
   params.olderMessages.push(makeStoredMessage(2, 'user', 'x'.repeat(8000)));
-  await expect(runPreCompactionMemoryFlush(params)).resolves.toBe(false);
+  await runPreCompactionMemoryFlush(params);
+  expect(runAgent).toHaveBeenCalledTimes(2);
+  expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
+  expect(notifyMemoryFlush).not.toHaveBeenCalled();
+});
+
+const unsavedBatch: ContainerOutput = {
+  status: 'success',
+  result: 'Technical history is a good choice.',
+  toolsUsed: [],
+};
+
+test('the first batch the model does not save ends the flush', async () => {
+  const { runPreCompactionMemoryFlush, params, workspace, runAgent } =
+    await prepareFlush();
+  runAgent.mockResolvedValue(unsavedBatch);
+  params.olderMessages.push(makeStoredMessage(2, 'user', 'x'.repeat(8000)));
+  await runPreCompactionMemoryFlush(params);
+  // Three batches, one model call.
+  expect(runAgent).toHaveBeenCalledOnce();
+  expect(fs.existsSync(path.join(workspace, 'memory'))).toBe(false);
+  expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
+});
+
+test('a batch the model skips is not a failure, so the next batch runs', async () => {
+  const { runPreCompactionMemoryFlush, params, runAgent } =
+    await prepareFlush();
+  runAgent
+    .mockResolvedValueOnce({
+      status: 'success',
+      result: 'MEMORY_FLUSH_SKIPPED',
+      toolsUsed: [],
+    })
+    .mockResolvedValue(unsavedBatch);
+  params.olderMessages.push(makeStoredMessage(2, 'user', 'x'.repeat(8000)));
+  await runPreCompactionMemoryFlush(params);
   expect(runAgent).toHaveBeenCalledTimes(2);
   expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
 });
 
-test('all batches must verify before the flush is marked complete', async () => {
+test('a batch skipped while another writer appends to the note is still a skip', async () => {
+  const { runPreCompactionMemoryFlush, params, workspace, runAgent } =
+    await prepareFlush();
+  ensurePluginManagerInitializedMock.mockResolvedValue(null);
+  const relativePath = `memory/${currentDateStampInTimezone()}.md`;
+  runAgent
+    .mockImplementationOnce(async () => {
+      // The user's next turn saves a note while the flush model is running.
+      await appendWithMemoryTool(workspace, relativePath, 'Likes tea.');
+      return {
+        status: 'success',
+        result: 'MEMORY_FLUSH_SKIPPED',
+        toolsUsed: [],
+      };
+    })
+    .mockResolvedValue({
+      status: 'success',
+      result: 'MEMORY_FLUSH_SKIPPED',
+      toolsUsed: [],
+    });
+  params.olderMessages.push(makeStoredMessage(2, 'user', 'x'.repeat(8000)));
+  await runPreCompactionMemoryFlush(params);
+  expect(runAgent).toHaveBeenCalledTimes(3);
+  expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
+});
+
+test('every batch is flushed before the flush is marked complete', async () => {
   const { runPreCompactionMemoryFlush, params, runAgent, append } =
     await prepareFlush();
   ensurePluginManagerInitializedMock.mockResolvedValue(null);
   append();
   params.olderMessages.push(makeStoredMessage(2, 'user', 'x'.repeat(8000)));
-  await expect(runPreCompactionMemoryFlush(params)).resolves.toBe(true);
+  await runPreCompactionMemoryFlush(params);
   expect(runAgent).toHaveBeenCalledTimes(3);
   expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
 });
@@ -555,10 +580,12 @@ test('scoped flushes verify the scoped note and do not notify main-workspace mem
   const notifyMemoryFlush = vi.fn();
   ensurePluginManagerInitializedMock.mockResolvedValue({ notifyMemoryFlush });
   append();
-  await expect(runPreCompactionMemoryFlush(params)).resolves.toBe(true);
+  await runPreCompactionMemoryFlush(params);
   expect(runAgent).toHaveBeenCalledWith(
     expect.objectContaining({ workspacePathOverride: workspace }),
   );
+  // Only the scope's workspace holds the append.
+  expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
   expect(notifyMemoryFlush).not.toHaveBeenCalled();
 });
 
@@ -568,7 +595,7 @@ test('a deleted scope cannot flush into the main workspace', async () => {
   scopeRunMock.resolveScopeRun.mockResolvedValue({
     errorCode: 'scope_deleted',
   });
-  await expect(runPreCompactionMemoryFlush(params)).resolves.toBe(false);
+  await runPreCompactionMemoryFlush(params);
   expect(runAgent).not.toHaveBeenCalled();
   expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
 });
@@ -589,6 +616,142 @@ function mockCompactionCandidate(olderMessages: StoredMessage[]) {
   memoryServiceMock.compactSession.mockResolvedValue(makeResult());
   ensurePluginManagerInitializedMock.mockResolvedValue(null);
 }
+
+test.each<[string, () => Promise<ContainerOutput>]>([
+  [
+    'answers the excerpt instead of saving it',
+    async () => ({
+      status: 'success',
+      result: 'Technical history is a good choice.',
+      toolsUsed: [],
+    }),
+  ],
+  [
+    'calls the memory tool with arguments it rejects',
+    async () => ({
+      status: 'success',
+      result: 'Saved.',
+      toolsUsed: ['memory'],
+      toolExecutions: [
+        {
+          name: 'memory',
+          arguments: JSON.stringify({ action: 'append' }),
+          result: 'Error: content is required for memory append',
+          durationMs: 1,
+          isError: true,
+        },
+      ],
+    }),
+  ],
+  [
+    'run fails',
+    async () => ({
+      status: 'error',
+      result: null,
+      toolsUsed: [],
+      error: 'Provider unavailable.',
+    }),
+  ],
+  [
+    'run crashes',
+    async () => {
+      throw new Error('Worker exited.');
+    },
+  ],
+])('a flush whose model %s does not hold back compaction', async (_label, run) => {
+  const { compactSessionNow, params, runAgent } = await prepareFlush();
+  mockCompactionCandidate(params.olderMessages);
+  runAgent.mockImplementation(run);
+
+  await expect(compactSessionNow(params)).resolves.not.toBeNull();
+  expect(runAgent).toHaveBeenCalledOnce();
+  expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
+  expect(memoryServiceMock.compactSession).toHaveBeenCalledOnce();
+  expect(loggerMock.warn).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionId: params.sessionId }),
+    expect.any(String),
+  );
+});
+
+test.each<[string, () => Promise<void>]>([
+  [
+    'resolving the scope',
+    async () => {
+      scopeRunMock.resolveScopeRun.mockRejectedValue(
+        new Error('Scope store unavailable.'),
+      );
+    },
+  ],
+  [
+    'building the system prompt',
+    async () => {
+      const { loadSkills } = await import('../src/skills/skills.js');
+      vi.mocked(loadSkills).mockImplementationOnce(() => {
+        throw new Error('Skill directory unreadable.');
+      });
+    },
+  ],
+])('a throw while %s for the flush does not hold back compaction', async (_label, breakSetup) => {
+  const { compactSessionNow, params, runAgent } = await prepareFlush();
+  mockCompactionCandidate(params.olderMessages);
+  await breakSetup();
+
+  // With the overhead given, only the flush builds a system prompt.
+  await expect(
+    compactSessionNow({ ...params, promptOverheadTokens: 100 }),
+  ).resolves.not.toBeNull();
+  expect(runAgent).not.toHaveBeenCalled();
+  expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
+  expect(memoryServiceMock.compactSession).toHaveBeenCalledOnce();
+  expect(loggerMock.warn).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionId: params.sessionId }),
+    expect.any(String),
+  );
+});
+
+test('overlapping compactions of one session share one flush and one compaction', async () => {
+  const { compactSessionNow, maybeCompactSession, params, runAgent } =
+    await prepareFlush();
+  mockCompactionCandidate(params.olderMessages);
+  memoryServiceMock.getSessionById.mockReturnValue({
+    id: 'session-1',
+    session_summary: null,
+    message_count: 25,
+  });
+  const flushes: Array<(output: ContainerOutput) => void> = [];
+  runAgent.mockImplementation(
+    () => new Promise((resolve) => flushes.push(resolve)),
+  );
+
+  // A turn's background compaction, then `/compact` while its flush runs.
+  const background = maybeCompactSession(params);
+  const manual = compactSessionNow(params);
+  await vi.waitFor(() => expect(runAgent).toHaveBeenCalled());
+  for (const finish of flushes) {
+    finish({
+      status: 'success',
+      result: 'MEMORY_FLUSH_SKIPPED',
+      toolsUsed: [],
+    });
+  }
+  await background;
+  await expect(manual).resolves.toEqual(makeResult());
+  expect(runAgent).toHaveBeenCalledOnce();
+  expect(memoryServiceMock.compactSession).toHaveBeenCalledOnce();
+
+  // A run that throws rejects for the caller that joined it as well, and
+  // leaves nothing behind for the next caller to join.
+  memoryServiceMock.compactSession.mockRejectedValueOnce(
+    new Error('Disk full.'),
+  );
+  runAgent.mockResolvedValue(unsavedBatch);
+  await Promise.all([
+    expect(compactSessionNow(params)).rejects.toThrow('Disk full.'),
+    expect(maybeCompactSession(params)).rejects.toThrow('Disk full.'),
+  ]);
+  await expect(compactSessionNow(params)).resolves.toEqual(makeResult());
+  expect(memoryServiceMock.compactSession).toHaveBeenCalledTimes(3);
+});
 
 test('a full daily note compacts without spending a flush call', async () => {
   const { compactSessionNow, params, workspace, runAgent, append } =
@@ -615,28 +778,24 @@ test('an append rejected for the note size does not block compaction', async () 
   const relativePath = `memory/${currentDateStampInTimezone()}.md`;
   fs.mkdirSync(path.join(workspace, 'memory'));
   fs.writeFileSync(path.join(workspace, relativePath), 'x'.repeat(20_000));
+  const rejected = await appendWithMemoryTool(
+    workspace,
+    relativePath,
+    'y'.repeat(5_000),
+  );
+  expect(rejected.isError).toBe(true);
   runAgent.mockResolvedValue({
     status: 'success',
     result: 'The note is full.',
     toolsUsed: ['memory'],
-    toolExecutions: [
-      {
-        name: 'memory',
-        arguments: JSON.stringify({
-          action: 'append',
-          file_path: relativePath,
-          content: 'y'.repeat(5_000),
-        }),
-        result: `Error: ${relativePath} would exceed ${DAILY_MEMORY_MAX_CHARS} chars. Shorten content or remove older entries first.`,
-        durationMs: 1,
-        isError: true,
-      },
-    ],
+    toolExecutions: [rejected],
   });
 
   await expect(compactSessionNow(params)).resolves.not.toBeNull();
   expect(runAgent).toHaveBeenCalledOnce();
   expect(memoryServiceMock.compactSession).toHaveBeenCalledOnce();
+  // A full note ends the flush like a skip; a failed batch would not mark it.
+  expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
 });
 
 test('the flush names today’s note in the user’s time zone', async () => {
@@ -651,11 +810,13 @@ test('the flush names today’s note in the user’s time zone', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-22T10:30:00Z'));
   try {
-    await expect(runPreCompactionMemoryFlush(params)).resolves.toBe(true);
+    await runPreCompactionMemoryFlush(params);
   } finally {
     vi.useRealTimers();
   }
   expect(String(runAgent.mock.calls[0][0].messages.at(-1)?.content)).toContain(
     'memory/2026-10-23.md',
   );
+  // The append to that note is the one the flush verified.
+  expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledOnce();
 });
