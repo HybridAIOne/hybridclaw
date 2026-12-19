@@ -23,6 +23,7 @@ export interface AuxiliaryTextCallContext {
   baseUrl: string;
   apiKey: string;
   model: string;
+  routingModel?: string;
   chatbotId: string;
   enableRag: boolean;
   requestHeaders?: Record<string, string>;

@@ -1,3 +1,7 @@
+/**
+ * Ollama transport uses the selected endpoint and its own model metadata.
+ * The native chat API receives a bare model ID, while routing retains the name.
+ */
 import {
   normalizeModelBehavior,
   resolveModelBehavior,
@@ -39,16 +43,15 @@ const OLLAMA_MODEL_PREFIX = providerModelPrefix('ollama');
 async function resolveOllamaRuntimeCredentials(
   params: ResolveProviderRuntimeParams,
 ): Promise<ResolvedModelRuntimeCredentials> {
-  const named = resolveLocalEndpointForModel(params.model, 'ollama');
+  const selection = resolveLocalEndpointForModel(params.model, 'ollama');
+  const endpoint = selection?.endpoint;
   const modelName =
-    named?.modelId ?? stripProviderPrefix(params.model, 'ollama');
-  const modelInfo =
-    getLocalModelInfo(params.model) ||
-    (named ? null : getLocalModelInfo(modelName));
+    selection?.modelId ?? stripProviderPrefix(params.model, 'ollama');
+  const modelInfo = getLocalModelInfo(params.model);
   const explicitBehavior = normalizeModelBehavior(
-    named?.endpoint.modelBehavior ||
+    endpoint?.modelBehavior ||
       modelInfo?.modelBehavior ||
-      (named ? undefined : LOCAL_OLLAMA_MODEL_BEHAVIOR),
+      (endpoint ? undefined : LOCAL_OLLAMA_MODEL_BEHAVIOR),
   );
   const thinkingFormat =
     explicitBehavior?.thinkingFormat || modelInfo?.thinkingFormat;
@@ -63,11 +66,14 @@ async function resolveOllamaRuntimeCredentials(
   return {
     provider: 'ollama',
     model: `ollama/${modelName}`,
-    apiKey: '',
-    baseUrl: resolveOllamaApiBase(named?.endpoint.baseUrl),
+    ...(endpoint ? { routingModel: params.model } : {}),
+    apiKey: endpoint?.apiKey || '',
+    baseUrl: resolveOllamaApiBase(endpoint?.baseUrl),
     chatbotId: '',
     enableRag: false,
-    requestHeaders: {},
+    requestHeaders: endpoint?.apiKey
+      ? { Authorization: `Bearer ${endpoint.apiKey}` }
+      : {},
     agentId,
     isLocal: true,
     contextWindow: modelInfo?.contextWindow ?? defaultOllamaContextWindow(),
@@ -100,7 +106,7 @@ export async function callOllamaTextModel(
     tools: options.tools,
     stream: false,
     contextWindow:
-      getLocalModelInfo(context.model)?.contextWindow ??
+      getLocalModelInfo(context.routingModel ?? context.model)?.contextWindow ??
       defaultOllamaContextWindow(),
     maxTokens: context.maxTokens,
     temperature: options.temperature,

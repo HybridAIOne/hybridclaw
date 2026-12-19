@@ -85,6 +85,19 @@ Then select or route models by endpoint name:
 /config set auxiliaryModels.compression.model haigpu2/mistralai/Mistral-7B-Instruct-v0.3
 ```
 
+A named endpoint works independently of its backend's default server. For
+example, `studio/example-model` can use a named llama.cpp server while the
+default `llamacpp` backend is disabled. Selecting `llamacpp/example-model` in
+that configuration fails before dispatch. Use the endpoint name for task
+overrides as well.
+
+Auxiliary tasks that inherit the session model use the same endpoint. An
+explicit task override or a configured routing tier takes precedence. If the
+server identifies a model as text-only, automatic vision routing looks for
+a capable model, preferring the same endpoint. Set `auxiliaryModels.vision.model`
+to pin a specific model. A text-only pin fails the vision task. Models with
+unknown image support can negotiate it with the server.
+
 Named endpoints are stored in `local.endpoints[]` with `name`, `type`,
 `enabled`, `baseUrl`, optional `apiKey`, optional `modelBehavior`, a privacy
 `zone`, and optional `pricing.inputEurPerMillion` and

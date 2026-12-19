@@ -34,12 +34,15 @@ import type {
   LocalEndpointConfig,
   LocalModelBehavior,
   LocalModelInfo,
-  LocalThinkingFormat,
 } from './local-types.js';
 import { MODEL_METADATA_USD_TO_EUR } from './model-metadata.js';
 import { normalizeModelRoutingZone } from './model-routing.js';
 import { LOCAL_BACKEND_IDS } from './provider-ids.js';
-import { isRecord, normalizeBaseUrl } from './utils.js';
+import {
+  isRecord,
+  normalizeBaseUrl,
+  readModelVisionCapability,
+} from './utils.js';
 
 const DISCOVERY_ORDER: LocalBackendType[] = [...LOCAL_BACKEND_IDS];
 const UNKNOWN_COST = {
@@ -101,6 +104,7 @@ function createLocalModelInfo(
         ? overrides.isReasoning
         : isReasoningModel(normalizedId),
     backend,
+    ...(overrides?.vision != null ? { vision: overrides.vision } : {}),
     ...(overrides?.endpointName
       ? { endpointName: overrides.endpointName }
       : {}),
@@ -269,7 +273,7 @@ async function fetchOpenAICompatModels(
 
   return data
     .filter(
-      (entry) =>
+      (entry): entry is Record<string, unknown> =>
         isRecord(entry) &&
         typeof entry.id === 'string' &&
         (backend !== 'mlx' ||
@@ -278,35 +282,28 @@ async function fetchOpenAICompatModels(
     )
     .slice(0, LOCAL_DISCOVERY_MAX_MODELS)
     .map((entry) =>
-      createLocalModelInfo(
-        backend,
-        String((entry as Record<string, unknown>).id || '').trim(),
-        {
-          contextWindow: readContextWindowFromModelEntry(
-            entry as Record<string, unknown>,
-            backend,
-          ),
-          endpointName,
-          ...(backend === 'mlx'
-            ? {
-                maxTokens:
-                  parsePositiveInteger(
-                    (entry as Record<string, unknown>).max_tokens,
-                  ) ?? undefined,
-              }
-            : {}),
-        },
-      ),
+      createLocalModelInfo(backend, String(entry.id || '').trim(), {
+        contextWindow: readContextWindowFromModelEntry(entry, backend),
+        vision: readModelVisionCapability(entry) ?? undefined,
+        endpointName,
+        ...(backend === 'mlx'
+          ? {
+              maxTokens: parsePositiveInteger(entry.max_tokens) ?? undefined,
+            }
+          : {}),
+      }),
     )
     .filter((model) => Boolean(model.id));
 }
 
 async function discoverOllamaModels(
   baseUrl = LOCAL_OLLAMA_BASE_URL,
-  opts?: { maxModels?: number; concurrency?: number },
+  opts?: { maxModels?: number; concurrency?: number; apiKey?: string },
 ): Promise<LocalModelInfo[]> {
   const apiBase = resolveOllamaApiBase(baseUrl);
-  const payload = await fetchJson(`${apiBase}/api/tags`, {}, 5_000);
+  const headers: Record<string, string> = {};
+  if (opts?.apiKey) headers.Authorization = `Bearer ${opts.apiKey}`;
+  const payload = await fetchJson(`${apiBase}/api/tags`, { headers }, 5_000);
   const records =
     isRecord(payload) && Array.isArray(payload.models) ? payload.models : [];
   const maxModels = Math.max(
@@ -327,24 +324,28 @@ async function discoverOllamaModels(
     const details = isRecord(record.details) ? record.details : null;
     let trainedContextWindow: number | undefined;
     let modelfileNumCtx: number | undefined;
+    let vision = readModelVisionCapability(record);
 
     try {
       const showResponse = await fetchJson(
         `${apiBase}/api/show`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { ...headers, 'Content-Type': 'application/json' },
           body: JSON.stringify({ model: modelId }),
         },
         3_000,
       );
       trainedContextWindow = readContextWindowFromShowResponse(showResponse);
       modelfileNumCtx = readNumCtxFromShowResponse(showResponse);
+      if (isRecord(showResponse))
+        vision = readModelVisionCapability(showResponse) ?? vision;
     } catch {
       // Best-effort enrichment only.
     }
 
     return createLocalModelInfo('ollama', modelId, {
+      vision: vision ?? undefined,
       // Sent as num_ctx: the Modelfile's value wins, never above the trained
       // window.
       contextWindow: Math.min(
@@ -403,6 +404,7 @@ async function discoverLmStudioModels(
           'lmstudio',
           String(record.key || record.id || '').trim(),
           {
+            vision: readModelVisionCapability(record) ?? undefined,
             contextWindow:
               readContextWindowFromModelEntry(record) ||
               LOCAL_DEFAULT_CONTEXT_WINDOW,
@@ -471,6 +473,7 @@ async function discoverEndpointModels(
     models.map((model) => ({ ...model, ...endpointMetadata }));
   if (endpoint.type === 'ollama') {
     const models = await discoverOllamaModels(endpoint.baseUrl, {
+      apiKey: endpoint.apiKey,
       maxModels: LOCAL_DISCOVERY_MAX_MODELS,
       concurrency: LOCAL_DISCOVERY_CONCURRENCY,
     });
@@ -790,18 +793,6 @@ export function getLocalModelInfo(model: string): LocalModelInfo | null {
 
 export function resolveLocalModelContextWindow(model: string): number | null {
   return getLocalModelInfo(model)?.contextWindow ?? null;
-}
-
-export function resolveLocalModelThinkingFormat(
-  model: string,
-): LocalThinkingFormat | null {
-  return getLocalModelInfo(model)?.thinkingFormat || null;
-}
-
-export function resolveLocalModelBehavior(
-  model: string,
-): LocalModelBehavior | null {
-  return getLocalModelInfo(model)?.modelBehavior || null;
 }
 
 export function startDiscoveryLoop(): void {

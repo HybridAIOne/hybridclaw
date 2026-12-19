@@ -414,7 +414,7 @@ export function createWorkerRunner(strategy: WorkerStrategy): Executor {
     const taskModels = await resolveTaskModelPolicies({
       agentId,
       chatbotId: modelRuntime.chatbotId,
-      sessionModel: modelRuntime.model || model,
+      sessionModel: modelRuntime.routingModel ?? model,
     });
     const runtimeEnv = readStoredRuntimeEnv();
 

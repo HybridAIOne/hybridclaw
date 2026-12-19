@@ -691,6 +691,23 @@ async function prepareFlush() {
   };
 }
 
+test('memory flush passes the selected endpoint back to the agent', async () => {
+  const { runPreCompactionMemoryFlush, params, runAgent, append } =
+    await prepareFlush();
+  const { resolveTaskModelPolicy } = await import(
+    '../src/providers/task-routing.js'
+  );
+  vi.mocked(resolveTaskModelPolicy).mockResolvedValueOnce({
+    model: 'llamacpp/example-model',
+    routingModel: 'studio/example-model',
+  });
+  append();
+  await runPreCompactionMemoryFlush(params);
+  expect(runAgent).toHaveBeenCalledWith(
+    expect.objectContaining({ model: 'studio/example-model' }),
+  );
+});
+
 test('memory flush marks and notifies only after a real append', async () => {
   const { runPreCompactionMemoryFlush, params, append } = await prepareFlush();
   const notifyMemoryFlush = vi.fn();
