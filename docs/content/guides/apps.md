@@ -39,10 +39,23 @@ opens a preview. Each app can be opened in the gallery, opened in a new browser
 tab, searched, filtered by category, or deleted. Deleting a gallery app removes
 the stored app record; it does not delete the source workspace file.
 
+## Update An App
+
+In the same web chat, describe the change you want. To select a specific app,
+paste its **Open app** link, such as `/api/apps/<id>/view`, in a chat with the
+same agent. The gateway looks up the file locally. The agent can read and
+edit the workspace HTML through the usual file tools without opening a
+loopback address. Successful captures add the gallery link to the saved reply.
+
+A React conversion keeps the same HTML file and gallery link. The component
+and its mount code belong inside the HTML. A separate JSX file cannot run
+in the viewer. If a browser is available, the agent can check rendering
+and a control in an isolated frame. CDN scripts need network access.
+
 ## Artifact Capture
 
-HTML artifacts from chat turns are captured into the gallery. App-build
-sessions get extra handling:
+Web chat captures HTML from the agent's regular workspace. App-build
+sessions get extra handling.
 
 - HTML files referenced in the assistant reply, such as `apps/dashboard.html`,
   are read from the agent workspace and saved as gallery apps.
@@ -96,6 +109,11 @@ If the bridge is unavailable, the embedded snapshot should still render so the
 app remains useful outside the Apps viewer.
 
 ## Security Boundaries
+
+A view link does not grant access. Gallery updates require Apps read, view
+and write permissions. API tokens can only update their listed apps. Scoped
+workspaces do not participate in the agent-wide gallery. A missing or
+ambiguous source requires the original HTML or a different app link.
 
 Apps render inside a sandboxed iframe. Credentials stay in HybridClaw's
 runtime secret store and connector auth paths; generated HTML must not embed

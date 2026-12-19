@@ -1,5 +1,5 @@
 /**
- * The worker and gateway share the daily-note cap and write receipt format.
+ * The worker and gateway share the daily-note cap, action and receipt format.
  * Capacity metadata reports space remaining and never proves a write.
  * Oversized external notes retain both ends; this does not set durable-memory budgets.
  */
@@ -15,12 +15,13 @@ export const DAILY_MEMORY_MAX_CHARS: number = 24_000;
 export const MEMORY_CAPACITY_PREFIX = 'Capacity: ';
 
 export function memoryAppendReceipt(
-  content: string,
+  contentChars: number,
   relativePath: string,
 ): string {
-  return `Appended ${content.length} chars to ${relativePath}`;
+  return `Appended ${contentChars} chars to ${relativePath}`;
 }
 
+// Never discard an error or other unexpected output after a receipt.
 export function memoryWriteReceipt(result: string): string | null {
   const [receipt, footer, extra] = result.split('\n', 3);
   if (footer === undefined) return receipt;
@@ -29,6 +30,14 @@ export function memoryWriteReceipt(result: string): string | null {
   return parseJsonObject(footer.slice(MEMORY_CAPACITY_PREFIX.length))
     ? receipt
     : null;
+}
+
+// A memory tool call's action as the tool reads it. The gateway's flush
+// verifier reads recorded calls the same way to tell a read from a write.
+export function memoryAction(args: { action?: unknown }): string {
+  return typeof args.action === 'string'
+    ? args.action.trim().toLowerCase()
+    : 'read';
 }
 
 export function truncateDailyMemoryText(

@@ -298,7 +298,7 @@ function normalizeMemoryFilePath(rawPath: unknown): string | null {
 }
 
 function memoryFilePathFromResult(result: string): string | null {
-  const normalized = memoryWriteReceipt(result.trim());
+  const normalized = memoryWriteReceipt(result)?.trim();
   if (!normalized) return null;
   const directMatch =
     /^Appended \d+ chars to (.+)$/u.exec(normalized) ||

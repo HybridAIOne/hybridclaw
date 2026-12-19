@@ -34,7 +34,7 @@ function capacity(content: string) {
 }
 
 export function formatMemoryCapacity(content: string): string {
-  return MEMORY_CAPACITY_PREFIX + JSON.stringify(capacity(content));
+  return `${MEMORY_CAPACITY_PREFIX}${JSON.stringify(capacity(content))}`;
 }
 
 function digest(value: unknown): string {
@@ -104,7 +104,7 @@ export async function runMemoryWrite(
         const trimmed = existing.trimEnd();
         next = `${trimmed}${trimmed ? '\n\n' : ''}${content}\n`;
         payload = content;
-        result = memoryAppendReceipt(content, relativePath);
+        result = memoryAppendReceipt(content.length, relativePath);
         break;
       }
       case 'write':

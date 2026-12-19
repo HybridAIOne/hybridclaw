@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import {
   estimateMessageTokens,
   estimateTextTokens,
@@ -492,27 +493,25 @@ export async function summarizeWithFallback(params: {
   }
 
   if (smallMessages.length > 0) {
-    try {
-      const summary = await runSummaryAttempt({
-        session: params.session,
-        promptRunner: params.promptRunner,
-        messages: smallMessages,
-        targetTokens: params.targetTokens,
-        previousSummary: params.previousSummary,
-        stageKind: params.stageKind,
-        stageIndex: params.stageIndex,
-        stageTotal: params.stageTotal,
-        maxSummaryChars: params.config.maxSummaryChars,
-      });
-      return oversizedNotes.length > 0
-        ? normalizeSummary(
-            `${summary}\n\n## Key Context\n${oversizedNotes.join('\n')}`,
-            params.config.maxSummaryChars,
-          )
-        : summary;
-    } catch (err) {
-      lastError = err;
-    }
+    // A failure on messages that fit a prompt is the model's, not a size
+    // limit: it fails the compaction, which then stores and deletes nothing.
+    // With no message to leave out, one more attempt would repeat the first.
+    if (oversizedNotes.length === 0) throw lastError;
+    const summary = await runSummaryAttempt({
+      session: params.session,
+      promptRunner: params.promptRunner,
+      messages: smallMessages,
+      targetTokens: params.targetTokens,
+      previousSummary: params.previousSummary,
+      stageKind: params.stageKind,
+      stageIndex: params.stageIndex,
+      stageTotal: params.stageTotal,
+      maxSummaryChars: params.config.maxSummaryChars,
+    });
+    return normalizeSummary(
+      `${summary}\n\n## Key Context\n${oversizedNotes.join('\n')}`,
+      params.config.maxSummaryChars,
+    );
   }
 
   logger.warn(
@@ -682,6 +681,8 @@ export async function compactConversation(
     throw new NoCompactableMessagesError(params.session.id);
   }
 
+  // Archived before the summary call: written after it, the archive of a
+  // session deleted meanwhile would come back with every message.
   const archive = archiveTranscript({
     sessionId: params.session.id,
     messages: params.messages,
@@ -694,6 +695,10 @@ export async function compactConversation(
     messages: split.compactable,
     previousSummary,
     config,
+  }).catch((err: unknown) => {
+    // A failed compaction is retried after every turn: no file each time it fails.
+    fs.rmSync(archive.path, { force: true });
+    throw err;
   });
 
   const normalizedSummary = normalizeSummary(summary, config.maxSummaryChars);

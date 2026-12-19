@@ -454,8 +454,9 @@ message includes a `## History Window` note with the omitted turn count.
 ### Pre-Compaction Memory Flush
 
 The gateway checks the append receipt against the expected daily note and the
-text added on disk. The tool's capacity line reports remaining space separately.
-An unverified append leaves compaction pending.
+text added on disk. The tool can report remaining space on a second line.
+Unexpected output leaves the append unverified. Compaction can still proceed,
+and the audit trail records the flush outcome.
 
 | Limit | Default | Meaning |
 | --- | ---: | --- |

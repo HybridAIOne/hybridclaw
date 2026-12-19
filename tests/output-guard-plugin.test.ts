@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import type { RuntimeConfig } from '../src/config/runtime-config.js';
 import type {
@@ -43,6 +43,11 @@ const baseGuardContext: Omit<PluginOutputGuardContext, 'resultText'> = {
   agentId: 'main',
   channelId: 'web',
   userContent: 'Tell me about the launch.',
+};
+
+const launchReply = {
+  ...baseGuardContext,
+  resultText: 'The launch is on Tuesday.',
 };
 
 afterEach(() => {
@@ -177,30 +182,33 @@ test('output-guard profile config ignores malformed arrays and labels warnings',
   expect(arrayConfig.channelProfiles).toEqual({});
 });
 
-test('output-guard plugin registers post-receive middleware via PluginManager', async () => {
+async function loadBundledGuard(pluginConfig: Record<string, unknown>) {
   const homeDir = makeTempDir('hybridclaw-output-guard-home-');
   const cwd = makeTempDir('hybridclaw-output-guard-project-');
 
   const config = loadRuntimeConfig();
   config.plugins.list = [
-    {
-      id: 'output-guard',
-      enabled: true,
-      config: {
-        mode: 'block',
-        bannedPhrases: ['stupid'],
-      },
-    },
+    { id: 'output-guard', enabled: true, config: pluginConfig },
   ];
 
   const { PluginManager } = await import('../src/plugins/plugin-manager.js');
+  const { callAuxiliaryModel } = await import('../src/providers/auxiliary.js');
   const manager = new PluginManager({
     homeDir,
     cwd,
     getRuntimeConfig: () => config,
   });
 
+  onTestFinished(() => manager.shutdown());
   await manager.ensureInitialized();
+  return { manager, callAuxiliaryModel: vi.mocked(callAuxiliaryModel) };
+}
+
+test('output-guard plugin registers post-receive middleware via PluginManager', async () => {
+  const { manager } = await loadBundledGuard({
+    mode: 'block',
+    bannedPhrases: ['stupid'],
+  });
 
   expect(manager.hasMiddleware('post_receive')).toBe(true);
   expect(manager.hasOutputGuards()).toBe(true);
@@ -217,28 +225,10 @@ test('output-guard plugin registers post-receive middleware via PluginManager', 
 });
 
 test('configured bundled output guard applies without local plugin install', async () => {
-  const homeDir = makeTempDir('hybridclaw-output-guard-home-');
-  const cwd = makeTempDir('hybridclaw-output-guard-project-');
-
-  const config = loadRuntimeConfig();
-  config.plugins.list = [
-    {
-      id: 'output-guard',
-      enabled: true,
-      config: {
-        mode: 'block',
-        bannedPhrases: ['stupid'],
-      },
-    },
-  ];
-
-  const { PluginManager } = await import('../src/plugins/plugin-manager.js');
-  const manager = new PluginManager({
-    homeDir,
-    cwd,
-    getRuntimeConfig: () => config,
+  const { manager, callAuxiliaryModel } = await loadBundledGuard({
+    mode: 'block',
+    bannedPhrases: ['stupid'],
   });
-  await manager.ensureInitialized();
 
   expect(manager.getLoadedPlugins()).toEqual([
     expect.objectContaining({
@@ -256,6 +246,7 @@ test('configured bundled output guard applies without local plugin install', asy
   });
 
   expect(outcome.blocked).toBe(true);
+  expect(callAuxiliaryModel).toHaveBeenCalledTimes(1);
   expect(outcome.resultText).toBe(
     'Output guard violations: banned phrases: "stupid"',
   );
@@ -266,6 +257,121 @@ test('configured bundled output guard applies without local plugin install', asy
       action: 'block',
     }),
   ]);
+});
+
+test.each([
+  ['empty default', {}],
+  [
+    'blank guidance and rules',
+    {
+      policy: '   ',
+      doList: [''],
+      dontList: ['\t'],
+      bannedPhrases: [' '],
+      bannedPatterns: ['\n'],
+      requirePhrases: [''],
+      failureMode: 'block',
+      classifier: { provider: 'auxiliary' },
+    },
+  ],
+  [
+    'empty channel profile overriding a default rule',
+    {
+      bannedPhrases: ['launch'],
+      profiles: { plain: {} },
+      channelProfiles: { web: 'plain' },
+    },
+  ],
+] as const)('output guard makes no model calls for %s', async (_, config) => {
+  const { manager, callAuxiliaryModel } = await loadBundledGuard(config);
+  const outcome = await manager.applyOutputGuards(launchReply);
+
+  expect(callAuxiliaryModel).not.toHaveBeenCalled();
+  expect(outcome).toMatchObject({
+    blocked: false,
+    resultText: launchReply.resultText,
+    events: [{ action: 'allow' }],
+  });
+});
+
+test('output guard rewrites only the channel with a nonempty policy file', async () => {
+  const dir = makeTempDir();
+  const blank = path.join(dir, 'blank.md');
+  const brief = path.join(dir, 'brief.md');
+  fs.writeFileSync(blank, ' \n');
+  fs.writeFileSync(brief, 'Use sentence fragments.');
+  const { manager, callAuxiliaryModel } = await loadBundledGuard({
+    policyFile: blank,
+    profiles: { support: { policyFile: brief } },
+    channelProfiles: { email: 'support' },
+    failureMode: 'block',
+  });
+  const model = { provider: 'hybridai', model: 'test-model' } as const;
+  callAuxiliaryModel
+    .mockResolvedValueOnce({ ...model, content: '{"verdict":"non_compliant"}' })
+    .mockResolvedValueOnce({ ...model, content: 'Tuesday launch.' });
+
+  const plain = await manager.applyOutputGuards(launchReply);
+  expect(plain.resultText).toBe(launchReply.resultText);
+  expect(callAuxiliaryModel).not.toHaveBeenCalled();
+  const support = await manager.applyOutputGuards({
+    ...launchReply,
+    channelId: 'email',
+  });
+  expect(support.resultText).toBe('Tuesday launch.');
+  expect(callAuxiliaryModel).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  ['policy', { policy: 'Use plain language.' }],
+  ['do list', { doList: ['Use short sentences.'] }],
+  ['don’t list', { dontList: ['Use jargon.'] }],
+  ['phrase rule', { bannedPhrases: ['delay'] }],
+  ['pattern rule', { bannedPatterns: ['/delay/i'] }],
+  ['required phrase', { requirePhrases: ['Tuesday'] }],
+] as const)(
+  'output guard calls the classifier once for a standalone %s',
+  async (_, config) => {
+    const { manager, callAuxiliaryModel } = await loadBundledGuard(config);
+    const outcome = await manager.applyOutputGuards(launchReply);
+    expect(callAuxiliaryModel).toHaveBeenCalledTimes(1);
+    expect(outcome.blocked).toBe(false);
+  },
+);
+
+test.each([
+  ['block', 'unreadable file', { policyFile: 'missing.md' }],
+  ['block', 'invalid pattern', { bannedPatterns: ['['] }],
+  ['allow', 'unreadable file', { policyFile: 'missing.md' }],
+] as const)(
+  'output guard respects failureMode=%s for a channel with an %s',
+  async (failureMode, _, profile) => {
+    const { manager, callAuxiliaryModel } = await loadBundledGuard({
+      failureMode,
+      profiles: { support: profile },
+      channelProfiles: { email: 'support' },
+    });
+    expect((await manager.applyOutputGuards(launchReply)).blocked).toBe(false);
+    const outcome = await manager.applyOutputGuards({
+      ...launchReply,
+      channelId: 'email',
+    });
+    expect(outcome.blocked).toBe(failureMode === 'block');
+    expect(callAuxiliaryModel).not.toHaveBeenCalled();
+  },
+);
+
+test('output guard enforces valid patterns when the classifier fails', async () => {
+  const { manager, callAuxiliaryModel } = await loadBundledGuard({
+    mode: 'block',
+    failureMode: 'allow',
+    bannedPatterns: ['[', '/launch/i'],
+  });
+  callAuxiliaryModel.mockRejectedValueOnce(new Error('Unavailable'));
+  const outcome = await manager.applyOutputGuards(launchReply);
+  expect(callAuxiliaryModel).toHaveBeenCalledTimes(1);
+  expect(outcome.blocked).toBe(true);
+  expect(outcome.resultText).toContain('banned patterns');
 });
 
 test('output guard blocks responses with banned phrases when mode=block', async () => {

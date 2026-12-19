@@ -1,3 +1,7 @@
+/**
+ * Each profile owns its normalized brief and any errors loading its rules.
+ * The guard decides how to handle an unusable policy after channel selection.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { isRecord, readString } from '@hybridaione/hybridclaw/plugin-sdk';
@@ -75,7 +79,7 @@ function resolvePolicyFile(policyFile, runtime, logger, profileId) {
       { profileId, policyFile, resolvedPath: resolved, error },
       'output-guard: policyFile not readable; ignoring',
     );
-    return '';
+    return null;
   }
 }
 
@@ -90,7 +94,8 @@ function resolveModelSourceConfig(rawConfig, label) {
   return { provider, model: provider === 'model' ? model : '' };
 }
 
-function resolveOutputGuardProfile(rawConfig, runtime, logger, errors, id) {
+function resolveOutputGuardProfile(rawConfig, runtime, logger, id) {
+  const errors = [];
   const raw = isRecord(rawConfig) ? rawConfig : {};
   const policy = readString(raw.policy);
   const doList = normalizeStringArray(raw.doList);
@@ -111,13 +116,17 @@ function resolveOutputGuardProfile(rawConfig, runtime, logger, errors, id) {
     })
     .filter((value) => value !== null);
   const requirePhrases = normalizeStringArray(raw.requirePhrases);
+  for (const entry of errors) {
+    logger.warn(entry, 'output-guard config issue');
+  }
 
   const profile = {
     id,
     policy,
     doList: Object.freeze(doList),
     dontList: Object.freeze(dontList),
-    policyFileText,
+    policyFileText: policyFileText ?? '',
+    hasPolicyErrors: policyFileText === null || errors.length > 0,
     bannedPhrases: Object.freeze(bannedPhrases),
     bannedPatterns: Object.freeze(
       bannedPatternEntries.map((entry) => Object.freeze(entry)),
@@ -131,7 +140,7 @@ function resolveOutputGuardProfile(rawConfig, runtime, logger, errors, id) {
   });
 }
 
-function resolveNamedProfiles(rawConfig, runtime, logger, errors) {
+function resolveNamedProfiles(rawConfig, runtime, logger) {
   if (!isRecord(rawConfig?.profiles)) {
     return Object.freeze({});
   }
@@ -145,7 +154,6 @@ function resolveNamedProfiles(rawConfig, runtime, logger, errors) {
       rawProfileConfig,
       runtime,
       logger,
-      errors,
       profileId,
     );
   }
@@ -205,7 +213,6 @@ export function resolveOutputGuardProfileSelection(config, channelId) {
 }
 
 export function resolveOutputGuardConfig(rawConfig, runtime, logger) {
-  const errors = [];
   const enabled = rawConfig?.enabled !== false;
   const mode = ensureEnum(rawConfig?.mode, SUPPORTED_MODES, 'rewrite');
   const failureMode = ensureEnum(
@@ -217,10 +224,9 @@ export function resolveOutputGuardConfig(rawConfig, runtime, logger) {
     rawConfig,
     runtime,
     logger,
-    errors,
     'default',
   );
-  const profiles = resolveNamedProfiles(rawConfig, runtime, logger, errors);
+  const profiles = resolveNamedProfiles(rawConfig, runtime, logger);
   const channelProfiles = resolveChannelProfiles(rawConfig, logger);
   const blockMessage =
     readString(rawConfig?.blockMessage) || 'Output blocked by output guard.';
@@ -232,9 +238,6 @@ export function resolveOutputGuardConfig(rawConfig, runtime, logger) {
   );
   const rewriter = resolveModelSourceConfig(rawConfig?.rewriter, 'rewriter');
 
-  for (const entry of errors) {
-    logger.warn(entry, 'output-guard config issue');
-  }
   for (const [channelId, profileId] of Object.entries(channelProfiles)) {
     if (profiles[profileId]) continue;
     logger.warn(

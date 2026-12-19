@@ -1,7 +1,7 @@
 /**
- * Model resolution rejects unknown providers before credentials or requests are used.
- * Startup may handle UnknownModelProviderError to keep configuration accessible;
- * this factory never substitutes a provider for an unknown model prefix.
+ * A local prefix always identifies its own provider. Check enablement against
+ * the current configuration when resolving credentials so a reload cannot
+ * redirect a local request to HybridAI. Unknown prefixes fail at lookup.
  */
 import { HYBRIDAI_ENABLE_RAG, HYBRIDAI_MODEL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
@@ -9,7 +9,10 @@ import { anthropicProvider } from './anthropic.js';
 import { huggingfaceProvider } from './huggingface.js';
 import { hybridAIProvider } from './hybridai.js';
 import { getLocalModelInfo } from './local-discovery.js';
-import { resolveLocalBackendFromEndpointModel } from './local-endpoints.js';
+import {
+  isLocalEndpointModelForBackend,
+  resolveLocalBackendFromEndpointModel,
+} from './local-endpoints.js';
 import { ollamaProvider } from './local-ollama.js';
 import {
   llamacppProvider,
@@ -64,12 +67,8 @@ const KNOWN_PROVIDER_BY_ID: ReadonlyMap<RuntimeProviderId, AIProvider> =
   );
 
 function isProviderEnabledAtStartup(id: RuntimeProviderId): boolean {
-  const config = getRuntimeConfig();
   if (id === 'openai' || isOpenAICompatRemoteProviderId(id)) {
-    return config[id].enabled;
-  }
-  if (isLocalBackendType(id) && id !== 'mlx') {
-    return config.local.backends[id].enabled;
+    return getRuntimeConfig()[id].enabled;
   }
   return true;
 }
@@ -155,6 +154,17 @@ export async function resolveModelRuntimeCredentials(
   const model =
     String(params?.model || HYBRIDAI_MODEL).trim() || HYBRIDAI_MODEL;
   const provider = resolveProviderForModel(model);
+  const { id } = provider;
+  if (
+    isLocalBackendType(id) &&
+    id !== 'mlx' &&
+    !getRuntimeConfig().local.backends[id].enabled &&
+    !isLocalEndpointModelForBackend(model, id)
+  ) {
+    throw new Error(
+      `Local backend \`${id}\` is disabled. Run hybridclaw auth login local ${id} or select a named endpoint.`,
+    );
+  }
   const resolved = await provider.resolveRuntimeCredentials({
     model,
     chatbotId: params?.chatbotId,

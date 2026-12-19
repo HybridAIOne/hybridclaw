@@ -732,15 +732,7 @@ function appendCompletedToolCall(params: {
   params.history.push(
     params.turnToolHistory.recordResult(params.completed.historyMessage),
   );
-  recordToolCallOutcome(
-    params.toolCallHistory,
-    params.completed.toolName,
-    params.completed.argsJson,
-    params.completed.result,
-    params.completed.isError,
-    params.completed.execution.writeIntent === true &&
-      !params.completed.execution.blocked,
-  );
+  recordToolCallOutcome(params.toolCallHistory, params.completed.execution);
 }
 
 function buildContextOverflowOutput(params: {
@@ -2145,9 +2137,7 @@ async function processRequestInner(
         }
 
         if (preparedBatch.length >= 1) {
-          const draftToolCallHistory = toolCallHistory.map((entry) => ({
-            ...entry,
-          }));
+          const draftToolCallHistory = toolCallHistory.slice();
           let guardedSequence = Promise.resolve();
           if (preparedBatch.length > 1) {
             console.error(
@@ -2181,12 +2171,7 @@ async function processRequestInner(
                 );
                 recordToolCallOutcome(
                   draftToolCallHistory,
-                  completed.toolName,
-                  completed.argsJson,
-                  completed.result,
-                  completed.isError,
-                  completed.execution.writeIntent === true &&
-                    !completed.execution.blocked,
+                  completed.execution,
                 );
                 return completed;
               } finally {
@@ -2506,7 +2491,7 @@ async function main(): Promise<void> {
   setScheduleSideEffectsEnabled(
     firstInput.scheduleSideEffectsEnabled !== false,
   );
-  setSessionContext(firstInput.sessionId);
+  setSessionContext(firstInput.sessionId, firstInput.client);
   setFileWriteGuardSession(
     firstInput.sessionId,
     firstInput.fileWriteGuardSessionId,
@@ -2699,7 +2684,7 @@ async function main(): Promise<void> {
     resetSideEffects();
     setEligibleSkillsCatalog(input.skillCatalog);
     setScheduleSideEffectsEnabled(input.scheduleSideEffectsEnabled !== false);
-    setSessionContext(input.sessionId);
+    setSessionContext(input.sessionId, input.client);
     setFileWriteGuardSession(
       input.sessionId,
       input.fileWriteGuardSessionId,

@@ -7,10 +7,7 @@ import {
   normalizeOllamaBaseUrl,
 } from '@hybridclaw/shared/provider-wire/ollama-chat';
 import { extractResponseTextContent } from '@hybridclaw/shared/response-text';
-import {
-  LOCAL_OLLAMA_BASE_URL,
-  LOCAL_OLLAMA_MODEL_BEHAVIOR,
-} from '../config/config.js';
+import { LOCAL_OLLAMA_MODEL_BEHAVIOR } from '../config/config.js';
 import type { ChatMessage } from '../types/api.js';
 import {
   type AuxiliaryRequestOptions,
@@ -24,10 +21,9 @@ import {
 import {
   defaultOllamaContextWindow,
   getLocalModelInfo,
-  resolveLocalModelBehavior,
-  resolveLocalModelThinkingFormat,
   resolveOllamaApiBase,
 } from './local-discovery.js';
+import { resolveLocalEndpointForModel } from './local-endpoints.js';
 import { stripProviderPrefix } from './model-names.js';
 import { providerModelPrefix } from './provider-ids.js';
 import { normalizeAgentId } from './provider-utils.js';
@@ -43,21 +39,19 @@ const OLLAMA_MODEL_PREFIX = providerModelPrefix('ollama');
 async function resolveOllamaRuntimeCredentials(
   params: ResolveProviderRuntimeParams,
 ): Promise<ResolvedModelRuntimeCredentials> {
-  const modelName = stripProviderPrefix(params.model, 'ollama');
+  const named = resolveLocalEndpointForModel(params.model, 'ollama');
+  const modelName =
+    named?.modelId ?? stripProviderPrefix(params.model, 'ollama');
   const modelInfo =
-    getLocalModelInfo(params.model) || getLocalModelInfo(modelName);
+    getLocalModelInfo(params.model) ||
+    (named ? null : getLocalModelInfo(modelName));
   const explicitBehavior = normalizeModelBehavior(
-    modelInfo?.modelBehavior ||
-      resolveLocalModelBehavior(params.model) ||
-      resolveLocalModelBehavior(modelName) ||
-      LOCAL_OLLAMA_MODEL_BEHAVIOR,
+    named?.endpoint.modelBehavior ||
+      modelInfo?.modelBehavior ||
+      (named ? undefined : LOCAL_OLLAMA_MODEL_BEHAVIOR),
   );
   const thinkingFormat =
-    explicitBehavior?.thinkingFormat ||
-    modelInfo?.thinkingFormat ||
-    resolveLocalModelThinkingFormat(params.model) ||
-    resolveLocalModelThinkingFormat(modelName) ||
-    undefined;
+    explicitBehavior?.thinkingFormat || modelInfo?.thinkingFormat;
   const modelBehavior = resolveModelBehavior({
     model: modelName,
     configured: {
@@ -70,7 +64,7 @@ async function resolveOllamaRuntimeCredentials(
     provider: 'ollama',
     model: `ollama/${modelName}`,
     apiKey: '',
-    baseUrl: resolveOllamaApiBase(LOCAL_OLLAMA_BASE_URL),
+    baseUrl: resolveOllamaApiBase(named?.endpoint.baseUrl),
     chatbotId: '',
     enableRag: false,
     requestHeaders: {},
@@ -88,6 +82,7 @@ export const ollamaProvider: AIProvider = {
     const normalized = String(model || '').trim();
     if (!normalized) return false;
     if (normalized.toLowerCase().startsWith(OLLAMA_MODEL_PREFIX)) return true;
+    if (resolveLocalEndpointForModel(normalized, 'ollama')) return true;
     return getLocalModelInfo(normalized)?.backend === 'ollama';
   },
   resolveRuntimeCredentials: resolveOllamaRuntimeCredentials,

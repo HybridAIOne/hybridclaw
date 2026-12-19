@@ -4,8 +4,6 @@
  * client and scheduled runs never see the tool.
  */
 export const SHOW_WIDGET_TOOL = 'show_widget';
-/** The media type its artifacts carry; they belong to a reply, not the Apps gallery. */
-export const WIDGET_MIME_TYPE = 'application/vnd.hybridai.widget+html';
 /**
  * `draft_transfer` (container/src/tools/transfer.ts): a bank transfer the app
  * shows as a card with a GiroCode. Only the app draws it, too.

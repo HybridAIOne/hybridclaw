@@ -14,13 +14,14 @@ let exposedNames = new Set<string>();
 // Engineering choice, 2026-10-03: at most ten maximum-size cards per page;
 // larger catalogs retain exact-name discovery instead of truncated instructions.
 const MAX_PAGE_INSTRUCTION_CHARS = 10_000;
+const DEFAULT_PAGE_SIZE = 10;
 
 export const SKILLS_LIST_TOOL_DEFINITION: ToolDefinition = {
   type: 'function',
   function: {
     name: 'skills_list',
     description:
-      'Find a requested or missing specialist workflow. Use a ready lookup tool directly for routine retrieval. Mini-skills return complete instructions with instructionsLoaded=true: follow directly, no file read. Other skills return metadata and a next call to load SKILL.md. Skills are guidance, not callable functions or permissions. Empty arguments browse; offset paginates.',
+      'Find a requested or needed specialist workflow by distinctive keywords. For routine lookups or when none fits, proceed directly. Follow complete mini-cards with instructionsLoaded=true without a file read. Other skills return metadata and a next call to load SKILL.md. Skills provide guidance only and grant no tools or permissions. Empty arguments browse, offset paginates.',
     parameters: {
       type: 'object',
       properties: {
@@ -40,7 +41,7 @@ export const SKILLS_LIST_TOOL_DEFINITION: ToolDefinition = {
         },
         limit: {
           type: 'integer',
-          description: 'Results per page, default 10.',
+          description: `Results per page, default ${DEFAULT_PAGE_SIZE}.`,
         },
       },
       required: [],
@@ -111,7 +112,7 @@ export function runSkillsList(args: Record<string, unknown>): string {
     });
   }
   const offset = args.offset ?? 0;
-  const limit = args.limit ?? 10;
+  const limit = args.limit ?? DEFAULT_PAGE_SIZE;
   if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0)
     throw new Error('Skill directory offset must be a non-negative integer.');
   if (
@@ -130,6 +131,7 @@ export function runSkillsList(args: Record<string, unknown>): string {
     ),
     query,
     (skill) => ({ ...skill, keywords: skill.category }),
+    { weakMatchLimit: DEFAULT_PAGE_SIZE },
   );
   const categories = [
     ...new Set(eligibleSkills.map((skill) => skill.category)),
@@ -158,7 +160,7 @@ export function runSkillsList(args: Record<string, unknown>): string {
     nextOffset:
       offset + page.length < matches.length ? offset + page.length : null,
     hint: matches.length
-      ? 'Follow complete mini-cards marked instructionsLoaded=true directly. Other results contain no instructions: execute next for details and the SKILL.md read step.'
-      : 'No keyword matches. Try a shorter query, browse a category, or omit query to browse the eligible catalog.',
+      ? 'Select only a workflow that clearly fits. Otherwise proceed directly. Follow matching mini-cards marked instructionsLoaded=true directly. Other results contain no instructions. Use next for the selected skill only.'
+      : 'No strong match. Proceed directly unless a specialist workflow is required. Then try a shorter query, browse a category, or omit query to browse all eligible skills.',
   });
 }

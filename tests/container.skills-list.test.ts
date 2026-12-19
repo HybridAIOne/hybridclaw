@@ -57,6 +57,71 @@ test('paginates ranked summaries and supports category browsing and empty matche
   expect(empty.categories).toEqual(['test']);
   expect(empty.hint).toContain('shorter query');
 });
+
+test('free text in a large directory favors distinctive workflow terms over common app vocabulary', () => {
+  const entries = [
+    ['new-cli', 'Create a new command line app for a team.'],
+    ['web-slides', 'Build a slide deck for a web app using UI screenshots.'],
+    ['frontend', 'Compose React UI components and interactive views.'],
+    ...Array.from({ length: 158 }, (_, i) => [
+      `vendor-${i}`,
+      i % 2 ? 'Create a new sales report for a team.' : 'Build a new export for a web app.',
+    ]),
+  ].map(([name, description]) => ({
+    name, description, category: 'development', location: `skills/${name}/SKILL.md`,
+  }));
+  setEligibleSkillsCatalog(entries);
+  const broad = JSON.parse(runSkillsList({ query: 'create a new app for a team' }));
+  const specific = JSON.parse(runSkillsList({ query: 'build a React UI for a web app' }));
+  expect(broad.eligibleCount).toBe(161);
+  expect(broad.skills).toEqual([]);
+  expect(specific.skills.map((skill: { name: string }) => skill.name)).toEqual(['frontend']);
+  expect(specific).toMatchObject({ matchCount: 1, nextOffset: null });
+  expect(JSON.parse(runSkillsList({ query: 'NEW-CLI' })).skills[0].name).toBe('new-cli');
+  expect(JSON.parse(runSkillsList({ name: 'vendor-157' })).skill).toEqual(entries.at(-1));
+  expect(JSON.parse(runSkillsList({ category: 'development', offset: 160 }))).toMatchObject({
+    matchCount: 161, nextOffset: null, skills: [{ name: 'web-slides' }],
+  });
+});
+
+test('bounds partial hits independently of page size and keeps strong matches pageable', () => {
+  const entries = Array.from({ length: 60 }, (_, i) => ({
+    name: `source-${i}`, description: i < 15 ? 'Archiv für Bücher' : 'Task planning',
+    category: 'tools', location: `skills/source-${i}/SKILL.md`,
+  }));
+  setEligibleSkillsCatalog(entries);
+  const partial = { query: 'ARCHIV archiv recherche' };
+  const first = JSON.parse(runSkillsList({ ...partial, limit: 6 }));
+  const last = JSON.parse(runSkillsList({ ...partial, offset: first.nextOffset }));
+  const all = JSON.parse(runSkillsList({ ...partial, limit: 100 }));
+  expect(first).toMatchObject({ matchCount: 10, nextOffset: 6 });
+  expect(last).toMatchObject({ matchCount: 10, nextOffset: null });
+  expect([...first.skills, ...last.skills]).toEqual(all.skills);
+  for (const query of ['Archiv', 'Archiv Bücher']) {
+    const tail = JSON.parse(runSkillsList({ query, offset: 10 }));
+    expect(tail).toMatchObject({ matchCount: 15, nextOffset: null });
+    expect(tail.skills).toHaveLength(5);
+  }
+});
+
+test('preserves a named format even when every description mentions it', () => {
+  const exporters = Array.from({ length: 20 }, (_, i) => ({
+    ...skills[1], name: `export-${i}`,
+  }));
+  setEligibleSkillsCatalog([...exporters, skills[1]]);
+  const result = JSON.parse(runSkillsList({ query: 'Create a PDF' }));
+  expect(result.skills.map((skill: { name: string }) => skill.name)).toEqual(['pdf']);
+});
+
+test('a descriptive match can outrank a name fragment while exact names stay first', () => {
+  setEligibleSkillsCatalog([
+    { ...skills[0], name: 'ui-slides', description: 'Present UI screenshots.' },
+    { ...skills[1], name: 'frontend', description: 'React UI components.' },
+  ]);
+  expect(JSON.parse(runSkillsList({ query: 'react ui' })).skills[0].name).toBe('frontend');
+  expect(JSON.parse(runSkillsList({ query: 'UI-SLIDES' })).skills[0].name).toBe('ui-slides');
+});
+
 test.each([{ name: '../secret' }, { name: 'disabled' }, { name: {} }, { query: [] }, { category: 1 }, { offset: -1 }, { offset: 0.5 }, { limit: 0 }, { limit: 101 }])('rejects unknown names and invalid directory inputs: %j', (args) => {
   expect(() => runSkillsList(args)).toThrow();
 });

@@ -9,7 +9,6 @@
 import {
   getStoredAgentConfig,
   resolveAgentModel,
-  upsertRegisteredAgent,
 } from '../agents/agent-registry.js';
 import { HYBRIDAI_MODEL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
@@ -22,6 +21,7 @@ import {
 } from '../routing/flavour-config.js';
 import { flavourOf, isFlavourModelOffered } from '../routing/flavours.js';
 import type { Session } from '../types/session.js';
+import { setAgentModelRecord } from './admin-agents.js';
 import {
   badCommand,
   chatSafeJson,
@@ -88,10 +88,11 @@ export async function handleFlavourCommand(
       `${getRuntimeConfig().routing.flavours[flavour].large} isn't offered by HybridAI yet, so the agent stays as it is.`,
     );
   }
-  upsertRegisteredAgent({
-    ...(getStoredAgentConfig(agentId) ?? { id: agentId }),
-    model: FLAVOUR_ANCHORS[flavour],
-  });
+  setAgentModelRecord(
+    agentId,
+    FLAVOUR_ANCHORS[flavour],
+    'gateway.command.flavour.set',
+  );
   // This chat follows right away; a model pinned here would otherwise win.
   updateSessionModel(session.id, null);
   return answer(agentId, json);
