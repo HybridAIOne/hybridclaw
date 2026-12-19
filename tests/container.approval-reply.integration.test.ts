@@ -51,7 +51,7 @@ test('a natural reply crosses authenticated IPC and replays the exact pending ca
   const { flushAuditTrail } = await import('../src/audit/audit-trail.js');
   initDatabase({ quiet: true });
   for (const [index, output] of [worker.output, approved].entries()) {
-    emitToolExecutionAuditEvents({ sessionId: 'description-audit', runId: `run-${index}`, toolExecutions: output.toolExecutions });
+    emitToolExecutionAuditEvents({ sessionId: 'description-audit', runId: `run-${index}`, toolExecutions: output.toolExecutions ?? [] });
   }
   await flushAuditTrail();
   const calls = getRecentStructuredAuditForSession('description-audit', 30).filter(event => event.event_type === 'tool.call');

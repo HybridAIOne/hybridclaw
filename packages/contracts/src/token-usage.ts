@@ -48,7 +48,15 @@ export interface ModelCallTiming {
   firstTextDeltaMs?: number;
 }
 
-export interface ModelCallPerformanceSample extends ModelCallTiming {
+/** Normalized reported cache counters; missing fields remain unknown. */
+export interface ProviderCacheUsage {
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+}
+
+export interface ModelCallPerformanceSample
+  extends ModelCallTiming,
+    ProviderCacheUsage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;

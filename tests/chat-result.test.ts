@@ -149,6 +149,7 @@ describe('normalizeSilentMessageSendReply', () => {
         toolExecutions: [
           {
             name: 'message',
+            durationMs: 1,
             arguments: '{"action":"send","to":"+491234567890","content":"hi"}',
             result: JSON.stringify({ ok: true, action: 'send' }),
             isError: false,
@@ -166,6 +167,7 @@ describe('normalizeSilentMessageSendReply', () => {
       toolExecutions: [
         {
           name: 'message',
+          durationMs: 1,
           arguments: '{"action":"send","to":"+491234567890","content":"hi"}',
           result: 'Error: WhatsApp is not linked.',
           isError: true,
@@ -186,6 +188,7 @@ describe('normalizeSilentMessageSendReply', () => {
       toolExecutions: [
         {
           name: 'message',
+          durationMs: 1,
           arguments: '{"action":"send","to":"+491234567890","content":"hi"}',
           result: JSON.stringify({ ok: false, error: 'rate limited' }),
           isError: false,
@@ -213,6 +216,7 @@ describe('normalizeSilentMessageSendReply', () => {
         toolExecutions: [
           {
             name: 'memory_search',
+            durationMs: 1,
             arguments: '{"query":"update"}',
             result: 'No matching memories.',
             isError: false,
@@ -232,6 +236,7 @@ describe('normalizeSilentMessageSendReply', () => {
       toolExecutions: [
         {
           name: 'message',
+          durationMs: 1,
           arguments: '{"action":"send","to":"+491234567890","content":"hi"}',
           result: 'Error: WhatsApp is not linked.',
           isError: true,

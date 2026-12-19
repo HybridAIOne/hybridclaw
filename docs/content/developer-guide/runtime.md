@@ -1799,6 +1799,12 @@ HybridClaw records forensic audit events by default:
   it is left out when that history could not be read back.
   The summary is prompt overhead rather than history and is in neither.
 
+In a `model.usage` audit event, each timed call in `performanceSamples` includes
+`cacheReadTokens` and `cacheWriteTokens` when the provider reports them.
+An absent counter means unknown. A zero is a measured value. Use the per-call
+samples to find where cache reuse drops during tool calls. The event totals
+already include these counts.
+
 Useful maintainer commands:
 
 - `hybridclaw audit recent 50`
