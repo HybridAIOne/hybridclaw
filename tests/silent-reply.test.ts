@@ -147,9 +147,11 @@ describe('normalizeSilentMessageSendReply', () => {
     const result = normalizeSilentMessageSendReply({
       status: 'success',
       result: `Sent.\n\n${SILENT_REPLY_TOKEN}`,
+      toolsUsed: ['message'],
       toolExecutions: [
         {
           name: 'message',
+          durationMs: 1,
           arguments: JSON.stringify({ action: 'send' }),
           result: JSON.stringify({ ok: true, action: 'send' }),
         },
@@ -163,9 +165,11 @@ describe('normalizeSilentMessageSendReply', () => {
     const result = normalizeSilentMessageSendReply({
       status: 'success',
       result: SILENT_REPLY_TOKEN,
+      toolsUsed: ['message'],
       toolExecutions: [
         {
           name: 'message',
+          durationMs: 1,
           arguments: JSON.stringify({ action: 'send' }),
           result: JSON.stringify({ ok: true, action: 'send' }),
         },
