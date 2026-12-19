@@ -21,6 +21,7 @@ import {
 import { runAgent } from '../agent/agent.js';
 import type { PromptMode } from '../agent/prompt-hooks.js';
 import { buildSystemPromptFromHooks } from '../agent/prompt-hooks.js';
+import { makeAuditRunId } from '../audit/audit-events.js';
 import {
   PRE_COMPACTION_MEMORY_FLUSH_ENABLED,
   PRE_COMPACTION_MEMORY_FLUSH_MAX_CHARS,
@@ -50,7 +51,20 @@ import type { ContainerOutput } from '../types/container.js';
 import type { CompactionResult } from '../types/memory.js';
 import type { Session, StoredMessage } from '../types/session.js';
 import { resolveHistoryBudgetTokens } from './context-budget.js';
-import { memoryFlushExcerpts, verifiedMemoryFlush } from './memory-flush.js';
+import {
+  memoryFlushExcerpts,
+  memoryFlushFailure,
+  verifiedMemoryAppend,
+  verifiedMemoryFlush,
+} from './memory-flush.js';
+import {
+  type CompactionOutcome,
+  type CompactionTrigger,
+  type MemoryFlushOutcome,
+  type MemoryFlushTrigger,
+  recordMemoryFlush,
+  recordSessionCompaction,
+} from './session-maintenance-audit.js';
 import { expandStoredMessage } from './tool-history.js';
 
 // Half the history budget stays verbatim after compaction (owner call,
@@ -60,6 +74,14 @@ const RETAINED_HISTORY_SHARE = 0.5;
 
 function estimateStoredMessageTokens(message: StoredMessage): number {
   return estimateMessageTokens(expandStoredMessage(message));
+}
+
+// The stored-history estimate that is compared with the history budget.
+function estimateHistoryTokens(messages: StoredMessage[]): number {
+  return messages.reduce(
+    (total, message) => total + estimateStoredMessageTokens(message),
+    0,
+  );
 }
 
 /**
@@ -95,17 +117,25 @@ function dailyNoteIsFull(note: string): boolean {
   );
 }
 
-function appendRejectedForSize(
+// The run without the `memory` writes that were rejected for the note's size,
+// or null when none was.
+function withoutSizeRejections(
   output: ContainerOutput,
   relativePath: string,
-): boolean {
-  if (output.status !== 'success') return false;
-  return (output.toolExecutions ?? []).some(
+): ContainerOutput | null {
+  if (output.status !== 'success') return null;
+  const calls = output.toolExecutions ?? [];
+  const accepted = calls.filter(
     (tool) =>
-      tool.name === 'memory' &&
-      tool.isError &&
-      tool.result.startsWith(`Error: ${relativePath} would exceed `),
+      !(
+        tool.name === 'memory' &&
+        tool.isError &&
+        tool.result.startsWith(`Error: ${relativePath} would exceed `)
+      ),
   );
+  return accepted.length < calls.length
+    ? { ...output, toolExecutions: accepted }
+    : null;
 }
 
 function buildSystemPrompt(
@@ -161,6 +191,12 @@ export async function runPreCompactionMemoryFlush(params: {
   channelId: string;
   sessionSummary: string | null;
   olderMessages: StoredMessage[];
+  trigger: MemoryFlushTrigger;
+  /**
+   * The compaction's audit stream and run. A flush before a reset is recorded
+   * on the instance it flushes, in a run of its own.
+   */
+  audit?: { sessionId: string; runId: string };
 }): Promise<void> {
   if (!PRE_COMPACTION_MEMORY_FLUSH_ENABLED) return;
 
@@ -172,13 +208,18 @@ export async function runPreCompactionMemoryFlush(params: {
   if (!excerpts.length) return;
 
   const flushSessionId = `memory-flush:${params.sessionId}:${Date.now()}`;
+  let batchesVerified = 0;
+  let outcome: MemoryFlushOutcome = { outcome: 'failed', reason: 'crashed' };
   try {
     // A scoped chat's notes go to its scope; a deleted scope keeps nothing.
     const scopeRun = await resolveScopeRun(
       memoryService.getSessionById(params.sessionId),
       params.agentId,
     );
-    if (isScopeRunError(scopeRun)) return;
+    if (isScopeRunError(scopeRun)) {
+      outcome = { outcome: 'skipped', reason: 'scope_deleted' };
+      return;
+    }
 
     const workspaceDir =
       scopeRun?.workspaceDir ?? agentWorkspaceDir(params.agentId);
@@ -260,10 +301,13 @@ export async function runPreCompactionMemoryFlush(params: {
         },
         "Pre-compaction memory flush skipped: today's note is full",
       );
+    let appended = false;
+    let noteFull = false;
     for (const [index, excerpt] of excerpts.entries()) {
       const before = readNote();
       if (dailyNoteIsFull(before)) {
         skipFullNote('no_room', before.length);
+        noteFull = true;
         break;
       }
       const output = await runAgent({
@@ -284,9 +328,26 @@ export async function runPreCompactionMemoryFlush(params: {
         ...scopeRunAgentParams(scopeRun),
       });
       const after = readNote();
-      if (verifiedMemoryFlush(output, relativePath, before, after)) continue;
-      if (appendRejectedForSize(output, relativePath)) {
+      if (verifiedMemoryFlush(output, relativePath, before, after)) {
+        batchesVerified += 1;
+        // Not `after !== before`: another writer may have changed the note.
+        appended ||= verifiedMemoryAppend(output, relativePath, before, after);
+        continue;
+      }
+      // A write rejected for the note's size ends the flush as a full note
+      // does, unless another call of the batch failed or was blocked.
+      const accepted = withoutSizeRejections(output, relativePath);
+      const reason = memoryFlushFailure(accepted ?? output);
+      if (accepted && reason !== 'tool_error') {
         skipFullNote('append_rejected', after.length);
+        // The batch's other calls may be appends that reached the note.
+        appended ||= verifiedMemoryAppend(
+          accepted,
+          relativePath,
+          before,
+          after,
+        );
+        noteFull = true;
         break;
       }
       logger.warn(
@@ -294,15 +355,25 @@ export async function runPreCompactionMemoryFlush(params: {
           sessionId: params.sessionId,
           batch: index + 1,
           batches: excerpts.length,
+          reason,
           error: output.error,
         },
         'Pre-compaction memory flush failed: no verified append or explicit skip',
       );
       // The first failed batch ends the flush: a model that saves nothing
       // would otherwise be called once for every batch that is left.
+      outcome = { outcome: 'failed', reason };
       return;
     }
     memoryService.markSessionMemoryFlush(params.sessionId);
+    // Decided after the mark: a flush that could not be marked has crashed.
+    // One that saved something is verified, also when the note then filled up.
+    outcome = appended
+      ? { outcome: 'verified' }
+      : {
+          outcome: 'skipped',
+          reason: noteFull ? 'note_full' : 'model_skipped',
+        };
     const pluginManager =
       await tryEnsurePluginManagerInitializedForSessionMaintenance({
         sessionId: params.sessionId,
@@ -325,6 +396,17 @@ export async function runPreCompactionMemoryFlush(params: {
     );
   } finally {
     hostRunner.stopSession(flushSessionId);
+    recordMemoryFlush(
+      {
+        sessionId: params.audit?.sessionId ?? params.sessionId,
+        runId: params.audit?.runId ?? makeAuditRunId('memory-flush'),
+        agentId: params.agentId,
+        trigger: params.trigger,
+        batches: excerpts.length,
+        batchesVerified,
+      },
+      outcome,
+    );
   }
 }
 
@@ -361,10 +443,7 @@ function planCompaction(
 
   const threshold = Math.max(SESSION_COMPACTION_THRESHOLD, 20);
   const allMessages = memoryService.getRecentMessages(params.sessionId);
-  const msgTokens = allMessages.reduce(
-    (total, message) => total + estimateStoredMessageTokens(message),
-    0,
-  );
+  const msgTokens = estimateHistoryTokens(allMessages);
   const promptOverheadTokens =
     params.promptOverheadTokens ??
     estimateTextTokens(session.session_summary) +
@@ -410,7 +489,7 @@ export async function compactSessionNow(
 ): Promise<CompactionResult | null> {
   const plan = planCompaction(params);
   if (!plan) return null;
-  return runCompaction(params, plan);
+  return runCompaction(params, plan, 'manual');
 }
 
 const compactionsInFlight = new Map<string, Promise<CompactionResult | null>>();
@@ -420,14 +499,39 @@ const compactionsInFlight = new Map<string, Promise<CompactionResult | null>>();
 function runCompaction(
   target: SessionCompactionTarget,
   plan: CompactionPlan,
+  trigger: CompactionTrigger,
 ): Promise<CompactionResult | null> {
   // Callers may address the session by key; its messages are stored by id.
   const sessionId = plan.session.id;
   const running = compactionsInFlight.get(sessionId);
   if (running) return running;
-  const run = flushAndCompact({ ...target, sessionId }, plan).finally(() =>
-    compactionsInFlight.delete(sessionId),
-  );
+  // The run's events go where its caller's turns are: under the id that
+  // caller addressed the session by.
+  const auditRun = {
+    sessionId: target.sessionId,
+    runId: makeAuditRunId('compaction'),
+  };
+  let recorded = false;
+  const audit = (outcome: CompactionOutcome) => {
+    recorded = true;
+    recordSessionCompaction(
+      {
+        ...auditRun,
+        agentId: target.agentId,
+        trigger,
+        historyTokens: plan.msgTokens,
+        historyBudgetTokens: plan.historyBudget,
+      },
+      outcome,
+    );
+  };
+  const run = flushAndCompact({ ...target, sessionId }, plan, auditRun, audit)
+    .catch((err) => {
+      // One event per run: a throw before any outcome is a failed compaction.
+      if (!recorded) audit({ outcome: 'failed', reason: 'compaction_error' });
+      throw err;
+    })
+    .finally(() => compactionsInFlight.delete(sessionId));
   compactionsInFlight.set(sessionId, run);
   return run;
 }
@@ -435,13 +539,18 @@ function runCompaction(
 async function flushAndCompact(
   params: SessionCompactionTarget,
   plan: CompactionPlan,
+  auditRun: { sessionId: string; runId: string },
+  audit: (outcome: CompactionOutcome) => void,
 ): Promise<CompactionResult | null> {
   const { session, keepRecent } = plan;
   const candidate = memoryService.getCompactionCandidateMessages(
     params.sessionId,
     keepRecent,
   );
-  if (!candidate || candidate.olderMessages.length === 0) return null;
+  if (!candidate || candidate.olderMessages.length === 0) {
+    audit({ outcome: 'skipped', reason: 'nothing_to_compact' });
+    return null;
+  }
 
   const pluginManager =
     await tryEnsurePluginManagerInitializedForSessionMaintenance({
@@ -470,6 +579,7 @@ async function flushAndCompact(
         },
         'Session compaction skipped because a plugin memory layer replaces built-in memory',
       );
+      audit({ outcome: 'skipped', reason: 'plugin_memory' });
       return null;
     }
   }
@@ -478,6 +588,8 @@ async function flushAndCompact(
     ...params,
     sessionSummary: session.session_summary,
     olderMessages: candidate.olderMessages,
+    trigger: 'compaction',
+    audit: auditRun,
   });
 
   let result: CompactionResult;
@@ -486,9 +598,26 @@ async function flushAndCompact(
       retainRecentCount: keepRecent,
     });
   } catch (err) {
-    if (err instanceof NoCompactableMessagesError) return null;
+    if (err instanceof NoCompactableMessagesError) {
+      audit({ outcome: 'skipped', reason: 'nothing_to_compact' });
+      return null;
+    }
     throw err;
   }
+  // The compaction is done; a history that cannot be read back only costs
+  // the event its `tokensAfter`.
+  let historyTokensAfter: number | undefined;
+  try {
+    historyTokensAfter = estimateHistoryTokens(
+      memoryService.getRecentMessages(params.sessionId),
+    );
+  } catch (err) {
+    logger.warn(
+      { sessionId: params.sessionId, err },
+      'Could not read the history back after compaction',
+    );
+  }
+  audit({ outcome: 'completed', result, historyTokensAfter });
 
   logger.info(
     {
@@ -550,5 +679,9 @@ export async function maybeCompactSession(
   );
 
   if (!shouldCompactForTokens && !shouldCompactForMessageCount) return;
-  await runCompaction(params, plan);
+  await runCompaction(
+    params,
+    plan,
+    shouldCompactForTokens ? 'tokens' : 'messages',
+  );
 }

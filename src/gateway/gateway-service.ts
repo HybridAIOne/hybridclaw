@@ -8810,6 +8810,7 @@ export async function prepareSessionAutoReset(params: {
     channelId: params.channelId,
     sessionSummary: existingSession.session_summary,
     olderMessages: memoryService.getRecentMessages(existingSession.id),
+    trigger: 'session_reset',
   });
   return expiryEvaluation;
 }

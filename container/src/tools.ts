@@ -17,6 +17,7 @@ import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
 import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { describeBashStatePersistence } from '@hybridclaw/shared/bash-state';
 import type { BoostAnswer } from '@hybridclaw/shared/boost-offer';
+import { memoryAction } from '@hybridclaw/shared/daily-memory';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { throwIfExecutionDeadlineExceeded } from '@hybridclaw/shared/execution-deadline';
 import { sniffImageMimeType } from '@hybridclaw/shared/image-mime';
@@ -2256,9 +2257,7 @@ function resolveMemoryFilePath(args: Record<string, unknown>): string | null {
   }
 
   if (target) return null;
-  const action =
-    typeof args.action === 'string' ? args.action.trim().toLowerCase() : 'read';
-  return isMemoryWriteAction(action)
+  return isMemoryWriteAction(memoryAction(args))
     ? `memory/${currentDateStamp()}.md`
     : 'MEMORY.md';
 }
@@ -3068,10 +3067,7 @@ async function executeToolInternal(
     }
 
     case 'memory': {
-      const action =
-        typeof args.action === 'string'
-          ? args.action.trim().toLowerCase()
-          : 'read';
+      const action = memoryAction(args);
       const relativePath = resolveMemoryFilePath(args);
       if (!relativePath) {
         return failTool(

@@ -1,6 +1,6 @@
 /**
- * Daily-note intake uses the tool's character cap and append receipt on both
- * sides of the sandbox.
+ * Daily-note intake uses the tool's character cap, append receipt and reading
+ * of a call's action on both sides of the sandbox.
  * Oversized external notes retain both ends; this does not set durable-memory budgets.
  */
 import {
@@ -18,6 +18,14 @@ export function memoryAppendReceipt(
   relativePath: string,
 ): string {
   return `Appended ${contentChars} chars to ${relativePath}`;
+}
+
+// A memory tool call's action as the tool reads it. The gateway's flush
+// verifier reads recorded calls the same way to tell a read from a write.
+export function memoryAction(args: { action?: unknown }): string {
+  return typeof args.action === 'string'
+    ? args.action.trim().toLowerCase()
+    : 'read';
 }
 
 export function truncateDailyMemoryText(
