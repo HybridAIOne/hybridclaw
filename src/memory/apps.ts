@@ -1,3 +1,8 @@
+/**
+ * Gallery identity belongs to an agent and source path, or a session for inline HTML.
+ * A targeted recapture must still match the selected record. Chat authorization
+ * and workspace file checks belong to the gateway.
+ */
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { withMemoryDatabase } from './database.js';
@@ -184,7 +189,41 @@ export function listApps(query: ListAppsQuery = {}): AppSummary[] {
   });
 }
 
+export function latestSessionAppId(
+  sessionId: string,
+  agentId: string,
+): string | undefined {
+  return withMemoryDatabase(
+    (database) =>
+      database
+        .prepare<unknown[], { id: string }>(
+          `SELECT id FROM apps WHERE session_id = ? AND agent_id = ? AND source_key IS NOT NULL
+           ORDER BY updated_at DESC, rowid DESC LIMIT 1`,
+        )
+        .get(sessionId, agentId)?.id,
+  );
+}
+
+// Captures made from attachment filenames can lack their parent directories.
+// Only consider paths the originating assistant actually attached.
+export function appAttachmentPaths(app: StoredApp): string[] {
+  return withMemoryDatabase((database) =>
+    database
+      .prepare<unknown[], { path: string }>(
+        `SELECT DISTINCT a.value ->> 'path' AS path
+         FROM messages m, json_each(m.artifacts_json) a
+         WHERE m.session_id = ? AND m.agent_id = ? AND m.role = 'assistant'
+           AND a.value ->> 'filename' = ? AND a.value ->> 'mimeType' = 'text/html'
+         LIMIT 2`,
+      )
+      .all(app.sessionId, app.agentId, app.sourceKey)
+      .map((row) => row.path),
+  );
+}
+
 export interface UpsertAppArtifactInput {
+  /** A selected gallery entry must not be recreated or silently retargeted. */
+  expected?: StoredApp;
   sessionId: string;
   /** Stable artifact identity: workspace file path, or 'inline'. */
   sourceKey: string;
@@ -225,11 +264,11 @@ function findExistingAppArtifact(params: {
     params.database
       .prepare<unknown[], { id: string }>(
         `SELECT id FROM apps
-           WHERE session_id = ? AND source_key = ?
+           WHERE session_id = ? AND source_key = ? AND agent_id IS ?
            ORDER BY updated_at DESC, created_at DESC
            LIMIT 1`,
       )
-      .get(params.sessionId, params.sourceKey) ?? null;
+      .get(params.sessionId, params.sourceKey, params.agentId) ?? null;
   return row ? { id: row.id, duplicateIds: [] } : null;
 }
 
@@ -247,12 +286,27 @@ export function upsertAppArtifact(input: UpsertAppArtifactInput): StoredApp {
     const category = normalizeAppCategory(input.category);
     const kind = normalizeAppKind(input.kind);
     const title = input.title.trim() || 'Untitled App';
-    const existing = findExistingAppArtifact({
+    let existing = findExistingAppArtifact({
       database,
       agentId,
       sessionId: session,
       sourceKey,
     });
+    if (input.expected) {
+      const current = getApp(input.expected.id);
+      if (
+        !current ||
+        current.agentId !== agentId ||
+        current.updatedAt !== input.expected.updatedAt ||
+        current.html !== input.expected.html ||
+        current.sourceKey !== input.expected.sourceKey ||
+        (current.sourceKey === 'inline' && current.sessionId !== session) ||
+        (existing && existing.id !== current.id)
+      ) {
+        throw new Error('Gallery source changed during this turn.');
+      }
+      existing = { id: current.id, duplicateIds: [] };
+    }
     if (existing) {
       for (const duplicateId of existing.duplicateIds) {
         database.prepare(`DELETE FROM apps WHERE id = ?`).run(duplicateId);
