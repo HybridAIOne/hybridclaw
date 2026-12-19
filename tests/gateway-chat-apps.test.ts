@@ -5,6 +5,7 @@ import path from 'node:path';
 import { assertBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
 import { appViewPath } from '@hybridclaw/shared/gallery-apps';
 import { expect, test, vi } from 'vitest';
+import { WIDGET_MIME_TYPE } from '../container/src/tools/widget.js';
 import type { ExecutorRequest } from '../src/agent/executor-types.js';
 import type {
   GatewayChatRequest,
@@ -347,20 +348,17 @@ test('failed edits, JSX-only replies, corrupt HTML and deletion during the turn 
   const { id } = create();
   write(source, original);
   const turn = prepare({ content: appViewPath(id), appBuild: true });
+  const edited = write(source, changed);
   for (const output of [
     reply('apps/tally.jsx', 'apps/tally.jsx'),
     { ...reply('Done.'), artifacts: [write('other/tally.html', changed)] },
     {
       ...reply('Done.'),
-      artifacts: [write('apps/widget.html', changed)].map((a) => ({
-        ...a,
-        mimeType: 'application/vnd.hybridai.widget+html',
-      })),
+      artifacts: [{ ...edited, mimeType: WIDGET_MIME_TYPE }],
     },
     { ...reply('Done.'), status: 'error' as const, error: 'failed' },
   ])
     expect(turn?.finish?.(output.result ?? '', output)).toBeUndefined();
-  write(source, changed);
   for (const failure of [{ blocked: true }, { isError: true }]) {
     const failed = reply(source, source);
     Object.assign(failed.toolExecutions![0], failure);
