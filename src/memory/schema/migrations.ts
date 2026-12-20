@@ -36,10 +36,14 @@ import { createWorkSchema } from '../../work/work-schema.js';
 import { createChannelUsersSchema } from '../channel-users-schema.js';
 import { createHostedLaunchGrantSchema } from '../hosted-launch-grants.js';
 import { createHostedWebSessionSchema } from '../hosted-web-sessions.js';
+import {
+  backfillPersonalAgents,
+  createPersonalAgentsSchema,
+} from '../personal-agents.js';
 import { createProactiveClaimSchema } from '../proactive-queue-schema.js';
 import { createSemanticMemoryIndexes } from '../semantic-memory-index.js';
 
-export const DATABASE_SCHEMA_VERSION = 85;
+export const DATABASE_SCHEMA_VERSION = 86;
 const AGENT_CANONICAL_ID_COLLISION_LIMIT = 20;
 const AUDIT_ACTOR_MIGRATION_BATCH_SIZE = 500;
 const ACTOR_ID_MAX_LENGTH =
@@ -4120,6 +4124,16 @@ export function runMigrations(
   if (currentVersion < 85) {
     createHostedLaunchGrantSchema(database);
     recordMigration(database, 85, 'Consume hosted console launch grants once');
+  }
+  if (currentVersion < 86) {
+    createPersonalAgentsSchema(database);
+    if (
+      columnExists(database, 'agents', 'extends_agent_id') &&
+      tableExists(database, 'channel_users')
+    ) {
+      backfillPersonalAgents(database);
+    }
+    recordMigration(database, 86, 'Mark personal agents explicitly');
   }
   setSchemaVersion(database, DATABASE_SCHEMA_VERSION);
   if (!quiet && currentVersion < DATABASE_SCHEMA_VERSION) {
