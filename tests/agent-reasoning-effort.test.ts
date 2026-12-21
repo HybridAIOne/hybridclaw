@@ -257,6 +257,29 @@ test('admin and CLI edits persist local effort without pinning a child to an inh
   expect(registry.resolveAgentConfig('support').reasoningEffort).toBe('none');
 });
 
+test('activating a child agent keeps its reasoning effort inherited', async () => {
+  const { config, registry } = await fixture();
+  const { handleAgentPackageCommand } = await import(
+    '../src/cli/agent-command.js'
+  );
+  expect(registry.resolveAgentConfig('personal').reasoningEffort).toBe(
+    'medium',
+  );
+
+  await handleAgentPackageCommand(['activate', 'personal']);
+  const { agents } = config.getRuntimeConfig();
+  expect(agents.defaultAgentId).toBe('personal');
+  expect(
+    agents.list?.find((agent) => agent.id === 'personal'),
+  ).not.toHaveProperty('reasoningEffort');
+
+  config.updateRuntimeConfig((draft) => {
+    const parent = draft.agents.list?.find((agent) => agent.id === 'support');
+    if (parent) parent.reasoningEffort = 'high';
+  });
+  expect(registry.resolveAgentConfig('personal').reasoningEffort).toBe('high');
+});
+
 test('a config reset clears the stored default and restores inheritance', async () => {
   const { config, registry } = await fixture();
   const configure = (reasoningEffort: ReasoningEffort | null) => {
