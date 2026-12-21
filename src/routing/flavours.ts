@@ -42,7 +42,7 @@ export function flavourOf(model: string, agentId: string): Flavour | null {
   );
 }
 
-export function isFlavourModelOffered(model: string): boolean {
+function isFlavourModelOffered(model: string): boolean {
   const offered = getDiscoveredHybridAIModelNames();
   return !offered.length || offered.some((id) => key(id) === key(model));
 }
