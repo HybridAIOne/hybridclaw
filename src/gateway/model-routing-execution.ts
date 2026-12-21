@@ -59,11 +59,11 @@ interface ExecuteModelRoutingParams {
   ladder: ResolvedLadder;
   agentId: string;
   chatbotId?: string;
-  /** Must call `markToolStarted` when the attempt reports a tool. */
+  /** Call before streaming output or reporting a tool to prevent replay. */
   invoke: (
     runtime: ResolvedModelRuntimeCredentials,
     model: string,
-    markToolStarted: () => void,
+    markCommitted: () => void,
   ) => Promise<ContainerOutput>;
   onEscalation?: (event: ModelRoutingEscalationEvent) => void;
   resolveRuntime?: typeof resolveModelRuntimeCredentials;
@@ -149,11 +149,10 @@ export async function executeModelRouting(
   const attempts: ModelRoutingAttempt[] = [];
   let lastOutput: ContainerOutput | null = null;
   let lastModel = tiers[0]?.models[0] || '';
-  // Covers what `isRetrySafe` cannot see: a thrown attempt, or an output that
-  // omits the executions of tools it reported.
-  let toolStarted = false;
-  const markToolStarted = (): void => {
-    toolStarted = true;
+  // A thrown attempt may already have emitted text or reported a tool.
+  let committed = false;
+  const markCommitted = (): void => {
+    committed = true;
   };
 
   for (let tierOffset = 0; tierOffset < tiers.length; tierOffset += 1) {
@@ -175,7 +174,7 @@ export async function executeModelRouting(
         primaryRuntime,
         primaryModel,
         chain: tierFallbackChain(tier, params.agentId, params.chatbotId),
-        shouldFallback: () => !toolStarted,
+        shouldFallback: () => !committed,
         onFallback: (_activation, reason) => {
           nextAttemptReason = `provider_${reason}`;
         },
@@ -185,9 +184,9 @@ export async function executeModelRouting(
             const attemptOutput = await params.invoke(
               runtime,
               model,
-              markToolStarted,
+              markCommitted,
             );
-            const trigger = toolStarted
+            const trigger = committed
               ? null
               : classifyModelRoutingOutput(attemptOutput);
             attempts.push({
@@ -226,7 +225,7 @@ export async function executeModelRouting(
         escalated: tierOffset > 0,
       };
     } catch (error) {
-      if (toolStarted) throw error;
+      if (committed) throw error;
       if (error instanceof RoutingAttemptError) {
         tierTrigger = error.trigger;
       } else {

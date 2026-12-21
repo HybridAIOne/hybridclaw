@@ -5,6 +5,7 @@
  */
 import type { ReasoningEffort } from '@hybridclaw/contracts/reasoning-effort';
 import { errorMessage } from '@hybridclaw/shared/errors';
+import { mistral5Size } from '@hybridclaw/shared/provider-wire/mistral';
 import { HYBRIDAI_MODEL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { logger } from '../logger.js';
@@ -303,6 +304,8 @@ export function getSupportedModelReasoningEfforts(
   provider: string | null | undefined,
   model: string,
 ): ReasoningEffort[] {
+  if (provider === 'mistral' && mistral5Size(model))
+    return ['low', 'high', 'xhigh'];
   if (String(provider || '').toLowerCase() !== 'hybridai') return [];
   return getDiscoveredHybridAIModelReasoningEfforts(model);
 }
@@ -627,6 +630,25 @@ function resolveDiscoveredPricing(model: string): {
   cacheRead?: number | null;
   cacheWrite?: number | null;
 } {
+  const size = hasModelPrefix(model, MISTRAL_MODEL_PREFIX)
+    ? mistral5Size(model)
+    : null;
+  if (size) {
+    const discovered = getDiscoveredMistralModelPricingUsdPerToken(model);
+    if (discovered) return discovered;
+    if (
+      configuredRemoteRoutingZone(model, getRuntimeConfig().mistral.baseUrl) !==
+      'eu-provider'
+    )
+      return UNPRICED_MODEL;
+    // December 2026 preview list prices per million, plus EU regional inference.
+    const unit = 1.1 / 1_000_000;
+    return {
+      input: (size === 'nano' ? 0.105 : 0.21) * unit,
+      output: (size === 'nano' ? 0.3 : 0.6) * unit,
+      cacheRead: (size === 'nano' ? 0.0125 : 0.025) * unit,
+    };
+  }
   // Hosted decision rates are input-only (EUR per million, December 2026).
   if (model === 'melious/clef' || model === 'melious/clef-flash') {
     const price = model === 'melious/clef' ? 0.22 : 0.033;
@@ -685,7 +707,10 @@ function resolveKnownModelZone(model: string): ModelRoutingZone {
         'local',
     );
   }
-  const configuredZone = configuredRemoteRoutingZone(model);
+  const configuredZone = configuredRemoteRoutingZone(
+    model,
+    getRuntimeConfig().mistral.baseUrl,
+  );
   if (configuredZone) return configuredZone;
   const normalized = model.trim().toLowerCase();
   if (

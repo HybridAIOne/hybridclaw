@@ -19,6 +19,10 @@ import {
   createChatCompletionsStreamState,
   extractStructuredReasoning,
 } from '@hybridclaw/shared/provider-wire/chat-completions';
+import {
+  mistral5Effort,
+  mistral5Size,
+} from '@hybridclaw/shared/provider-wire/mistral';
 import { normalizeOpenAICompatModelName } from '@hybridclaw/shared/provider-wire/model-names';
 import { readServerSentEvents } from '@hybridclaw/shared/provider-wire/server-sent-events';
 import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
@@ -314,7 +318,9 @@ function buildRequestBody(args: NormalizedCallArgs): Record<string, unknown> {
     maxTokens: args.maxTokens,
   });
   if (isReasoningEffort(args.reasoningEffort)) {
-    if (args.provider === 'nebius') {
+    if (args.provider === 'mistral' && mistral5Size(args.model)) {
+      request.reasoning_effort = mistral5Effort(args.reasoningEffort);
+    } else if (args.provider === 'nebius') {
       request.reasoning_effort = args.reasoningEffort;
     } else if (args.provider === 'openrouter') {
       request.reasoning = {

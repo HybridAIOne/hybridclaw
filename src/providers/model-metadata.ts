@@ -32,6 +32,8 @@ export const MODEL_METADATA_USD_TO_EUR = {
 } as const;
 
 const STATIC_MODEL_METADATA_ALIASES: Record<string, string> = {
+  'mistral-5-0-nano': 'mistral-5-nano',
+  'mistral-5-0-flash': 'mistral-5-flash',
   'claude-haiku-4.5': 'claude-haiku-4-5',
   'claude-opus-4.1': 'claude-opus-4-1',
   'claude-opus-4.6': 'claude-opus-4-6',
@@ -46,7 +48,18 @@ const coreModelCapabilities: ModelCapabilityFlags = {
   reasoning: true,
 };
 
+const mistral5Metadata = {
+  contextWindow: 1_048_576,
+  maxTokens: 262_144,
+  capabilities: coreModelCapabilities,
+  sources: [
+    'https://docs.mistral.ai/resources/release-notes/2026-12-17-mistral-5-nano-and-flash-public-preview',
+  ],
+};
+
 const STATIC_MODEL_METADATA: Record<string, StaticModelMetadataEntry> = {
+  'mistral-5-nano': mistral5Metadata,
+  'mistral-5-flash': mistral5Metadata,
   // 2026-11-25: catalog checked. Bare ids remain unknown.
   'nebius/zai-org/glm-5.3': {
     contextWindow: 1_048_576,

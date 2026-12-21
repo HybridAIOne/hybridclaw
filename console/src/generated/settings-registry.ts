@@ -1601,7 +1601,7 @@ export const GENERATED_SETTINGS_REGISTRY: ReadonlyArray<GeneratedSettingEntry> =
       path: 'mistral.baseUrl',
       section: 'mistral',
       kind: 'string',
-      defaultValue: 'https://api.mistral.ai/v1',
+      defaultValue: 'https://api.eu.mistral.ai/v1',
     },
     {
       path: 'mistral.enabled',
@@ -2158,13 +2158,13 @@ export const GENERATED_SETTINGS_REGISTRY: ReadonlyArray<GeneratedSettingEntry> =
       path: 'routing.flavours.eu.large',
       section: 'routing',
       kind: 'string',
-      defaultValue: 'hybridai/melious/qwen3.8-27b',
+      defaultValue: 'hybridai/mistral/mistral-5-flash',
     },
     {
       path: 'routing.flavours.eu.small',
       section: 'routing',
       kind: 'string',
-      defaultValue: 'hybridai/melious/glm-5.3-flash',
+      defaultValue: 'hybridai/mistral/mistral-5-nano',
     },
     {
       path: 'routing.flavours.mistral.classifier',
@@ -2806,7 +2806,7 @@ export const GENERATED_SETTINGS_REGISTRY: ReadonlyArray<GeneratedSettingEntry> =
       path: 'version',
       section: 'version',
       kind: 'number',
-      defaultValue: 44,
+      defaultValue: 45,
     },
     {
       path: 'voice.allowFrom',

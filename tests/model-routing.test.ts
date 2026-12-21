@@ -146,3 +146,33 @@ test('HybridAI hosted Qwen and Gemma never fall back to World', async () => {
   for (const id of ['hybridai/Qwen/Qwen3.6-27B-FP8','hybridai/google/gemma-4-e4b-it','hybridai/franconia/qwen-3.6-27b','hybridai/franconia/gemma-4-26b']) expect(configuredRemoteRoutingZone(id)).toBe('hai');
   expect(configuredRemoteRoutingZone('openrouter/qwen/qwen3.6-27b')).toBe('cloud');
 });
+
+test('a custom Mistral endpoint does not inherit the EU location', async () => {
+  const { configuredRemoteRoutingZone } = await import(
+    '../src/providers/model-routing.js'
+  );
+  expect(
+    configuredRemoteRoutingZone(
+      'mistral/mistral-5-nano',
+      'https://example.com/v1',
+    ),
+  ).toBe('cloud');
+  expect(configuredRemoteRoutingZone('hybridai/melious/glm-5.3-flash')).toBe(
+    'eu-provider',
+  );
+});
+
+test('only the persisted stock EU pair migrates to Mistral 5', async () => {
+  const { normalizeFlavourConfig, FLAVOUR_MODELS, EU_BACKUP } = await import(
+    '../src/routing/flavour-config.js'
+  );
+  const eu = {
+    small: EU_BACKUP.nano,
+    large: EU_BACKUP.flash,
+    classifier: 'small',
+  };
+  expect(normalizeFlavourConfig({ eu }, 44).eu).toEqual(FLAVOUR_MODELS.eu);
+  expect(normalizeFlavourConfig({ eu }, 45).eu).toEqual(eu);
+  const custom = { ...eu, small: 'hybridai/melious/gemma-4-31b' };
+  expect(normalizeFlavourConfig({ eu: custom }, 44).eu).toEqual(custom);
+});

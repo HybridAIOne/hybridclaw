@@ -2,6 +2,7 @@
  * Capability tiers share names while modes own their model assignments.
  * Ladder resolution enforces ordering and zone boundaries, not classifier decisions.
  */
+import { PROVIDER_META } from './provider-meta.js';
 // Operator decision (2026-09-22): jurisdiction and hosting are separate privacy levels.
 // Region denotes EU hosting; cloud denotes World, including unknown locations.
 export const MODEL_ROUTING_ZONES = [
@@ -84,17 +85,18 @@ export function normalizeModelRoutingZone(value: unknown): ModelRoutingZone {
 /** Deployment classification applies to the transport route, not model authorship. */
 export function configuredRemoteRoutingZone(
   model: string,
+  mistralBaseUrl: string = PROVIDER_META.mistral.defaultBaseUrl,
 ): ModelRoutingZone | null {
   const id = model.trim().toLowerCase();
   // Operator decision (2026-09-22): OpenAI/Anthropic through HybridAI use EU hosting.
   // Direct services remain World; this does not certify a provider's residency claims.
   if (/^(openrouter|anthropic|openai|openai-codex|codex|xai)\//.test(id))
     return 'cloud';
-  // Operator deployment classification: direct and HybridAI Mistral are EU providers.
-  if (
-    id.startsWith('mistral/') ||
-    /^hybridai\/(?:mistral|mistralai)\//.test(id)
-  )
+  if (id.startsWith('mistral/'))
+    return mistralBaseUrl === PROVIDER_META.mistral.defaultBaseUrl
+      ? 'eu-provider'
+      : 'cloud';
+  if (/^hybridai\/(?:mistral|mistralai|melious)\//.test(id))
     return 'eu-provider';
   const hybrid = id.startsWith('hybridai/')
     ? id.slice('hybridai/'.length)

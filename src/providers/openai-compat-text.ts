@@ -64,6 +64,7 @@ export async function callOpenAICompatTextModel(
       maxTokens,
     }),
     options,
+    context.provider,
   );
 
   let response = await fetch(`${context.baseUrl}/chat/completions`, {

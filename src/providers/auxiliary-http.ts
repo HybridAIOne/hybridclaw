@@ -7,8 +7,10 @@
  * `Record<RuntimeProviderId, AuxiliaryTextCaller>` table. Never performs I/O
  * or provider selection itself.
  */
+
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { readProviderCacheUsage } from '@hybridclaw/shared/provider-cache-usage';
+import { mistral5Size } from '@hybridclaw/shared/provider-wire/mistral';
 import type { ChatMessage } from '../types/api.js';
 import type { RuntimeProviderId } from './provider-ids.js';
 import type { AuxiliaryTask } from './task-routing.js';
@@ -231,11 +233,21 @@ export async function throwAuxiliaryResponseError(
 export function withAuxiliaryCoreRequestBody(
   coreBody: Record<string, unknown>,
   options: AuxiliaryRequestOptions,
+  provider?: RuntimeProvider,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     ...(options.extraBody || {}),
     ...coreBody,
   };
-  if (options.temperature !== undefined) body.temperature = options.temperature;
+  if (
+    (provider === 'mistral' || provider === 'hybridai') &&
+    typeof body.model === 'string' &&
+    mistral5Size(body.model)
+  ) {
+    delete body.temperature;
+    delete body.top_p;
+    if (options.task === 'routing_classifier') body.reasoning_effort = 'low';
+  } else if (options.temperature !== undefined)
+    body.temperature = options.temperature;
   return body;
 }

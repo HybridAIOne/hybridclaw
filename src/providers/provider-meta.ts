@@ -60,7 +60,7 @@ export const PROVIDER_META = {
     label: 'Mistral',
     secretKey: 'MISTRAL_API_KEY',
     envVars: ['MISTRAL_API_KEY'],
-    defaultBaseUrl: 'https://api.mistral.ai/v1',
+    defaultBaseUrl: 'https://api.eu.mistral.ai/v1',
     defaultModels: ['mistral/mistral-large-latest'],
   },
   huggingface: {

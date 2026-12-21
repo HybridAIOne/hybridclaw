@@ -111,6 +111,11 @@ function migrateKimiBaseUrl(baseUrl: string): string {
 const URL_MIGRATIONS: Partial<
   Record<OpenAICompatRemoteProviderId, (url: string) => string>
 > = {
+  // compat: remove after v0.52. The old global default was persisted.
+  mistral: (url) =>
+    /^https?:\/\/api\.mistral\.ai(?:\/v1)?$/i.test(url)
+      ? PROVIDER_META.mistral.defaultBaseUrl
+      : url,
   kilo: migrateKiloBaseUrl,
   kimi: migrateKimiBaseUrl,
 };
