@@ -39,7 +39,7 @@ import { createHostedWebSessionSchema } from '../hosted-web-sessions.js';
 import { createProactiveClaimSchema } from '../proactive-queue-schema.js';
 import { createSemanticMemoryIndexes } from '../semantic-memory-index.js';
 
-export const DATABASE_SCHEMA_VERSION = 85;
+export const DATABASE_SCHEMA_VERSION = 86;
 const AGENT_CANONICAL_ID_COLLISION_LIMIT = 20;
 const AUDIT_ACTOR_MIGRATION_BATCH_SIZE = 500;
 const ACTOR_ID_MAX_LENGTH =
@@ -4120,6 +4120,16 @@ export function runMigrations(
   if (currentVersion < 85) {
     createHostedLaunchGrantSchema(database);
     recordMigration(database, 85, 'Consume hosted console launch grants once');
+  }
+  if (currentVersion < 86) {
+    addColumnIfMissing({
+      database,
+      table: 'agents',
+      column: 'reasoning_effort',
+      ddl: 'reasoning_effort TEXT',
+      quiet,
+    });
+    recordMigration(database, 86, 'Store per-agent reasoning effort defaults');
   }
   setSchemaVersion(database, DATABASE_SCHEMA_VERSION);
   if (!quiet && currentVersion < DATABASE_SCHEMA_VERSION) {

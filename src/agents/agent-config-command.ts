@@ -24,6 +24,7 @@ import {
   normalizeAgentCv,
   normalizeAgentEscalationTarget,
   normalizeAgentProxyConfig,
+  normalizeAgentReasoningEffort,
   normalizeAgentWebSearchConfig,
   resolveSnakeCamelAlias,
 } from './agent-types.js';
@@ -187,6 +188,10 @@ function applyAgentConfigFieldUpdates(
     const model = normalizeModelConfig(updates.model);
     if (model) next.model = model;
     else delete next.model;
+  }
+  if (Object.hasOwn(updates, 'reasoningEffort')) {
+    next.reasoningEffort =
+      normalizeAgentReasoningEffort(updates.reasoningEffort) ?? undefined;
   }
   if (Object.hasOwn(updates, 'skills')) {
     const skills = normalizeOptionalStringArrayField('skills', updates.skills);
@@ -566,13 +571,15 @@ export async function applyAgentConfigJson(
   if (saved.onboarding === false) turnOffAgentOnboarding(saved.id);
   else if (markdownFiles.includes('BOOTSTRAP.md'))
     ensureBootstrapFiles(saved.id);
+  // The saved view includes inherited defaults. Persist only local settings
+  // so an effort edit cannot pin the parent's model or allowlists.
   const runtimeConfigChanged = options.activate
-    ? activateAgentInRuntimeConfig(saved)
+    ? activateAgentInRuntimeConfig(nextAgent)
     : false;
   // Without it the agent's `agents.list[]` entry, if any, would undo this
   // edit at the next config reload.
   if (!options.activate) {
-    syncConfiguredAgentInRuntimeConfig(saved.id, saved, {
+    syncConfiguredAgentInRuntimeConfig(saved.id, nextAgent, {
       route: `agent.config:${saved.id}`,
       source: 'cli',
     });

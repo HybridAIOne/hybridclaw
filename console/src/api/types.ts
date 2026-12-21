@@ -1165,6 +1165,8 @@ export interface AdminAgent {
   displayName?: string | null;
   emptyChatHeader?: string | null;
   model: string | null;
+  /** Local override only. Null follows the parent or model default. */
+  reasoningEffort?: ReasoningEffort | null;
   skills: string[] | null;
   tools: string[] | null;
   chatbotId: string | null;
@@ -1189,6 +1191,7 @@ export interface AdminAgentSettingsPayload {
   extends?: string | null;
   name?: string;
   model?: string;
+  reasoningEffort?: ReasoningEffort | null;
   workspace?: string;
   /** `null` clears the allowlist so every skill stays available. */
   skills?: string[] | null;

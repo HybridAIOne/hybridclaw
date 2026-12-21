@@ -57,6 +57,7 @@ import {
   normalizeAgentEscalationTarget,
   normalizeAgentIdentityFields,
   normalizeAgentProxyConfig,
+  normalizeAgentReasoningEffort,
   normalizeAgentWebSearchConfig,
   resolveConfiguredChannelAgentId,
   resolveConfiguredDefaultAgentId,
@@ -2769,19 +2770,16 @@ function normalizeAgentConfig(
     },
   );
   const model = normalizeAgentModelConfig(value.model, fallback?.model);
+  const reasoningEffort = normalizeAgentReasoningEffort(value.reasoningEffort);
   const workspace = normalizeString(
     value.workspace,
     fallback?.workspace ?? '',
-    {
-      allowEmpty: true,
-    },
+    { allowEmpty: true },
   );
   const chatbotId = normalizeString(
     value.chatbotId,
     fallback?.chatbotId ?? '',
-    {
-      allowEmpty: true,
-    },
+    { allowEmpty: true },
   );
   const enableRag =
     typeof value.enableRag === 'boolean'
@@ -2877,6 +2875,7 @@ function normalizeAgentConfig(
     ...(name ? { name } : {}),
     ...buildOptionalAgentPresentation(displayName, imageAsset, emptyChatHeader),
     ...(model ? { model } : {}),
+    ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
     ...(skills !== undefined ? { skills } : {}),
     ...(tools !== undefined ? { tools } : {}),
     ...(localSkillMode !== undefined ? { localSkillMode } : {}),

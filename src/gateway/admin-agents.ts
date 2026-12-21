@@ -37,6 +37,7 @@ const TRIMMED_STRING_FIELDS = [
   'reportsTo',
 ] as const;
 const NULLABLE_FIELDS = [
+  'reasoningEffort',
   'skills',
   'tools',
   'delegatesTo',

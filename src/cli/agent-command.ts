@@ -802,8 +802,10 @@ export async function handleAgentPackageCommand(args: string[]): Promise<void> {
       );
     }
 
-    const { getAgentById } = await import('../agents/agent-registry.js');
-    const agent = getAgentById(targetAgentId);
+    const { getStoredAgentConfig } = await import(
+      '../agents/agent-registry.js'
+    );
+    const agent = getStoredAgentConfig(targetAgentId);
     if (!agent) {
       throw new Error(`Unknown agent: ${targetAgentId}`);
     }
