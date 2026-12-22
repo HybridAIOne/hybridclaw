@@ -1,5 +1,5 @@
 /**
- * email gateway integration preserves transport-specific replies and proactive delivery.
+ * The email gateway returns a turn's text and artifacts in one threaded reply.
  * The descriptor selects targets and lifecycle; this module connects the runtime
  * to execution without starting it on import or owning queue policy.
  */
@@ -157,33 +157,20 @@ export async function startEmailIntegration(): Promise<boolean> {
               provider: result.provider,
               tokenUsage: result.tokenUsage,
             });
-            if (cleanedResultText.trim() || result.memoryAccess) {
-              const responseText = buildResponseText(
-                cleanedResultText,
-                sessionShowModeShowsTools(showMode)
-                  ? result.toolsUsed
-                  : undefined,
-                result.memoryAccess,
-              );
-              await reply(responseText, {
-                ...(emailMetadata ? { metadata: emailMetadata } : {}),
-              });
-            }
-            for (const artifact of artifacts) {
-              try {
-                await context.sendAttachment({
-                  filePath: artifact.path,
-                  mimeType: artifact.mimeType,
-                  filename: artifact.filename,
-                  ...(emailMetadata ? { metadata: emailMetadata } : {}),
-                });
-              } catch (error) {
-                logger.warn(
-                  { error, channelId, artifactPath: artifact.path },
-                  'Failed to send email artifact',
-                );
-              }
-            }
+            const responseText =
+              cleanedResultText.trim() || result.memoryAccess
+                ? buildResponseText(
+                    cleanedResultText,
+                    sessionShowModeShowsTools(showMode)
+                      ? result.toolsUsed
+                      : undefined,
+                    result.memoryAccess,
+                  )
+                : '';
+            await reply(responseText, {
+              metadata: emailMetadata,
+              attachments: artifacts,
+            });
           } catch (error) {
             logger.error(
               { error, sessionId, channelId },
