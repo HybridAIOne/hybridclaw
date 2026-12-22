@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.49.2',
+  version: '0.49.3',
   highlights: [
-    'Edit a gallery app by pasting its link in chat',
-    'Keep your agent’s model after a restart',
-    'Hy checks for changes to your plans',
-    'See live Docker build progress',
+    'Set reasoning effort for each agent',
+    'Get generated files in the same email reply',
+    'EU routing prefers Mistral 5 when available',
+    'See cache usage for each model call',
   ],
 } as const;
 
