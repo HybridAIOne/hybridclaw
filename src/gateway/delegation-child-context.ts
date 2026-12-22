@@ -14,8 +14,6 @@ export interface DelegationChildContext
   extends FileWriteGuardContext,
     ExecutionDeadline {
   channelId: string;
-  chatbotId: string;
-  enableRag: boolean;
   agentId: string;
   model: string;
   runtimeScope?: RuntimeScope;

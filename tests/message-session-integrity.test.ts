@@ -81,7 +81,7 @@ test('scheduled execution creates its session before dispatch and cannot recreat
     const { runIsolatedScheduledTask } = await import('../src/scheduler/scheduled-task-runner.js');
     const onResult = vi.fn();
     const onError = vi.fn();
-    await runIsolatedScheduledTask({ taskId: 42, prompt: 'Prepare a report', channelId: 'tui', chatbotId: 'test-bot', model: 'test-model', agentId: 'main', onResult, onError });
+    await runIsolatedScheduledTask({ taskId: 42, prompt: 'Prepare a report', channelId: 'tui', model: 'test-model', agentId: 'main', onResult, onError });
     expect(onResult).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Cannot store a message for a missing session.' }));
     expect(db.withMemoryDatabase(database => database.prepare('SELECT count(*) AS n FROM messages').get())).toEqual({ n: 0 });

@@ -1109,7 +1109,6 @@ liveTest.each(SCENARIOS)(
       : {
           ...(await resolveModelRuntimeCredentials({
             ...selected,
-            enableRag: false,
           })),
           model: selected.model,
         };

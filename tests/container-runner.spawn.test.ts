@@ -74,7 +74,6 @@ const mlxCredentials = testCredentials({
   provider: 'mlx',
   apiKey: MLX_KEY,
   baseUrl: MLX_URL,
-  chatbotId: '',
   isLocal: true,
 });
 const mlxTaskModel = (model: string, baseUrl = MLX_URL) => ({
@@ -142,7 +141,6 @@ test('containerRunner sends MLX turns and their task models through relays witho
   await runner.exec({
     ...baseRequest,
     sessionId: 'session-mlx-relay',
-    chatbotId: '',
     model: 'mlx/test-model',
   });
 
@@ -211,7 +209,6 @@ test('containerRunner stops every relay it started when the turn fails', async (
   const result = await runner.exec({
     ...baseRequest,
     sessionId: 'session-mlx-fail',
-    chatbotId: '',
     model: 'mlx/test-model',
   });
 
@@ -276,7 +273,6 @@ test('containerRunner hands a reused worker the running relays of its current tu
   const request = {
     ...baseRequest,
     sessionId,
-    chatbotId: '',
     model: 'mlx/test-model',
   };
 
@@ -320,7 +316,6 @@ test('containerRunner returns an error when the turn model relay cannot start an
   const request = {
     ...baseRequest,
     sessionId: 'session-mlx-relay-start',
-    chatbotId: '',
     model: 'mlx/test-model',
   };
 

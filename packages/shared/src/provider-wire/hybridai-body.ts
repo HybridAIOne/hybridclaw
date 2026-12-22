@@ -23,8 +23,6 @@ export const HYBRIDAI_ROUTED_MODEL_HEADERS = {
 };
 
 export interface HybridAIRequestParams extends ChatCompletionsRequestParams {
-  chatbotId?: string;
-  enableRag?: boolean;
   reasoningEffort?: ReasoningEffort;
   // Worker only (owner call, 2026-11-23): gateway paths drop the signed
   // `anthropic_content` thinking blocks and forward forced tool_choice and
@@ -39,13 +37,10 @@ export function buildHybridAIRequestBody(
   params: HybridAIRequestParams,
 ): Record<string, unknown> {
   const model = stripHybridAIModelPrefix(params.model);
-  const body: Record<string, unknown> = {
-    ...buildChatCompletionsBody({ ...params, model }),
-    // The bot is optional, and RAG searches the bot's knowledge.
-    ...(params.chatbotId
-      ? { chatbot_id: params.chatbotId, enable_rag: params.enableRag }
-      : {}),
-  };
+  const body: Record<string, unknown> = buildChatCompletionsBody({
+    ...params,
+    model,
+  });
   if (params.reasoningEffort && isReasoningEffort(params.reasoningEffort)) {
     body.reasoning_effort = params.reasoningEffort;
   } else if (params.adaptiveThinking) {

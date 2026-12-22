@@ -388,8 +388,6 @@ test.each(flushModels)(
     await gateway.maybeCompactSession({
       sessionId,
       agentId: 'main',
-      chatbotId: '',
-      enableRag: false,
       model: MODEL,
       channelId: 'web',
     });
@@ -449,8 +447,6 @@ test(
     const target = {
       sessionId,
       agentId: 'main',
-      chatbotId: '',
-      enableRag: false,
       model: MODEL,
       channelId: 'web',
     };
@@ -530,8 +526,6 @@ test(
     await gateway.maybeCompactSession({
       sessionId: sessionKey,
       agentId: 'main',
-      chatbotId: '',
-      enableRag: false,
       model: MODEL,
       channelId: 'web',
     });
@@ -556,8 +550,6 @@ test(
     expect(instanceId).not.toBe(sessionKey);
     const target = {
       agentId: 'main',
-      chatbotId: '',
-      enableRag: false,
       model: MODEL,
       channelId: 'web',
     };
@@ -646,8 +638,6 @@ test(
     await gateway.maybeCompactSession({
       sessionId: sessionKey,
       agentId: OTHER_AGENT,
-      chatbotId: '',
-      enableRag: false,
       model: MODEL,
       channelId: 'web',
     });
@@ -662,7 +652,6 @@ test(
       content: USER_TURN,
       agentId: OTHER_AGENT,
       model: MODEL,
-      chatbotId: '',
     });
     expect(result.status).toBe('success');
     const continued = gateway.memoryService.getSessionById(sessionKey)?.id;
@@ -717,7 +706,6 @@ test(
       content: USER_TURN,
       agentId: NEW_AGENT,
       model: MODEL,
-      chatbotId: '',
     });
 
     // The agent's workspace was empty, so the turn ran in a new instance.
@@ -751,7 +739,6 @@ test.each(flushModels)(
       content: USER_TURN,
       agentId: 'main',
       model: MODEL,
-      chatbotId: '',
     });
 
     expect(script.flushTurns).toBe(1);

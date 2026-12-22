@@ -387,7 +387,6 @@ test('handleGatewayMessage passes explicit skill middleware manifest into middle
     username: 'alice',
     content: '/skill brand-voice draft the announcement',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');
@@ -450,7 +449,6 @@ test('handleGatewayMessage stores blocked routing middleware content', async () 
       },
     ],
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');
@@ -501,7 +499,6 @@ test('handleGatewayMessage injects plugin prompt context and forwards plugin too
     username: 'alice',
     content: 'What do you remember about me?',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');
@@ -592,7 +589,6 @@ test('handleGatewayMessage forwards successful native memory writes to plugins',
     username: 'alice',
     content: 'Please save the auth migration reason.',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(pluginManagerMock.notifyMemoryWrites).toHaveBeenCalledWith({
@@ -653,7 +649,6 @@ test('handleGatewayMessage suppresses unguarded text streaming when output guard
     username: 'alice',
     content: 'hi',
     model: 'test-model',
-    chatbotId: 'bot-1',
     onTextDelta: (delta) => streamed.push(delta),
   });
 
@@ -709,7 +704,6 @@ test('handleGatewayMessage lets a plugin memory layer replace built-in memory', 
     username: 'alice',
     content: 'What should you remember about the auth migration?',
     model: 'test-model',
-    chatbotId: 'bot-1',
     onToolProgress: (event) => progressEvents.push(event),
   });
 
@@ -784,7 +778,6 @@ test('handleGatewayMessage continues without plugins when plugin manager init fa
     username: 'alice',
     content: 'Still answer even if plugins explode.',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');

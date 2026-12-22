@@ -26,8 +26,6 @@ export interface AuxiliaryTextCallContext {
   apiKey: string;
   model: string;
   routingModel?: string;
-  chatbotId: string;
-  enableRag: boolean;
   requestHeaders?: Record<string, string>;
   maxTokens?: number;
 }
@@ -69,8 +67,6 @@ export interface AuxiliaryModelCallParams {
   traceReason?: string;
   messages: ChatMessage[];
   fallbackModel?: string;
-  fallbackChatbotId?: string;
-  fallbackEnableRag?: boolean;
   fallbackMaxTokens?: number;
   agentId?: string;
   /** The conversation this call serves; HybridAI files the call there. */

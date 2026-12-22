@@ -204,7 +204,6 @@ describe('.claw archive support', () => {
           emptyChatHeader: 'Ready to chart the course?',
           model: 'gpt-5-mini',
           skills: ['custom-skill'],
-          enableRag: false,
         },
       ],
     });
@@ -247,7 +246,6 @@ describe('.claw archive support', () => {
           emptyChatHeader: 'Ready to chart the course?',
           model: 'gpt-5-mini',
           skills: ['custom-skill'],
-          enableRag: false,
         },
       ];
       draft.skills.disabled = ['pdf'];
@@ -283,7 +281,6 @@ describe('.claw archive support', () => {
     });
     expect(inspection.manifest.agent?.model).toBe('gpt-5-mini');
     expect(inspection.manifest.agent?.skills).toEqual(['custom-skill']);
-    expect(inspection.manifest.agent?.enableRag).toBe(false);
     expect(inspection.manifest.skills?.bundled).toEqual(['custom-skill']);
     expect(inspection.manifest.plugins?.bundled).toEqual(['demo-plugin']);
     expect(inspection.manifest.config?.skills?.disabled).toEqual(['pdf']);
@@ -2186,7 +2183,6 @@ describe('.claw archive support', () => {
             model: {
               primary: 'gpt-5-mini',
             },
-            enableRag: true,
           },
           skills: {
             bundled: ['alpha'],
@@ -2209,7 +2205,6 @@ describe('.claw archive support', () => {
         'Version: 1.2.3',
         'Suggested id: demo-agent',
         'Model: gpt-5-mini',
-        'RAG: enabled',
         'Bundled skills: 1',
         'Skill imports: 1',
         'Bundled plugins: 1',

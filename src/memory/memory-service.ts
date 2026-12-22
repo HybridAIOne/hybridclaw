@@ -1108,7 +1108,7 @@ export class MemoryService {
     stageIndex: number;
     stageTotal: number;
   }): Promise<string> {
-    const { agentId, model, chatbotId } = resolveAgentForRequest({
+    const { agentId, model } = resolveAgentForRequest({
       session: params.session,
     });
     const result = await callAuxiliaryModel({
@@ -1116,8 +1116,6 @@ export class MemoryService {
       agentId,
       sessionId: params.session.id,
       fallbackModel: model,
-      fallbackChatbotId: chatbotId,
-      fallbackEnableRag: params.session.enable_rag !== 0,
       messages: [
         { role: 'system', content: params.systemPrompt },
         { role: 'user', content: params.userPrompt },

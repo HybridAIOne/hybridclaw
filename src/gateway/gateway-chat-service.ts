@@ -84,7 +84,6 @@ import {
   logAudit,
   resolveTurnSessionId,
   storeSemanticMemory,
-  updateSessionRag,
 } from '../memory/db.js';
 import {
   type BuildMemoryPromptResult,
@@ -276,7 +275,6 @@ import {
   setStickyModelRoutingTier,
 } from './model-routing-state.js';
 import { isSupportedProactiveChannelId } from './proactive-delivery.js';
-import { forwardGatewayMessageToProxyAgent } from './proxy-agent.js';
 import { ReplyFetchGuard } from './reply-fetch-guard.js';
 import { recoverGeneratedMediaArtifactsFromResultText } from './result-text-artifacts.js';
 import { withScheduledApprovalAnswers } from './scheduled-approval-answer.js';
@@ -784,9 +782,7 @@ async function handleGatewayMessageInner(
     sessionId: req.sessionId,
     channelId: req.channelId,
     agentId: req.agentId,
-    chatbotId: req.chatbotId,
     model: req.model,
-    enableRag: req.enableRag,
     policy: sessionResetPolicy,
   });
   const autoResetSession = memoryService.resetSessionIfExpired(req.sessionId, {
@@ -819,12 +815,6 @@ async function handleGatewayMessageInner(
   await bindSession(session.id);
   if (session.id !== req.sessionId) {
     req.sessionId = session.id;
-  }
-  // Phone chats never ask HybridAI for RAG: it would search again before every
-  // model call, and Hy keeps its own memory. Later runs in the chat skip it too.
-  if (req.client === 'mobile' && session.enable_rag !== 0) {
-    updateSessionRag(session.id, false);
-    session = { ...session, enable_rag: 0 };
   }
   const attachSessionIdentity = (
     result: GatewayChatResult,
@@ -1065,7 +1055,6 @@ async function handleGatewayMessageInner(
       agentId: req.agentId,
       session,
       model: req.model,
-      chatbotId: req.chatbotId,
     }).agentId;
     if (!allowedAgentIds.includes(scopedAgentId)) {
       return agentScopeError(scopedAgentId);
@@ -1107,16 +1096,10 @@ async function handleGatewayMessageInner(
     agentId: req.agentId,
     session,
     model: req.model,
-    chatbotId: req.chatbotId,
   });
-  const {
-    agentId,
-    model: resolvedModel,
-    chatbotId: resolvedChatbotId,
-  } = resolvedRequest;
+  const { agentId, model: resolvedModel } = resolvedRequest;
   const resolvedAgent = resolveAgentConfig(agentId);
   let model = resolvedModel;
-  let chatbotId = resolvedChatbotId;
   const channelType =
     resolveChannelType(req) || resolveChannelTargetKind(req.channelId);
   const channel =
@@ -1177,9 +1160,7 @@ async function handleGatewayMessageInner(
       sessionId: req.sessionId,
       channelId: req.channelId,
       agentId,
-      chatbotId,
       model,
-      enableRag: req.enableRag ?? session.enable_rag === 1,
       policy: sessionResetPolicy,
     });
     const reboundSession = memoryService.resetSessionIfExpired(req.sessionId, {
@@ -1211,46 +1192,6 @@ async function handleGatewayMessageInner(
     await bindSession(session.id);
     if (session.id !== req.sessionId) {
       req.sessionId = session.id;
-    }
-  }
-  const proxy = resolvedAgent.proxy;
-  if (proxy) {
-    try {
-      const result = await forwardGatewayMessageToProxyAgent({
-        req,
-        agent: { ...resolvedAgent, proxy },
-        runId,
-        abortSignal: activeGatewayRequest.signal,
-      });
-      // Proxied turns skip the local agent loop, but the exchange still has
-      // to exist in this session so channel ratings (/thumbs, reactions) can
-      // find the answer and forward feedback to the upstream chatbot.
-      const userMessageId = memoryService.storeMessage({
-        sessionId: req.sessionId,
-        userId: req.userId,
-        username: req.username,
-        role: 'user',
-        content: req.content,
-      });
-      const assistantMessageId = result.result?.trim()
-        ? memoryService.storeMessage({
-            sessionId: req.sessionId,
-            userId: 'assistant',
-            username: null,
-            role: 'assistant',
-            content: result.result,
-            agentId,
-          })
-        : undefined;
-      return attachSessionIdentity({
-        ...result,
-        userMessageId,
-        assistantMessageId,
-        assistantPresentation:
-          getGatewayAssistantPresentationForMessageAgent(agentId),
-      });
-    } finally {
-      activeGatewayRequest.release();
     }
   }
   // A scoped chat runs in its scope's workspace with its connector limits,
@@ -1370,7 +1311,6 @@ async function handleGatewayMessageInner(
   const showMode = normalizeSessionShowMode(session.show_mode);
   const shouldEmitTools = sessionShowModeShowsTools(showMode);
   const shouldEmitThinking = sessionShowModeShowsThinking(showMode);
-  const enableRag = req.enableRag ?? session.enable_rag === 1;
   const audioPrelude = await prependAudioTranscriptionsToUserContent({
     content: req.content,
     media,
@@ -1399,9 +1339,7 @@ async function handleGatewayMessageInner(
       guildId: req.guildId,
       userId: req.userId,
       username: req.username ?? null,
-      chatbotId,
       model,
-      enableRag,
       onProactiveMessage: req.onProactiveMessage ?? null,
     });
   }
@@ -1428,7 +1366,6 @@ async function handleGatewayMessageInner(
     startSessionTitle({
       sessionId: req.sessionId,
       agentId,
-      chatbotId,
       model,
       userContent,
       isFirstTurn: turnIndex === 1 && !session.title && !req.dryRun,
@@ -1455,7 +1392,6 @@ async function handleGatewayMessageInner(
       currentModel: model,
       agentModel: resolveAgentModel(resolvedAgent) || undefined,
       stickyTier,
-      chatbotId,
       isInteractiveSource,
       explicitModelPinned,
       workspacePath,
@@ -1494,8 +1430,6 @@ async function handleGatewayMessageInner(
       const storedTurn = recordSuccessfulTurn({
         sessionId: req.sessionId,
         agentId,
-        chatbotId,
-        enableRag,
         model,
         channelId: req.channelId,
         promptMode: req.promptMode,
@@ -2021,7 +1955,6 @@ async function handleGatewayMessageInner(
         .filter(Boolean)
         .join('\n\n') || undefined,
     runtimeInfo: {
-      chatbotId,
       ...(req.client ? { client: req.client } : {}),
       ...(req.toolStatus ? { toolStatus: true } : {}),
       model,
@@ -2154,8 +2087,6 @@ async function handleGatewayMessageInner(
       const storedTurn = recordSuccessfulTurn({
         sessionId: req.sessionId,
         agentId,
-        chatbotId,
-        enableRag,
         model,
         channelId: req.channelId,
         promptMode: req.promptMode,
@@ -2338,7 +2269,6 @@ async function handleGatewayMessageInner(
     agentStage = 'awaiting-agent-output';
     const invokeAgent = (params: {
       model: string;
-      chatbotId: string;
       onTextDelta?: (delta: string) => void;
       onThinkingDelta?: (delta: string) => void;
       onToolProgress?: (event: ToolProgressEvent) => void;
@@ -2349,8 +2279,6 @@ async function handleGatewayMessageInner(
         ...(req.promptCacheKey ? { promptCacheKey: req.promptCacheKey } : {}),
         runId,
         messages,
-        chatbotId: params.chatbotId,
-        enableRag,
         executorModeOverride: req.executorModeOverride,
         routedModel: Boolean(tierRoutingLadder?.enabled || explicitModelPinned),
         model: params.model,
@@ -2420,7 +2348,6 @@ async function handleGatewayMessageInner(
           text: string[];
           thinking: string[];
           approvals: PendingApproval[];
-          chatbotId: string;
         }
       >();
       setRoutingTraceMode(
@@ -2432,7 +2359,6 @@ async function handleGatewayMessageInner(
       const routed = await executeModelRouting({
         ladder: tierRoutingLadder,
         agentId,
-        chatbotId,
         onEscalation: (event) => {
           recordAuditEvent({
             sessionId: req.sessionId,
@@ -2440,17 +2366,15 @@ async function handleGatewayMessageInner(
             event: { type: 'route.escalated', ...event },
           });
         },
-        invoke: async (runtime, routedModel, markCommitted) => {
+        invoke: async (_runtime, routedModel, markCommitted) => {
           startRoutingTraceAttempt(routedModel);
           const buffered = {
             text: [] as string[],
             thinking: [] as string[],
             approvals: [] as PendingApproval[],
-            chatbotId: runtime.chatbotId || chatbotId,
           };
           const attemptOutput = await invokeAgent({
             model: routedModel,
-            chatbotId: runtime.chatbotId || chatbotId,
             onTextDelta: (delta) => {
               if (streamFullModel && emitTextDeltas) {
                 if (delta) markCommitted();
@@ -2479,7 +2403,6 @@ async function handleGatewayMessageInner(
       provider = resolveModelProvider(model);
       routingAttempts = routed.attempts;
       const finalEvents = bufferedEvents.get(output);
-      chatbotId = finalEvents?.chatbotId || chatbotId;
       for (const delta of finalEvents?.text || []) emitTextDeltas?.(delta);
       for (const delta of finalEvents?.thinking || []) {
         emitThinkingDeltas?.(delta);
@@ -2503,7 +2426,6 @@ async function handleGatewayMessageInner(
       startRoutingTraceAttempt(model);
       output = await invokeAgent({
         model,
-        chatbotId,
         onTextDelta: emitTextDeltas,
         onThinkingDelta: emitThinkingDeltas,
         onToolProgress,
@@ -2842,8 +2764,6 @@ async function handleGatewayMessageInner(
             fileWriteGuardUserPrompt: output.fileWriteGuardUserPrompt,
             parentSessionId: req.sessionId,
             channelId: req.channelId,
-            chatbotId,
-            enableRag,
             agentId,
             parentModel: model,
             workspaceOverrides: {
@@ -2861,9 +2781,7 @@ async function handleGatewayMessageInner(
                 username: req.username,
                 content,
                 agentId,
-                chatbotId,
                 model,
-                enableRag,
                 onTextDelta,
                 onProactiveMessage: req.onProactiveMessage,
                 source: DELEGATION_RESULTS_SOURCE,
@@ -2964,7 +2882,6 @@ async function handleGatewayMessageInner(
         maybeRecordGatewayRequestLog({
           sessionId: req.sessionId,
           model,
-          chatbotId,
           messages: requestMessages,
           status: 'error',
           error: agentErrorText,
@@ -3119,8 +3036,6 @@ async function handleGatewayMessageInner(
     const storedTurn = recordSuccessfulTurn({
       sessionId: req.sessionId,
       agentId,
-      chatbotId,
-      enableRag,
       model,
       channelId: req.channelId,
       promptMode: req.promptMode,
@@ -3275,7 +3190,6 @@ async function handleGatewayMessageInner(
       maybeRecordGatewayRequestLog({
         sessionId: req.sessionId,
         model,
-        chatbotId,
         messages: requestMessages,
         status: 'success',
         response: resultText,
@@ -3378,7 +3292,6 @@ async function handleGatewayMessageInner(
       maybeRecordGatewayRequestLog({
         sessionId: req.sessionId,
         model,
-        chatbotId,
         messages: requestMessages,
         status: 'error',
         error: errorMsg,

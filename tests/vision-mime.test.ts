@@ -17,7 +17,6 @@ const policy = {
   baseUrl: 'https://model.example.com/v1',
   apiKey: 'test-key',
   model: 'openrouter/example/image-model',
-  chatbotId: '',
 };
 
 test.each([

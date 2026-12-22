@@ -409,7 +409,7 @@ describe('HybridAI login helpers', () => {
         if (url.endsWith('/oauth/userinfo')) {
           return json({ sub: 'user-1', email: 'max@example.com' });
         }
-        if (url.includes('/api/v1/bot-management/bots')) {
+        if (url.endsWith('/v1/models')) {
           return json({ data: [] });
         }
         return json({ error: `unexpected ${url} ${init?.method ?? 'GET'}` }, 404);

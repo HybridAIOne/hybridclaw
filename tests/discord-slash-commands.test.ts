@@ -121,8 +121,6 @@ test('buildSlashCommandDefinitions includes the expanded Discord command set', (
       'model',
       'agent',
       'help',
-      'bot',
-      'rag',
       'ralph',
       'goal',
       'mcp',
@@ -212,29 +210,6 @@ test('parseSlashInteractionArgs maps agent interactions to command args', () => 
     'gpt-5',
   ]);
   expect(modelArgs).toEqual(['agent', 'model', 'gpt-5-mini']);
-});
-
-test('parseSlashInteractionArgs maps bot set interactions to command args', () => {
-  const args = parseSlashInteractionArgs(
-    makeInteraction({
-      commandName: 'bot',
-      subcommand: 'set',
-      strings: { name: 'mybot' },
-    }) as never,
-  );
-
-  expect(args).toEqual(['bot', 'set', 'mybot']);
-});
-
-test('parseSlashInteractionArgs maps bot clear interactions to command args', () => {
-  const args = parseSlashInteractionArgs(
-    makeInteraction({
-      commandName: 'bot',
-      subcommand: 'clear',
-    }) as never,
-  );
-
-  expect(args).toEqual(['bot', 'clear']);
 });
 
 test('parseSlashInteractionArgs maps model list, set, clear, and default interactions', () => {

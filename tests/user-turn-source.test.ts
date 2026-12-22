@@ -56,7 +56,6 @@ test('an app notice reaches the agent but stays out of history', async () => {
     userId: 'user_a',
     username: 'web',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
   };
   const notice = 'I saved my sign-in for example.com. Please continue.';
 

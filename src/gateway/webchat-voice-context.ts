@@ -82,7 +82,7 @@ export async function loadWebchatVoiceHistory(
   if (previous.length === 0) return [];
   // The summary is a courtesy: a failed one leaves the call the recent turns
   // themselves, and consult still reads the full chat.
-  const { model, chatbotId } = resolveAgentForRequest({ agentId, session });
+  const { model } = resolveAgentForRequest({ agentId, session });
   let result: Awaited<ReturnType<typeof callAuxiliaryModel>>;
   try {
     result = await callAuxiliaryModel({
@@ -91,7 +91,6 @@ export async function loadWebchatVoiceHistory(
       agentId,
       sessionId,
       fallbackModel: model,
-      fallbackChatbotId: chatbotId,
       messages: [
         {
           role: 'system',

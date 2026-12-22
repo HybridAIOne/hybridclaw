@@ -169,8 +169,6 @@ async function startWorker(reply: (messages: ChatMessage[]) => ModelReply) {
     baseUrl: `http://127.0.0.1:${address.port}`,
     provider: 'hybridai',
     model: 'test-vision-model',
-    chatbotId: 'test-bot',
-    enableRag: false,
     channelId: 'web',
     allowedTools: ['read'],
     skipContainerSystemPrompt: true,

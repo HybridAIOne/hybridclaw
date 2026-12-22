@@ -9,7 +9,7 @@ import {
 import { extractResponseTextContent } from '@hybridclaw/shared/response-text';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import { getHybridAIApiKey } from '../auth/hybridai-auth.js';
-import { HYBRIDAI_BASE_URL, HYBRIDAI_ENABLE_RAG } from '../config/config.js';
+import { HYBRIDAI_BASE_URL } from '../config/config.js';
 import type { ChatMessage } from '../types/api.js';
 import {
   type AuxiliaryRequestOptions,
@@ -36,16 +36,10 @@ import type {
 } from './types.js';
 import { HYBRIDCLAW_USER_AGENT } from './user-agent.js';
 
-function normalizeChatbotId(chatbotId: string | undefined): string {
-  return String(chatbotId || '').trim();
-}
-
 async function resolveHybridAIRuntimeCredentials(
   params: ResolveProviderRuntimeParams,
 ): Promise<ResolvedModelRuntimeCredentials> {
-  const chatbotId = normalizeChatbotId(params.chatbotId);
-  const agentId = normalizeChatbotId(params.agentId) || DEFAULT_AGENT_ID;
-  const enableRag = params.enableRag ?? HYBRIDAI_ENABLE_RAG;
+  const agentId = String(params.agentId || '').trim() || DEFAULT_AGENT_ID;
   await discoverHybridAIModels();
   const adaptiveThinking = getDiscoveredHybridAIModelAdaptiveThinking(
     params.model,
@@ -55,8 +49,6 @@ async function resolveHybridAIRuntimeCredentials(
     model: params.model,
     apiKey: getHybridAIApiKey(),
     baseUrl: HYBRIDAI_BASE_URL,
-    chatbotId,
-    enableRag,
     requestHeaders: {
       'User-Agent': HYBRIDCLAW_USER_AGENT,
       ...hybridAIDestinationHeaders(
@@ -86,8 +78,6 @@ export async function callHybridAITextModel(
     buildHybridAIRequestBody({
       model: context.model,
       messages,
-      chatbotId: context.chatbotId,
-      enableRag: context.enableRag,
       tools: options.tools,
       reasoningEffort:
         options.task === 'routing_classifier' &&

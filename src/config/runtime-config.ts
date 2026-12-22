@@ -46,7 +46,6 @@ import {
   cloneAgentA2AConfig,
   cloneAgentBudgetConfig,
   cloneAgentCv,
-  cloneAgentProxyConfig,
   cloneAgentWebSearchConfig,
   DEFAULT_AGENT_ID,
   hasSnakeCamelAlias,
@@ -56,7 +55,6 @@ import {
   normalizeAgentCv,
   normalizeAgentEscalationTarget,
   normalizeAgentIdentityFields,
-  normalizeAgentProxyConfig,
   normalizeAgentReasoningEffort,
   normalizeAgentWebSearchConfig,
   resolveConfiguredChannelAgentId,
@@ -1149,9 +1147,7 @@ export interface RuntimeConfig extends RemoteProviderConfigs {
     baseUrl: string;
     defaultModel: string;
     onboardingModel: string;
-    defaultChatbotId: string;
     maxTokens: number;
-    enableRag: boolean;
     models: string[];
   };
   codex: {
@@ -1756,12 +1752,7 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
     baseUrl: PROVIDER_META.hybridai.defaultBaseUrl,
     defaultModel: DEFAULT_HYBRIDAI_MODEL,
     onboardingModel: DEFAULT_HYBRIDAI_ONBOARDING_MODEL,
-    defaultChatbotId: '',
     maxTokens: 4_096,
-    // Owner call, 2026-10-02: off unless enabled. Platform RAG ran a retrieval
-    // on every tool round of every agent turn, for bots that mostly have no
-    // documents.
-    enableRag: false,
     models: ['gpt-4.1-mini', 'gpt-5-nano', 'gpt-5-mini', 'gpt-5'],
   },
   codex: {
@@ -2704,16 +2695,7 @@ function normalizeAgentDefaultsConfig(
 ): AgentDefaultsConfig {
   if (!isRecord(value)) return { ...fallback };
   const model = normalizeAgentModelConfig(value.model, fallback.model);
-  const chatbotId = normalizeString(value.chatbotId, fallback.chatbotId ?? '', {
-    allowEmpty: true,
-  });
-  const enableRag =
-    typeof value.enableRag === 'boolean' ? value.enableRag : fallback.enableRag;
-  return {
-    ...(model ? { model } : {}),
-    ...(chatbotId ? { chatbotId } : {}),
-    ...(typeof enableRag === 'boolean' ? { enableRag } : {}),
-  };
+  return model ? { model } : {};
 }
 
 function normalizeAgentConfig(
@@ -2776,15 +2758,6 @@ function normalizeAgentConfig(
     fallback?.workspace ?? '',
     { allowEmpty: true },
   );
-  const chatbotId = normalizeString(
-    value.chatbotId,
-    fallback?.chatbotId ?? '',
-    { allowEmpty: true },
-  );
-  const enableRag =
-    typeof value.enableRag === 'boolean'
-      ? value.enableRag
-      : fallback?.enableRag;
   const onboarding =
     typeof value.onboarding === 'boolean'
       ? value.onboarding
@@ -2862,9 +2835,6 @@ function normalizeAgentConfig(
         fallback?.webSearch,
       )
     : cloneAgentWebSearchConfig(fallback?.webSearch);
-  const proxy = Object.hasOwn(value, 'proxy')
-    ? normalizeAgentProxyConfig(value.proxy, 'agents.list[].proxy')
-    : cloneAgentProxyConfig(fallback?.proxy);
   const budget = Object.hasOwn(value, 'budget')
     ? normalizeAgentBudgetConfig(value.budget, fallback?.budget)
     : cloneAgentBudgetConfig(fallback?.budget);
@@ -2884,8 +2854,6 @@ function normalizeAgentConfig(
     ...(localStarterTools !== undefined ? { localStarterTools } : {}),
     ...(mcpToolMode !== undefined ? { mcpToolMode } : {}),
     ...(workspace ? { workspace } : {}),
-    ...(chatbotId ? { chatbotId } : {}),
-    ...(typeof enableRag === 'boolean' ? { enableRag } : {}),
     ...(typeof onboarding === 'boolean' ? { onboarding } : {}),
     ...(owner ? { owner } : {}),
     ...(role ? { role } : {}),
@@ -2896,7 +2864,6 @@ function normalizeAgentConfig(
     ...(escalationTarget ? { escalationTarget } : {}),
     ...(a2a ? { a2a } : {}),
     ...(webSearch ? { webSearch } : {}),
-    ...(proxy ? { proxy } : {}),
     ...(budget ? { budget } : {}),
   };
 }
@@ -6573,11 +6540,6 @@ function normalizeRuntimeConfig(
     rawObservability.baseUrl,
     platformBaseUrl,
   );
-  const hybridDefaultChatbotId = normalizeString(
-    rawHybridAi.defaultChatbotId,
-    DEFAULT_RUNTIME_CONFIG.hybridai.defaultChatbotId,
-    { allowEmpty: true },
-  );
   const normalizedHybridDefaultModel = normalizeString(
     rawHybridAi.defaultModel,
     DEFAULT_RUNTIME_CONFIG.hybridai.defaultModel,
@@ -7123,15 +7085,10 @@ function normalizeRuntimeConfig(
       baseUrl: hybridBaseUrl,
       defaultModel: hybridDefaultModel,
       onboardingModel: hybridOnboardingModel,
-      defaultChatbotId: hybridDefaultChatbotId,
       maxTokens: normalizeInteger(
         rawHybridAi.maxTokens,
         DEFAULT_RUNTIME_CONFIG.hybridai.maxTokens,
         { min: 256, max: 32_768 },
-      ),
-      enableRag: parseBooleanWithDefault(
-        rawHybridAi.enableRag,
-        DEFAULT_RUNTIME_CONFIG.hybridai.enableRag,
       ),
       models: modelList,
     },

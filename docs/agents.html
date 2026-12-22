@@ -1672,13 +1672,6 @@
       return `${formatNumber(agent.sessionCount)} total · ${formatNumber(agent.activeSessions)} active · ${formatNumber(agent.idleSessions)} idle · ${formatNumber(agent.stoppedSessions)} stopped`;
     }
 
-    function formatLogicalAgentChatbot(agent) {
-      const chatbot = String(agent.chatbotId || '').trim() || 'none';
-      const rag =
-        agent.enableRag == null ? 'inherit' : agent.enableRag ? 'on' : 'off';
-      return `Chatbot ${chatbot} · RAG ${rag}`;
-    }
-
     function lineClass(line) {
       const text = String(line || '');
       const lowered = text.toLowerCase();
@@ -1927,10 +1920,6 @@
             <div class="agent-meta-block">
               <span class="agent-meta-label">Cost</span>
               <p class="agent-meta-value">${formatUsd(agent.costUsd)}</p>
-            </div>
-            <div class="agent-meta-block">
-              <span class="agent-meta-label">Chatbot / RAG</span>
-              <p class="agent-meta-value">${escapeHtml(formatLogicalAgentChatbot(agent))}</p>
             </div>
             <div class="agent-meta-block">
               <span class="agent-meta-label">Last Active</span>

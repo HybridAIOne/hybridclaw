@@ -1160,22 +1160,10 @@ export const GENERATED_SETTINGS_REGISTRY: ReadonlyArray<GeneratedSettingEntry> =
       defaultValue: 'https://hybridai.one',
     },
     {
-      path: 'hybridai.defaultChatbotId',
-      section: 'hybridai',
-      kind: 'string',
-      defaultValue: '',
-    },
-    {
       path: 'hybridai.defaultModel',
       section: 'hybridai',
       kind: 'string',
       defaultValue: 'gpt-6-luna',
-    },
-    {
-      path: 'hybridai.enableRag',
-      section: 'hybridai',
-      kind: 'boolean',
-      defaultValue: false,
     },
     {
       path: 'hybridai.maxTokens',

@@ -67,10 +67,10 @@ async function loadContext(budgetCostUsd: number, source: string) {
     guildId: null,
     channelId: 'web',
     userId: 'user_a',
+    username: null,
     content: 'keep going',
     agentId: 'main',
     model: 'test-model',
-    chatbotId: 'test-bot',
     source,
   });
   return {

@@ -3,7 +3,7 @@
  * Resolving a provider for dispatch rejects disabled local backends and unknown
  * prefixes before credential lookup, without substituting a remote provider.
  */
-import { HYBRIDAI_ENABLE_RAG, HYBRIDAI_MODEL } from '../config/config.js';
+import { HYBRIDAI_MODEL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { anthropicProvider } from './anthropic.js';
 import { huggingfaceProvider } from './huggingface.js';
@@ -165,8 +165,6 @@ export async function resolveModelRuntimeCredentials(
   const provider = resolveProviderForModel(model);
   const resolved = await provider.resolveRuntimeCredentials({
     model,
-    chatbotId: params?.chatbotId,
-    enableRag: params?.enableRag ?? HYBRIDAI_ENABLE_RAG,
     agentId: params?.agentId,
   });
   const context =

@@ -73,8 +73,6 @@ async function captureRequests() {
       modelRuntime: await resolveModelRuntimeCredentials({
         model: request.model ?? '',
         agentId: request.agentId,
-        chatbotId: request.chatbotId,
-        enableRag: request.enableRag,
       }),
       requestId: 'test-request',
       taskModels: undefined,

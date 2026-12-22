@@ -26,8 +26,6 @@ function mockCredentials(provider: 'hybridai' | 'openrouter'): void {
         provider === 'hybridai'
           ? 'https://hybridai.example.com'
           : 'https://openrouter.example.com/api/v1',
-      chatbotId: '',
-      enableRag: false,
       requestHeaders: { 'X-Existing': 'kept' },
       agentId: 'main',
       isLocal: false,

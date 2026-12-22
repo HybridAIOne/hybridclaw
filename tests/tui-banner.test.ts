@@ -45,7 +45,6 @@ test('keeps the panel aligned with the wordmark right edge on wide terminals', (
       sandboxMode: 'container',
       gatewayBaseUrl: 'http://127.0.0.1:3000',
       hybridAIBaseUrl: 'https://api.hybridai.com',
-      chatbotId: 'bot-123',
       version: '0.8.0',
       skillCategories: [
         {
@@ -111,7 +110,6 @@ test('does not stretch the panel wider than the wordmark span on medium terminal
       sandboxMode: 'container',
       gatewayBaseUrl: 'http://127.0.0.1:3000',
       hybridAIBaseUrl: 'https://api.hybridai.com',
-      chatbotId: 'bot-123',
       version: '0.8.0',
       skillCategories: [
         {
@@ -153,7 +151,6 @@ test('labels direct OpenAI API models separately from Codex', () => {
       sandboxMode: 'container',
       gatewayBaseUrl: 'http://127.0.0.1:3000',
       hybridAIBaseUrl: 'https://api.hybridai.one/v1',
-      chatbotId: '',
       version: '0.8.0',
       skillCategories: [],
     },
@@ -174,7 +171,6 @@ test('falls back to a stacked banner and compact title on narrow terminals', () 
       sandboxMode: 'container',
       gatewayBaseUrl: 'http://127.0.0.1:3000',
       hybridAIBaseUrl: 'https://api.hybridai.com',
-      chatbotId: 'unset',
       version: '0.8.0',
       skillCategories: [
         {
@@ -213,7 +209,6 @@ test('wraps panel rows for very narrow terminals and defaults provider to Hybrid
       sandboxMode: 'host',
       gatewayBaseUrl: 'http://127.0.0.1:3000',
       hybridAIBaseUrl: 'https://api.hybridai.com',
-      chatbotId: '',
       version: '0.8.0',
       skillCategories: [
         {
@@ -318,7 +313,6 @@ test('applies the configured monochrome ramp to the large wordmark', () => {
       sandboxMode: 'container',
       gatewayBaseUrl: 'http://127.0.0.1:3000',
       hybridAIBaseUrl: 'https://api.hybridai.com',
-      chatbotId: 'bot-123',
       version: '0.8.0',
       skillCategories: [
         {
@@ -381,7 +375,6 @@ test.each(NON_HYBRID_PROVIDER_IDS)('labels %s models with their provider', (id) 
       sandboxMode: 'container',
       gatewayBaseUrl: 'http://127.0.0.1:3000',
       hybridAIBaseUrl: 'https://api.hybridai.com',
-      chatbotId: '',
       version: '0.8.0',
       skillCategories: [],
     },

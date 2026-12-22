@@ -25,7 +25,6 @@ vi.mock('../src/providers/task-routing.js', async (importOriginal) => ({
     requestHeaders: {},
     isLocal: false,
     model: 'openai-codex/gpt-5.4-mini',
-    chatbotId: '',
   })),
 }));
 
@@ -279,8 +278,6 @@ describe('gateway Responses callers', () => {
     provider: 'openai-codex' as const,
     apiKey: 'test-key',
     baseUrl: 'https://example.com/codex',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -366,7 +363,6 @@ describe('gateway Responses callers', () => {
       requestHeaders: {},
       isLocal: false,
       model: 'openai/gpt-5.4-mini',
-      chatbotId: '',
       maxTokens: 512,
     });
     const urls: string[] = [];

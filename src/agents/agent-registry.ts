@@ -2,14 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   isRecord,
-  readNullableString as normalizeNullableString,
   readString as normalizeString,
 } from '@hybridclaw/shared/primitive-values';
-import {
-  DATA_DIR,
-  HYBRIDAI_CHATBOT_ID,
-  HYBRIDAI_MODEL,
-} from '../config/config.js';
+import { DATA_DIR, HYBRIDAI_MODEL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { deriveLocalAgentIdentity } from '../identity/agent-id.js';
 import { logger } from '../logger.js';
@@ -36,7 +31,6 @@ import {
   cloneAgentA2AConfig,
   cloneAgentBudgetConfig,
   cloneAgentCv,
-  cloneAgentProxyConfig,
   cloneAgentWebSearchConfig,
   DEFAULT_AGENT_ID,
   normalizeAgentA2AConfig,
@@ -44,7 +38,6 @@ import {
   normalizeAgentCv,
   normalizeAgentEscalationTarget,
   normalizeAgentIdentityFields,
-  normalizeAgentProxyConfig,
   normalizeAgentReasoningEffort,
   normalizeAgentWebSearchConfig,
   resolveSnakeCamelAlias,
@@ -127,17 +120,8 @@ function normalizeModelConfig(value: unknown): AgentModelConfig | undefined {
 function normalizeDefaults(value: unknown): AgentDefaultsConfig {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const model = normalizeModelConfig((value as { model?: unknown }).model);
-  const chatbotId = normalizeString(
-    (value as { chatbotId?: unknown }).chatbotId,
-  );
-  const enableRag =
-    typeof (value as { enableRag?: unknown }).enableRag === 'boolean'
-      ? (value as { enableRag: boolean }).enableRag
-      : undefined;
   return {
     ...(model ? { model } : {}),
-    ...(chatbotId ? { chatbotId } : {}),
-    ...(typeof enableRag === 'boolean' ? { enableRag } : {}),
   };
 }
 
@@ -169,9 +153,6 @@ function normalizeAgent(value: unknown): AgentConfig | null {
   const model = normalizeModelConfig(value.model);
   const reasoningEffort = normalizeAgentReasoningEffort(value.reasoningEffort);
   const workspace = normalizeString(value.workspace);
-  const chatbotId = normalizeString(value.chatbotId);
-  const enableRag =
-    typeof value.enableRag === 'boolean' ? value.enableRag : undefined;
   const onboarding =
     typeof value.onboarding === 'boolean' ? value.onboarding : undefined;
   const skills = normalizeOptionalTrimmedUniqueStringArray(value.skills);
@@ -191,7 +172,6 @@ function normalizeAgent(value: unknown): AgentConfig | null {
   );
   const a2a = normalizeAgentA2AConfig(value.a2a);
   const webSearch = normalizeAgentWebSearchConfig(value.webSearch);
-  const proxy = normalizeAgentProxyConfig(value.proxy);
   const budget = normalizeAgentBudgetConfig(value.budget);
   return {
     id,
@@ -204,8 +184,6 @@ function normalizeAgent(value: unknown): AgentConfig | null {
     ...(skills !== undefined ? { skills } : {}),
     ...(tools !== undefined ? { tools } : {}),
     ...(workspace ? { workspace } : {}),
-    ...(chatbotId ? { chatbotId } : {}),
-    ...(typeof enableRag === 'boolean' ? { enableRag } : {}),
     ...(typeof onboarding === 'boolean' ? { onboarding } : {}),
     ...(owner ? { owner } : {}),
     ...(role ? { role } : {}),
@@ -216,7 +194,6 @@ function normalizeAgent(value: unknown): AgentConfig | null {
     ...(escalationTarget ? { escalationTarget } : {}),
     ...(a2a ? { a2a } : {}),
     ...(webSearch ? { webSearch } : {}),
-    ...(proxy ? { proxy } : {}),
     ...(budget ? { budget } : {}),
   };
 }
@@ -261,11 +238,6 @@ function fingerprintWebSearch(webSearch: AgentConfig['webSearch']): string {
   ].join(':');
 }
 
-function fingerprintProxy(proxy: AgentConfig['proxy']): string {
-  const clone = cloneAgentProxyConfig(proxy);
-  return clone ? fingerprintString(JSON.stringify(clone)) : '';
-}
-
 function fingerprintBudget(budget: AgentConfig['budget']): string {
   if (!budget) return '';
   return budget.unit === 'tokens'
@@ -289,8 +261,6 @@ function fingerprintAgent(agent: AgentConfig): string {
     fingerprintStringArray(agent.skills),
     fingerprintStringArray(agent.tools),
     fingerprintString(agent.workspace),
-    fingerprintString(agent.chatbotId),
-    typeof agent.enableRag === 'boolean' ? String(agent.enableRag) : '',
     typeof agent.onboarding === 'boolean' ? String(agent.onboarding) : '',
     fingerprintString(agent.owner),
     fingerprintString(agent.role),
@@ -307,7 +277,6 @@ function fingerprintAgent(agent: AgentConfig): string {
         .sort(),
     ),
     fingerprintWebSearch(agent.webSearch),
-    fingerprintProxy(agent.proxy),
     fingerprintBudget(agent.budget),
   ].join('|');
 }
@@ -320,10 +289,6 @@ function fingerprintAgentsConfig(params: {
   return [
     fingerprintString(params.defaultAgentId),
     fingerprintModel(params.defaults.model),
-    fingerprintString(params.defaults.chatbotId),
-    typeof params.defaults.enableRag === 'boolean'
-      ? String(params.defaults.enableRag)
-      : '',
     ...params.list.map(fingerprintAgent),
   ].join('\n');
 }
@@ -385,10 +350,6 @@ function applyDefaults(rawAgent: AgentConfig): AgentConfig {
   const model = cloneModelConfig(agent.model ?? configuredDefaults.model);
   const skills = agent.skills ? [...agent.skills] : undefined;
   const tools = agent.tools ? [...agent.tools] : undefined;
-  const chatbotId = normalizeString(
-    agent.chatbotId ?? configuredDefaults.chatbotId,
-  );
-  const enableRag = agent.enableRag ?? configuredDefaults.enableRag;
   const identity = agent.canonicalId
     ? normalizeAgentIdentityFields({
         canonicalId: agent.canonicalId,
@@ -418,8 +379,6 @@ function applyDefaults(rawAgent: AgentConfig): AgentConfig {
     ...(skills !== undefined ? { skills } : {}),
     ...(tools !== undefined ? { tools } : {}),
     ...(agent.workspace ? { workspace: agent.workspace } : {}),
-    ...(chatbotId ? { chatbotId } : {}),
-    ...(typeof enableRag === 'boolean' ? { enableRag } : {}),
     ...(typeof agent.onboarding === 'boolean'
       ? { onboarding: agent.onboarding }
       : {}),
@@ -436,7 +395,6 @@ function applyDefaults(rawAgent: AgentConfig): AgentConfig {
     ...(agent.webSearch
       ? { webSearch: cloneAgentWebSearchConfig(agent.webSearch) }
       : {}),
-    ...(agent.proxy ? { proxy: cloneAgentProxyConfig(agent.proxy) } : {}),
     ...(agent.budget ? { budget: cloneAgentBudgetConfig(agent.budget) } : {}),
   };
 }
@@ -487,8 +445,6 @@ function configuredAgentForDatabase(agent: AgentConfig): AgentConfig {
     skills: agent.skills,
     tools: agent.tools,
     workspace: agent.workspace,
-    chatbotId: agent.chatbotId,
-    enableRag: agent.enableRag,
     onboarding: agent.onboarding,
     owner: agent.owner,
     role: agent.role,
@@ -498,7 +454,6 @@ function configuredAgentForDatabase(agent: AgentConfig): AgentConfig {
     cv: cloneAgentCv(agent.cv),
     escalationTarget: agent.escalationTarget,
     a2a: cloneAgentA2AConfig(agent.a2a),
-    proxy: cloneAgentProxyConfig(agent.proxy),
     budget: cloneAgentBudgetConfig(agent.budget),
     webSearch: cloneAgentWebSearchConfig(agent.webSearch),
   };
@@ -520,8 +475,6 @@ const DB_BACKED_OPTIONAL_AGENT_FIELDS = [
   'skills',
   'tools',
   'workspace',
-  'chatbotId',
-  'enableRag',
   'onboarding',
   'owner',
   'role',
@@ -531,7 +484,6 @@ const DB_BACKED_OPTIONAL_AGENT_FIELDS = [
   'cv',
   'escalationTarget',
   'a2a',
-  'proxy',
 ] as const satisfies ReadonlyArray<keyof AgentConfig>;
 
 function mergeConfiguredAgentWithStored(
@@ -540,7 +492,7 @@ function mergeConfiguredAgentWithStored(
 ): AgentConfig {
   if (!stored) return configured;
   // Config sync must not clear settings it does not manage: runtime edits
-  // (for example enabling proxy mode in the gateway console) are persisted
+  // (for example editing an agent in the gateway console) are persisted
   // only in the database, so a config entry that omits a field keeps the
   // stored value instead of overwriting it with NULL on every reload.
   // Config-specified values still take precedence.
@@ -701,11 +653,9 @@ export function resolveAgentForRequest(params?: {
   agentId?: string | null;
   session?: Session | null;
   model?: string | null;
-  chatbotId?: string | null;
 }): {
   agentId: string;
   model: string;
-  chatbotId: string;
 } {
   ensureRegistryCurrent();
   const requestedAgentId = normalizeString(params?.agentId);
@@ -724,18 +674,7 @@ export function resolveAgentForRequest(params?: {
     sessionModel ||
     resolveAgentModel(agent) ||
     HYBRIDAI_MODEL;
-  const requestedChatbotId =
-    params?.chatbotId == null ? null : normalizeString(params.chatbotId);
-  const sessionChatbotId = normalizeNullableString(params?.session?.chatbot_id);
-  const agentChatbotId = normalizeNullableString(agent.chatbotId);
-  const defaultChatbotId = normalizeNullableString(HYBRIDAI_CHATBOT_ID);
-  const chatbotId =
-    requestedChatbotId ??
-    sessionChatbotId ??
-    agentChatbotId ??
-    defaultChatbotId ??
-    '';
-  return { agentId, model, chatbotId };
+  return { agentId, model };
 }
 
 export function listAgents(): AgentConfig[] {

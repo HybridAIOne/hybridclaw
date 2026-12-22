@@ -9,11 +9,7 @@ import {
   maybeContinueGoalAfterTurn,
   setGoalContinuationRunHandler,
 } from '../src/goals/goal-runtime.js';
-import {
-  initDatabase,
-  updateSessionChatbot,
-  updateSessionModel,
-} from '../src/memory/db.js';
+import { initDatabase, updateSessionModel } from '../src/memory/db.js';
 import { memoryService } from '../src/memory/memory-service.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
@@ -62,30 +58,28 @@ function judgeRequestBodies(): Array<Record<string, unknown>> {
 
 test.each([
   {
-    name: 'default-model session with a stored chatbot',
+    name: 'default-model session',
     sessionModel: null,
     req: {},
-    expected: { model: HYBRIDAI_MODEL, chatbot_id: 'bot_session' },
+    expected: { model: HYBRIDAI_MODEL },
   },
   {
-    name: 'turn with a request model and chatbot',
+    name: 'turn with a request model',
     sessionModel: 'gpt-4.1-mini',
-    req: { model: 'gpt-4.1-nano', chatbotId: 'bot_request' },
-    expected: { model: 'gpt-4.1-nano', chatbot_id: 'bot_request' },
+    req: { model: 'gpt-4.1-nano' },
+    expected: { model: 'gpt-4.1-nano' },
   },
 ])(
-  'HybridAI-only goal judge runs on the turn model and chatbot: $name',
+  'HybridAI-only goal judge runs on the turn model: $name',
   async ({ sessionModel, req, expected }) => {
     const session = memoryService.getOrCreateSession(
-      `goal-judge-${expected.chatbot_id}`,
+      `goal-judge-${expected.model}`,
       null,
       'tui',
       'main',
     );
     if (sessionModel) updateSessionModel(session.id, sessionModel);
     const turnSession = memoryService.getSessionById(session.id) ?? session;
-    // The chat turn resolves the account chatbot after loading the session.
-    updateSessionChatbot(session.id, 'bot_session');
     setThreadGoal({
       threadId: turnSession.main_session_key,
       goalText: 'write the release summary',
@@ -110,6 +104,7 @@ test.each([
     expect(judgeRequestBodies()).toEqual([
       expect.objectContaining(expected),
     ]);
+    expect(judgeRequestBodies()[0]).not.toHaveProperty('chatbot_id');
     expect(getThreadGoal(turnSession.main_session_key)).toMatchObject({
       status: 'active',
       turnsUsed: 1,

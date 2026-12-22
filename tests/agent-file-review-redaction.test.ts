@@ -53,8 +53,6 @@ test.each([true, false])(
     const prompt = 'Update the Example Orchard report.';
     const output = await runAgent({
       sessionId: 'review-redaction',
-      chatbotId: '',
-      enableRag: false,
       model: 'test-model',
       fileWriteGuardUserPrompt: prompt,
       messages: [{ role: 'user', content: prompt }],

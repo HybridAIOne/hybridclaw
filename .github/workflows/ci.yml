@@ -189,7 +189,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_HYBRIDAI_API_KEY: ${{ secrets.HYBRIDAI_API_KEY != '' }}
-      HAS_HYBRIDAI_CHATBOT_ID: ${{ secrets.HYBRIDAI_CHATBOT_ID != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3  # v6.0.0
@@ -206,16 +205,15 @@ jobs:
         run: npm run eval:trace-judge:gate
 
       - name: Trace judge live accuracy gate
-        if: env.HAS_HYBRIDAI_API_KEY == 'true' && env.HAS_HYBRIDAI_CHATBOT_ID == 'true'
+        if: env.HAS_HYBRIDAI_API_KEY == 'true'
         env:
           HYBRIDAI_API_KEY: ${{ secrets.HYBRIDAI_API_KEY }}
-          HYBRIDAI_CHATBOT_ID: ${{ secrets.HYBRIDAI_CHATBOT_ID }}
           HYBRIDCLAW_TRACE_JUDGE_EVAL_MODEL: ${{ vars.HYBRIDCLAW_TRACE_JUDGE_EVAL_MODEL || 'hybridai/gpt-4.1-mini' }}
         run: npm run eval:trace-judge:gate:live
 
       - name: Trace judge live accuracy gate skipped
-        if: env.HAS_HYBRIDAI_API_KEY != 'true' || env.HAS_HYBRIDAI_CHATBOT_ID != 'true'
-        run: echo "Skipping live trace-judge gate because HYBRIDAI_API_KEY and HYBRIDAI_CHATBOT_ID are not both available to this run."
+        if: env.HAS_HYBRIDAI_API_KEY != 'true'
+        run: echo "Skipping live trace-judge gate because HYBRIDAI_API_KEY is not available to this run."
 
       - name: Release bundle check (root)
         run: npm run release:check

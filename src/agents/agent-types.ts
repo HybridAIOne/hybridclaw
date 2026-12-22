@@ -61,16 +61,6 @@ export interface AgentWebSearchConfig {
   searxngBearerTokenRef?: SecretRef;
 }
 
-export type AgentProxyConversationScope = 'channel' | 'user';
-
-export interface AgentProxyConfig {
-  kind: 'hybridai';
-  baseUrl: string;
-  chatbotId: string;
-  apiKey: SecretRef;
-  conversationScope?: AgentProxyConversationScope;
-}
-
 export type AgentBudgetCurrency = 'USD' | 'EUR';
 export type AgentBudgetUnit = AgentBudgetCurrency | 'tokens';
 
@@ -102,8 +92,6 @@ export interface AgentConfig {
   localStarterTools?: string[];
   mcpToolMode?: 'full' | 'deferred';
   workspace?: string;
-  chatbotId?: string;
-  enableRag?: boolean;
   /**
    * `false` keeps the agent out of first-run onboarding (BOOTSTRAP.md,
    * hatching) for good, including after its workspace is wiped. Unset or
@@ -119,14 +107,11 @@ export interface AgentConfig {
   escalationTarget?: EscalationTarget;
   a2a?: AgentA2AConfig;
   webSearch?: AgentWebSearchConfig;
-  proxy?: AgentProxyConfig;
   budget?: AgentBudgetConfig;
 }
 
 export interface AgentDefaultsConfig {
   model?: AgentModelConfig;
-  chatbotId?: string;
-  enableRag?: boolean;
 }
 
 export interface AgentsConfig {
@@ -282,37 +267,6 @@ export function cloneAgentWebSearchConfig(
   return Object.keys(clone).length > 0 ? clone : undefined;
 }
 
-export function cloneAgentProxyConfig(
-  value: AgentProxyConfig | undefined,
-): AgentProxyConfig | undefined {
-  if (!value) return undefined;
-  return {
-    kind: value.kind,
-    baseUrl: value.baseUrl,
-    chatbotId: value.chatbotId,
-    apiKey: { ...value.apiKey },
-    ...(value.conversationScope
-      ? { conversationScope: value.conversationScope }
-      : {}),
-  };
-}
-
-export function agentProxyConfigEquals(
-  a: AgentProxyConfig | undefined,
-  b: AgentProxyConfig | undefined,
-): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.kind === b.kind &&
-    a.baseUrl === b.baseUrl &&
-    a.chatbotId === b.chatbotId &&
-    a.apiKey.source === b.apiKey.source &&
-    a.apiKey.id === b.apiKey.id &&
-    a.conversationScope === b.conversationScope
-  );
-}
-
 export function cloneAgentBudgetConfig(
   value: AgentBudgetConfig | undefined,
 ): AgentBudgetConfig | undefined {
@@ -414,93 +368,6 @@ export function normalizeAgentWebSearchConfig(
     ...(searxngBearerTokenRef ? { searxngBearerTokenRef } : {}),
   };
   return Object.keys(normalized).length > 0 ? normalized : undefined;
-}
-
-function parseStoredSecretPlaceholder(
-  value: unknown,
-  path: string,
-): SecretRef | undefined {
-  if (typeof value !== 'string') return undefined;
-  const normalized = value.trim();
-  const match = normalized.match(/^<secret:([A-Z][A-Z0-9_]{0,127})>$/);
-  if (!match?.[1]) return undefined;
-  return parseSecretRefInput(
-    {
-      source: 'store',
-      id: match[1],
-    },
-    path,
-  );
-}
-
-function parseAgentProxySecretRef(value: unknown, path: string): SecretRef {
-  return (
-    parseStoredSecretPlaceholder(value, path) ??
-    parseSecretRefInput(value, path)
-  );
-}
-
-function normalizeProxyConversationScope(
-  value: unknown,
-): AgentProxyConversationScope | undefined {
-  const normalized = readString(value).toLowerCase();
-  if (normalized === 'channel' || normalized === 'user') return normalized;
-  return undefined;
-}
-
-export function normalizeAgentProxyConfig(
-  value: unknown,
-  path = 'agents.list[].proxy',
-): AgentProxyConfig | undefined {
-  if (value === undefined || value === null || value === '') return undefined;
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`${path} must be an object or null.`);
-  }
-
-  const raw = value as Record<string, unknown>;
-  const kind = readString(raw.kind).toLowerCase();
-  if (kind !== 'hybridai') {
-    throw new Error(`${path}.kind must be "hybridai".`);
-  }
-
-  const baseUrl = readString(raw.baseUrl ?? raw.base_url);
-  if (!baseUrl) {
-    throw new Error(`${path}.baseUrl is required for HybridAI proxy agents.`);
-  }
-  let parsedBaseUrl: URL;
-  try {
-    parsedBaseUrl = new URL(baseUrl);
-  } catch {
-    throw new Error(`${path}.baseUrl must be a valid HTTPS URL.`);
-  }
-  if (parsedBaseUrl.protocol !== 'https:') {
-    throw new Error(`${path}.baseUrl must use HTTPS.`);
-  }
-  parsedBaseUrl.pathname = parsedBaseUrl.pathname.replace(/\/+$/g, '');
-  parsedBaseUrl.username = '';
-  parsedBaseUrl.password = '';
-  parsedBaseUrl.search = '';
-  parsedBaseUrl.hash = '';
-
-  const chatbotId = readString(raw.chatbotId ?? raw.chatbot_id);
-  if (!chatbotId) {
-    throw new Error(`${path}.chatbotId is required for HybridAI proxy agents.`);
-  }
-
-  const apiKeyInput =
-    raw.apiKey ?? raw.api_key ?? raw.apiKeyRef ?? raw.api_key_ref;
-  const apiKey = parseAgentProxySecretRef(apiKeyInput, `${path}.apiKey`);
-  const conversationScope = normalizeProxyConversationScope(
-    raw.conversationScope ?? raw.conversation_scope,
-  );
-
-  return {
-    kind: 'hybridai',
-    baseUrl: parsedBaseUrl.toString().replace(/\/+$/g, ''),
-    chatbotId,
-    apiKey,
-    ...(conversationScope ? { conversationScope } : {}),
-  };
 }
 
 function normalizeAgentA2AExposureValue(
@@ -676,10 +543,7 @@ export const INHERITED_AGENT_FIELDS = [
   'localToolMode',
   'localStarterTools',
   'mcpToolMode',
-  'chatbotId',
-  'enableRag',
   'webSearch',
-  'proxy',
   'budget',
   'a2a',
 ] as const satisfies ReadonlyArray<keyof AgentConfig>;

@@ -34,7 +34,6 @@ export interface AgentTurnContext {
   currentModel?: string;
   agentModel?: string;
   stickyTier?: string;
-  chatbotId?: string;
   isInteractiveSource?: boolean;
   explicitModelPinned?: boolean;
   workspacePath?: string;

@@ -68,7 +68,6 @@ test('an approval answer reaches the agent but stays out of history', async () =
     userId: 'user_a',
     username: 'web',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
   };
 
   const { setPendingApproval } = await import('../src/gateway/pending-approvals.js');

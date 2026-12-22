@@ -34,7 +34,7 @@ test.each([
     sessionId: 'safety-test',
     latestUserPrompt: 'Create a report.',
     channelId: 'msteams',
-    fallbackContext: { provider: 'openai', baseUrl: 'https://example.com', apiKey: 'test-key', model: 'test-model', chatbotId: '' },
+    fallbackContext: { provider: 'openai', baseUrl: 'https://example.com', apiKey: 'test-key', model: 'test-model' },
   });
   const input = { toolName: 'bash', argsJson: JSON.stringify({ command }) };
   const result = await resolve(input);

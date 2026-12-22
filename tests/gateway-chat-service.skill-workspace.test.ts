@@ -76,7 +76,6 @@ test.each([
       username: 'web',
       agentId: 'main',
       model: 'openai-codex/gpt-5-codex',
-      chatbotId: '',
       content: 'Organize notes.',
       executorModeOverride: override,
       ...(separate ? { workspacePathOverride: project } : {}),

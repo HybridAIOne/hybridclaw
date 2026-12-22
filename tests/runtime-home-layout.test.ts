@@ -643,7 +643,7 @@ describe('runtime home layout', () => {
       ),
     ) as RuntimeConfig;
 
-    legacyConfig.hybridai.defaultChatbotId = 'legacy-bot-id';
+    legacyConfig.hybridai.defaultModel = 'legacy/cwd-model';
 
     fs.writeFileSync(
       legacyConfigPath,
@@ -661,7 +661,7 @@ describe('runtime home layout', () => {
       fs.readFileSync(homeConfigPath, 'utf-8'),
     ) as RuntimeConfig;
 
-    expect(homeConfig.hybridai.defaultChatbotId).toBe('');
+    expect(homeConfig.hybridai.defaultModel).not.toBe('legacy/cwd-model');
     expect(fs.existsSync(legacyConfigPath)).toBe(true);
     expect(fs.readFileSync(legacyMarkerPath, 'utf-8')).toBe('legacy-data\n');
     expect(

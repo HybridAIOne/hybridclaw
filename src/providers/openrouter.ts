@@ -29,8 +29,6 @@ async function resolveOpenRouterRuntimeCredentials(
     model: params.model,
     apiKey: readApiKeyForOpenAICompatProvider('openrouter', { required: true }),
     baseUrl: normalizeBaseUrl(OPENROUTER_BASE_URL),
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: buildOpenRouterAttributionHeaders(),
     agentId,
     isLocal: false,

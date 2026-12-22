@@ -172,7 +172,7 @@ the default agent for everyone and records no per-user data.
 
 A personal agent is a child of a shared parent agent that works for one
 person. It has its own `USER.md`, memory, files, and conversation history, and
-takes model, skills, tools, chatbot, RAG, and budget from the parent through
+takes model, skills, tools, and budget from the parent through
 `extends`. It reads the parent's `AGENTS.md`, `SOUL.md`, `IDENTITY.md`, and
 `TOOLS.md` on every turn, so editing the parent changes every personal agent
 at once.
@@ -338,11 +338,9 @@ Two ways to rate a HybridClaw answer from Teams:
   interpreted — hearts, laughs, and other emojis are ignored.
 
 Ratings are stored per user and feed the same response-rating pipeline as the
-web console thumbs (audit trail, adaptive-skill feedback, and HybridAI chat
-feedback forwarding). Forwarded Teams ratings identify the rater by the email
-Teams reports for the member (looked up once per user), falling back to the
-Entra object ID. They go to the agent's upstream bot for proxy agents, otherwise
-to the session's bot, otherwise to the agent's configured `chatbotId`.
+web console thumbs (audit trail and adaptive-skill feedback). With
+`observability.enabled`, HybridAI receives them as `response.rating` audit
+events.
 
 Teams has no slash-command menu. In a team channel or group chat, mention the
 bot so the command reaches it, for example `@BotName /thumbs down Wrong total`.

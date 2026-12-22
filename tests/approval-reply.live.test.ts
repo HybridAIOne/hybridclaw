@@ -31,7 +31,7 @@ live.each([
   const { TrustedAgentApprovalRuntime } = await import('../container/src/approval-policy.js');
   const { resolveApprovalReply } = await import('../container/src/approval-reply.js');
   const { setModelContext } = await import('../container/src/model-context.js');
-  setModelContext({ provider: 'vllm', baseUrl: baseUrl!, apiKey: process.env.HYBRIDCLAW_APPROVAL_TEST_API_KEY || '', model: model!, chatbotId: '', isLocal: true });
+  setModelContext({ provider: 'vllm', baseUrl: baseUrl!, apiKey: process.env.HYBRIDCLAW_APPROVAL_TEST_API_KEY || '', model: model!, isLocal: true });
   const runtime = new TrustedAgentApprovalRuntime(path.join(dir, 'policy.yaml'), path.join(dir, 'agent.json'), path.join(dir, 'all.json'), path.join(dir, 'legacy.json'), undefined, path.join(dir, 'pending.json'));
   runtime.setSession('language-test', 'user-a');
   runtime.setMcpToolBehaviorResolver(() => ({ kind: 'edit', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true } }));

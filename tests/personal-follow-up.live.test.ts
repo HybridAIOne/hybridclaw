@@ -1,6 +1,6 @@
 /**
- * Opt-in, billed inference. Set HY_LIVE_FOLLOW_UP=1, HYBRIDAI_API_KEY and
- * HYBRIDAI_CHATBOT_ID, then run vitest run --project live personal-follow-up.
+ * Opt-in, billed inference. Set HY_LIVE_FOLLOW_UP=1 and HYBRIDAI_API_KEY,
+ * then run vitest run --project live personal-follow-up.
  * Only the model goes online. Use real local tools, a disposable workspace,
  * synthetic source pages and a clock advanced to the persisted one-shot.
  */
@@ -97,8 +97,6 @@ async function fixture() {
   const credentials = await resolveModelRuntimeCredentials({
     model,
     agentId: 'hy',
-    chatbotId: cfg.HYBRIDAI_CHATBOT_ID,
-    enableRag: false,
   });
 
   if (credentials.provider !== 'hybridai') throw Error('Requires HybridAI');
@@ -161,7 +159,6 @@ async function fixture() {
         tools: definitions,
         maxTokens: 2500,
         isLocal: false,
-        enableRag: false,
         debugModelResponses: false,
       }).catch((e) => {
         throw Error(

@@ -86,8 +86,6 @@ function mockRunnerDeps(params: {
       provider: 'hybridai',
       apiKey: '',
       baseUrl: 'https://hybridai.one',
-      chatbotId: 'bot-a',
-      enableRag: false,
       requestHeaders: {},
       agentId: 'main',
       isLocal: false,
@@ -132,8 +130,6 @@ function turn(sessionId: string, client?: 'mobile') {
   return {
     sessionId,
     messages: [{ role: 'user' as const, content: 'hello' }],
-    chatbotId: 'bot-a',
-    enableRag: false,
     model: 'gpt-5',
     agentId: 'main',
     channelId: 'tui',
@@ -220,8 +216,6 @@ test.each(RUNNERS)(
     const output = await executor.exec({
       sessionId: 'session-refill',
       messages: [{ role: 'user', content: userPrompt }],
-      chatbotId: 'bot-a',
-      enableRag: false,
       model: 'gpt-5',
       agentId: 'main',
       channelId: 'tui',

@@ -56,8 +56,6 @@ if (!['local', 'mac-cua'].includes(browserProvider))
 const runtime = await resolveModelRuntimeCredentials({
   model,
   agentId,
-  chatbotId: cfg.HYBRIDAI_CHATBOT_ID,
-  enableRag: false,
 });
 const servers = await resolveMcpServersForRuntime(
   withAutoHybridAIConnectorsMcpServer(cfg.MCP_SERVERS),

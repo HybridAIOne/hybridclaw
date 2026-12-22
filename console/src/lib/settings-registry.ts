@@ -140,7 +140,6 @@ const ACRONYMS: Readonly<Record<string, string>> = {
   db: 'DB',
   id: 'ID',
   mcp: 'MCP',
-  rag: 'RAG',
   rss: 'RSS',
   tts: 'TTS',
   ui: 'UI',

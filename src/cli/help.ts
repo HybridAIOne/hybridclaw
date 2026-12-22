@@ -66,7 +66,6 @@ Interactive slash commands inside TUI:
   ${APPROVE_COMMAND_USAGE}
   /audit [sessionId]
   /auth status <provider>
-  /bot [info|list|set <id|name>|clear]
   /channel-mode <off|mention|free>
   /channel-policy <open|allowlist|disabled>
   /clear
@@ -86,7 +85,6 @@ Interactive slash commands inside TUI:
   /paste
   /policy [status|show|list|diff|accept-pending|rollback|revisions|pending|allow|deny|delete|preset|default|reset]
   /plugin [list|enable|disable|config|install|reinstall|reload|uninstall]
-  /rag [on|off]
   /ralph [info|on|off|set n]
   /reset [yes|no]
   /schedule add [--tz <zone>] "<cron>" <prompt> | at "<ISO time>" <prompt> | every <ms> <prompt>
@@ -108,7 +106,7 @@ Runs the HybridClaw onboarding flow:
   1) trust-model acceptance
   2) auth provider selection
   3) HybridAI sign-in (OAuth) or API key setup, OpenAI Codex OAuth login, OpenRouter API key setup, Mistral API key setup, or Hugging Face token setup
-  4) default model/bot persistence`);
+  4) default model persistence`);
 }
 
 export function printLocalUsage(): void {

@@ -400,8 +400,6 @@ export function enqueueDelegationBatchFromSideEffects(
       workspaceOverrides?: WorkspaceOverrides;
       parentSessionId: string;
       channelId: string;
-      chatbotId: string;
-      enableRag: boolean;
       agentId: string;
       parentModel?: string;
       onProactiveMessage?: (
@@ -417,8 +415,6 @@ export function enqueueDelegationBatchFromSideEffects(
     plans,
     parentSessionId,
     channelId,
-    chatbotId,
-    enableRag,
     agentId,
     parentModel,
     onProactiveMessage,
@@ -479,8 +475,6 @@ export function enqueueDelegationBatchFromSideEffects(
     parentSessionId,
     childDepth,
     channelId,
-    chatbotId,
-    enableRag,
     agentId,
   };
   const webProgress =
@@ -681,8 +675,6 @@ function resolveWaitingParentContext(
     const runtime = resolveAgentForRequest({ session });
     return {
       channelId: session.channel_id,
-      chatbotId: runtime.chatbotId,
-      enableRag: session.enable_rag !== 0,
       agentId: runtime.agentId,
       model: runtime.model,
     };
@@ -732,8 +724,6 @@ export async function runDelegationNow(
       request?.workspaceOverrides ?? parent.workspaceOverrides,
     childDepth,
     channelId: parent.channelId,
-    chatbotId: parent.chatbotId,
-    enableRag: parent.enableRag,
     agentId: parent.agentId,
     abortSignal,
   };

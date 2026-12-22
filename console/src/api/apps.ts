@@ -44,7 +44,6 @@ export interface GenerateAppRequest {
   sessionId?: string;
   agentId?: string;
   model?: string;
-  chatbotId?: string;
 }
 
 export interface AppMutationResponse {

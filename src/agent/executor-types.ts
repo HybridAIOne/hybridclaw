@@ -34,8 +34,6 @@ export interface ExecutorRequest
   promptCacheKey?: string;
   runId?: string;
   messages: ChatMessage[];
-  chatbotId: string;
-  enableRag: boolean;
   executorModeOverride?: 'host' | 'container';
   model?: string;
   routedModel?: boolean;

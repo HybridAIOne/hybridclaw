@@ -154,8 +154,6 @@ describe('local providers', () => {
       provider: 'ollama',
       apiKey: '',
       baseUrl: 'http://127.0.0.1:11434',
-      chatbotId: '',
-      enableRag: false,
       isLocal: true,
       contextWindow: 32_768,
     });

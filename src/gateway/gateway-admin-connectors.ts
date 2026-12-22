@@ -560,12 +560,9 @@ async function testHybridAIConnector(): Promise<GatewayAdminConnectorTestResult>
   }
 
   try {
-    const response = await fetch(
-      resolveHybridAIUrl('/api/v1/bot-management/bots'),
-      {
-        headers: { Authorization: `Bearer ${apiKey}` },
-      },
-    );
+    const response = await fetch(resolveHybridAIUrl('/v1/models'), {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
     const payload = await readJsonObject(response);
     if (response.ok) {
       return testResult({

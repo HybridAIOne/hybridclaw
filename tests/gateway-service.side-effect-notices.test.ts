@@ -43,7 +43,6 @@ test('a delegation skipped for the depth limit is reported in the reply', async 
     username: 'alice',
     content: 'Delegate this.',
     model: 'gpt-4.1-mini',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');

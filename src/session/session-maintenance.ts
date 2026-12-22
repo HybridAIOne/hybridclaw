@@ -185,8 +185,6 @@ async function tryEnsurePluginManagerInitializedForSessionMaintenance(params: {
 export async function runPreCompactionMemoryFlush(params: {
   sessionId: string;
   agentId: string;
-  chatbotId: string;
-  enableRag: boolean;
   model: string;
   channelId: string;
   sessionSummary: string | null;
@@ -258,11 +256,9 @@ export async function runPreCompactionMemoryFlush(params: {
     }
 
     let model = params.model;
-    let chatbotId = params.chatbotId;
     try {
       const taskModel = await resolveTaskModelPolicy('flush_memories', {
         agentId: params.agentId,
-        chatbotId: params.chatbotId,
       });
       if (taskModel?.error) {
         logger.warn(
@@ -271,8 +267,6 @@ export async function runPreCompactionMemoryFlush(params: {
         );
       } else if (taskModel?.model) {
         model = taskModel.routingModel ?? taskModel.model;
-        chatbotId =
-          String(taskModel.chatbotId || '').trim() || params.chatbotId;
       }
     } catch (err) {
       logger.warn(
@@ -319,8 +313,6 @@ export async function runPreCompactionMemoryFlush(params: {
             content: `${flushPrompt}\nBatch ${index + 1}/${excerpts.length}\n${excerpt}`,
           },
         ],
-        chatbotId,
-        enableRag: params.enableRag,
         model,
         agentId: params.agentId,
         channelId: params.channelId,
@@ -413,8 +405,6 @@ export async function runPreCompactionMemoryFlush(params: {
 export interface SessionCompactionTarget {
   sessionId: string;
   agentId: string;
-  chatbotId: string;
-  enableRag: boolean;
   model: string;
   channelId: string;
   promptMode?: PromptMode;

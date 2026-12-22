@@ -92,7 +92,6 @@ const TOKEN_ACTION_VALUES = [
   'admin.agents.read',
   'admin.agents.write',
   'admin.agents.delete',
-  'admin.hybridai.bots.read',
   'admin.agent_scoreboard.read',
   'admin.models.read',
   'admin.models.write',

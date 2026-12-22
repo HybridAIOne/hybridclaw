@@ -62,8 +62,6 @@ test('a real worker terminal refusal crosses the delegation boundary as blocked'
     parentSessionId: 'parent',
     childDepth: 1,
     channelId: 'web',
-    chatbotId: '',
-    enableRag: false,
     agentId: 'main',
     mode: 'single',
     task: { prompt: 'Create a fixture report.', model: 'test-model' },

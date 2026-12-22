@@ -166,7 +166,6 @@ test('host auxiliary caller uses the configured compression task model', async (
     requestHeaders: {},
     isLocal: true,
     model: 'lmstudio/qwen/qwen2.5-instruct',
-    chatbotId: '',
     maxTokens: 321,
   }));
   const resolveModelRuntimeCredentials = vi.fn();
@@ -218,7 +217,6 @@ test('host auxiliary caller uses the configured compression task model', async (
     task: 'compression',
     agentId: 'main',
     fallbackModel: 'gpt-5-nano',
-    fallbackChatbotId: 'bot_123',
     messages: [
       { role: 'system', content: 'Compress this conversation.' },
       { role: 'user', content: 'Here is the transcript.' },
@@ -259,8 +257,6 @@ test('host auxiliary caller falls back to resolved runtime credentials', async (
     provider: 'vllm' as const,
     apiKey: '',
     baseUrl: 'http://127.0.0.1:8000/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: true,
@@ -309,7 +305,6 @@ test('host auxiliary caller falls back to resolved runtime credentials', async (
     task: 'compression',
     agentId: 'main',
     fallbackModel: 'vllm/mistral-small',
-    fallbackChatbotId: '',
     fallbackMaxTokens: 222,
     messages: [{ role: 'user', content: 'Summarize this.' }],
   });
@@ -321,8 +316,6 @@ test('host auxiliary caller falls back to resolved runtime credentials', async (
   });
   expect(resolveModelRuntimeCredentials).toHaveBeenCalledWith({
     model: 'vllm/mistral-small',
-    chatbotId: '',
-    enableRag: false,
     agentId: 'main',
   });
 });
@@ -333,8 +326,6 @@ test('host auxiliary caller strips the HybridAI display prefix from request mode
     provider: 'hybridai' as const,
     apiKey: 'hybridai-key',
     baseUrl: 'https://hybridai.one',
-    chatbotId: 'bot_123',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -356,8 +347,6 @@ test('host auxiliary caller strips the HybridAI display prefix from request mode
       >;
       expect(body).toMatchObject({
         model: 'gpt-5-nano',
-        chatbot_id: 'bot_123',
-        enable_rag: false,
         temperature: 0.1,
       });
       return new Response(
@@ -395,7 +384,6 @@ test('host auxiliary caller strips the HybridAI display prefix from request mode
     model: 'hybridai/gpt-5-nano',
     traceReason: 'routing-classifier',
     allowFallback: false,
-    fallbackChatbotId: 'bot_123',
     maxTokens: 2048,
     temperature: 0.1,
     messages: [{ role: 'user', content: 'Rewrite this memory.' }],
@@ -421,8 +409,6 @@ test('host auxiliary caller surfaces prompt cache usage from OpenAI-compatible r
     provider: 'hybridai' as const,
     apiKey: 'hybridai-key',
     baseUrl: 'https://hybridai.one',
-    chatbotId: 'bot_123',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -466,7 +452,6 @@ test('host auxiliary caller surfaces prompt cache usage from OpenAI-compatible r
     agentId: 'main',
     provider: 'hybridai',
     model: 'gpt-5-nano',
-    fallbackChatbotId: 'bot_123',
     maxTokens: 2048,
     messages: [{ role: 'user', content: 'Rewrite this memory.' }],
   });
@@ -486,8 +471,6 @@ test('host auxiliary caller avoids empty tools for HybridAI providers', async ()
     provider: 'hybridai' as const,
     apiKey: 'hybridai-key',
     baseUrl: 'https://hybridai.one',
-    chatbotId: 'bot_123',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -532,7 +515,6 @@ test('host auxiliary caller avoids empty tools for HybridAI providers', async ()
     task: 'session_title',
     provider: 'hybridai',
     model: 'Qwen/Qwen3.6-27B-FP8',
-    fallbackChatbotId: 'bot_123',
     messages: [{ role: 'user', content: 'Name this session.' }],
   });
 
@@ -549,8 +531,6 @@ test('host auxiliary caller supports HybridAI-routed vendor model hints', async 
     provider: 'hybridai' as const,
     apiKey: 'hybridai-key',
     baseUrl: 'https://hybridai.one',
-    chatbotId: 'bot_123',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -572,8 +552,6 @@ test('host auxiliary caller supports HybridAI-routed vendor model hints', async 
       >;
       expect(body).toMatchObject({
         model: 'anthropic/claude-haiku-4-5',
-        chatbot_id: 'bot_123',
-        enable_rag: false,
       });
       return new Response(
         JSON.stringify({
@@ -600,7 +578,6 @@ test('host auxiliary caller supports HybridAI-routed vendor model hints', async 
     task: 'compression',
     agentId: 'main',
     model: 'hybridai/anthropic/claude-haiku-4-5',
-    fallbackChatbotId: 'bot_123',
     messages: [{ role: 'user', content: 'Summarize this.' }],
   });
 
@@ -611,8 +588,6 @@ test('host auxiliary caller supports HybridAI-routed vendor model hints', async 
   });
   expect(resolveModelRuntimeCredentials).toHaveBeenCalledWith({
     model: 'hybridai/anthropic/claude-haiku-4-5',
-    chatbotId: 'bot_123',
-    enableRag: false,
     agentId: 'main',
   });
 });
@@ -623,8 +598,6 @@ test('host auxiliary caller streams Codex responses for auxiliary tasks', async 
     provider: 'openai-codex' as const,
     apiKey: 'codex-key',
     baseUrl: 'https://chatgpt.com/backend-api/codex',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: { 'OpenAI-Beta': 'responses=experimental' },
     agentId: 'main',
     isLocal: false,
@@ -673,7 +646,6 @@ test('host auxiliary caller streams Codex responses for auxiliary tasks', async 
     agentId: 'main',
     provider: 'openai-codex',
     model: 'gpt-5-codex',
-    fallbackChatbotId: '',
     maxTokens: 2048,
     temperature: 0.1,
     messages: [{ role: 'user', content: 'Rewrite this memory.' }],
@@ -697,8 +669,6 @@ test('host auxiliary caller supports explicit provider overrides and max_complet
     provider: 'openrouter' as const,
     apiKey: 'openrouter-key',
     baseUrl: 'https://openrouter.ai/api/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: { 'HTTP-Referer': 'https://example.test' },
     agentId: 'main',
     isLocal: false,
@@ -788,8 +758,6 @@ test('host auxiliary caller supports explicit provider overrides and max_complet
   });
   expect(resolveModelRuntimeCredentials).toHaveBeenCalledWith({
     model: 'openrouter/anthropic/claude-sonnet-4',
-    chatbotId: undefined,
-    enableRag: false,
     agentId: undefined,
   });
 });
@@ -800,8 +768,6 @@ test('host auxiliary caller uses OpenAI-compatible routing for xAI models', asyn
     provider: 'xai' as const,
     apiKey: 'xai-key',
     baseUrl: 'https://api.x.ai/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -851,7 +817,6 @@ test('host auxiliary caller uses OpenAI-compatible routing for xAI models', asyn
     agentId: 'main',
     provider: 'xai',
     model: 'grok-3',
-    fallbackChatbotId: '',
     messages: [{ role: 'user', content: 'Title this session.' }],
   });
 
@@ -868,8 +833,6 @@ test('host auxiliary caller avoids empty tools for OpenAI-compatible providers',
     provider: 'vllm' as const,
     apiKey: '',
     baseUrl: 'http://127.0.0.1:8000/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: true,
@@ -933,8 +896,6 @@ test('host auxiliary caller avoids oversized max tokens for non-Anthropic OpenRo
     provider: 'openrouter' as const,
     apiKey: 'openrouter-key',
     baseUrl: 'https://openrouter.ai/api/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -1009,8 +970,6 @@ test('host auxiliary caller honors requested max tokens for OpenRouter Anthropic
     provider: 'openrouter' as const,
     apiKey: 'openrouter-key',
     baseUrl: 'https://openrouter.ai/api/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -1072,8 +1031,6 @@ test('host auxiliary caller falls back to 32000 max tokens for OpenRouter Anthro
     provider: 'openrouter' as const,
     apiKey: 'openrouter-key',
     baseUrl: 'https://openrouter.ai/api/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -1134,8 +1091,6 @@ test('host auxiliary caller does not retry max_completion_tokens for unrelated u
     provider: 'openrouter' as const,
     apiKey: 'openrouter-key',
     baseUrl: 'https://openrouter.ai/api/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -1203,8 +1158,6 @@ test('host auxiliary caller falls back to the OpenRouter small model when task r
     provider: 'openrouter' as const,
     apiKey: 'openrouter-key',
     baseUrl: 'https://openrouter.ai/api/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -1288,7 +1241,6 @@ test('host auxiliary caller falls back remotely when a configured task model cal
     requestHeaders: {},
     isLocal: false,
     model: 'hybridai/anthropic/claude-haiku-4-5',
-    chatbotId: 'bot_123',
     maxTokens: 1_200,
   }));
   const resolveDefaultAuxiliaryModelForProvider = vi.fn(() => undefined);
@@ -1299,8 +1251,6 @@ test('host auxiliary caller falls back remotely when a configured task model cal
         provider: 'openrouter' as const,
         apiKey: 'openrouter-key',
         baseUrl: 'https://openrouter.ai/api/v1',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: false,
@@ -1405,7 +1355,6 @@ test('host auxiliary caller continues through remote fallback calls after a fall
     requestHeaders: {},
     isLocal: false,
     model: 'hybridai/anthropic/claude-haiku-4-5',
-    chatbotId: 'bot_123',
     maxTokens: 1_200,
   }));
   const resolveDefaultAuxiliaryModelForProvider = vi.fn(() => undefined);
@@ -1416,8 +1365,6 @@ test('host auxiliary caller continues through remote fallback calls after a fall
           provider: 'openrouter' as const,
           apiKey: 'openrouter-key',
           baseUrl: 'https://openrouter.ai/api/v1',
-          chatbotId: '',
-          enableRag: false,
           requestHeaders: {},
           agentId: 'main',
           isLocal: false,
@@ -1430,8 +1377,6 @@ test('host auxiliary caller continues through remote fallback calls after a fall
           provider: 'anthropic' as const,
           apiKey: 'anthropic-key',
           baseUrl: 'https://api.anthropic.com/v1',
-          chatbotId: '',
-          enableRag: false,
           requestHeaders: {},
           agentId: 'main',
           isLocal: false,
@@ -1538,7 +1483,6 @@ test('host auxiliary caller preserves resolved task max tokens on provider-call 
     requestHeaders: {},
     isLocal: false,
     model: 'hybridai/anthropic/claude-haiku-4-5',
-    chatbotId: 'bot_123',
     maxTokens: 1_200,
   }));
   const resolveDefaultAuxiliaryModelForProvider = vi.fn(() => undefined);
@@ -1552,8 +1496,6 @@ test('host auxiliary caller preserves resolved task max tokens on provider-call 
         provider: 'anthropic' as const,
         apiKey: 'anthropic-key',
         baseUrl: 'https://api.anthropic.com/v1',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: false,
@@ -1644,8 +1586,6 @@ test('host auxiliary caller falls through to Anthropic Haiku when OpenRouter fal
         provider: 'anthropic' as const,
         apiKey: 'anthropic-key',
         baseUrl: 'https://api.anthropic.com/v1',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: false,
@@ -1731,8 +1671,6 @@ test('host auxiliary caller skips inactive remote fallback providers', async () 
         provider: 'anthropic' as const,
         apiKey: 'anthropic-key',
         baseUrl: 'https://api.anthropic.com/v1',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: false,
@@ -1812,8 +1750,6 @@ test('host auxiliary caller falls through to Codex when OpenRouter and Anthropic
         provider: 'openai-codex' as const,
         apiKey: 'codex-key',
         baseUrl: 'https://chatgpt.com/backend-api/codex',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: false,
@@ -1901,8 +1837,6 @@ test('host auxiliary caller falls through to Gemini when earlier remote fallback
         provider: 'gemini' as const,
         apiKey: 'gemini-key',
         baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: false,
@@ -1983,8 +1917,6 @@ test('host auxiliary caller uses the session model after local and remote fallba
         provider: 'openrouter' as const,
         apiKey: 'openrouter-key',
         baseUrl: 'https://openrouter.ai/api/v1',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: false,
@@ -2060,8 +1992,6 @@ test('host auxiliary caller falls through to Anthropic Haiku when earlier remote
         provider: 'anthropic' as const,
         apiKey: 'anthropic-key',
         baseUrl: 'https://api.anthropic.com/v1',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: false,
@@ -2147,8 +2077,6 @@ test('host auxiliary caller tries discovered local fallback before openrouter wi
         provider: 'vllm' as const,
         apiKey: '',
         baseUrl: 'http://127.0.0.1:8000/v1',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: true,
@@ -2238,8 +2166,6 @@ test('host auxiliary caller ignores unprefixed remote fallback models before loc
         provider: 'vllm' as const,
         apiKey: '',
         baseUrl: 'http://127.0.0.1:8000/v1',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: true,
@@ -2326,8 +2252,6 @@ test('host auxiliary caller ignores the main default model when ordering local a
         provider: 'vllm' as const,
         apiKey: '',
         baseUrl: 'http://127.0.0.1:8000/v1',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: true,
@@ -2435,8 +2359,6 @@ test('host auxiliary caller skips inactive local fallback candidates', async () 
         provider: 'vllm' as const,
         apiKey: '',
         baseUrl: 'http://127.0.0.1:8000/v1',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: true,
@@ -2512,8 +2434,6 @@ test('host auxiliary caller prefers healthy local auto routing before remote fal
         provider: 'vllm' as const,
         apiKey: '',
         baseUrl: 'http://127.0.0.1:8000/v1',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: true,
@@ -2583,8 +2503,6 @@ test('host auxiliary caller prefers local model fallback when task resolution fa
     provider: 'vllm' as const,
     apiKey: '',
     baseUrl: 'http://127.0.0.1:8000/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: true,
@@ -2669,8 +2587,6 @@ test('host auxiliary caller uses fixed OpenRouter small fallback instead of fail
     provider: 'openrouter' as const,
     apiKey: 'openrouter-key',
     baseUrl: 'https://openrouter.ai/api/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,

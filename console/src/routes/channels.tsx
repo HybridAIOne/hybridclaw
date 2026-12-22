@@ -308,14 +308,6 @@ function createEmailAccountPasswordSecretName(
   return `${prefix}_${suffix}_EMAIL_PASSWORD`;
 }
 
-function resolveEmailAccountHandleId(
-  account: EmailAccountConfig,
-  agents: AdminAgent[],
-): string {
-  const agent = agents.find((entry) => entry.id === account.agentId);
-  return String(agent?.chatbotId || account.agentId || '').trim();
-}
-
 function createEmailAccountKey(): string {
   return `mailbox-${Date.now().toString(36)}-${Math.random()
     .toString(36)
@@ -1805,7 +1797,7 @@ function EmailChannelEditor(props: {
     const account = emailAccounts[index];
     if (!account) return;
 
-    const handleId = resolveEmailAccountHandleId(account, props.agents);
+    const handleId = String(account.agentId || '').trim();
     if (!handleId) {
       toast.info('Select an agent before fetching a HybridAI mailbox.');
       return;
@@ -2116,10 +2108,7 @@ function EmailChannelEditor(props: {
               const selectedAgentKnown = props.agents.some(
                 (agent) => agent.id === account.agentId,
               );
-              const fetchHandleId = resolveEmailAccountHandleId(
-                account,
-                props.agents,
-              );
+              const fetchHandleId = String(account.agentId || '').trim();
               const fetchingThisEmailAccount =
                 fetchingEmailAccountIndex === index;
               return (

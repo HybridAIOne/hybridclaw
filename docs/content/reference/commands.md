@@ -15,7 +15,6 @@ hybridclaw gateway restart [--foreground] [--debug] [--log-requests] [--debug-mo
 hybridclaw gateway stop
 hybridclaw gateway status
 hybridclaw gateway sessions [active|clear-active|prune --older-than <duration> [--dry-run|--confirm]]
-hybridclaw gateway bot info
 hybridclaw gateway voice info
 hybridclaw gateway voice call <number>
 hybridclaw gateway show [all|thinking|tools|none]
@@ -47,7 +46,7 @@ hybridclaw help
 ```
 
 `hybridclaw gateway <command...>` forwards a command to a running gateway, for
-example `sessions` or `bot info`.
+example `sessions` or `model info`.
 `gateway compact` archives older session history into memory while preserving a
 recent active tail, and `gateway reset [yes|no]` clears history plus the
 current workspace after confirmation.
@@ -352,12 +351,6 @@ hybridclaw agent config '{"id":"felix","reasoningEffort":"medium"}'
 
 Send `"reasoningEffort":null` to clear the agent's own setting.
 
-Proxy agents use the same command with a per-agent `proxy` object:
-
-```bash
-hybridclaw agent config '{"id":"support-proxy","name":"Support Proxy","proxy":{"kind":"hybridai","baseUrl":"https://app.hybridai.one","chatbotId":"bot_abc123","apiKey":"<secret:HYBRIDAI_API_KEY>","conversationScope":"user"}}'
-```
-
 Use `agent config` for metadata plus bootstrap markdown. Use `agent install`
 when you need a portable `.claw` archive with arbitrary workspace files,
 bundled skills, bundled plugins, or install-time imports.
@@ -519,11 +512,9 @@ actions. Common examples:
 /agent switch <id>
 /agent create <id> [--model <model>]
 /agent model [name]
-!claw bot set <id>
 !claw model set <name>
 !claw model clear
 !claw model info
-!claw rag on
 !claw compact
 /reset
 !claw clear
@@ -881,7 +872,6 @@ plugins and explicit skill invocations can add dynamic slash commands; use
 | `/audit [sessionId]|last|turn <n>|run <runId>` | local and chat channels | Show recent audit events or focused turn traces |
 | `/auth status <provider>` | local TUI/web | Show local auth and provider config state |
 | `/aux test <task> <prompt>` | local TUI/web | Trigger a configured auxiliary text task and show the provider/model used |
-| `/bot [info|list|set <id|name>|clear]` | local and chat channels | Inspect or select the active chatbot |
 | `/btw <question>` | local and chat channels | Ask an ephemeral side question without tools or persistence |
 | `/channel-mode <off|mention|free>` | chat channels | Set the current channel response mode |
 | `/channel-policy <open|allowlist|disabled>` | chat channels | Set the guild/workspace channel policy |
@@ -898,7 +888,7 @@ plugins and explicit skill invocations can add dynamic slash commands; use
 | `/fullauto [status|off|on [prompt]|prompt]` | local and chat channels | Inspect or control full-auto mode for the session |
 | `/goal [condition|status|pause|resume|clear]` | local and chat channels | Set a completion condition and keep working until judged complete or paused |
 | `/help` or `/h` | local and chat channels | Show slash-command help |
-| `/info` | TUI | Show bot, model, and runtime status together |
+| `/info` | TUI | Show model and runtime status together |
 | `/name [set <name>|clear]` | local TUI/web | Show or change what the agent calls you |
 | `/timezone [set <zone>|clear]` | local TUI/web | Show or change your time zone for schedules and dates |
 | `/import <source>`, `/import review <id>` | local TUI/web | Read what you told ChatGPT, Claude, OpenClaw or Hermes, or files about you, into memory |
@@ -910,7 +900,6 @@ plugins and explicit skill invocations can add dynamic slash commands; use
 | `/paste` | TUI | Attach a copied local file or clipboard image |
 | `/policy [status|list|allow|deny|delete|preset|default|reset]` | local TUI/web | Inspect or update workspace network policy |
 | `/plugin [list|enable|disable|config|install|reinstall|reload|uninstall]` | local TUI/web | Manage runtime plugins |
-| `/rag [on|off]` | local and chat channels | Toggle prompt-time retrieval augmentation |
 | `/ralph [info|on|off|set n]` | local and chat channels | Configure the Ralph loop |
 | `/reset [yes|no]` | local and chat channels | Run the confirmed workspace reset flow |
 | `/schedule add|list|results|update|remove|toggle ...` | local and chat channels | Manage scheduled tasks for the chat and read what their runs answered |
@@ -1036,7 +1025,7 @@ gateway refuses further turns for it and pauses its active goal with the reason
 - Typing `/` in the TUI opens the slash-command menu with inline filtering and
   help aliases
 - The TUI startup banner summarizes the active model, sandbox, gateway,
-  provider, and chatbot context before the first prompt
+  and provider before the first prompt
 - Pending approvals in the TUI open an interactive picker with `Up` / `Down`
   navigation, `Enter` confirmation, number-key quick select, and `Esc` to
   skip; non-interactive terminals keep the text prompt fallback

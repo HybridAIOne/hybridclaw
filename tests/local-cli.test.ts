@@ -1426,9 +1426,7 @@ test('channels whatsapp setup preserves an existing custom ack reaction', async 
         hybridai: {
           baseUrl: 'https://hybridai.one',
           defaultModel: 'gpt-4.1-mini',
-          defaultChatbotId: '',
           maxTokens: 4096,
-          enableRag: true,
           models: ['gpt-4.1-mini', 'gpt-5-nano', 'gpt-5-mini', 'gpt-5'],
         },
         codex: {

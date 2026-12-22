@@ -109,8 +109,6 @@ async function startRunner({
         provider: 'hybridai' as const,
         apiKey: 'test-key',
         baseUrl: 'https://hybridai.one',
-        chatbotId: 'bot-a',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'default',
         isLocal: false,
@@ -137,8 +135,6 @@ async function startRunner({
   const executor = await createExecutor();
   const request = {
     sessionId: 'session-interrupt',
-    chatbotId: 'bot-a',
-    enableRag: false,
     model: 'gpt-5',
     agentId: 'default',
     channelId: 'tui',

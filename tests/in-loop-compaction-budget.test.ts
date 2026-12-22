@@ -65,7 +65,6 @@ async function compact(
     model: 'openrouter/example-reasoning',
     baseUrl: 'https://example.com/v1',
     apiKey: 'test-key',
-    chatbotId: '',
     contextWindow: options.contextWindow ?? 128_000,
   };
   const result = await compactInLoopWithModel({

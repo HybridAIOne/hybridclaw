@@ -12,8 +12,6 @@ const codexRuntime = {
   provider: 'openai-codex' as const,
   apiKey: 'test-key',
   baseUrl: 'https://codex.example.com/backend-api/codex',
-  chatbotId: '',
-  enableRag: false,
   requestHeaders: {},
   agentId: 'main',
   isLocal: false,
@@ -48,7 +46,6 @@ vi.mock('../src/agents/agent-registry.js', async (importOriginal) => ({
   resolveAgentForRequest: () => ({
     agentId: 'main',
     model: 'openai-codex/gpt-test',
-    chatbotId: '',
   }),
 }));
 vi.mock('../src/memory/memory-service.js', async (importOriginal) => {

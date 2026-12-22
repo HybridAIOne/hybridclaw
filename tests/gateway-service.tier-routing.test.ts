@@ -133,7 +133,6 @@ test('gateway escalates once, emits route telemetry, and hides failed deltas', a
     userId: 'user-1',
     username: 'user',
     content: 'Complete the task.',
-    chatbotId: 'bot_test',
     workspacePathOverride: fixture.workspacePath,
     onTextDelta: (delta) => deltas.push(delta),
   });
@@ -174,7 +173,6 @@ test('gateway escalates once, emits route telemetry, and hides failed deltas', a
     userId: 'user-1',
     username: 'user',
     content: 'Continue.',
-    chatbotId: 'bot_test',
     workspacePathOverride: fixture.workspacePath,
   });
   expect(runAgentMock.mock.calls.map(([params]) => params.model)).toEqual([
@@ -236,7 +234,6 @@ test('an explicit session model remains a hard pin', async () => {
     userId: 'user-1',
     username: 'user',
     content: 'Use my pinned model.',
-    chatbotId: 'bot_test',
     workspacePathOverride: fixture.workspacePath,
   });
 
@@ -264,7 +261,6 @@ test('a heartbeat turn starts on the bottom rung', async () => {
     userId: 'system',
     username: null,
     content: 'Run the heartbeat checklist.',
-    chatbotId: 'bot_test',
     source: 'heartbeat',
     workspacePathOverride: fixture.workspacePath,
   });
@@ -293,7 +289,6 @@ test.each([false, true])('attributes Teams usage to the captured sender with tie
     sessionId: 'agent:main:channel:msteams:chat:group:peer:group-a',
     guildId: null, channelId: '19:group-a', userId: 'user-a', username: 'Example User',
     source: 'msteams', msteamsTenantId: 'tenant-a', content: 'Complete the task.',
-    chatbotId: 'bot_test', model: routingEnabled ? undefined : 'lmstudio/test-strong',
     workspacePathOverride: fixture.workspacePath,
   });
   expect(result.status).toBe('success');
@@ -314,7 +309,6 @@ test('successive manual escalations advance from the last successful tier and st
   const request = {
     sessionId: 'session-manual-escalation', guildId: null, channelId: 'tui',
     userId: 'user-1', username: 'user', content: 'Explain photosynthesis.',
-    chatbotId: 'bot_test', workspacePathOverride: fixture.workspacePath,
   };
   await fixture.handleGatewayMessage(request);
   for (const tier of ['general', 'advanced', 'advanced']) {
@@ -335,7 +329,6 @@ test('does not remember an unsuccessful manual escalation', async () => {
   const request = {
     sessionId: 'session-manual-escalation-failed', guildId: null, channelId: 'tui',
     userId: 'user-1', username: 'user', content: 'Explain photosynthesis.',
-    chatbotId: 'bot_test', workspacePathOverride: fixture.workspacePath,
   };
   await handleGatewayCommand({ ...request, args: ['escalate'] });
   const result = await fixture.handleGatewayMessage(request);
@@ -349,7 +342,7 @@ test('shadow JEV is recorded beside the live rules without changing execution', 
  fixture.updateRuntimeConfig(draft => {draft.routing.concierge.comparisonModel='jev/jev-latest';draft.routing.showRoutingInfo=true;});
  evaluatorMock.mockResolvedValue({version:1,provider:'jev',mode:'shadow',status:'evaluated',reason:'capability-recommendation',model:'jev-test',durationMs:10,inputTokens:5,outputTokens:5,costUsd:0.00001,distributions: signals('general'),recommendedTier:'general',applied:false});
  runAgentMock.mockResolvedValue({status:'success',result:'Answer',toolsUsed:[],toolExecutions:[]});
- const result = await fixture.handleGatewayMessage({sessionId:'shadow-test',guildId:null,channelId:'tui',userId:'user-a',username:'user',content:'Explain a public topic.',chatbotId:'bot_test',workspacePathOverride:fixture.workspacePath});
+ const result = await fixture.handleGatewayMessage({sessionId:'shadow-test',guildId:null,channelId:'tui',userId:'user-a',username:'user',content:'Explain a public topic.',workspacePathOverride:fixture.workspacePath});
  const {parseRoutingTrace} = await import('../src/types/routing-trace.js');
  expect(parseRoutingTrace(JSON.stringify(result.routingTrace))).not.toBeNull();
  expect(result.model).toBe('lmstudio/test-cheap');
@@ -371,7 +364,7 @@ test('JEV concierge chooses tiers with evaluator off and preserves successive es
   });
   evaluatorMock.mockImplementation(async () => ({ version: 1, provider: 'jev', mode: 'active', status: 'evaluated', reason: 'capability-recommendation', model: 'jev-test', durationMs: 10, inputTokens: 5, outputTokens: 5, costUsd: null, distributions: signals('economy'), recommendedTier: 'economy', applied: false }));
   runAgentMock.mockResolvedValue({ status: 'success', result: 'Answer', toolsUsed: [], toolExecutions: [] });
-  const request = { sessionId: 'jev-concierge', guildId: null, channelId: 'tui', userId: 'user-1', username: 'user', content: 'Explain photosynthesis.', chatbotId: 'bot_test', workspacePathOverride: fixture.workspacePath };
+  const request = { sessionId: 'jev-concierge', guildId: null, channelId: 'tui', userId: 'user-1', username: 'user', content: 'Explain photosynthesis.', workspacePathOverride: fixture.workspacePath };
   const result = await fixture.handleGatewayMessage(request);
   expect(result.model).toBe('lmstudio/test-cheap');
   expect(result.routingTrace).toMatchObject({ mode: 'concierge', evaluation: { applied: true, recommendedTier: 'economy' } });
@@ -393,7 +386,7 @@ test('JEV concierge failure retains the configured route with fallback evidence'
   fixture.updateRuntimeConfig(draft => {  draft.routing.concierge.model = 'jev/jev-latest'; draft.routing.showRoutingInfo = true; });
   evaluatorMock.mockResolvedValue({ version: 1, provider: 'jev', mode: 'active', status: 'fallback', reason: 'credential-missing', model: 'jev-latest', durationMs: 0, inputTokens: null, outputTokens: null, costUsd: null, distributions: null, recommendedTier: null, applied: false });
   runAgentMock.mockResolvedValue({ status: 'success', result: 'Answer', toolsUsed: [], toolExecutions: [] });
-  const result = await fixture.handleGatewayMessage({ sessionId: 'jev-fallback', guildId: null, channelId: 'tui', userId: 'user-1', username: 'user', content: 'Explain photosynthesis.', chatbotId: 'bot_test', workspacePathOverride: fixture.workspacePath });
+  const result = await fixture.handleGatewayMessage({ sessionId: 'jev-fallback', guildId: null, channelId: 'tui', userId: 'user-1', username: 'user', content: 'Explain photosynthesis.', workspacePathOverride: fixture.workspacePath });
   expect(result.model).toBe('lmstudio/test-cheap');
   expect(result.routingTrace?.evaluation).toMatchObject({ applied: false, reason: 'credential-missing' });
 });
@@ -410,7 +403,7 @@ test('dispatches execution before a pending shadow result and records tool-free 
    const usage = { ...createTokenUsageStats(), modelCalls: 1, apiUsageAvailable: true, apiPromptTokens: 5, apiCompletionTokens: 5, apiTotalTokens: 10 };
    return {status:'success',result:'Answer',toolsUsed:[],toolExecutions:[],tokenUsage:{...usage,modelUsage:[{provider:'lmstudio',model:'lmstudio/test-cheap',status:'success',durationMs:5,costUsd:0,usage}]}};
  });
- const result=await fixture.handleGatewayMessage({sessionId:'pending-shadow',guildId:null,channelId:'tui',userId:'user-a',username:'user',content:'Explain a public topic.',chatbotId:'bot_test',workspacePathOverride:fixture.workspacePath});
+ const result=await fixture.handleGatewayMessage({sessionId:'pending-shadow',guildId:null,channelId:'tui',userId:'user-a',username:'user',content:'Explain a public topic.',workspacePathOverride:fixture.workspacePath});
  expect(result.status).toBe('success');
  expect(result.routingTrace?.shadowEvaluation?.recommendedTier).toBe('general');
  const {routingLatencyMs}=await import('../src/routing/latency.js');
@@ -424,7 +417,7 @@ test('a failed shadow classifier cannot fail a live turn', async () => {
  fixture.updateRuntimeConfig(draft=>{draft.routing.concierge.comparisonModel='jev/jev-latest';});
  evaluatorMock.mockRejectedValue(new Error('unexpected shadow failure'));
  runAgentMock.mockResolvedValue({status:'success',result:'Answer',toolsUsed:[],toolExecutions:[]});
- const result=await fixture.handleGatewayMessage({sessionId:'failed-shadow',guildId:null,channelId:'tui',userId:'user-a',username:'user',content:'Explain a public topic.',chatbotId:'bot_test',workspacePathOverride:fixture.workspacePath});
+ const result=await fixture.handleGatewayMessage({sessionId:'failed-shadow',guildId:null,channelId:'tui',userId:'user-a',username:'user',content:'Explain a public topic.',workspacePathOverride:fixture.workspacePath});
  expect(result.status).toBe('success');
  expect(result.model).toBe('lmstudio/test-cheap');
 });
@@ -432,7 +425,7 @@ test('a failed shadow classifier cannot fail a live turn', async () => {
 test('tool execution time is excluded from routed latency samples', async () => {
  const fixture=await createFixture();
  runAgentMock.mockResolvedValue({status:'success',result:'Answer',toolsUsed:['read_file'],toolExecutions:[{name:'read_file',arguments:'{}',result:'example',durationMs:1000}]});
- await fixture.handleGatewayMessage({sessionId:'tool-latency',guildId:null,channelId:'tui',userId:'user-a',username:'user',content:'Read a file.',chatbotId:'bot_test',workspacePathOverride:fixture.workspacePath});
+ await fixture.handleGatewayMessage({sessionId:'tool-latency',guildId:null,channelId:'tui',userId:'user-a',username:'user',content:'Read a file.',workspacePathOverride:fixture.workspacePath});
  const {routingLatencyMs}=await import('../src/routing/latency.js');
  expect(routingLatencyMs('lmstudio/test-cheap')).toBeNull();
 });

@@ -66,7 +66,7 @@ describe.sequential('container tool runtime guards', () => {
     expect(result.output).toContain('File not found');
   });
 
-  test('vision_analyze supports vllm without apiKey or chatbotId', async () => {
+  test('vision_analyze supports vllm without an apiKey', async () => {
     tempImagePath = path.join(
       os.tmpdir(),
       `hybridclaw-vision-${Date.now()}.jpg`,
@@ -106,7 +106,6 @@ describe.sequential('container tool runtime guards', () => {
       baseUrl: 'http://haigpu1:8000/v1',
       apiKey: '',
       model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-      chatbotId: '',
     });
 
     const result = await executeToolWithMetadata(
@@ -190,7 +189,6 @@ describe.sequential('container tool runtime guards', () => {
       baseUrl: 'http://haigpu1:8000/v1',
       apiKey: '',
       model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-      chatbotId: '',
     });
 
     const result = await executeToolWithMetadata(
@@ -246,7 +244,6 @@ describe.sequential('container tool runtime guards', () => {
       baseUrl: 'http://haigpu1:8000/v1',
       apiKey: '',
       model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-      chatbotId: '',
     });
 
     const result = await executeToolWithMetadata(
@@ -326,7 +323,6 @@ describe.sequential('container tool runtime guards', () => {
       baseUrl: 'https://chatgpt.com/backend-api/codex',
       apiKey: 'codex-test-key',
       model: 'openai-codex/gpt-5.4',
-      chatbotId: '',
       requestHeaders: {
         'Content-Type': 'application/json',
         Authorization: 'Bearer codex-test-key',
@@ -384,7 +380,6 @@ describe.sequential('container tool runtime guards', () => {
       baseUrl: 'http://127.0.0.1:11434/v1',
       apiKey: '',
       model: 'ollama/llava:7b',
-      chatbotId: '',
     });
 
     const result = await executeToolWithMetadata(
@@ -459,7 +454,6 @@ describe.sequential('container tool runtime guards', () => {
       baseUrl: 'http://127.0.0.1:1234',
       apiKey: '',
       model: 'lmstudio/qwen/qwen2.5-vl',
-      chatbotId: '',
     });
 
     const result = await executeToolWithMetadata(
@@ -521,7 +515,6 @@ describe.sequential('container tool runtime guards', () => {
       baseUrl: 'https://hybridai.one',
       apiKey: 'main-model-key',
       model: 'gpt-5-nano',
-      chatbotId: 'bot_123',
     });
     setTaskModelPolicies({
       vision: {
@@ -529,7 +522,6 @@ describe.sequential('container tool runtime guards', () => {
         baseUrl: 'http://127.0.0.1:1234',
         apiKey: '',
         model: 'lmstudio/qwen/qwen2.5-vl',
-        chatbotId: '',
         requestHeaders: {},
         isLocal: true,
         maxTokens: 321,
@@ -575,7 +567,6 @@ describe.sequential('container tool runtime guards', () => {
         >;
         expect(body).toMatchObject({
           model: 'gpt-5.4',
-          chatbot_id: 'bot_123',
           stream: true,
           stream_options: { include_usage: true },
         });
@@ -607,7 +598,6 @@ describe.sequential('container tool runtime guards', () => {
       baseUrl: 'https://hybridai.one',
       apiKey: 'hybridai-test-key',
       model: 'gpt-5.4',
-      chatbotId: 'bot_123',
     });
 
     const result = await executeToolWithMetadata(

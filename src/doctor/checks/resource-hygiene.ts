@@ -62,9 +62,7 @@ interface SessionSnapshot {
   id: string;
   agentId: string;
   channelId: string;
-  chatbotId: string | null;
   model: string | null;
-  enableRag: boolean;
   messageCount: number;
   lastActive: string;
   lastActiveMs: number | null;
@@ -208,18 +206,16 @@ function loadSessionSnapshotFromDatabase(): SessionDatabaseSnapshot {
   const db = openReadonlyDatabase();
   try {
     const currentSessionSql = databaseHasColumn(db, 'sessions', 'is_current')
-      ? `SELECT id, agent_id, channel_id, chatbot_id, model, enable_rag, message_count, last_active
+      ? `SELECT id, agent_id, channel_id, model, message_count, last_active
            FROM sessions
           WHERE is_current = 1`
-      : `SELECT id, agent_id, channel_id, chatbot_id, model, enable_rag, message_count, last_active
+      : `SELECT id, agent_id, channel_id, model, message_count, last_active
            FROM sessions`;
     const currentSessionRows = db.prepare(currentSessionSql).all() as Array<{
       id: string;
       agent_id: string;
       channel_id: string;
-      chatbot_id: string | null;
       model: string | null;
-      enable_rag: number;
       message_count: number;
       last_active: string;
     }>;
@@ -267,9 +263,7 @@ function loadSessionSnapshotFromDatabase(): SessionDatabaseSnapshot {
           id: row.id,
           agentId: row.agent_id,
           channelId: row.channel_id,
-          chatbotId: row.chatbot_id,
           model: row.model,
-          enableRag: Number(row.enable_rag || 0) > 0,
           messageCount: Math.max(0, Math.floor(row.message_count || 0)),
           lastActive: row.last_active,
           lastActiveMs: Number.isFinite(lastActiveMs) ? lastActiveMs : null,
@@ -886,13 +880,10 @@ export async function checkSessionCompactionBacklog(
             const resolved = resolveAgentForRequest({
               agentId: session.agentId,
               model: session.model,
-              chatbotId: session.chatbotId,
             });
             await maybeCompactSession({
               sessionId: session.id,
               agentId: resolved.agentId,
-              chatbotId: resolved.chatbotId,
-              enableRag: session.enableRag,
               model: resolved.model,
               channelId: session.channelId || 'scheduler',
             }).catch((error: unknown) => errors.push(error));

@@ -163,7 +163,6 @@ export async function runAuxCommand(
     task: parsed.task,
     messages: buildAuxTestMessages(parsed.task, parsed.prompt),
     fallbackModel: resolved.model,
-    fallbackChatbotId: resolved.chatbotId,
     agentId: resolved.agentId,
     tools: [],
     maxTokens: parsed.maxTokens,

@@ -23,7 +23,6 @@ import {
   hasSnakeCamelAlias,
   normalizeAgentCv,
   normalizeAgentEscalationTarget,
-  normalizeAgentProxyConfig,
   normalizeAgentReasoningEffort,
   normalizeAgentWebSearchConfig,
   resolveSnakeCamelAlias,
@@ -211,23 +210,6 @@ function applyAgentConfigFieldUpdates(
     if (workspace) next.workspace = workspace;
     else delete next.workspace;
   }
-  if (Object.hasOwn(updates, 'chatbotId')) {
-    const chatbotId = normalizeOptionalStringField(
-      'chatbotId',
-      updates.chatbotId,
-    );
-    if (chatbotId) next.chatbotId = chatbotId;
-    else delete next.chatbotId;
-  }
-  if (Object.hasOwn(updates, 'enableRag')) {
-    if (typeof updates.enableRag === 'boolean') {
-      next.enableRag = updates.enableRag;
-    } else if (updates.enableRag === null) {
-      delete next.enableRag;
-    } else {
-      throw new Error('`enableRag` must be a boolean or null.');
-    }
-  }
   if (Object.hasOwn(updates, 'onboarding')) {
     if (typeof updates.onboarding === 'boolean') {
       next.onboarding = updates.onboarding;
@@ -310,19 +292,6 @@ function applyAgentConfigFieldUpdates(
         );
       }
       next.webSearch = webSearch;
-    }
-  }
-  if (Object.hasOwn(updates, 'proxy')) {
-    if (updates.proxy === null) {
-      delete next.proxy;
-    } else {
-      const proxy = normalizeAgentProxyConfig(updates.proxy, 'proxy');
-      if (!proxy) {
-        throw new Error(
-          '`proxy` must include kind, baseUrl, chatbotId, and apiKey fields, or null.',
-        );
-      }
-      next.proxy = proxy;
     }
   }
   return next;

@@ -69,8 +69,6 @@ async function resolveOllamaRuntimeCredentials(
     ...(endpoint ? { routingModel: params.model } : {}),
     apiKey: endpoint?.apiKey || '',
     baseUrl: resolveOllamaApiBase(endpoint?.baseUrl),
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: endpoint?.apiKey
       ? { Authorization: `Bearer ${endpoint.apiKey}` }
       : {},

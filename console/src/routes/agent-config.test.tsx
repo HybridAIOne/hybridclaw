@@ -38,8 +38,6 @@ function makeAgent(overrides: Partial<AdminAgent> = {}): AdminAgent {
     model: null,
     skills: null,
     tools: null,
-    chatbotId: null,
-    enableRag: null,
     role: null,
     extends: null,
     reportsTo: null,

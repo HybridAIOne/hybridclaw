@@ -65,8 +65,6 @@ async function loadRuntime(readOutput: () => Promise<ContainerOutput>) {
       provider: 'hybridai' as const,
       apiKey: '',
       baseUrl: 'https://example.com',
-      chatbotId: 'bot-a',
-      enableRag: false,
       requestHeaders: {},
       agentId: 'default',
       isLocal: false,
@@ -90,8 +88,6 @@ async function loadRuntime(readOutput: () => Promise<ContainerOutput>) {
       getExecutor('container').exec({
         sessionId,
         messages: [{ role: 'user', content: 'hello' }],
-        chatbotId: 'bot-a',
-        enableRag: false,
         model: 'gpt-5',
         agentId: 'default',
         channelId: `voice:${sessionId}`,

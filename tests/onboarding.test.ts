@@ -628,7 +628,6 @@ test.each([false, true])(
     const homeDir = makeTempHome();
     writeRuntimeConfig(homeDir, (config) => {
       config.hybridai.defaultModel = 'missing-provider/example-model';
-      config.hybridai.defaultChatbotId = '';
     });
     process.env.HOME = homeDir;
     process.env.HYBRIDCLAW_DISABLE_CONFIG_WATCHER = '1';
@@ -984,8 +983,8 @@ test('interactive HybridAI onboarding signs in with OAuth and stores the access 
     )),
     selectDefaultHybridAILoginMethod: () => 'browser',
   }));
-  // open browser? → no; paste redirect → bare code; default bot → first.
-  const answers = ['n', 'code-1', ''];
+  // open browser? → no; paste redirect → bare code.
+  const answers = ['n', 'code-1'];
   vi.doMock('node:readline/promises', () => ({
     default: {
       createInterface: () => ({
@@ -1055,16 +1054,6 @@ test('interactive HybridAI onboarding signs in with OAuth and stores the access 
       if (url.endsWith('/oauth/userinfo')) {
         return json({ sub: 'user-42', email: 'max@example.com' });
       }
-      if (url.includes('/api/v1/bot-management/me')) {
-        return json({ user_id: 'user-42' });
-      }
-      if (url.includes('/api/v1/bot-management/bots')) {
-        return json({
-          data: [
-            { id: 'b2878bba-24c1-46ce-89b6-49e860c6502f', name: 'My Assistant' },
-          ],
-        });
-      }
       return json({ error: `unexpected ${url}` }, 404);
     }),
   );
@@ -1098,10 +1087,6 @@ test('interactive HybridAI onboarding signs in with OAuth and stores the access 
     account: { email: 'max@example.com' },
   });
   expect(bearerTokens).toContain('Bearer hao_onboarding-token');
-  // Enter on the bot picker keeps the account chatbot id as the default.
-  expect(runtimeConfig.getRuntimeConfig().hybridai.defaultChatbotId).toBe(
-    'user-42',
-  );
   expect(lines.join('\n')).toContain('Signed in as max@example.com.');
 });
 
@@ -1122,8 +1107,8 @@ test('headless HybridAI onboarding signs in with a device code', async () => {
     configurable: true,
   });
 
-  // No browser prompt on a headless shell; the only prompt is the bot picker.
-  const answers = [''];
+  // No browser prompt on a headless shell, and nothing else to ask.
+  const answers: string[] = [];
   vi.doMock('node:readline/promises', () => ({
     default: {
       createInterface: () => ({
@@ -1201,12 +1186,6 @@ test('headless HybridAI onboarding signs in with a device code', async () => {
       if (url.endsWith('/oauth/userinfo')) {
         return json({ sub: 'user-42', email: 'max@example.com' });
       }
-      if (url.includes('/api/v1/bot-management/me')) {
-        return json({ user_id: 'user-42' });
-      }
-      if (url.includes('/api/v1/bot-management/bots')) {
-        return json({ data: [] });
-      }
       return json({ error: `unexpected ${url}` }, 404);
     }),
   );
@@ -1236,102 +1215,6 @@ test('headless HybridAI onboarding signs in with a device code', async () => {
   expect(output).toContain('https://hybridai.one/device');
   expect(output).toContain('WXKT-QMBD');
   expect(output).toContain('Signed in as max@example.com.');
-});
-
-test('interactive HybridAI onboarding defaults the saved bot to the account chatbot id', async () => {
-  const homeDir = makeTempHome();
-  writeRuntimeConfig(homeDir);
-
-  process.env.HOME = homeDir;
-  process.env.HYBRIDCLAW_DISABLE_CONFIG_WATCHER = '1';
-  delete process.env.HYBRIDAI_API_KEY;
-  Object.defineProperty(process.stdin, 'isTTY', {
-    value: true,
-    configurable: true,
-  });
-  Object.defineProperty(process.stdout, 'isTTY', {
-    value: true,
-    configurable: true,
-  });
-
-  const answers = ['n', 'n', '', '', 'hai-testkey1234567890', ''];
-  vi.doMock('node:readline/promises', () => ({
-    default: {
-      createInterface: () => ({
-        question: vi.fn(async (prompt: string) => {
-          const answer = answers.shift();
-          if (answer === undefined) {
-            throw new Error(`Unexpected onboarding prompt: ${prompt}`);
-          }
-          return answer;
-        }),
-        close: vi.fn(),
-      }),
-    },
-  }));
-  vi.doMock('../src/security/runtime-secrets.ts', async () => {
-    const actual = await vi.importActual<
-      typeof import('../src/security/runtime-secrets.ts')
-    >('../src/security/runtime-secrets.ts');
-    return {
-      ...actual,
-      loadRuntimeSecrets: (targetHomeDir?: string) =>
-        actual.loadRuntimeSecrets(targetHomeDir ?? homeDir, homeDir),
-    };
-  });
-  vi.doMock('../src/security/runtime-secrets-bootstrap.ts', async () => {
-    const actual = await vi.importActual<
-      typeof import('../src/security/runtime-secrets-bootstrap.ts')
-    >('../src/security/runtime-secrets-bootstrap.ts');
-    return {
-      ...actual,
-      bootstrapRuntimeSecrets: (targetHomeDir?: string) =>
-        actual.bootstrapRuntimeSecrets(targetHomeDir ?? homeDir),
-    };
-  });
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('/api/v1/bot-management/me')) {
-        return new Response(JSON.stringify({ user_id: 'user-42' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      return new Response(
-        JSON.stringify({
-          data: [
-            {
-              id: 'b2878bba-24c1-46ce-89b6-49e860c6502f',
-              name: 'My Assistant',
-            },
-          ],
-        }),
-        {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        },
-      );
-    }),
-  );
-  vi.resetModules();
-
-  const runtimeConfig = await import('../src/config/runtime-config.ts');
-  runtimeConfig.acceptSecurityTrustModel({
-    acceptedAt: '2026-03-10T10:00:00.000Z',
-    acceptedBy: 'test',
-  });
-
-  const onboarding = await import('../src/onboarding.ts');
-  await onboarding.ensureRuntimeCredentials({
-    commandName: 'hybridclaw onboarding',
-    preferredAuth: 'hybridai',
-  });
-
-  expect(runtimeConfig.getRuntimeConfig().hybridai.defaultChatbotId).toBe(
-    'user-42',
-  );
 });
 
 const MASKED_PROVIDER_CASES = [
