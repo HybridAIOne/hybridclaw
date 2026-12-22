@@ -12,6 +12,9 @@ import {
   createThreadTracker,
   ensureReplySubject,
 } from '../src/channels/email/threading.js';
+import { useTempDir } from './test-utils.js';
+
+const makeTempDir = useTempDir('hybridclaw-email-');
 
 const BASE_EMAIL_CONFIG = {
   enabled: true,
@@ -823,7 +826,7 @@ describe('email delivery helpers', () => {
       EMAIL_TEXT_CHUNK_LIMIT: 50000,
     }));
     const { sendEmail } = await import('../src/channels/email/delivery.js');
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hybridclaw-email-'));
+    const tempDir = makeTempDir();
     const filePath = path.join(tempDir, 'report.txt');
     fs.writeFileSync(filePath, 'report');
 
@@ -839,9 +842,7 @@ describe('email delivery helpers', () => {
       body: '[Subject: Deployment complete]\n\nAttached is the report.',
       selfAddress: 'agent@example.com',
       threadContext: null,
-      attachment: {
-        filePath,
-      },
+      attachments: [{ path: filePath, filename: '', mimeType: 'text/plain' }],
     });
 
     expect(transport.sendMail).toHaveBeenCalledWith(
@@ -857,8 +858,6 @@ describe('email delivery helpers', () => {
         ],
       }),
     );
-
-    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   test('prefers explicit subject and forwards cc and bcc recipients', async () => {
@@ -910,7 +909,7 @@ describe('email delivery helpers', () => {
       EMAIL_TEXT_CHUNK_LIMIT: 50000,
     }));
     const { sendEmail } = await import('../src/channels/email/delivery.js');
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hybridclaw-email-'));
+    const tempDir = makeTempDir();
     const filePath = path.join(tempDir, 'report.txt');
     fs.writeFileSync(filePath, 'report');
 
@@ -926,9 +925,7 @@ describe('email delivery helpers', () => {
       body: '',
       selfAddress: 'agent@example.com',
       threadContext: null,
-      attachment: {
-        filePath,
-      },
+      attachments: [{ path: filePath, filename: '', mimeType: 'text/plain' }],
     });
 
     expect(transport.sendMail).toHaveBeenCalledWith(
@@ -943,8 +940,49 @@ describe('email delivery helpers', () => {
         ],
       }),
     );
+  });
 
-    fs.rmSync(tempDir, { recursive: true, force: true });
+  test('sends multiple files once, on the first part of a long reply', async () => {
+    vi.doMock('../src/config/config.ts', () => ({ EMAIL_TEXT_CHUNK_LIMIT: 500 }));
+    const { sendEmail } = await import('../src/channels/email/delivery.js');
+    const dir = makeTempDir();
+    const attachments = ['a.json', 'b.json'].map((filename) => {
+      const file = path.join(dir, filename);
+      fs.writeFileSync(file, '{}');
+      return { path: file, filename, mimeType: 'application/json' };
+    });
+    const sendMail = vi.fn().mockResolvedValue({ messageId: '<part@example.com>' });
+    await sendEmail({
+      transport: { sendMail },
+      to: 'sales@example.com',
+      selfAddress: 'agent@example.com',
+      threadContext: null,
+      body: 'x'.repeat(800),
+      attachments,
+    });
+    expect(sendMail).toHaveBeenCalledTimes(2);
+    expect(sendMail.mock.calls[0][0]).toMatchObject({
+      attachments: [{ filename: 'a.json' }, { filename: 'b.json' }],
+    });
+    expect(sendMail.mock.calls[1][0]).toHaveProperty('attachments', undefined);
+  });
+
+  test('does not send a partial review or expose a missing file path', async () => {
+    vi.doMock('../src/config/config.ts', () => ({ EMAIL_TEXT_CHUNK_LIMIT: 500 }));
+    const { sendEmail } = await import('../src/channels/email/delivery.js');
+    const sendMail = vi.fn();
+    const dir = makeTempDir();
+    await expect(sendEmail({
+      transport: { sendMail },
+      to: 'sales@example.com',
+      selfAddress: 'agent@example.com',
+      threadContext: null,
+      body: 'See attached.',
+      attachments: [
+        { path: path.join(dir, 'missing.json'), filename: 'missing.json', mimeType: 'application/json' },
+      ],
+    })).rejects.toThrow(expect.not.stringContaining(dir));
+    expect(sendMail).not.toHaveBeenCalled();
   });
 
   test('chunks long email bodies according to the configured limit', async () => {

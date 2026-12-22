@@ -1,3 +1,7 @@
+/**
+ * Replies stay on the receiving account and carry their files through the
+ * same abort and threading checks. Delivery owns MIME and message splitting.
+ */
 import { ImapFlow } from 'imapflow';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { EMAIL_PASSWORD, getConfigSnapshot } from '../../config/config.js';
@@ -45,7 +49,7 @@ interface EmailAccountState {
 
 export type EmailReplyFn = (
   content: string,
-  options?: EmailTextSendOptions,
+  options?: EmailTextSendOptions & Pick<EmailSendParams, 'attachments'>,
 ) => Promise<void>;
 
 export interface EmailMessageContext {
@@ -56,9 +60,6 @@ export interface EmailMessageContext {
   uid: number;
   senderAddress: string;
   senderName: string;
-  sendAttachment: (
-    params: Omit<EmailAttachmentSendParams, 'to'>,
-  ) => Promise<void>;
   threadContext: ThreadContext | null;
 }
 
@@ -465,15 +466,17 @@ export function createEmailRuntime() {
     }
   };
 
-  const sendTextFromAccount = async (
+  const sendFromAccount = async (
     state: EmailAccountState,
     to: string,
     text: string,
     options?: EmailTextSendOptions,
+    attachments?: EmailSendParams['attachments'],
   ): Promise<void> => {
     await sendWithTracking(state, {
       to,
       body: text,
+      attachments,
       subject: options?.subject,
       cc: options?.cc,
       bcc: options?.bcc,
@@ -481,28 +484,6 @@ export function createEmailRuntime() {
       references: options?.references,
       metadata: options?.metadata,
       fromName: options?.fromName,
-    });
-  };
-
-  const sendAttachmentFromAccount = async (
-    state: EmailAccountState,
-    params: EmailAttachmentSendParams,
-  ): Promise<void> => {
-    await sendWithTracking(state, {
-      to: params.to,
-      body: params.body || '',
-      subject: params.subject,
-      cc: params.cc,
-      bcc: params.bcc,
-      inReplyTo: params.inReplyTo,
-      references: params.references,
-      metadata: params.metadata,
-      fromName: params.fromName,
-      attachment: {
-        filePath: params.filePath,
-        filename: params.filename || null,
-        mimeType: params.mimeType || null,
-      },
     });
   };
 
@@ -529,7 +510,7 @@ export function createEmailRuntime() {
     options?: EmailTextSendOptions,
   ): Promise<string> => {
     const state = reviewedSendAccount(options);
-    await sendTextFromAccount(state, to, text, options);
+    await sendFromAccount(state, to, text, options);
     return state.account.address;
   };
 
@@ -537,7 +518,13 @@ export function createEmailRuntime() {
     params: EmailAttachmentSendParams,
   ): Promise<string> => {
     const state = reviewedSendAccount(params);
-    await sendAttachmentFromAccount(state, params);
+    await sendFromAccount(state, params.to, params.body || '', params, [
+      {
+        path: params.filePath,
+        filename: params.filename || '',
+        mimeType: params.mimeType || '',
+      },
+    ]);
     return state.account.address;
   };
 
@@ -618,11 +605,12 @@ export function createEmailRuntime() {
                   ? reason
                   : createEmailShutdownAbortError();
               }
-              await sendTextFromAccount(
+              await sendFromAccount(
                 state,
                 inbound.channelId,
                 content,
                 options,
+                options?.attachments,
               );
             };
 
@@ -644,12 +632,6 @@ export function createEmailRuntime() {
                   uid: message.uid,
                   senderAddress: inbound.senderAddress,
                   senderName: inbound.senderName,
-                  sendAttachment: async (params) => {
-                    await sendAttachmentFromAccount(state, {
-                      to: inbound.channelId,
-                      ...params,
-                    });
-                  },
                   threadContext: inbound.threadContext,
                 },
               );
