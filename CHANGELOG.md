@@ -18,9 +18,9 @@
 ### Changed
 
 - Hy’s [EU Open Weights flavour](docs/content/reference/model-selection.md#flavour-routing)
-  uses Mistral 5 Nano for routine work and Mistral 5 Flash for harder tasks.
-  Their respective backups are Melious GLM 5.3 Flash and Melious Qwen 3.8 27B
-  (#2520).
+  prefers Mistral 5 Nano for routine work and Mistral 5 Flash for harder tasks.
+  If your catalog omits either model or a request can safely retry, Melious
+  GLM 5.3 Flash backs up Nano and Melious Qwen 3.8 27B backs up Flash (#2520).
 
 ### Fixed
 
@@ -40,7 +40,7 @@
   automatically. Custom pairs and classifier choices stay in place (#2520).
 - Direct Mistral inference and discovery move from the global default to
   `https://api.eu.mistral.ai/v1`. Review the
-  [regional surcharge](https://docs.mistral.ai/inference/regional-inference)
+  [10% regional surcharge](https://docs.mistral.ai/inference/regional-inference)
   and allow the new host if you restrict outbound traffic. Custom URLs stay
   unchanged (#2520).
 

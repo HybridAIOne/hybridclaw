@@ -3,7 +3,7 @@ export const LATEST_RELEASE_NOTES = {
   highlights: [
     'Set reasoning effort for each agent',
     'Get generated files in the same email reply',
-    'Use Mistral 5 with EU Open Weights',
+    'EU routing prefers Mistral 5 when available',
     'See cache usage for each model call',
   ],
 } as const;
