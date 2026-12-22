@@ -378,7 +378,7 @@ test('provider factory resolves Mistral runtime credentials', async () => {
   expect(credentials).toMatchObject({
     provider: 'mistral',
     apiKey: 'mistral-provider-test',
-    baseUrl: 'https://api.mistral.ai/v1',
+    baseUrl: 'https://api.eu.mistral.ai/v1',
     chatbotId: '',
     enableRag: false,
     requestHeaders: {},

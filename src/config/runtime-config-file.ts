@@ -24,7 +24,8 @@ export const CONFIG_PATH = path.join(
 // 42: audit keeps truncated tool results unless `full` is chosen again.
 // 43: the session budget follows the model's context window unless capped again.
 // 44: realtime voice moves off the models OpenAI shuts down on 2027-01-20.
-export const CONFIG_VERSION = 44;
+// 45: the stock EU flavour uses Mistral 5 with Melious fallback.
+export const CONFIG_VERSION = 45;
 
 export class UnsupportedConfigSchemaError extends Error {
   constructor(version: number) {

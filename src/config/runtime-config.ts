@@ -7429,7 +7429,7 @@ function normalizeRuntimeConfig(
     media: normalizeMediaConfig(rawMedia, DEFAULT_RUNTIME_CONFIG.media),
     routing: {
       ...modelRouting,
-      flavours: normalizeFlavourConfig(rawRouting.flavours),
+      flavours: normalizeFlavourConfig(rawRouting.flavours, sourceVersion),
       maximumZone: normalizeRoutingChoice(
         rawRouting.maximumZone,
         MODEL_ROUTING_ZONES,
@@ -8257,7 +8257,9 @@ function validateRoutingForSave(config: RuntimeConfig): void {
     if (endpoint) return endpoint.enabled ? (endpoint.zone ?? 'cloud') : null;
     if (isLocalBackendType(prefix))
       return config.local.backends[prefix].enabled ? 'local' : null;
-    return configuredRemoteRoutingZone(model) ?? 'cloud';
+    return (
+      configuredRemoteRoutingZone(model, config.mistral.baseUrl) ?? 'cloud'
+    );
   };
   const routing = {
     ...config.routing,

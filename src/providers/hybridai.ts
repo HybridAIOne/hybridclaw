@@ -99,6 +99,7 @@ export async function callHybridAITextModel(
       maxTokens: context.maxTokens,
     }),
     options,
+    context.provider,
   );
 
   const response = await fetchHybridAIDestination(

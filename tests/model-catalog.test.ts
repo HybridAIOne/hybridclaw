@@ -1512,3 +1512,30 @@ test('prices direct JEV input and free output without guessing future model rate
     expect(catalog.getModelCatalogMetadata('jev/jev-future').pricingUsdPerToken).toEqual({ input: null, output: null, cacheRead: null, cacheWrite: null });
   } finally { fs.rmSync(homeDir, { recursive: true, force: true }); }
 });
+
+test('Mistral 5 direct metadata uses EU prices only for the regional service', async () => {
+  const home = makeTempHome();
+  writeRuntimeConfig(home);
+  const { catalog } = await importFreshCatalog(home);
+  for (const [model, rate] of [
+    ['mistral/mistral-5-nano', 1],
+    ['mistral/mistral-5-0-flash', 2],
+  ] as const) {
+    const meta = catalog.getModelCatalogMetadata(model);
+    expect(meta.contextWindow).toBe(1_048_576);
+    expect(meta.maxTokens).toBe(262_144);
+    expect(meta.capabilities.vision).toBe(true);
+    expect(meta.zone).toBe('eu-provider');
+    expect(meta.pricingUsdPerToken.input).toBeCloseTo(rate * 0.1155e-6, 14);
+    expect(meta.pricingUsdPerToken.output).toBeCloseTo(rate * 0.33e-6, 14);
+    expect(meta.pricingUsdPerToken.cacheRead).toBeCloseTo(rate * 0.01375e-6, 14);
+    expect(catalog.getSupportedModelReasoningEfforts('mistral', model)).toEqual(['low', 'high', 'xhigh']);
+  }
+  writeRuntimeConfig(home, (config) => {
+    config.mistral.baseUrl = 'https://example.com/v1';
+  });
+  const custom = await importFreshCatalog(home);
+  const meta = custom.catalog.getModelCatalogMetadata('mistral/mistral-5-nano');
+  expect(meta.zone).toBe('cloud');
+  expect(meta.pricingUsdPerToken.input).toBeNull();
+});

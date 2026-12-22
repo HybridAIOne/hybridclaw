@@ -1,3 +1,4 @@
+import { mistral5Size } from '@hybridclaw/shared/provider-wire/mistral';
 export const FLAVOURS = ['openai', 'anthropic', 'mistral', 'eu'] as const;
 export type Flavour = (typeof FLAVOURS)[number];
 export const CLEF_MODELS = ['melious/clef-flash', 'melious/clef'] as const;
@@ -20,6 +21,11 @@ export const FLAVOUR_ANCHORS = {
   mistral: 'hybridai/mistral/mistral-large-latest',
   eu: 'hybridai/melious/glm-5.3-flash',
 } as const;
+// A backup stays on the same tier as its primary.
+export const EU_BACKUP = {
+  nano: FLAVOUR_ANCHORS.eu,
+  flash: 'hybridai/melious/qwen3.8-27b',
+} as const;
 export const FLAVOUR_MODELS: FlavourConfig = {
   openai: {
     small: 'hybridai/gpt-6-luna',
@@ -37,8 +43,8 @@ export const FLAVOUR_MODELS: FlavourConfig = {
     classifier: 'small',
   },
   eu: {
-    small: FLAVOUR_ANCHORS.eu,
-    large: 'hybridai/melious/qwen3.8-27b',
+    small: 'hybridai/mistral/mistral-5-nano',
+    large: 'hybridai/mistral/mistral-5-flash',
     classifier: 'small',
   },
 };
@@ -60,13 +66,17 @@ export function isFlavourExecutionModel(
     case 'eu':
       return (
         (id.startsWith('melious/') && !isClefModel(id)) ||
+        mistral5Size(model) !== null ||
         id === 'mistral/mistral-small-2603' ||
         id === 'mistral-small-2603'
       );
   }
 }
 
-export function normalizeFlavourConfig(raw: unknown): FlavourConfig {
+export function normalizeFlavourConfig(
+  raw: unknown,
+  version?: number | null,
+): FlavourConfig {
   const result = structuredClone(FLAVOUR_MODELS);
   if (raw === undefined) return result;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw))
@@ -98,6 +108,15 @@ export function normalizeFlavourConfig(raw: unknown): FlavourConfig {
           `Invalid model for routing.flavours.${flavour}.${field}`,
         );
     }
+  }
+  // compat: remove after v0.52. Upgrade only the original EU pair.
+  if (
+    version != null &&
+    version < 45 &&
+    result.eu.small === EU_BACKUP.nano &&
+    result.eu.large === EU_BACKUP.flash
+  ) {
+    result.eu = { ...FLAVOUR_MODELS.eu, classifier: result.eu.classifier };
   }
   return result;
 }

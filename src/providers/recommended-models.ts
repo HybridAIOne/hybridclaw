@@ -27,6 +27,8 @@ const OPENROUTER_RECOMMENDED_MODEL_IDS = [
 ] as const;
 
 const MISTRAL_RECOMMENDED_MODEL_IDS = [
+  'mistral-5-nano',
+  'mistral-5-flash',
   'devstral-2512',
   'mistral-small-2603',
   'mistral-large-2512',

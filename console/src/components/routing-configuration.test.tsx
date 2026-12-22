@@ -648,6 +648,9 @@ it('edits an individual flavour with the custom ladder off and preserves concurr
   fireEvent.change(await screen.findByLabelText('Flavour'), {
     target: { value: 'eu' },
   });
+  expect(
+    (screen.getByLabelText('Routine model') as HTMLSelectElement).value,
+  ).toBe('hybridai/mistral/mistral-5-nano');
   fireEvent.change(screen.getByLabelText('Routine model'), {
     target: { value: 'hybridai/melious/gemma-4-31b' },
   });
