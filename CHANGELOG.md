@@ -2,6 +2,48 @@
 
 ## Unreleased
 
+## [0.49.3](https://github.com/HybridAIOne/hybridclaw/tree/v0.49.3) - 2026-12-22
+
+### Added
+
+- Set a [default reasoning effort](docs/content/reference/model-selection.md#default-reasoning-effort)
+  for each agent across channels and scheduled tasks. A child agent can inherit
+  its parent’s setting. Individual requests and tasks can override it on
+  supported models (#2519).
+- Inspect cache reads and writes for each model call in the
+  [`model.usage` audit event](docs/content/developer-guide/runtime.md#audit-trail-internals).
+  A zero means the provider reported zero tokens. Missing counters mean the
+  provider supplied no measurement (#2510).
+
+### Changed
+
+- Hy’s [EU Open Weights flavour](docs/content/reference/model-selection.md#flavour-routing)
+  uses Mistral 5 Nano for routine work and Mistral 5 Flash for harder tasks.
+  Their respective backups are Melious GLM 5.3 Flash and Melious Qwen 3.8 27B
+  (#2520).
+
+### Fixed
+
+- The built-in [email channel](docs/content/channels/email.md) attaches generated
+  files to the reply that describes them. If a long reply spans several
+  messages, the first carries all the files (#2522).
+- Auxiliary tasks that inherit a [named local model](docs/content/guides/local-providers.md)
+  keep using its server even when the default backend is disabled. Automatic
+  vision routing prefers a model on that server that supports images (#2516).
+- [Daily memory saves](docs/content/developer-guide/memory.md#pre-compaction-memory-flush)
+  accept the tool’s report of remaining space. An error after the receipt
+  leaves the write unverified, and compaction can still proceed (#2512).
+
+### Upgrading
+
+- Deploy the gateway and worker together. The original EU model pair updates
+  automatically. Custom pairs and classifier choices stay in place (#2520).
+- Direct Mistral inference and discovery move from the global default to
+  `https://api.eu.mistral.ai/v1`. Review the
+  [regional surcharge](https://docs.mistral.ai/inference/regional-inference)
+  and allow the new host if you restrict outbound traffic. Custom URLs stay
+  unchanged (#2520).
+
 ## [0.49.2](https://github.com/HybridAIOne/hybridclaw/tree/v0.49.2) - 2026-12-19
 
 ### Added
