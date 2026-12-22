@@ -3072,6 +3072,7 @@ async function executeToolInternal(
       if (!relativePath) {
         return failTool(
           'Error: memory file_path must be MEMORY.md, USER.md, or memory/YYYY-MM-DD.md',
+          'INVALID_ARGUMENT',
         );
       }
       if (
@@ -3080,6 +3081,7 @@ async function executeToolInternal(
       ) {
         return failTool(
           `Error: memory write actions are restricted to today's daily note (memory/${currentDateStamp()}.md). Use MEMORY.md only through dream consolidation.`,
+          'PERMISSION_DENIED',
         );
       }
 
@@ -3096,7 +3098,10 @@ async function executeToolInternal(
         const query =
           typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
         if (!query)
-          return failTool('Error: query is required for memory search');
+          return failTool(
+            'Error: query is required for memory search',
+            'INVALID_ARGUMENT',
+          );
         const files = [...listMemoryFiles(), ...scopeMemoryFiles(safeJoin)];
         const matches: string[] = [];
         for (const rel of files) {
@@ -3133,6 +3138,7 @@ async function executeToolInternal(
       if (!isMemoryWriteAction(action)) {
         return failTool(
           `Error: unknown memory action "${action}". Use read, append, write, replace, remove, list, or search.`,
+          'INVALID_ARGUMENT',
         );
       }
       return runMemoryWrite(
