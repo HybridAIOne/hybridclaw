@@ -155,7 +155,7 @@ describe('Composer', () => {
     );
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'Thinking effort: Model default',
+        name: 'Thinking effort: Default',
       }),
     );
     const slider = screen.getByRole('slider', { name: 'Thinking effort' });

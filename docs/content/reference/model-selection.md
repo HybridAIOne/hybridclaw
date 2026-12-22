@@ -129,6 +129,30 @@ model, and their reply names the replacement when its provider gives one.
 - `/model info` shows the effective, session, agent, default, and configured
   auxiliary models
 
+## Default reasoning effort
+
+Set **Default reasoning effort** in the agent's configuration tab or set
+`agents.list[].reasoningEffort` in `config.json`. For example, an entry for a
+support agent can use `{"id":"support","reasoningEffort":"medium"}`.
+The setting applies to that agent's turns across channels and scheduled tasks.
+
+- A request overrides the default with `reasoningEffort` on `/api/chat` or
+  `reasoning_effort` on server-managed `/v1/chat/completions`.
+- A scheduled task uses its own `effort` when set. With `effort: null`, each
+  run picks up the agent's current default, including in a fresh session.
+- An agent without its own setting follows its parent through `extends`.
+  Without either setting, the model keeps its usual behavior.
+
+Valid values are `none`, `minimal`, `low`, `medium`, `high`, and `xhigh`.
+`none` explicitly requests thinking off on models that support it. To clear
+an agent override, select **Model default** or **Inherit** in the console,
+set `"reasoningEffort": null` in the agent entry, or run `hybridclaw agent config '{"id":"support","reasoningEffort":null}'`.
+
+The agent default leaves model routing enabled. HybridClaw checks the winning
+value against the selected HybridAI model on each attempt. If the model does
+not advertise that level, HybridClaw omits the effort and keeps the model's
+usual behavior. Direct providers use their existing adapter support.
+
 ## Model Info And Usage
 
 `/model info` also reports configured auxiliary model routes and known model

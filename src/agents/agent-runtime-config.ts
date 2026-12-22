@@ -55,6 +55,7 @@ function sameAgentConfig(a: AgentConfig | undefined, b: AgentConfig): boolean {
     a.imageAsset === b.imageAsset &&
     a.emptyChatHeader === b.emptyChatHeader &&
     sameModelConfig(a.model, b.model) &&
+    a.reasoningEffort === b.reasoningEffort &&
     sameStringArray(a.skills, b.skills) &&
     sameStringArray(a.tools, b.tools) &&
     a.workspace === b.workspace &&

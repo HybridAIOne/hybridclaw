@@ -19,6 +19,7 @@ import {
   resolveMcpToolMode,
 } from '../agent/local-tool-config.js';
 import { mergeAllowedToolNames } from '../agent/tool-policy.js';
+import { resolveAgentConfig } from '../agents/agent-registry.js';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import { resolveEmailSenderAddress } from '../channels/email/sender-address.js';
 import { collectActiveMessageToolChannelKinds } from '../channels/message-tool-advertising.js';
@@ -143,10 +144,14 @@ export function buildWorkerInput(
     browserProvider: params.browserProvider || BROWSER_PROVIDER,
     browserAllowPrivateNetwork: BROWSER_ALLOW_PRIVATE_NETWORK,
     model: runtimeModel,
+    // Apply the default after routing so it never pins a model. Check only
+    // the winning value against the actual model, including on a retry.
     reasoningEffort: resolveSupportedReasoningEffort(
       modelRuntime.provider,
       runtimeModel,
-      params.reasoningEffort,
+      params.reasoningEffort ??
+        resolveAgentConfig(agentId).reasoningEffort ??
+        undefined,
     ),
     ralphMaxIterations: params.ralphMaxIterations,
     disabledSafetyRules: getRuntimeConfig().security.disabledSafetyRules,

@@ -343,6 +343,15 @@ file paths into the agent workspace:
 hybridclaw agent config '{"id":"felix","model":"gpt-5.4-mini","emptyChatHeader":"Ready to clear the support queue?","imageAsset":"https://example.com/felix.jpg","markdown":{"IDENTITY.md":"# Felix\n"}}' --activate
 ```
 
+To set the [default reasoning effort](model-selection.md#default-reasoning-effort)
+across channels for an existing agent, run
+
+```bash
+hybridclaw agent config '{"id":"felix","reasoningEffort":"medium"}'
+```
+
+Send `"reasoningEffort":null` to clear the agent's own setting.
+
 Proxy agents use the same command with a per-agent `proxy` object:
 
 ```bash
@@ -924,6 +933,7 @@ base64url-encoded UTF-8 JSON payload. The payload includes the current `revision
 `title`, `prompt`, `cron`, `tz`, `run_at`, `every_ms`, `model`, `effort`,
 `fresh_session`, and `enabled`. Exactly one of `cron`, `run_at`, and `every_ms`
 is non-null. Send explicit nulls to clear optional model or effort overrides.
+With `effort: null` the task uses the agent's current default on each run.
 A stale revision or invalid field rejects the entire update.
 
 Edits retain the task ID, ownership, original chat, delivery channel, alert,

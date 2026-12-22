@@ -135,6 +135,43 @@ describe('AgentConfigPage', () => {
     expect(screen.getByText('custom')).toBeTruthy();
   });
 
+  it.each([
+    ['none', 'none'],
+    ['high', 'high'],
+    ['', null],
+  ] as const)(
+    'saves an effort-only change to "%s"',
+    async (value, expected) => {
+      fetchAdminAgentsMock.mockResolvedValue([
+        makeAgent({
+          reasoningEffort: 'medium',
+          extends: 'main',
+          model: 'gpt-5',
+          skills: ['pdf'],
+        }),
+      ]);
+      updateAdminAgentMock.mockResolvedValue(
+        makeAgent({ reasoningEffort: expected }),
+      );
+      renderWithProviders(
+        <AgentConfigPage selectedAgentId="support" onAgentChange={() => {}} />,
+      );
+      const select = await screen.findByRole('combobox', {
+        name: 'Default reasoning effort',
+      });
+      expect((select as HTMLSelectElement).value).toBe('medium');
+      fireEvent.change(select, { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => {
+        expect(updateAdminAgentMock).toHaveBeenCalledWith(
+          'test-token',
+          'support',
+          { reasoningEffort: expected },
+        );
+      });
+    },
+  );
+
   it('starts empty when restricting and adds entries via the palette', async () => {
     updateAdminAgentMock.mockResolvedValue(makeAgent({ tools: ['read'] }));
     renderWithProviders(
@@ -158,7 +195,7 @@ describe('AgentConfigPage', () => {
       expect(updateAdminAgentMock).toHaveBeenCalledWith(
         'test-token',
         'support',
-        expect.objectContaining({ tools: ['read'], skills: null }),
+        { tools: ['read'] },
       );
     });
   });
