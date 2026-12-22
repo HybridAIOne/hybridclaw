@@ -63,8 +63,14 @@ async function fixture() {
         const body = JSON.parse(init.body);
         expect(body.messages).toHaveLength(2);
         expect(body.reasoning_effort).toBe(
-          body.model.endsWith('qwen3.8-27b') ? 'none' : undefined,
+          body.model.endsWith('qwen3.8-27b')
+            ? 'none'
+            : body.model.endsWith('mistral-5-nano')
+              ? 'low'
+              : undefined,
         );
+        if (body.model.endsWith('mistral-5-nano'))
+          expect(body.temperature).toBeUndefined();
         expect(init.headers['X-HybridClaw-Model-Selection']).toBe('routed');
         return Response.json({
           choices: [
@@ -101,7 +107,11 @@ async function fixture() {
     toolsUsed: [],
     toolExecutions: [],
   });
-  const send = (content: string, model?: string) =>
+  const send = (
+    content: string,
+    model?: string,
+    onTextDelta?: (delta: string) => void,
+  ) =>
     handleGatewayMessage({
       agentId: 'hy',
       sessionId: 'test-flavour',
@@ -110,6 +120,7 @@ async function fixture() {
       userId: 'user_a',
       username: 'test',
       content,
+      onTextDelta,
       model,
     });
   return {
@@ -302,7 +313,7 @@ test('a saved EU preference uses configured models, accounts for Clef and preser
   } = await fixture();
   const routine = 'hybridai/melious/gemma-4-31b';
   const difficult = 'hybridai/melious/qwen3.8-27b';
-  models.push(routine);
+  models.push(routine, difficult);
   upsertRegisteredAgent({ id: 'hy', model: 'hybridai/melious/glm-5.3-flash' });
   for (const classifier of ['melious/clef', 'melious/clef-flash'] as const) {
     updateRuntimeConfig((draft) => {
@@ -338,9 +349,10 @@ test('a saved EU preference uses configured models, accounts for Clef and preser
 });
 
 test('Qwen can classify and execute routine EU work using its advertised non-reasoning mode for the decision', async () => {
-  const { updateRuntimeConfig, upsertRegisteredAgent, send, classify } =
+  const { updateRuntimeConfig, upsertRegisteredAgent, send, classify, models } =
     await fixture();
   const qwen = 'hybridai/melious/qwen3.8-27b';
+  models.push(qwen, 'hybridai/melious/glm-5.3-flash');
   upsertRegisteredAgent({ id: 'hy', model: 'hybridai/melious/glm-5.3-flash' });
   updateRuntimeConfig((draft) => {
     draft.routing.flavours.eu = {
@@ -362,4 +374,65 @@ test('the EU flavour rejects out-of-family execution models and decision-only mo
       }),
     ).toThrow('routing.flavours.eu.small');
   }
+});
+
+test.each([
+  ['small', 'mistral-5-nano', 'glm-5.3-flash'],
+  ['large', 'mistral-5-flash', 'qwen3.8-27b'],
+])(
+  'EU %s retries an outage on the matching Melious model',
+  async (tier, primary, backup) => {
+    const { models, classify, upsertRegisteredAgent, send } = await fixture();
+    const fallback = 'hybridai/melious/' + backup;
+    models.push(fallback);
+    upsertRegisteredAgent({
+      id: 'hy',
+      model: 'hybridai/melious/glm-5.3-flash',
+    });
+    classify.mockReturnValueOnce(JSON.stringify({ tier }));
+    run.mockResolvedValueOnce({
+      status: 'error',
+      error: 'HTTP 503 service unavailable',
+      toolsUsed: [],
+      toolExecutions: [],
+    });
+    const result = await send('List public events.');
+    expect(classify).toHaveBeenCalledOnce();
+    expect(run.mock.calls.map(([req]) => req.model)).toEqual([
+      'hybridai/mistral/' + primary,
+      fallback,
+    ]);
+    expect(result.model).toBe(fallback);
+  },
+);
+
+test('EU can still run when the catalog only offers Melious', async () => {
+  const { models, upsertRegisteredAgent, send } = await fixture();
+  const glm = 'hybridai/melious/glm-5.3-flash';
+  models.splice(0, models.length, glm, 'hybridai/melious/qwen3.8-27b');
+  upsertRegisteredAgent({ id: 'hy', model: glm });
+  expect((await send('List public events.')).model).toBe(glm);
+  expect((await send('Review private documents.')).model).toBe(
+    'hybridai/melious/qwen3.8-27b',
+  );
+});
+
+test('EU Flash never replays a partially streamed answer on Melious', async () => {
+  const { models, classify, upsertRegisteredAgent, send, FLAVOUR_MODELS } =
+    await fixture();
+  models.push('hybridai/melious/qwen3.8-27b');
+  upsertRegisteredAgent({ id: 'hy', model: FLAVOUR_MODELS.eu.large });
+  classify.mockReturnValueOnce('{"tier":"large"}');
+  run.mockImplementationOnce(async (request) => {
+    request.onTextDelta('This is a partial answer.');
+    return {
+      status: 'error',
+      error: 'HTTP 503 service unavailable',
+      toolsUsed: [],
+      toolExecutions: [],
+    };
+  });
+  const result = await send('List public events.', undefined, vi.fn());
+  expect(run).toHaveBeenCalledOnce();
+  expect(result.status).toBe('error');
 });

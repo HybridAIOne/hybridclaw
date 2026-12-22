@@ -19,7 +19,7 @@ import {
   FLAVOURS,
   type Flavour,
 } from '../routing/flavour-config.js';
-import { flavourOf, isFlavourModelOffered } from '../routing/flavours.js';
+import { flavourCandidates, flavourOf } from '../routing/flavours.js';
 import type { Session } from '../types/session.js';
 import { setAgentModelRecord } from './admin-agents.js';
 import {
@@ -39,8 +39,12 @@ const USAGE =
 // catalog can't be read, so a missing catalog never locks the choice.
 async function availableFlavours(): Promise<Flavour[]> {
   await refreshAvailableModelCatalogs({ includeHybridAI: true });
-  return FLAVOURS.filter((flavour) =>
-    isFlavourModelOffered(getRuntimeConfig().routing.flavours[flavour].large),
+  return FLAVOURS.filter(
+    (flavour) =>
+      flavourCandidates(
+        flavour,
+        getRuntimeConfig().routing.flavours[flavour].large,
+      ).length > 0,
   );
 }
 
@@ -51,11 +55,14 @@ async function answer(
   const preference =
     resolveAgentModel(getStoredAgentConfig(agentId)) || HYBRIDAI_MODEL;
   const flavour = flavourOf(preference, agentId);
+  const available = json ? await availableFlavours() : undefined;
   const model = flavour
-    ? getRuntimeConfig().routing.flavours[flavour].large
+    ? (flavourCandidates(
+        flavour,
+        getRuntimeConfig().routing.flavours[flavour].large,
+      )[0] ?? preference)
     : preference;
   if (json) {
-    const available = await availableFlavours();
     return plainCommand(
       chatSafeJson({ version: 1, flavour, model, available }),
     );

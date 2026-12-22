@@ -1,3 +1,7 @@
+/**
+ * One logical email carries all its files on the first part, including in
+ * the Sent copy. The runtime owns account selection and thread tracking.
+ */
 import path from 'node:path';
 import { sleep } from '@hybridclaw/shared/sleep';
 import { marked } from 'marked';
@@ -8,6 +12,7 @@ import sanitizeHtml from 'sanitize-html';
 import { EMAIL_TEXT_CHUNK_LIMIT } from '../../config/config.js';
 import { logger } from '../../logger.js';
 import { chunkMessage } from '../../memory/chunk.js';
+import type { ArtifactMetadata } from '../../types/execution.js';
 import { DEFAULT_EMAIL_SUBJECT } from './constants.js';
 import { extractInlineEmailSubject } from './inline-subject.js';
 import {
@@ -78,13 +83,7 @@ export interface EmailSendParams {
   threadContext: ThreadContext | null;
   metadata?: EmailDeliveryMetadata | null;
   fromName?: string | null;
-  attachment?:
-    | {
-        filePath: string;
-        filename?: string | null;
-        mimeType?: string | null;
-      }
-    | undefined;
+  attachments?: ArtifactMetadata[];
 }
 
 interface ExplicitThreadHeaders {
@@ -326,7 +325,7 @@ export async function sendEmail(
     params.subject,
   );
   const chunks = prepareEmailTextChunks(resolved.body, {
-    allowEmpty: Boolean(params.attachment),
+    allowEmpty: Boolean(params.attachments?.length),
   });
   const cc =
     Array.isArray(params.cc) && params.cc.length > 0 ? params.cc : undefined;
@@ -374,19 +373,21 @@ export async function sendEmail(
       ...(metadataHeaders ? { headers: metadataHeaders } : {}),
       ...buildThreadHeaders(nextThreadContext, firstChunkHeaders),
       attachments:
-        params.attachment && index === 0
-          ? [
-              {
-                path: params.attachment.filePath,
-                filename:
-                  String(params.attachment.filename || '').trim() ||
-                  path.basename(params.attachment.filePath),
-                contentType: params.attachment.mimeType || undefined,
-              },
-            ]
+        index === 0 && params.attachments?.length
+          ? params.attachments.map((file) => ({
+              path: file.path,
+              filename: file.filename.trim() || path.basename(file.path),
+              contentType: file.mimeType || undefined,
+            }))
           : undefined,
     };
-    const rawCopy = await buildRawMailCopy(mail);
+    const rawCopy = await buildRawMailCopy(mail).catch((cause) => {
+      // The gateway can return this message to the sender. Keep local file paths private.
+      if (!mail.attachments?.length) throw cause;
+      throw new Error('Could not prepare the email with its attachments.', {
+        cause,
+      });
+    });
     sentCopies.push(rawCopy);
 
     const info = (await params.transport.sendMail({
@@ -408,7 +409,7 @@ export async function sendEmail(
       messageId: messageId || null,
       chunkIndex: index + 1,
       chunkCount: effectiveChunks.length,
-      hasAttachment: Boolean(params.attachment && index === 0),
+      hasAttachment: Boolean(mail.attachments?.length),
       response,
     };
 

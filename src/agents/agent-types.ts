@@ -1,5 +1,10 @@
+import {
+  REASONING_EFFORTS,
+  type ReasoningEffort,
+} from '@hybridclaw/contracts/reasoning-effort';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import { isRecord, readString } from '@hybridclaw/shared/primitive-values';
+import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import {
   EXTERNAL_CHANNEL_KINDS,
   type ExternalChannelKind,
@@ -26,6 +31,16 @@ export type AgentModelConfig =
   | {
       primary: string;
     };
+
+export function normalizeAgentReasoningEffort(
+  value: unknown,
+): ReasoningEffort | null | undefined {
+  if (value == null) return value;
+  if (isReasoningEffort(value)) return value;
+  throw new Error(
+    `Invalid agent reasoningEffort. Expected one of ${REASONING_EFFORTS.join(', ')} or null.`,
+  );
+}
 
 export interface AgentCv {
   summary?: string;
@@ -67,6 +82,8 @@ export interface AgentConfig {
   imageAsset?: string;
   emptyChatHeader?: string;
   model?: AgentModelConfig;
+  /** Omission preserves database-only edits. Null clears the local setting. */
+  reasoningEffort?: ReasoningEffort | null;
   skills?: string[];
   tools?: string[];
   localSkillMode?: 'full' | 'starred';
@@ -518,6 +535,7 @@ export function validateAgentOrgChart(agents: AgentConfig[]): void {
  */
 export const INHERITED_AGENT_FIELDS = [
   'model',
+  'reasoningEffort',
   'skills',
   'tools',
   'localSkillMode',
@@ -537,7 +555,7 @@ export function applyAgentInheritance(
   if (!parent) return agent;
   const merged: AgentConfig = { ...agent };
   for (const field of INHERITED_AGENT_FIELDS) {
-    if (merged[field] === undefined && parent[field] !== undefined) {
+    if (merged[field] == null && parent[field] != null) {
       Object.assign(merged, { [field]: parent[field] });
     }
   }

@@ -2,11 +2,13 @@
  * A stable model ID identifies each saved flavour across chats and schedules. A per-turn
  * selection never rewrites that preference or a user's model pin.
  */
+import { mistral5Size } from '@hybridclaw/shared/provider-wire/mistral';
 import { stripHybridAIModelPrefix } from '@hybridclaw/shared/provider-wire/model-names';
 import { resolveModelProvider } from '../providers/factory.js';
 import { getDiscoveredHybridAIModelNames } from '../providers/hybridai-discovery.js';
 
 import {
+  EU_BACKUP,
   FLAVOUR_ANCHORS,
   FLAVOUR_MODELS,
   FLAVOURS,
@@ -40,7 +42,14 @@ export function flavourOf(model: string, agentId: string): Flavour | null {
   );
 }
 
-export function isFlavourModelOffered(model: string): boolean {
+function isFlavourModelOffered(model: string): boolean {
   const offered = getDiscoveredHybridAIModelNames();
   return !offered.length || offered.some((id) => key(id) === key(model));
+}
+
+export function flavourCandidates(flavour: Flavour, model: string): string[] {
+  const size = flavour === 'eu' ? mistral5Size(model) : null;
+  return (size ? [model, EU_BACKUP[size]] : [model]).filter(
+    isFlavourModelOffered,
+  );
 }

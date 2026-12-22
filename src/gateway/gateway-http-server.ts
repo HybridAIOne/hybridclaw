@@ -64,6 +64,7 @@ import {
 } from '../agents/agent-registry.js';
 import {
   DEFAULT_AGENT_ID,
+  normalizeAgentReasoningEffort,
   resolveSnakeCamelAlias,
 } from '../agents/agent-types.js';
 import { generateApp } from '../apps/app-generator.js';
@@ -226,6 +227,7 @@ import { isRecord } from '../utils/type-guards.js';
 import { uuidV5 } from '../utils/uuid-v5.js';
 import { resolveRealtimeConnection } from '../voice/realtime-credentials.js';
 import { handleWorkToolRoute } from '../work/work-routes.js';
+import type { GatewayAdminAgentUpdateParams } from './admin-agents.js';
 import {
   AdminTerminalCapacityError,
   type AdminTerminalStartOptions,
@@ -5276,37 +5278,10 @@ async function handleApiAdminEmailMessageDelete(
   sendJson(res, 200, await deleteGatewayAdminEmailMessage({ folder, uid }));
 }
 
-type ApiAdminAgentPayloadBody = {
-  id?: unknown;
-  name?: unknown;
-  model?: unknown;
-  skills?: unknown;
-  tools?: unknown;
-  archived?: unknown;
-  role?: unknown;
-  reportsTo?: unknown;
-  reports_to?: unknown;
-  delegatesTo?: unknown;
-  delegates_to?: unknown;
-  peers?: unknown;
-  workspace?: unknown;
-  extends?: unknown;
-};
-
-type ApiAdminAgentPayload = {
-  id?: string;
-  extends?: string | null;
-  name?: string | null;
-  model?: string | null;
-  skills?: string[] | null;
-  tools?: string[] | null;
-  archived?: boolean;
-  role?: string | null;
-  reportsTo?: string | null;
-  delegatesTo?: string[] | null;
-  peers?: string[] | null;
-  workspace?: string | null;
-};
+type ApiAdminAgentPayload = GatewayAdminAgentUpdateParams & { id?: string };
+type ApiAdminAgentPayloadBody = Partial<
+  Record<keyof ApiAdminAgentPayload | 'reports_to' | 'delegates_to', unknown>
+>;
 
 type ApiAdminAgentsRouteMatch =
   | { kind: 'collection'; isKnownPath: true }
@@ -5463,6 +5438,7 @@ async function readApiAdminAgentPayload(
     extends: normalizeApiAdminNullableString(body.extends),
     name: normalizeApiAdminNullableString(body.name),
     model: normalizeApiAdminNullableString(body.model),
+    reasoningEffort: normalizeAgentReasoningEffort(body.reasoningEffort),
     skills: normalizeApiAdminAgentStringArray('skills', body.skills),
     tools: normalizeApiAdminAgentStringArray('tools', body.tools),
     archived: typeof body.archived === 'boolean' ? body.archived : undefined,
@@ -5508,6 +5484,7 @@ async function handleApiAdminAgentCollectionResource(
           extends: payload.extends,
           name: payload.name,
           model: payload.model,
+          reasoningEffort: payload.reasoningEffort,
           skills: payload.skills,
           tools: payload.tools,
           role: payload.role,
@@ -5546,6 +5523,7 @@ async function handleApiAdminAgentResource(
           extends: payload.extends,
           name: payload.name,
           model: payload.model,
+          reasoningEffort: payload.reasoningEffort,
           skills: payload.skills,
           tools: payload.tools,
           archived: payload.archived,

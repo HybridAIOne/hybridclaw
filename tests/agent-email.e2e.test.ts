@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { simpleParser } from 'mailparser';
 import { expect, test, vi } from 'vitest';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
@@ -17,6 +20,7 @@ const {
 } = vi.hoisted(() => {
   const state = {
     inboundHandler: null as InboundEmailBatchHandler | null,
+    sentCopies: [] as Buffer[],
   };
   const sentMail: Array<Record<string, unknown>> = [];
   let sentMessageCounter = 0;
@@ -61,7 +65,10 @@ vi.mock('imapflow', () => ({
   ImapFlow: class {
     mailbox = { path: 'Sent' };
 
-    append = vi.fn(async () => ({ destination: 'Sent', uid: 1 }));
+    append = vi.fn(async (_folder: string, raw: Buffer) => {
+      state.sentCopies.push(raw);
+      return { destination: 'Sent', uid: 1 };
+    });
     close = vi.fn(() => {});
     connect = vi.fn(async () => {});
     getMailboxLock = vi.fn(async (path: string) => ({
@@ -117,6 +124,7 @@ const { setupHome } = setupGatewayTest({
     reloadPluginManagerMock.mockClear();
     runAgentMock.mockReset();
     sentMail.length = 0;
+    state.sentCopies.length = 0;
     setPluginInboundMessageDispatcherMock.mockClear();
     shutdownPluginManagerMock.mockClear();
     state.inboundHandler = null;
@@ -145,7 +153,7 @@ function findSentMail(to: string): Record<string, unknown> {
   return message || {};
 }
 
-test('agent email flow sends mail, acts on inbound mail, and replies in-thread', async () => {
+async function setupMailbox() {
   setupHome();
 
   const { updateRuntimeConfig } = await import(
@@ -178,6 +186,50 @@ test('agent email flow sends mail, acts on inbound mail, and replies in-thread',
     displayName: 'Mail Agent',
     id: 'main',
   });
+}
+
+test('a declared JSON file travels with the reply, without the private working files', async () => {
+  await setupMailbox();
+  const { agentWorkspaceDir } = await import('../src/infra/ipc.js');
+  const { startEmailIntegration } = await import('../src/channels/email/gateway.js');
+  const { shutdownEmail } = await import('../src/channels/email/runtime.js');
+  const folder = path.join(agentWorkspaceDir('main'), 'work', 'case-1');
+  const data = JSON.stringify({ company: 'Example', review_state: 'pending' });
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'draft.json'), data);
+  fs.writeFileSync(path.join(folder, 'source.json'), '{}');
+  runAgentMock.mockResolvedValue({
+    agentId: 'main',
+    model: 'test-model',
+    provider: 'test-provider',
+    status: 'success',
+    result: 'Ready for review.',
+    artifacts: [
+      { path: path.join(folder, 'draft.json'), filename: 'draft.json', mimeType: 'application/json' },
+    ],
+  });
+  try {
+    expect(await startEmailIntegration()).toBe(true);
+    await state.inboundHandler?.([{ folder: 'INBOX', raw: buildInboundEmail(), uid: 42 }]);
+  } finally {
+    await shutdownEmail();
+  }
+  expect(sentMail).toHaveLength(1);
+  expect(findSentMail('boss@example.com')).toMatchObject({
+    inReplyTo: '<boss-runbook-1@example.com>',
+    subject: 'Re: Runbook request',
+    text: expect.stringContaining('Ready for review.'),
+    attachments: [{ filename: 'draft.json', contentType: 'application/json' }],
+  });
+  expect(state.sentCopies).toHaveLength(1);
+  const copy = await simpleParser(state.sentCopies[0]);
+  expect(copy.html).not.toContain('work/case-1/');
+  expect(copy.attachments).toHaveLength(1);
+  expect(copy.attachments[0].content.toString()).toBe(data);
+});
+
+test('agent email flow sends mail, acts on inbound mail, and replies in-thread', async () => {
+  await setupMailbox();
 
   runAgentMock.mockImplementation(
     async (params: { channelId?: string; sessionId: string }) => {

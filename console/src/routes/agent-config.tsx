@@ -1,14 +1,19 @@
 /**
  * Agent configuration tab — the console's editor for one agent's runtime
- * settings (name, model, workspace, skill allowlist, tool allowlist).
+ * settings (name, model, reasoning effort, workspace and allowlists).
  *
- * Edits stay local until Save, and Save sends the whole editable set in one
- * PUT so a half-applied agent is never persisted. Skill and tool allowlists
+ * Save sends only changed fields in one PUT so editing the effort leaves
+ * inherited settings under parent control. Skill and tool allowlists
  * are sent as `null` when unrestricted, which is what clears them server-side.
  *
  * NOT the workspace-file editor (`agents.tsx` owns AGENTS.md and friends) and
  * NOT the global skill/tool catalogs (`/admin/skills`, `/admin/extensions`).
  */
+import {
+  REASONING_EFFORTS,
+  type ReasoningEffort,
+} from '@hybridclaw/contracts/reasoning-effort';
+import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import {
@@ -19,7 +24,7 @@ import {
   fetchTools,
   updateAdminAgent,
 } from '../api/client';
-import type { AdminAgent } from '../api/types';
+import type { AdminAgent, AdminAgentSettingsPayload } from '../api/types';
 import { useAuth } from '../auth';
 import { Button } from '../components/button';
 import {
@@ -41,11 +46,13 @@ import { getErrorMessage } from '../lib/error-message';
 import styles from './agent-config.module.css';
 import { type AgentScopeGroup, AgentScopePicker } from './agent-scope-picker';
 import { ModelSwitchSelect } from './chat/model-switch-select';
+import { REASONING_EFFORT_LABELS } from './chat/thinking-effort-control';
 
 interface AgentDraft {
   extends: string;
   name: string;
   model: string;
+  reasoningEffort: ReasoningEffort | null;
   workspace: string;
   skills: string[] | null;
   tools: string[] | null;
@@ -56,6 +63,7 @@ function toDraft(agent: AdminAgent): AgentDraft {
     extends: agent.extends || '',
     name: agent.name || '',
     model: agent.model || '',
+    reasoningEffort: agent.reasoningEffort ?? null,
     workspace: agent.workspace || '',
     skills: agent.skills ? [...agent.skills] : null,
     tools: agent.tools ? [...agent.tools] : null,
@@ -67,16 +75,22 @@ function sameSelection(a: string[] | null, b: string[] | null): boolean {
   return a.length === b.length && a.every((entry, index) => entry === b[index]);
 }
 
-function isDirtyDraft(draft: AgentDraft, agent: AdminAgent): boolean {
+function changedSettings(
+  draft: AgentDraft,
+  agent: AdminAgent,
+): AdminAgentSettingsPayload {
   const base = toDraft(agent);
-  return (
-    draft.extends !== base.extends ||
-    draft.name !== base.name ||
-    draft.model !== base.model ||
-    draft.workspace !== base.workspace ||
-    !sameSelection(draft.skills, base.skills) ||
-    !sameSelection(draft.tools, base.tools)
-  );
+  const patch: AdminAgentSettingsPayload = {};
+  if (draft.extends !== base.extends) patch.extends = draft.extends || null;
+  if (draft.name !== base.name) patch.name = draft.name.trim();
+  if (draft.model !== base.model) patch.model = draft.model.trim();
+  if (draft.reasoningEffort !== base.reasoningEffort)
+    patch.reasoningEffort = draft.reasoningEffort;
+  if (draft.workspace !== base.workspace)
+    patch.workspace = draft.workspace.trim();
+  if (!sameSelection(draft.skills, base.skills)) patch.skills = draft.skills;
+  if (!sameSelection(draft.tools, base.tools)) patch.tools = draft.tools;
+  return patch;
 }
 
 /** Appends configured entries the catalog cannot account for. */
@@ -211,15 +225,10 @@ export function AgentConfigPage(props: {
   );
 
   const saveMutation = useMutation({
-    mutationFn: async (input: { agentId: string; draft: AgentDraft }) =>
-      updateAdminAgent(auth.token, input.agentId, {
-        extends: input.draft.extends || null,
-        name: input.draft.name.trim(),
-        model: input.draft.model.trim(),
-        workspace: input.draft.workspace.trim(),
-        skills: input.draft.skills,
-        tools: input.draft.tools,
-      }),
+    mutationFn: (input: {
+      agentId: string;
+      patch: AdminAgentSettingsPayload;
+    }) => updateAdminAgent(auth.token, input.agentId, input.patch),
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({
         queryKey: ['admin-agents', auth.token],
@@ -271,7 +280,8 @@ export function AgentConfigPage(props: {
     );
   }
 
-  const dirty = isDirtyDraft(draft, agent);
+  const patch = changedSettings(draft, agent);
+  const dirty = Object.keys(patch).length > 0;
   const defaultModel = modelsQuery.data?.defaultModel || 'the default model';
 
   return (
@@ -377,6 +387,36 @@ export function AgentConfigPage(props: {
             )}
           </div>
         </Field>
+
+        <Field>
+          <FieldLabel>Default reasoning effort</FieldLabel>
+          <NativeSelect
+            aria-label="Default reasoning effort"
+            value={draft.reasoningEffort ?? ''}
+            onChange={(event) => {
+              const value = event.target.value;
+              setDraft({
+                ...draft,
+                reasoningEffort: isReasoningEffort(value) ? value : null,
+              });
+            }}
+          >
+            <NativeSelectOption value="">
+              {draft.extends
+                ? `Inherit from ${draft.extends}`
+                : 'Model default'}
+            </NativeSelectOption>
+            {REASONING_EFFORTS.map((effort) => (
+              <NativeSelectOption key={effort} value={effort}>
+                {REASONING_EFFORT_LABELS[effort]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <FieldDescription>
+            Applies across channels when the model supports it. Individual
+            requests and scheduled tasks can override it.
+          </FieldDescription>
+        </Field>
       </section>
 
       <AgentScopePicker
@@ -436,7 +476,7 @@ export function AgentConfigPage(props: {
             </Button>
             <Button
               loading={saveMutation.isPending}
-              onClick={() => saveMutation.mutate({ agentId: agent.id, draft })}
+              onClick={() => saveMutation.mutate({ agentId: agent.id, patch })}
             >
               Save changes
             </Button>

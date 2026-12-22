@@ -1,5 +1,5 @@
 {
-  "version": 44,
+  "version": 45,
   "audit": {
     "toolResults": {
       "mode": "truncate",
@@ -440,7 +440,7 @@
   },
   "mistral": {
     "enabled": false,
-    "baseUrl": "https://api.mistral.ai/v1",
+    "baseUrl": "https://api.eu.mistral.ai/v1",
     "models": ["mistral/mistral-large-latest"]
   },
   "huggingface": {
@@ -704,8 +704,8 @@
         "classifier": "small"
       },
       "eu": {
-        "small": "hybridai/melious/glm-5.3-flash",
-        "large": "hybridai/melious/qwen3.8-27b",
+        "small": "hybridai/mistral/mistral-5-nano",
+        "large": "hybridai/mistral/mistral-5-flash",
         "classifier": "small"
       }
     },

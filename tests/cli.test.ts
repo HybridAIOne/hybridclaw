@@ -875,6 +875,8 @@ async function importFreshCli(options?: {
         { id: 'main', name: 'Main Agent', model: 'gpt-5-mini' },
       ],
   );
+  const findAgent = (id: string) =>
+    listAgents().find((agent) => agent.id === id) ?? null;
   const packAgent = vi.fn(async () => {
     if (options?.agentPackError) throw options.agentPackError;
     return (
@@ -1392,10 +1394,8 @@ async function importFreshCli(options?: {
   vi.doMock('../src/agents/agent-registry.js', () => ({
     initAgentRegistry,
     listAgents,
-    getAgentById: vi.fn(
-      (agentId: string) =>
-        listAgents().find((agent) => agent.id === agentId) || null,
-    ),
+    getAgentById: findAgent,
+    getStoredAgentConfig: findAgent,
   }));
   vi.doMock('../src/agents/claw-archive.js', () => ({
     formatClawArchiveSummary,

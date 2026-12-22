@@ -1907,7 +1907,12 @@ Container-side adaptations for local models:
 
 ## Model Request Retries
 
-Explicit worker reasoning effort reaches Nebius as `reasoning_effort` and
+The worker input builder resolves the request or scheduled task effort before
+the agent's `reasoningEffort` default. It checks HybridAI support for the
+selected execution model after routing. A worker can take a different effort
+on its next turn without restarting. Auxiliary routing policies stay separate.
+
+Worker reasoning effort reaches Nebius as `reasoning_effort` and
 OpenRouter as `reasoning: { enabled, effort }`. Omitting effort keeps provider
 defaults. These options leave the native output-token budget unchanged.
 
@@ -1967,7 +1972,8 @@ agent worker's deadline enforcement. Omitting it preserves existing limits.
 
 Server-managed `/v1/chat/completions` requests can set `reasoning_effort` to a
 canonical HybridClaw effort. The gateway validates it and forwards it through
-the native agent to the provider. Omit it to retain native defaults. Invalid
+the native agent to the provider. Omit it to use the agent's default or, if
+unset, the model's default. Invalid
 values, client-managed tools and decision completions return 400 rather than
 silently ignoring the option. This parameter does not change approval policy,
 output-token budgets or execution deadlines.

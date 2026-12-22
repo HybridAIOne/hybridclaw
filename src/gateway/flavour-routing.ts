@@ -15,7 +15,7 @@ import {
   modelRoutingZoneAllows,
   resolveLadder,
 } from '../providers/model-routing.js';
-import { flavourOf, isFlavourModelOffered } from '../routing/flavours.js';
+import { flavourCandidates, flavourOf } from '../routing/flavours.js';
 import { selectRoutingPolicy } from '../routing/policy.js';
 import { isConfidentialRedactionEnabled } from '../security/confidential-runtime.js';
 import { recordRoutingEvaluation } from '../usage/routing-trace.js';
@@ -58,27 +58,34 @@ export async function resolveFlavourRoute(input: TaskRoutingInput) {
   if (!flavour || findAgentBudgetHardStop(input.agentId)) return null;
   const { small, large, classifier } = routing.flavours[flavour];
   await discoverHybridAIModels();
+  const tiers = [
+    { name: 'small', models: flavourCandidates(flavour, small) },
+    {
+      name: 'large',
+      models: flavour === 'eu' ? flavourCandidates(flavour, large) : [large],
+    },
+  ];
+  const routine = tiers[0].models[0];
+  const full = tiers[1].models[0];
   // Let the service enforce its wallet policy at execution. If both rungs
   // would run on the free model, a classifier would spend another free call.
   const canChoose =
-    small !== large &&
-    !(input.agentId === 'hy' && hyUsesFreeModel(large)) &&
-    isFlavourModelOffered(small);
-  const tiers = [
-    { name: 'small', models: [small] },
-    { name: 'large', models: [large] },
-  ];
-  const modelZones = {
-    [small]: getModelCatalogMetadata(small).zone,
-    [large]: getModelCatalogMetadata(large).zone,
-  };
+    routine &&
+    full &&
+    routine !== full &&
+    !(input.agentId === 'hy' && hyUsesFreeModel(full));
+  const modelZones = Object.fromEntries(
+    tiers.flatMap((tier) =>
+      tier.models.map((id) => [id, getModelCatalogMetadata(id).zone]),
+    ),
+  );
   const result = canChoose
     ? await classifyRouting(
         {
           ...input,
           hasPrivateContext:
             input.hasPrivateContext || isConfidentialRedactionEnabled(),
-          model: classifier === 'small' ? small : classifier,
+          model: classifier === 'small' ? routine : classifier,
           text: appRoutingTask(input.sessionKey, input.text),
         },
         tiers,

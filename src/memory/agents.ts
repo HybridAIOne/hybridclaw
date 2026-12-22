@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isRecord } from '@hybridclaw/shared/primitive-values';
+import { isReasoningEffort } from '@hybridclaw/shared/reasoning-effort';
 import type Database from 'better-sqlite3';
 import type {
   AgentConfig,
@@ -58,6 +59,7 @@ type AgentRow = {
   image_asset: string | null;
   empty_chat_header: string | null;
   model: string | null;
+  reasoning_effort: string | null;
   skills: string | null;
   tools: string | null;
   onboarding: number | null;
@@ -446,6 +448,9 @@ function mapAgentRow(row: AgentRow): AgentConfig {
     ...(imageAsset ? { imageAsset } : {}),
     ...(emptyChatHeader ? { emptyChatHeader } : {}),
     ...(model ? { model } : {}),
+    ...(isReasoningEffort(row.reasoning_effort)
+      ? { reasoningEffort: row.reasoning_effort }
+      : {}),
     ...(skills !== undefined ? { skills } : {}),
     ...(tools !== undefined ? { tools } : {}),
     ...(workspace ? { workspace } : {}),
@@ -464,7 +469,7 @@ function mapAgentRow(row: AgentRow): AgentConfig {
 }
 
 const AGENT_SELECT_COLUMNS =
-  'id, archived, canonical_id, owner_user_id, name, display_name, image_asset, empty_chat_header, model, skills, tools, onboarding, workspace, owner, role, reports_to, delegates_to, peers, cv, escalation_target, a2a, extends_agent_id, created_at, updated_at';
+  'id, archived, canonical_id, owner_user_id, name, display_name, image_asset, empty_chat_header, model, reasoning_effort, skills, tools, onboarding, workspace, owner, role, reports_to, delegates_to, peers, cv, escalation_target, a2a, extends_agent_id, created_at, updated_at';
 
 export function getAgentById(agentId: string): AgentConfig | null {
   const normalizedAgentId = agentId.trim();
@@ -496,6 +501,7 @@ interface SerializedAgentSettings {
   imageAsset: string | null;
   emptyChatHeader: string | null;
   model: string | null;
+  reasoningEffort: string | null;
   skills: string | null;
   tools: string | null;
   onboarding: number | null;
@@ -519,6 +525,7 @@ function serializeAgentSettings(agent: AgentConfig): SerializedAgentSettings {
     imageAsset: agent.imageAsset?.trim() || null,
     emptyChatHeader: agent.emptyChatHeader?.trim() || null,
     model: serializeAgentModelConfig(agent.model),
+    reasoningEffort: agent.reasoningEffort ?? null,
     skills: serializeAgentSkillsConfig(agent.skills),
     tools: serializeAgentStringArray(agent.tools),
     onboarding:
@@ -644,6 +651,7 @@ export function upsertAgent(
        image_asset,
        empty_chat_header,
        model,
+       reasoning_effort,
        skills,
        tools,
        onboarding,
@@ -659,7 +667,7 @@ export function upsertAgent(
        extends_agent_id,
        created_at,
        updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
      ON CONFLICT(id) DO UPDATE SET
        archived = excluded.archived,
        canonical_id = excluded.canonical_id,
@@ -669,6 +677,7 @@ export function upsertAgent(
        image_asset = excluded.image_asset,
        empty_chat_header = excluded.empty_chat_header,
        model = excluded.model,
+       reasoning_effort = excluded.reasoning_effort,
        skills = excluded.skills,
        tools = excluded.tools,
        onboarding = excluded.onboarding,
@@ -694,6 +703,7 @@ export function upsertAgent(
       settings.imageAsset,
       settings.emptyChatHeader,
       settings.model,
+      settings.reasoningEffort,
       settings.skills,
       settings.tools,
       settings.onboarding,

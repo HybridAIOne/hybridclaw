@@ -50,6 +50,20 @@ export function buildChatCompletionsBody(
   return body;
 }
 
+// Mistral interleaves visible text with private thinking blocks. Preserve
+// token whitespace and never include the nested thinking text in the answer.
+function visibleText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((part: unknown) =>
+      isRecord(part) && part.type === 'text' && typeof part.text === 'string'
+        ? part.text
+        : '',
+    )
+    .join('');
+}
+
 export function extractStructuredReasoning(value: unknown): string | null {
   if (!isRecord(value)) return null;
   for (const candidate of [value.reasoning_content, value.reasoning]) {
@@ -159,10 +173,11 @@ export function applyChatCompletionsChunk<TUsage>(
     if (typeof message.role === 'string' && message.role) {
       state.role = message.role;
     }
-    if (typeof message.content === 'string' && message.content) {
+    const text = visibleText(message.content);
+    if (text) {
       usedMessageContent = true;
-      added.content = snapshotDelta(state.content, message.content);
-      state.content = message.content;
+      added.content = snapshotDelta(state.content, text);
+      state.content = text;
     }
     const reasoning = extractStructuredReasoning(message);
     if (reasoning) {
@@ -181,13 +196,10 @@ export function applyChatCompletionsChunk<TUsage>(
   if (isRecord(choice.delta)) {
     const delta = choice.delta;
     if (typeof delta.role === 'string' && delta.role) state.role = delta.role;
-    if (
-      !usedMessageContent &&
-      typeof delta.content === 'string' &&
-      delta.content
-    ) {
-      state.content += delta.content;
-      added.content += delta.content;
+    const text = visibleText(delta.content);
+    if (!usedMessageContent && text) {
+      state.content += text;
+      added.content += text;
     }
     const reasoning = extractStructuredReasoning(delta);
     if (!usedMessageReasoning && reasoning) {

@@ -55,6 +55,7 @@ import {
   normalizeAgentCv,
   normalizeAgentEscalationTarget,
   normalizeAgentIdentityFields,
+  normalizeAgentReasoningEffort,
   normalizeAgentWebSearchConfig,
   resolveConfiguredChannelAgentId,
   resolveConfiguredDefaultAgentId,
@@ -2751,12 +2752,11 @@ function normalizeAgentConfig(
     },
   );
   const model = normalizeAgentModelConfig(value.model, fallback?.model);
+  const reasoningEffort = normalizeAgentReasoningEffort(value.reasoningEffort);
   const workspace = normalizeString(
     value.workspace,
     fallback?.workspace ?? '',
-    {
-      allowEmpty: true,
-    },
+    { allowEmpty: true },
   );
   const onboarding =
     typeof value.onboarding === 'boolean'
@@ -2845,6 +2845,7 @@ function normalizeAgentConfig(
     ...(name ? { name } : {}),
     ...buildOptionalAgentPresentation(displayName, imageAsset, emptyChatHeader),
     ...(model ? { model } : {}),
+    ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
     ...(skills !== undefined ? { skills } : {}),
     ...(tools !== undefined ? { tools } : {}),
     ...(localSkillMode !== undefined ? { localSkillMode } : {}),
@@ -7384,7 +7385,7 @@ function normalizeRuntimeConfig(
     media: normalizeMediaConfig(rawMedia, DEFAULT_RUNTIME_CONFIG.media),
     routing: {
       ...modelRouting,
-      flavours: normalizeFlavourConfig(rawRouting.flavours),
+      flavours: normalizeFlavourConfig(rawRouting.flavours, sourceVersion),
       maximumZone: normalizeRoutingChoice(
         rawRouting.maximumZone,
         MODEL_ROUTING_ZONES,
@@ -8212,7 +8213,9 @@ function validateRoutingForSave(config: RuntimeConfig): void {
     if (endpoint) return endpoint.enabled ? (endpoint.zone ?? 'cloud') : null;
     if (isLocalBackendType(prefix))
       return config.local.backends[prefix].enabled ? 'local' : null;
-    return configuredRemoteRoutingZone(model) ?? 'cloud';
+    return (
+      configuredRemoteRoutingZone(model, config.mistral.baseUrl) ?? 'cloud'
+    );
   };
   const routing = {
     ...config.routing,

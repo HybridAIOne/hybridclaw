@@ -56,3 +56,58 @@ test.each([false, true])(
     }
   },
 );
+
+test.each([
+  ['mistral-5-nano', 'low', 'low'],
+  ['mistral-5-0-flash', 'xhigh', 'max'],
+  ['mistral-5-flash', 'none', 'low'],
+  ['mistral-large-latest', 'high', undefined],
+] as const)(
+  'Mistral %s streams visible blocks with effort %s',
+  async (id, reasoningEffort, expected) => {
+    const stream =
+      [
+        [{ type: 'thinking', thinking: [{ type: 'text', text: 'hidden' }] }],
+        [
+          { type: 'text', text: 'Hi' },
+          { type: 'text', text: ' ' },
+        ],
+        'there',
+      ]
+        .map(
+          (content) =>
+            'data: ' +
+            JSON.stringify({ choices: [{ delta: { content } }] }) +
+            '\n\n',
+        )
+        .join('') + 'data: [DONE]\n\n';
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(stream, {
+          headers: { 'Content-Type': 'text/event-stream' },
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const chunks: string[] = [];
+    const result = await callLocalOpenAICompatProviderStream({
+      provider: 'mistral',
+      model: 'mistral/' + id,
+      baseUrl: 'https://api.eu.mistral.ai/v1',
+      apiKey: '',
+      requestHeaders: undefined,
+      messages: [],
+      tools: [],
+      reasoningEffort,
+      maxTokens: 128,
+      isLocal: false,
+      contextWindow: undefined,
+      thinkingFormat: undefined,
+      onTextDelta: (text) => chunks.push(text),
+    });
+    const body = JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
+    expect(body.model).toBe(id);
+    expect(body.reasoning_effort).toBe(expected);
+    expect(result.choices[0].message.content).toBe('Hi there');
+    expect(chunks.join('')).toBe('Hi there');
+  },
+);

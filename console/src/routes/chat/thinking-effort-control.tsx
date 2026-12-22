@@ -17,7 +17,7 @@ import {
 import { cx } from '../../lib/cx';
 import css from './chat-page.module.css';
 
-const LABELS: Record<ReasoningEffort, string> = {
+export const REASONING_EFFORT_LABELS: Record<ReasoningEffort, string> = {
   none: 'Off',
   minimal: 'Minimal',
   low: 'Low',
@@ -43,7 +43,7 @@ export function ThinkingEffortControl(props: {
     [props.supportedEfforts],
   );
   const index = Math.max(0, choices.indexOf(props.value));
-  const label = props.value ? LABELS[props.value] : 'Model default';
+  const label = props.value ? REASONING_EFFORT_LABELS[props.value] : 'Default';
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -92,7 +92,7 @@ export function ThinkingEffortControl(props: {
         <div className={css.thinkingEffortLabels} aria-hidden="true">
           {choices.map((effort) => (
             <span key={effort ?? 'default'}>
-              {effort ? LABELS[effort] : 'Default'}
+              {effort ? REASONING_EFFORT_LABELS[effort] : 'Default'}
             </span>
           ))}
         </div>

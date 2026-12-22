@@ -1700,6 +1700,9 @@ function mapGatewayAdminAgent(
     displayName: resolved.displayName || null,
     emptyChatHeader: resolved.emptyChatHeader || null,
     model: resolveAgentModel(resolved) || null,
+    reasoningEffort:
+      (resolved.extends ? getStoredAgentConfig(resolved.id) : resolved)
+        ?.reasoningEffort ?? null,
     skills: Array.isArray(resolved.skills) ? [...resolved.skills] : null,
     tools: Array.isArray(resolved.tools) ? [...resolved.tools] : null,
     role: resolved.role || null,

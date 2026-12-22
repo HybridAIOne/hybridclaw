@@ -2330,8 +2330,8 @@ async function handleGatewayMessageInner(
     let routingAttempts: ModelRoutingAttempt[] | null = null;
     const executionStartedAt = Date.now();
     let output: ContainerOutput;
-    // A flavour already on its full model has no escalation left. Stream it
-    // directly so a difficult answer can be read as it is generated.
+    // The full model can stream immediately. A backup can only take over
+    // until the first live delta or tool, before anything has been shown.
     const streamFullModel =
       unifiedRoutingReason === 'flavour' &&
       tierRoutingLadder?.startIndex ===
@@ -2339,7 +2339,8 @@ async function handleGatewayMessageInner(
     if (
       tierRoutingLadder?.enabled &&
       !tierRoutingLadder.exhausted &&
-      !streamFullModel
+      (!streamFullModel ||
+        tierRoutingLadder.tiers[tierRoutingLadder.startIndex].models.length > 1)
     ) {
       const bufferedEvents = new WeakMap<
         ContainerOutput,
@@ -2365,7 +2366,7 @@ async function handleGatewayMessageInner(
             event: { type: 'route.escalated', ...event },
           });
         },
-        invoke: async (_runtime, routedModel, markToolStarted) => {
+        invoke: async (_runtime, routedModel, markCommitted) => {
           startRoutingTraceAttempt(routedModel);
           const buffered = {
             text: [] as string[],
@@ -2374,11 +2375,21 @@ async function handleGatewayMessageInner(
           };
           const attemptOutput = await invokeAgent({
             model: routedModel,
-            onTextDelta: (delta) => buffered.text.push(delta),
-            onThinkingDelta: (delta) => buffered.thinking.push(delta),
+            onTextDelta: (delta) => {
+              if (streamFullModel && emitTextDeltas) {
+                if (delta) markCommitted();
+                emitTextDeltas(delta);
+              } else buffered.text.push(delta);
+            },
+            onThinkingDelta: (delta) => {
+              if (streamFullModel && emitThinkingDeltas) {
+                if (delta) markCommitted();
+                emitThinkingDeltas(delta);
+              } else buffered.thinking.push(delta);
+            },
             // Reporting a tool makes this attempt final, so tools stream live.
             onToolProgress: (event) => {
-              markToolStarted();
+              markCommitted();
               onToolProgress(event);
             },
             onApprovalProgress: (approval) => buffered.approvals.push(approval),

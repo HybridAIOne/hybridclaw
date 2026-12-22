@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { readString as normalizeString } from '@hybridclaw/shared/primitive-values';
+import {
+  isRecord,
+  readString as normalizeString,
+} from '@hybridclaw/shared/primitive-values';
 import { DATA_DIR, HYBRIDAI_MODEL } from '../config/config.js';
 import { getRuntimeConfig } from '../config/runtime-config.js';
 import { deriveLocalAgentIdentity } from '../identity/agent-id.js';
@@ -35,6 +38,7 @@ import {
   normalizeAgentCv,
   normalizeAgentEscalationTarget,
   normalizeAgentIdentityFields,
+  normalizeAgentReasoningEffort,
   normalizeAgentWebSearchConfig,
   resolveSnakeCamelAlias,
   validateAgentInheritance,
@@ -133,65 +137,42 @@ function normalizeDefaultAgentId(
 }
 
 function normalizeAgent(value: unknown): AgentConfig | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const id = normalizeString((value as { id?: unknown }).id);
+  if (!isRecord(value)) return null;
+  const id = normalizeString(value.id);
   if (!id) return null;
   const identityFields = normalizeAgentIdentityFields({
-    canonicalId: normalizeString(
-      (value as { canonicalId?: unknown }).canonicalId,
-    ),
-    ownerUserId: normalizeString(
-      (value as { ownerUserId?: unknown }).ownerUserId,
-    ),
+    canonicalId: normalizeString(value.canonicalId),
+    ownerUserId: normalizeString(value.ownerUserId),
     path: 'agents.list[]',
   });
-  const extendsId = normalizeString((value as { extends?: unknown }).extends);
-  const name = normalizeString((value as { name?: unknown }).name);
-  const displayName = normalizeString(
-    (value as { displayName?: unknown }).displayName,
-  );
-  const imageAsset = normalizeString(
-    (value as { imageAsset?: unknown }).imageAsset,
-  );
-  const emptyChatHeader = normalizeString(
-    (value as { emptyChatHeader?: unknown }).emptyChatHeader,
-  );
-  const model = normalizeModelConfig((value as { model?: unknown }).model);
-  const workspace = normalizeString(
-    (value as { workspace?: unknown }).workspace,
-  );
+  const extendsId = normalizeString(value.extends);
+  const name = normalizeString(value.name);
+  const displayName = normalizeString(value.displayName);
+  const imageAsset = normalizeString(value.imageAsset);
+  const emptyChatHeader = normalizeString(value.emptyChatHeader);
+  const model = normalizeModelConfig(value.model);
+  const reasoningEffort = normalizeAgentReasoningEffort(value.reasoningEffort);
+  const workspace = normalizeString(value.workspace);
   const onboarding =
-    typeof (value as { onboarding?: unknown }).onboarding === 'boolean'
-      ? (value as { onboarding: boolean }).onboarding
-      : undefined;
-  const skills = normalizeOptionalTrimmedUniqueStringArray(
-    (value as { skills?: unknown }).skills,
-  );
-  const tools = normalizeOptionalTrimmedUniqueStringArray(
-    (value as { tools?: unknown }).tools,
-  );
-  const owner = normalizeString((value as { owner?: unknown }).owner);
-  const role = normalizeString((value as { role?: unknown }).role);
+    typeof value.onboarding === 'boolean' ? value.onboarding : undefined;
+  const skills = normalizeOptionalTrimmedUniqueStringArray(value.skills);
+  const tools = normalizeOptionalTrimmedUniqueStringArray(value.tools);
+  const owner = normalizeString(value.owner);
+  const role = normalizeString(value.role);
   const reportsTo = normalizeString(
     resolveSnakeCamelAlias(value, 'reportsTo', 'reports_to'),
   );
   const delegatesTo = normalizeOptionalTrimmedUniqueStringArray(
     resolveSnakeCamelAlias(value, 'delegatesTo', 'delegates_to'),
   );
-  const peers = normalizeOptionalTrimmedUniqueStringArray(
-    (value as { peers?: unknown }).peers,
-  );
-  const cv = normalizeAgentCv((value as { cv?: unknown }).cv);
+  const peers = normalizeOptionalTrimmedUniqueStringArray(value.peers);
+  const cv = normalizeAgentCv(value.cv);
   const escalationTarget = normalizeAgentEscalationTarget(
-    (value as { escalationTarget?: unknown }).escalationTarget,
+    value.escalationTarget,
   );
-  const a2a = normalizeAgentA2AConfig((value as { a2a?: unknown }).a2a);
-  const webSearch = normalizeAgentWebSearchConfig(
-    (value as { webSearch?: unknown }).webSearch,
-  );
-  const budget = normalizeAgentBudgetConfig(
-    (value as { budget?: unknown }).budget,
-  );
+  const a2a = normalizeAgentA2AConfig(value.a2a);
+  const webSearch = normalizeAgentWebSearchConfig(value.webSearch);
+  const budget = normalizeAgentBudgetConfig(value.budget);
   return {
     id,
     ...identityFields,
@@ -199,6 +180,7 @@ function normalizeAgent(value: unknown): AgentConfig | null {
     ...(name ? { name } : {}),
     ...buildOptionalAgentPresentation(displayName, imageAsset, emptyChatHeader),
     ...(model ? { model } : {}),
+    ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
     ...(skills !== undefined ? { skills } : {}),
     ...(tools !== undefined ? { tools } : {}),
     ...(workspace ? { workspace } : {}),
@@ -275,6 +257,7 @@ function fingerprintAgent(agent: AgentConfig): string {
     fingerprintString(agent.imageAsset),
     fingerprintString(agent.emptyChatHeader),
     fingerprintModel(agent.model),
+    String(agent.reasoningEffort),
     fingerprintStringArray(agent.skills),
     fingerprintStringArray(agent.tools),
     fingerprintString(agent.workspace),
@@ -390,6 +373,9 @@ function applyDefaults(rawAgent: AgentConfig): AgentConfig {
       agent.emptyChatHeader,
     ),
     ...(model ? { model } : {}),
+    ...(agent.reasoningEffort
+      ? { reasoningEffort: agent.reasoningEffort }
+      : {}),
     ...(skills !== undefined ? { skills } : {}),
     ...(tools !== undefined ? { tools } : {}),
     ...(agent.workspace ? { workspace: agent.workspace } : {}),
@@ -455,6 +441,7 @@ function configuredAgentForDatabase(agent: AgentConfig): AgentConfig {
     imageAsset: agent.imageAsset,
     emptyChatHeader: agent.emptyChatHeader,
     model: cloneModelConfig(agent.model),
+    reasoningEffort: agent.reasoningEffort,
     skills: agent.skills,
     tools: agent.tools,
     workspace: agent.workspace,
@@ -484,6 +471,7 @@ const DB_BACKED_OPTIONAL_AGENT_FIELDS = [
   'imageAsset',
   'emptyChatHeader',
   'model',
+  'reasoningEffort',
   'skills',
   'tools',
   'workspace',
