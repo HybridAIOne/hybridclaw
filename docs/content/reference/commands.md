@@ -593,7 +593,11 @@ The apps' package and sent-mail watches (prompts starting with
 `[Hy app: Packages]` or `[Hy app: Sent mail]`) skip a run (`skipped`) when
 HybridAI reports that no mail arrived since the last look. The first look of
 each day in the task's time zone, a look after a failed one, and any look for
-which HybridAI gives no clear answer still run.
+which HybridAI gives no clear answer still run. The apps' "For your attention"
+check (`[HybridClaw app: For your attention]`) also reads calendars and other
+services, so its first run of every three hours (0:00, 3:00, 6:00, …) always
+looks; between those it runs only when mail arrived, and skips when no mailbox
+is connected.
 
 Output sent to a bare `web` target that has no chat of its own (an admin
 scheduler job, heartbeat, or a recently used web channel) goes to the agent's
