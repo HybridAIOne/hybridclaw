@@ -65,7 +65,8 @@ a value typed from the secret store (snapshots show text fields' values), and
 screenshots, PDFs and `browser_vision` of the page are refused.
 
 `browser_take_over` hands the open page to the owner, who drives it from the
-Hy app, and waits up to 10 minutes. The gateway relays agent-browser's stream
+Hy app, and waits up to 10 minutes, or until 3 minutes after the owner closed
+the browser without handing it back. The gateway relays agent-browser's stream
 (frames out; mouse, keyboard and touch in) to the phone over
 `/api/browser/take-over/stream`, which needs the owner-only `browser.control`
 action and host sandbox mode. Without a paired owner phone the tool fails

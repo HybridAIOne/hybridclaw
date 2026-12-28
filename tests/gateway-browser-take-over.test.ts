@@ -336,3 +336,50 @@ test('the gateway times a take-over out and says so to the worker', async () => 
     vi.useRealTimers();
   }
 });
+
+test('a browser closed without handing it back ends the wait, unless the phone returns in time', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const { body } = await post(takeOver.TAKE_OVER_OPEN_PATH, {
+      sessionId: 'main-abc',
+      port: browserPort,
+    });
+    const status = async () =>
+      (await post(takeOver.TAKE_OVER_STATUS_PATH, { id: body.id })).body;
+    const join = async () => {
+      const connected = await post(takeOver.TAKE_OVER_CONNECT_PATH, {
+        sessionId: 'main-abc',
+      });
+      const phone = new WebSocket(`ws://${gatewayUrl}${connected.body.path}`);
+      await new Promise((resolve) => phone.once('message', resolve));
+      return phone;
+    };
+    // The browser's side closes once the gateway saw the phone leave.
+    const leave = async (phone: WebSocket) => {
+      phone.close();
+      await vi.waitFor(() => expect(browser.clients.size).toBe(0));
+    };
+    const pass = (minutes: number) =>
+      vi.setSystemTime(Date.now() + minutes * 60_000);
+
+    const phone = await join();
+    pass(4);
+    expect(await status()).toEqual({ state: 'active' });
+    await leave(phone);
+    pass(2);
+    expect(await status()).toEqual({ state: 'active' });
+
+    const back = await join();
+    pass(2);
+    expect(await status()).toEqual({ state: 'active' });
+    await leave(back);
+    pass(3);
+    expect(await status()).toEqual({
+      state: 'ended',
+      reason: 'timed_out',
+      remember: false,
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
