@@ -589,6 +589,12 @@ replies with `schedule results` or `runs` when it opens, so a data-chat task
 nobody read for 7 days skips its runs (`skipped`) until the next read; one
 with `--alert` keeps running, because it rings the phone.
 
+The apps' package and sent-mail watches (prompts starting with
+`[Hy app: Packages]` or `[Hy app: Sent mail]`) skip a run (`skipped`) when
+HybridAI reports that no mail arrived since the last look. The first look of
+each day in the task's time zone, a look after a failed one, and any look for
+which HybridAI gives no clear answer still run.
+
 Output sent to a bare `web` target that has no chat of its own (an admin
 scheduler job, heartbeat, or a recently used web channel) goes to the agent's
 main chat (the default agent's for heartbeat), right away rather than queued
