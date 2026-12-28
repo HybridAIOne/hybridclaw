@@ -30,16 +30,26 @@ const WATCHED_FOLDERS = {
 const OVERLAP_MS = 600_000;
 const TIMEOUT_MS = 30_000;
 
+type WatchedFolder = (typeof WATCHED_FOLDERS)[keyof typeof WATCHED_FOLDERS];
+
+/** The folder a mail watch reads; undefined for every other task. */
+export function watchedMailFolder(
+  task: ScheduledTask,
+): WatchedFolder | undefined {
+  if (!task.cron_expr) return undefined;
+  return Object.entries(WATCHED_FOLDERS).find(([marker]) =>
+    task.prompt.startsWith(marker),
+  )?.[1];
+}
+
 /** For a run already in the task's history: the one before it is the last look. */
 export async function hasNoNewMail(
   task: ScheduledTask,
+  folder: WatchedFolder,
   now = Date.now(),
 ): Promise<boolean> {
-  const folder = Object.entries(WATCHED_FOLDERS).find(([marker]) =>
-    task.prompt.startsWith(marker),
-  )?.[1];
   const apiKey = readHybridAIApiKey();
-  if (!folder || !task.cron_expr || !apiKey) return false;
+  if (!apiKey) return false;
   // Not the task's `last_status`: it stays `success` when a run is interrupted.
   const last = listTaskRuns(task.id, 2)[1];
   const lookedAt = parseSchedulerTimestampMs(last?.started_at);

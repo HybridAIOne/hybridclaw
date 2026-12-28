@@ -247,7 +247,9 @@ test('a mail watch skips a look only when the platform says no mail arrived sinc
     time,
   );
   runs.interruptTaskRuns();
-  expect(jobs.getJob(packages)?.last_status).toBe('success');
+  expect(
+    jobs.getJob(packages, { kind: 'scheduled_task' })?.last_status,
+  ).toBe('success');
   expect(await look(packages, '04T22:00')).toEqual(['done', 1]);
   expect(asked).toHaveLength(1);
 

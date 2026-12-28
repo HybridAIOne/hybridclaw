@@ -23,7 +23,7 @@ import { isTodoReminderSettled } from '../todos/todo-store.js';
 import type { ScheduledTask } from '../types/scheduler.js';
 import { isConnectorEventCurrent } from './connector-events.js';
 import { isTriggerRunCurrent, triggerRunPrompt } from './event-triggers.js';
-import { hasNoNewMail } from './new-mail.js';
+import { hasNoNewMail, watchedMailFolder } from './new-mail.js';
 import { outOfCredit } from './out-of-credit.js';
 import {
   claimRoutineEdition,
@@ -59,13 +59,15 @@ async function dispatchDbTask(
   runner: (request: SchedulerDispatchRequest) => Promise<void>,
   taskRunId?: number,
 ): Promise<void> {
+  // Only a mail watch waits for an answer; any other task starts right away.
+  const mailFolder = watchedMailFolder(task);
   // A reminder of a todo that is already done has nothing to say.
   if (
     isTodoReminderSettled(task.id) ||
     nobodyReads(task) ||
     !isConnectorEventCurrent(task) ||
     !isTriggerRunCurrent(task) ||
-    (await hasNoNewMail(task))
+    (mailFolder && (await hasNoNewMail(task, mailFolder)))
   ) {
     noteTaskRun(taskRunId, { skipped: true });
     return;
