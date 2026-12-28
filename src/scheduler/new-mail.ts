@@ -9,11 +9,15 @@
  */
 import { normalizeBaseUrl } from '@hybridclaw/shared/base-url';
 import { currentDateStampInTimezone } from '@hybridclaw/shared/workspace-time';
-import { getHybridAIApiKey } from '../auth/hybridai-auth.js';
+import { readHybridAIApiKey } from '../auth/hybridai-auth.js';
 import { HYBRIDAI_BASE_URL } from '../config/config.js';
 import { logger } from '../logger.js';
 import type { ScheduledTask } from '../types/scheduler.js';
-import { parseSchedulerTimestampMs } from './schedule-time.js';
+import {
+  parseSchedulerTimestampMs,
+  resolveSchedulerTimeZone,
+} from './schedule-time.js';
+import { listTaskRuns } from './task-runs.js';
 
 // The app's mail watches and the folder each reads. Its deadline watch is
 // absent: it looks once a day, at dates from mail it already read.
@@ -26,7 +30,7 @@ const WATCHED_FOLDERS = {
 const OVERLAP_MS = 600_000;
 const TIMEOUT_MS = 30_000;
 
-/** `task` as it was before this run started, so `last_run` is the last look. */
+/** For a run already in the task's history: the one before it is the last look. */
 export async function hasNoNewMail(
   task: ScheduledTask,
   now = Date.now(),
@@ -34,16 +38,18 @@ export async function hasNoNewMail(
   const folder = Object.entries(WATCHED_FOLDERS).find(([marker]) =>
     task.prompt.startsWith(marker),
   )?.[1];
-  const lookedAt = parseSchedulerTimestampMs(task.last_run);
+  const apiKey = readHybridAIApiKey();
+  if (!folder || !task.cron_expr || !apiKey) return false;
+  // Not the task's `last_status`: it stays `success` when a run is interrupted.
+  const last = listTaskRuns(task.id, 2)[1];
+  const lookedAt = parseSchedulerTimestampMs(last?.started_at);
   if (
-    !folder ||
-    !task.cron_expr ||
-    task.last_status !== 'success' ||
-    lookedAt === null
+    lookedAt === null ||
+    (last?.outcome !== 'done' && last?.outcome !== 'skipped')
   )
     return false;
   const day = (ms: number) =>
-    currentDateStampInTimezone(task.tz || undefined, new Date(ms));
+    currentDateStampInTimezone(resolveSchedulerTimeZone(task.tz), new Date(ms));
   if (day(lookedAt) !== day(now)) return false;
   try {
     const query = new URLSearchParams({
@@ -53,7 +59,7 @@ export async function hasNoNewMail(
     const response = await fetch(
       `${normalizeBaseUrl(HYBRIDAI_BASE_URL)}/api/v1/connectors/mail/new?${query}`,
       {
-        headers: { Authorization: `Bearer ${getHybridAIApiKey()}` },
+        headers: { Authorization: `Bearer ${apiKey}` },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       },
     );

@@ -161,66 +161,60 @@ test('a task in an app data chat skips its runs while nobody reads them', async 
 
 test('a mail watch skips a look only when the platform says no mail arrived since the last one', async () => {
   vi.stubEnv('HYBRIDAI_API_KEY', 'synthetic-key');
-  const { jobs, session } = await setup();
-  const { hasNoNewMail } = await import('../src/scheduler/new-mail.ts');
+  const { jobs, runs, session } = await setup();
   const { fireDbTask } = await import('../src/scheduler/db-task-runner.ts');
-  const asked: URL[] = [];
+  const asked: string[] = [];
   let answer = () => Response.json({ new_mail: false });
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: RequestInit) => {
       expect(init.headers).toEqual({ Authorization: 'Bearer synthetic-key' });
-      asked.push(new URL(url));
+      const { pathname, searchParams } = new URL(url);
+      expect(pathname).toBe('/api/v1/connectors/mail/new');
+      asked.push(`${searchParams.get('folder')} ${searchParams.get('since')}`);
       return answer();
     }),
   );
-  const noon = Date.parse('2026-12-28T12:00:00Z');
-  const watch = (prompt: string) => {
-    const id = jobs.createJob({
+  const watch = (prompt: string) =>
+    jobs.createJob({
       kind: 'scheduled_task',
       sessionId: session.id,
       channelId: 'web',
-      cronExpr: '0 8,11,14 * * *',
-      tz: 'Europe/Berlin',
+      cronExpr: '0 * * * *',
+      tz: 'Asia/Kolkata',
       prompt,
     });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  let time = 0;
+  /** How the look at `clock` UTC ended, and whether the agent ran for it. */
+  const look = async (id: number, clock: string, runner = async () => {}) => {
+    time = Date.parse(`2030-03-${clock}:00Z`);
+    vi.setSystemTime(time);
     const task = jobs.getJob(id, { kind: 'scheduled_task' });
     if (!task) throw new Error('task missing');
-    return {
-      ...task,
-      last_run: '2026-12-28T10:00:00.000Z',
-      last_status: 'success' as const,
-    };
+    const agent = vi.fn(runner);
+    // SQLite stamps with the real clock: say the task is up to date.
+    const updated_at = new Date(time).toISOString();
+    fireDbTask({ ...task, updated_at }, time, 'Cron', {}, agent);
+    await vi.waitFor(() =>
+      expect(runs.listTaskRuns(id, 1)[0]?.ended_at).toBeTruthy(),
+    );
+    // The next look may start only once this one is off the active list.
+    await new Promise((resolve) => setImmediate(resolve));
+    return [runs.listTaskRuns(id, 1)[0]?.outcome, agent.mock.calls.length];
   };
+
   const packages = watch('[Hy app: Packages] [notice-evidence] Look.');
-  const sent = watch('[Hy app: Sent mail] [notice-evidence] Look.');
-
-  expect(await hasNoNewMail(packages, noon)).toBe(true);
-  expect(await hasNoNewMail(sent, noon)).toBe(true);
-  expect(asked.map((url) => url.pathname + url.search)).toEqual(
-    ['inbox', 'sent'].map(
-      (folder) =>
-        `/api/v1/connectors/mail/new?folder=${folder}&since=2026-12-28T09%3A50%3A00.000Z`,
-    ),
-  );
-
-  // Never asked: other tasks, a look after a failed or missing one, and the
-  // first look of the user's day (23:30 UTC is the next day in Berlin).
-  asked.length = 0;
-  for (const task of [
-    watch('[Hy app: Deadlines] Look.'),
-    watch('Summarize [Hy app: Packages] news'),
-    { ...packages, last_status: 'error' as const },
-    { ...packages, last_status: null },
-    { ...packages, last_run: '2026-12-27T21:00:00.000Z' },
-  ])
-    expect(await hasNoNewMail(task, noon)).toBe(false);
-  expect(
-    await hasNoNewMail(packages, Date.parse('2026-12-28T23:30:00Z')),
-  ).toBe(false);
+  expect(await look(packages, '04T03:00')).toEqual(['done', 1]);
   expect(asked).toEqual([]);
+  expect(await look(packages, '04T06:00')).toEqual(['skipped', 0]);
+  expect(await look(packages, '04T09:00')).toEqual(['skipped', 0]);
+  expect(asked).toEqual([
+    'inbox 2030-03-04T02:50:00.000Z',
+    'inbox 2030-03-04T05:50:00.000Z',
+  ]);
 
-  // Any other answer runs the look.
+  // Any answer but a plain no runs the look.
   for (const reply of [
     () => Response.json({ new_mail: true }),
     () => Response.json({ new_mail: null }),
@@ -230,19 +224,45 @@ test('a mail watch skips a look only when the platform says no mail arrived sinc
     },
   ]) {
     answer = reply;
-    expect(await hasNoNewMail(packages, noon)).toBe(false);
+    expect(await look(packages, '04T12:00')).toEqual(['done', 1]);
   }
-
-  // Through the scheduler: a skipped run never reaches the runner.
   answer = () => Response.json({ new_mail: false });
-  vi.useFakeTimers({ now: noon, toFake: ['Date'] });
-  const runner = vi.fn(async () => {});
-  fireDbTask(packages, noon, 'Cron', {}, runner);
-  const { listTaskRuns } = await import('../src/scheduler/task-runs.ts');
-  await vi.waitFor(() =>
-    expect(listTaskRuns(packages.id, 1)[0]?.outcome).toBe('skipped'),
+
+  // The user's next day starts at 18:30 UTC; its first look runs unasked.
+  asked.length = 0;
+  expect(await look(packages, '04T19:00')).toEqual(['done', 1]);
+
+  // So does a look after one that failed or that a restart interrupted.
+  answer = () => Response.json({ new_mail: true });
+  const failed = await look(packages, '04T20:00', async () => {
+    throw new Error('no connector');
+  });
+  expect(failed).toEqual(['failed', 1]);
+  answer = () => Response.json({ new_mail: false });
+  expect(await look(packages, '04T21:00')).toEqual(['done', 1]);
+  const task = jobs.getJob(packages, { kind: 'scheduled_task' });
+  if (!task) throw new Error('task missing');
+  runs.startTaskRun(
+    { ...task, updated_at: new Date(time).toISOString() },
+    time,
   );
-  expect(runner).not.toHaveBeenCalled();
+  runs.interruptTaskRuns();
+  expect(jobs.getJob(packages)?.last_status).toBe('success');
+  expect(await look(packages, '04T22:00')).toEqual(['done', 1]);
+  expect(asked).toHaveLength(1);
+
+  // The sent folder is asked for sent mail; other tasks never ask.
+  asked.length = 0;
+  for (const [prompt, outcome] of [
+    ['[Hy app: Sent mail] Look.', 'skipped'],
+    ['[Hy app: Deadlines] Look.', 'done'],
+    ['Summarize [Hy app: Packages] news', 'done'],
+  ]) {
+    const id = watch(prompt);
+    await look(id, '05T03:00');
+    expect((await look(id, '05T06:00'))[0]).toBe(outcome);
+  }
+  expect(asked).toEqual(['sent 2030-03-05T02:50:00.000Z']);
 });
 
 test('due times while a task was paused do not count as missed', async () => {
