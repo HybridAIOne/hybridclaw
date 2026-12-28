@@ -245,6 +245,50 @@ test('a scheduled reading edition classifies the brief on the small model and es
   expect(run.mock.calls.map(([req]) => req.model)).toEqual([small, large]);
 });
 
+test('Hy’s OpenAI schedules start on the small model, unless pinned, and escalate after a retry-safe failure', async () => {
+  const { FLAVOUR_MODELS, classify } = await fixture();
+  const { small, large } = FLAVOUR_MODELS.openai;
+  const { runIsolatedScheduledTask } = await import(
+    '../src/scheduler/scheduled-task-runner.js'
+  );
+  const onError = vi.fn();
+  const schedule = (options: { agentId?: string; modelPinned?: boolean } = {}) =>
+    runIsolatedScheduledTask({
+      taskId: 0,
+      agentId: 'hy',
+      channelId: 'web',
+      chatbotId: '',
+      model: large,
+      sessionId: 'scheduled-hy',
+      prompt: 'Reconcile conflicting evidence and justify the decision.',
+      onResult: vi.fn(),
+      onError,
+      ...options,
+    });
+  const models = () => run.mock.calls.map(([request]) => request.model);
+
+  await schedule();
+  expect(models()).toEqual([small]);
+  run.mockResolvedValueOnce({
+    status: 'error',
+    error: 'HTTP 503 service unavailable',
+    toolsUsed: [],
+    toolExecutions: [],
+  });
+  await schedule();
+  expect(models()).toEqual([small, small, large]);
+  await schedule({ modelPinned: true });
+  expect(models().at(-1)).toBe(large);
+  expect(classify).not.toHaveBeenCalled();
+
+  // Another agent on the same flavour still has its task classified.
+  classify.mockReturnValueOnce('{"tier":"large"}');
+  await schedule({ agentId: 'main' });
+  expect(models().at(-1)).toBe(large);
+  expect(classify).toHaveBeenCalledTimes(1);
+  expect(onError).not.toHaveBeenCalled();
+});
+
 test('a free-only wallet skips classification and lets the service apply the current entitlement', async () => {
   const { freeOnly, FLAVOUR_MODELS, classify, send, upsertRegisteredAgent } =
     await fixture();
