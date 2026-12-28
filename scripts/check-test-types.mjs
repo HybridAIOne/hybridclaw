@@ -1,13 +1,20 @@
 // Type-check the whole root test project. Existing diagnostics are tracked by
 // file, diagnostic text and offending expression so line moves are harmless.
 // Each occurrence must match exactly once. --base also forbids adding entries
-// to cover new errors. --prune can only remove entries for fixed diagnostics.
+// to cover new errors, or raising a file's count when the PR changes the
+// TypeScript version, which rewords diagnostics. --prune can only remove
+// entries for fixed diagnostics.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import ts from 'typescript';
+import {
+  API,
+  flattenDiagnosticMessage,
+  formatDiagnostics,
+  sortAndDeduplicateDiagnostics,
+} from 'typescript/sync';
 
 const baselineFile = 'scripts/test-type-baseline.json';
 const { base, prune } = parseArgs({
@@ -34,15 +41,32 @@ function unmatched(entries, allowed = {}) {
 const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'));
 if (base !== undefined) {
   if (!base.trim()) throw new Error('--base requires a Git ref');
-  const ref = `${base}:${baselineFile}`;
-  const result = spawnSync('git', ['show', '--end-of-options', ref], {
-    encoding: 'utf8',
-  });
-  if (result.status !== 0) {
-    console.error(`Cannot read ${ref}. Check that the base is fetched.`);
-    process.exit(1);
-  }
-  const added = unmatched(baseline, JSON.parse(result.stdout));
+  const readBase = (file) => {
+    const ref = `${base}:${file}`;
+    const result = spawnSync('git', ['show', '--end-of-options', ref], {
+      encoding: 'utf8',
+    });
+    if (result.status !== 0) {
+      console.error(`Cannot read ${ref}. Check that the base is fetched.`);
+      process.exit(1);
+    }
+    return JSON.parse(result.stdout);
+  };
+  const { devDependencies } = JSON.parse(readFileSync('package.json', 'utf8'));
+  const sameCompiler =
+    readBase('package.json').devDependencies.typescript ===
+    devDependencies.typescript;
+  const comparable = (entries) =>
+    Object.fromEntries(
+      Object.entries(entries).map(([name, keys]) => [
+        name,
+        sameCompiler ? [...keys] : keys.map(() => 'diagnostic'),
+      ]),
+    );
+  const added = unmatched(
+    comparable(baseline),
+    comparable(readBase(baselineFile)),
+  );
   if (added.length) {
     console.error(`Baseline additions against ${base} (${added.length}):`);
     for (const entry of added) console.error(entry);
@@ -50,29 +74,26 @@ if (base !== undefined) {
   }
 }
 
-const config = ts.getParsedCommandLineOfConfigFile(
-  'tsconfig.tests.json',
-  {},
-  {
-    ...ts.sys,
-    onUnRecoverableConfigFileDiagnostic(diagnostic) {
-      throw new Error(
-        ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
-      );
-    },
-  },
-);
-const program = ts.createProgram(config.fileNames, config.options);
-const diagnostics = [...config.errors, ...ts.getPreEmitDiagnostics(program)];
+const api = new API();
+const config = api.parseConfigFile('tsconfig.tests.json');
+const program = api.createProgram(config.fileNames, config.options);
+const diagnostics = sortAndDeduplicateDiagnostics([
+  ...config.errors,
+  ...program.getProgramDiagnostics(),
+  ...program.getSyntacticDiagnostics(),
+  ...program.getGlobalDiagnostics(),
+  ...program.getSemanticDiagnostics(),
+  ...program.getDeclarationDiagnostics(),
+]);
 const current = {};
 let failures = 0;
 for (const diagnostic of diagnostics) {
-  const { file, start, length, code, messageText } = diagnostic;
+  const { fileName, pos, end, code } = diagnostic;
   const name =
-    file &&
-    path.relative(process.cwd(), file.fileName).split(path.sep).join('/');
-  const message = ts.flattenDiagnosticMessageText(messageText, '\n');
-  const token = file?.text.slice(start, start + length);
+    fileName &&
+    path.relative(process.cwd(), fileName).split(path.sep).join('/');
+  const message = flattenDiagnosticMessage(diagnostic, '\n');
+  const token = fileName && readFileSync(fileName, 'utf8').slice(pos, end);
   const normalized = message
     .replaceAll('\\', '/')
     .replaceAll(process.cwd().split(path.sep).join('/') + '/', '')
@@ -87,13 +108,7 @@ for (const diagnostic of diagnostics) {
     current[name].push(key);
     if (consume(baseline[name], key)) continue;
   }
-  console.error(
-    ts.formatDiagnostic(diagnostic, {
-      getCurrentDirectory: ts.sys.getCurrentDirectory,
-      getCanonicalFileName: (value) => value,
-      getNewLine: () => '\n',
-    }),
-  );
+  console.error(formatDiagnostics([diagnostic], program));
   failures++;
 }
 const stale = unmatched(baseline);
@@ -117,3 +132,4 @@ if (failures) process.exitCode = 1;
 console.log(
   `Checked ${config.fileNames.length} project files; ${diagnostics.length - failures} existing test diagnostics, ${failures} new.`,
 );
+api.close();

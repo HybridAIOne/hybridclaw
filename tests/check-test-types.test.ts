@@ -23,6 +23,12 @@ function project(source: string, baseline: Baseline) {
       include: ['tests/*.ts'],
     }),
   );
+  const writeCompiler = (typescript: string) =>
+    writeFileSync(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({ devDependencies: { typescript } }),
+    );
+  writeCompiler('1.0.0');
   const baselineFile = path.join(cwd, 'scripts/test-type-baseline.json');
   const writeBaseline = (entries: Baseline) =>
     writeFileSync(baselineFile, JSON.stringify(entries));
@@ -31,13 +37,14 @@ function project(source: string, baseline: Baseline) {
   writeSource(source);
   return {
     writeBaseline,
+    writeCompiler,
     writeSource,
     readBaseline: () => readFileSync(baselineFile, 'utf8'),
     snapshot() {
       const git = (...args: string[]) =>
         execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
       git('init', '-q');
-      git('add', 'scripts/test-type-baseline.json');
+      git('add', 'package.json', 'scripts/test-type-baseline.json');
       return git('write-tree');
     },
     run: (...args: string[]) =>
@@ -92,6 +99,19 @@ it.each<[string, Baseline]>([
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(`${file} ${missing}`);
   expect(fixture.readBaseline()).toBe(before);
+});
+
+it('compares per-file counts when the compiler version changes', () => {
+  const fixture = project('missing;\nmissing;', { [file]: [other, other] });
+  const base = fixture.snapshot();
+  fixture.writeCompiler('2.0.0');
+  fixture.writeBaseline({ [file]: [missing, missing] });
+  expect(fixture.run('--base', base).status).toBe(0);
+
+  fixture.writeSource('missing;\nmissing;\nmissing;');
+  fixture.writeBaseline({ [file]: [missing, missing, missing] });
+  expect(fixture.run().status).toBe(0);
+  expect(fixture.run('--base', base).status).toBe(1);
 });
 
 it('checks additions against the base before pruning stale entries', () => {
