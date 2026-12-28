@@ -49,6 +49,25 @@ async function readRequestStream(
   return chunks.length > 0 ? Buffer.concat(chunks) : Buffer.alloc(0);
 }
 
+/**
+ * A Content-Disposition value Node accepts for any filename. Header values are
+ * Latin-1 without control characters, so any other name travels in `filename*`
+ * (RFC 6266) next to a plain fallback.
+ */
+export function contentDisposition(
+  type: 'inline' | 'attachment',
+  filename: string,
+): string {
+  const plain = filename.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  const header = `${type}; filename="${plain}"`;
+  if (plain === filename) return header;
+  const encoded = encodeURIComponent(filename).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `${header}; filename*=UTF-8''${encoded}`;
+}
+
 export async function readJsonBody(
   req: IncomingMessage,
   maxBytes = MAX_REQUEST_BYTES,

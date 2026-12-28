@@ -17579,6 +17579,38 @@ describe('gateway HTTP server', () => {
     expect(res.body).toBe('docx payload');
   });
 
+  test.each([
+    ['گزارش سالانه.pdf', '_____ ______.pdf'],
+    ['报告 “终稿”.pdf', '__ ____.pdf'],
+    ['line\nbreak "x" (1).pdf', 'line_break _x_ (1).pdf'],
+  ])('serves an artifact named %j', async (name, fallback) => {
+    const dataDir = makeTempDataDir();
+    const artifactPath = path.join(dataDir, 'agents/agent-1/workspace', name);
+    fs.mkdirSync(path.dirname(artifactPath), { recursive: true });
+    fs.writeFileSync(artifactPath, 'pdf payload', 'utf8');
+
+    const state = await importFreshHealth({
+      dataDir,
+      webApiToken: 'web-token',
+    });
+    const res = state.handler(
+      makeRequest({
+        url: `/api/artifact?path=${encodeURIComponent(artifactPath)}`,
+        headers: { authorization: 'Bearer web-token' },
+        remoteAddress: '203.0.113.10',
+      }),
+    );
+    await waitForResponse(res, (next) => next.writableEnded);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toBe('pdf payload');
+    const header = String(res.getHeader('Content-Disposition'));
+    const [, plain, encoded] =
+      /filename="([^"]*)"; filename\*=UTF-8''(\S+)$/.exec(header) ?? [];
+    expect(plain).toBe(fallback);
+    expect(decodeURIComponent(encoded)).toBe(name);
+  });
+
   test('serves uploaded-media-cache artifacts by runtime display path', async () => {
     const dataDir = makeTempDataDir();
     const relativePath = path.join(
