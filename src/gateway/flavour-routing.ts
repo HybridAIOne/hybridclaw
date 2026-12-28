@@ -47,14 +47,13 @@ interface TaskRoutingInput {
   sessionKey: string;
   text: string;
   pinned: boolean;
+  /** A saved task running at its time, not started by an event. */
+  scheduled?: boolean;
   hasPrivateContext?: boolean;
   signal?: AbortSignal;
 }
 
-export async function resolveFlavourRoute(
-  input: TaskRoutingInput,
-  { scheduled = false } = {},
-) {
+export async function resolveFlavourRoute(input: TaskRoutingInput) {
   const routing = getRuntimeConfig().routing;
   if (input.pinned || routing.enabled || routing.tiers.length) return null;
   const flavour = flavourOf(input.model, input.agentId);
@@ -70,24 +69,27 @@ export async function resolveFlavourRoute(
   ];
   const routine = tiers[0].models[0];
   const full = tiers[1].models[0];
-  // Hy's OpenAI schedules start on the small model (owner call, 2026-12-28):
-  // they were most of its large-model spend, and a failed run still escalates.
-  const startsSmall =
-    scheduled && input.agentId === 'hy' && flavour === 'openai' && routine;
   // Let the service enforce its wallet policy at execution. If both rungs
   // would run on the free model, a classifier would spend another free call.
   const canChoose =
-    !startsSmall &&
     routine &&
     full &&
     routine !== full &&
     !(input.agentId === 'hy' && hyUsesFreeModel(full));
+  // Hy's OpenAI schedules start on the small model (owner call, 2026-12-28):
+  // they were most of its large-model spend, and a failed run still escalates.
+  const startsSmall =
+    canChoose &&
+    input.scheduled &&
+    input.agentId === 'hy' &&
+    flavour === 'openai';
   const modelZones = Object.fromEntries(
     tiers.flatMap((tier) =>
       tier.models.map((id) => [id, getModelCatalogMetadata(id).zone]),
     ),
   );
-  const result = canChoose
+  const classifies = canChoose && !startsSmall;
+  const result = classifies
     ? await classifyRouting(
         {
           ...input,
@@ -120,7 +122,7 @@ export async function resolveFlavourRoute(
 // and privacy policy to the saved task before building its worker context.
 export async function resolveScheduledRoute(input: TaskRoutingInput) {
   const config = getRuntimeConfig().routing;
-  if (!config.enabled) return resolveFlavourRoute(input, { scheduled: true });
+  if (!config.enabled) return resolveFlavourRoute(input);
   if (findAgentBudgetHardStop(input.agentId)) return null;
   if (input.pinned) {
     const zone = getModelCatalogMetadata(input.model).zone;

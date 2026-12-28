@@ -246,13 +246,16 @@ test('a scheduled reading edition classifies the brief on the small model and es
 });
 
 test('Hy’s OpenAI schedules start on the small model, unless pinned, and escalate after a retry-safe failure', async () => {
-  const { FLAVOUR_MODELS, classify } = await fixture();
+  const { FLAVOUR_MODELS, classify, updateRuntimeConfig } =
+    await fixture();
   const { small, large } = FLAVOUR_MODELS.openai;
   const { runIsolatedScheduledTask } = await import(
     '../src/scheduler/scheduled-task-runner.js'
   );
   const onError = vi.fn();
-  const schedule = (options: { agentId?: string; modelPinned?: boolean } = {}) =>
+  const schedule = (
+    options: { agentId?: string; modelPinned?: boolean; taskId?: number } = {},
+  ) =>
     runIsolatedScheduledTask({
       taskId: 0,
       agentId: 'hy',
@@ -286,7 +289,42 @@ test('Hy’s OpenAI schedules start on the small model, unless pinned, and escal
   await schedule({ agentId: 'main' });
   expect(models().at(-1)).toBe(large);
   expect(classify).toHaveBeenCalledTimes(1);
+
+  // So does a run an event started, which cannot be pinned.
+  const { createJob } = await import('../src/memory/jobs.js');
+  const { getOrCreateSession } = await import('../src/memory/db.js');
+  const session = getOrCreateSession('scheduled-hy', null, 'web', 'hy');
+  classify.mockReturnValueOnce('{"tier":"large"}');
+  await schedule({
+    taskId: createJob({
+      kind: 'scheduled_task',
+      sessionId: session.id,
+      channelId: 'web',
+      cronExpr: '',
+      runAt: new Date().toISOString(),
+      prompt: 'Look at the new mail.',
+      triggerEvent: { at: new Date().toISOString() },
+    }),
+  });
+  expect(models().at(-1)).toBe(large);
+  expect(classify).toHaveBeenCalledTimes(2);
+
   expect(onError).not.toHaveBeenCalled();
+
+  // One model for both tiers leaves nothing to escalate to.
+  updateRuntimeConfig((draft) => {
+    draft.routing.flavours.openai.small = large;
+  });
+  run.mockClear();
+  run.mockResolvedValueOnce({
+    status: 'error',
+    error: 'HTTP 503 service unavailable',
+    toolsUsed: [],
+    toolExecutions: [],
+  });
+  await schedule();
+  expect(models()).toEqual([large]);
+  expect(classify).toHaveBeenCalledTimes(2);
 });
 
 test('a free-only wallet skips classification and lets the service apply the current entitlement', async () => {
@@ -298,6 +336,23 @@ test('a free-only wallet skips classification and lets the service apply the cur
   expect((await send('Summarize these notices.')).model).toBe(large);
   expect(classify).not.toHaveBeenCalled();
   expect(run).toHaveBeenCalledTimes(1);
+
+  const { runIsolatedScheduledTask } = await import(
+    '../src/scheduler/scheduled-task-runner.js'
+  );
+  await runIsolatedScheduledTask({
+    taskId: 0,
+    agentId: 'hy',
+    channelId: 'web',
+    chatbotId: '',
+    model: large,
+    sessionId: 'scheduled-free',
+    prompt: 'Summarize these notices.',
+    onResult: vi.fn(),
+    onError: vi.fn(),
+  });
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(run.mock.lastCall?.[0].model).toBe(large);
 });
 
 test('scheduled jobs respect an operator ladder and refuse a pin outside its privacy limit', async () => {

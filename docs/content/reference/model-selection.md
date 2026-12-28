@@ -185,7 +185,7 @@ In **Models → Routing → Hy flavours**, select the routine and difficult mode
 
 For file-based configuration, set `routing.flavours.<flavour>` with `small` and `large` HybridAI model IDs and `classifier` set to `small`, `melious/clef-flash` or `melious/clef`. Omitted fields use the defaults above. OpenAI, Anthropic and Mistral use their own families. The EU preset accepts hosted Mistral 5 Nano, Mistral 5 Flash, Melious chat models and Mistral Small 2603. Routine retrieval, summaries and suggestions can start small. Tasks requiring difficult reasoning, conflicting evidence or missing context should start on the full model. The full model also handles unavailable or invalid decisions and inputs withheld by the classifier's disclosure checks. Retry-safe failures can escalate within the pair. A reported tool action or a pending approval ends retries.
 
-Hy's scheduled tasks on the OpenAI flavour start on the routine model without a classifier call, and escalate to the difficult-work model after a retry-safe failure. Pin a model on a task to run it on that model.
+Hy's scheduled tasks on the OpenAI flavour start on the routine model without a classifier call, and escalate to the difficult-work model after a retry-safe failure. Pin a model on a timed task to run it on that model. Runs started by an event (`--on mail|slack|webhook`) are classified like a chat.
 
 Model pins and configured routing ladders take precedence. An explicit reasoning effort keeps the chosen execution model. Hosted model access and free allowances still apply. When the catalog says Hy has only the free model for a preset, Hy skips the classifier. The routing trace counts the classifier as a model call.
 
