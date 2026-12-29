@@ -133,7 +133,6 @@ describe('context references', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     vi.resetModules();
-    vi.unstubAllGlobals();
     vi.doUnmock('node:child_process');
     while (tempPaths.length > 0) {
       const tempPath = tempPaths.pop();
@@ -410,83 +409,66 @@ describe('context references', () => {
       expect(block).toBeNull();
     });
 
-    test('expands URLs through the injected fetcher', async () => {
-      const { expandReference } = await loadResolverModule();
-      const ref = parseContextReferences(
-        'Read @url:https://example.com/docs.md',
-      )[0];
-      const [warning, block] = await expandReference(ref, workspacePath, {
-        urlFetcher: async () => '# hello\n',
+    describe('URLs', () => {
+      const FETCH_MODULE = '../src/security/public-https-fetch.js';
+
+      async function expandUrl(url: string, fetchBuffer?: () => unknown) {
+        if (fetchBuffer) {
+          vi.doMock(FETCH_MODULE, () => ({
+            fetchPublicHttpsBuffer: fetchBuffer,
+          }));
+        }
+        const { expandReference } = await loadResolverModule();
+        const ref = parseContextReferences(`Read @url:${url}`)[0];
+        return expandReference(ref, workspacePath, {});
+      }
+
+      afterEach(() => {
+        vi.doUnmock(FETCH_MODULE);
       });
-      expect(warning).toBeNull();
-      expect(block).toContain('URL: https://example.com/docs.md');
-      expect(block).toContain('```md');
-      expect(block).toContain('# hello');
-    });
 
-    test('blocks redirect responses in the default URL fetcher', async () => {
-      const fetchMock = vi.fn(async () => ({
-        ok: false,
-        status: 302,
-        type: 'basic',
-        headers: new Headers(),
-        text: async () => '',
-      }));
-      vi.stubGlobal('fetch', fetchMock);
-
-      const { expandReference } = await loadResolverModule();
-      const ref = parseContextReferences(
-        'Read @url:https://example.com/docs.md',
-      )[0];
-      const [warning, block] = await expandReference(ref, workspacePath, {});
-
-      expect(fetchMock).toHaveBeenCalledWith(
-        'https://example.com/docs.md',
-        expect.objectContaining({ redirect: 'manual' }),
-      );
-      expect(warning).toContain('redirects are blocked');
-      expect(block).toBeNull();
-    });
-
-    test('times out slow URL fetches in the default fetcher', async () => {
-      const fetchMock = vi.fn(async () => {
-        throw new DOMException('signal timed out', 'TimeoutError');
+      test('attaches the page', async () => {
+        const fetchBuffer = vi.fn(async () => ({
+          body: Buffer.from('# hello\n'),
+        }));
+        const [warning, block] = await expandUrl(
+          'https://example.com/docs.md',
+          fetchBuffer,
+        );
+        expect(warning).toBeNull();
+        expect(block).toContain('URL: https://example.com/docs.md');
+        expect(block).toContain('```md');
+        expect(block).toContain('# hello');
+        expect(fetchBuffer).toHaveBeenCalledWith(
+          new URL('https://example.com/docs.md'),
+          { timeoutMs: 10_000, maxBytes: 512 * 1024 },
+        );
       });
-      vi.stubGlobal('fetch', fetchMock);
 
-      const { expandReference } = await loadResolverModule();
-      const ref = parseContextReferences(
-        'Read @url:https://example.com/docs.md',
-      )[0];
-      const [warning, block] = await expandReference(ref, workspacePath, {});
+      test('warns when the fetch fails', async () => {
+        const [warning, block] = await expandUrl(
+          'https://example.com/docs.md',
+          async () => {
+            throw new Error('http_302');
+          },
+        );
+        expect(warning).toContain('http_302');
+        expect(block).toBeNull();
+      });
 
-      expect(fetchMock).toHaveBeenCalledWith(
-        'https://example.com/docs.md',
-        expect.objectContaining({ redirect: 'manual' }),
-      );
-      expect(warning).toContain('timed out after 10000ms');
-      expect(block).toBeNull();
-    });
-
-    test('blocks oversized URL responses in the default fetcher', async () => {
-      const fetchMock = vi.fn(
-        async () =>
-          new Response('x'.repeat(600_000), {
-            headers: {
-              'content-type': 'text/plain; charset=utf-8',
-            },
-          }),
-      );
-      vi.stubGlobal('fetch', fetchMock);
-
-      const { expandReference } = await loadResolverModule();
-      const ref = parseContextReferences(
-        'Read @url:https://example.com/docs.txt',
-      )[0];
-      const [warning, block] = await expandReference(ref, workspacePath, {});
-
-      expect(warning).toContain('response body exceeds 524288 bytes');
-      expect(block).toBeNull();
+      test.each([
+        ['http://example.com/', 'only https URLs'],
+        ['https://localhost/', 'ssrf_blocked_host'],
+        ['https://127.0.0.1:9090/', 'ssrf_blocked_host'],
+        ['https://0x7f000001/', 'ssrf_blocked_host'],
+        ['https://[::1]/', 'ssrf_blocked_host'],
+        ['https://169.254.169.254/latest/', 'ssrf_blocked_host'],
+        ['https://10.0.0.8/', 'ssrf_blocked_host'],
+      ])('does not fetch %s', async (url, reason) => {
+        const [warning, block] = await expandUrl(url);
+        expect(warning).toContain(reason);
+        expect(block).toBeNull();
+      });
     });
   });
 

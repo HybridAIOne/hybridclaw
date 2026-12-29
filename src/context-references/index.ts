@@ -4,10 +4,7 @@ import {
   parseContextReferences,
   removeReferenceTokens,
 } from './parser.js';
-import {
-  type ContextReferenceUrlFetcher,
-  expandReference,
-} from './resolver.js';
+import { expandReference } from './resolver.js';
 
 const DEFAULT_CONTEXT_LENGTH = 128_000;
 const SOFT_LIMIT_RATIO = 0.25;
@@ -18,7 +15,6 @@ export interface PreprocessContextReferencesOptions {
   cwd: string;
   contextLength?: number;
   allowedRoot?: string;
-  urlFetcher?: ContextReferenceUrlFetcher;
 }
 
 function joinSections(sections: Array<string | null | undefined>): string {
@@ -61,7 +57,6 @@ export async function preprocessContextReferences(
     references.map((ref) =>
       expandReference(ref, params.cwd, {
         allowedRoot: params.allowedRoot ?? params.cwd,
-        urlFetcher: params.urlFetcher,
       }),
     ),
   );
@@ -139,4 +134,3 @@ export {
   removeReferenceTokens,
   stripTrailingPunctuation,
 } from './parser.js';
-export type { ContextReferenceUrlFetcher } from './resolver.js';
