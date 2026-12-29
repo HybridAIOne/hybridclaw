@@ -90,10 +90,11 @@ test('aborting an unread request closes the in-flight response', async () => {
 test.each(['gateway-http-server.test.ts', 'helpers/gateway-http.ts'])(
   'keeps type assertions out of the HTTP listener path in %s',
   (file) => {
-    const { sourceFile: source } = tsApi.createSourceFile(
+    const parsed = tsApi.createSourceFile(
       file,
       readFileSync(new URL(file, import.meta.url), 'utf8'),
     );
+    const source = parsed.sourceFile;
     const lines: number[] = [];
     function visit(node: Node, inDriver: boolean) {
       if (
@@ -110,7 +111,11 @@ test.each(['gateway-http-server.test.ts', 'helpers/gateway-http.ts'])(
         node.expression.name.text === 'handler';
       node.forEachChild((child) => visit(child, inDriver || handler));
     }
-    visit(source, file.startsWith('helpers/'));
+    try {
+      visit(source, file.startsWith('helpers/'));
+    } finally {
+      parsed.dispose();
+    }
     expect(lines).toEqual([]);
   },
 );

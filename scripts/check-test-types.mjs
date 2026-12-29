@@ -87,65 +87,68 @@ if (base !== undefined) {
 }
 
 const api = new API();
-const config = api.parseConfigFile('tsconfig.tests.json');
-// parseConfigFile recovers from JSON syntax errors without reporting them.
-const { error: configError } = api.readConfigFile('tsconfig.tests.json');
-const program = api.createProgram(config.fileNames, config.options);
-const diagnostics = sortAndDeduplicateDiagnostics([
-  ...(configError ? [configError] : []),
-  ...config.errors,
-  ...program.getProgramDiagnostics(),
-  ...program.getSyntacticDiagnostics(),
-  ...program.getGlobalDiagnostics(),
-  ...program.getSemanticDiagnostics(),
-  ...program.getDeclarationDiagnostics(),
-]);
-const current = {};
-let failures = 0;
-for (const diagnostic of diagnostics) {
-  const { fileName, pos, end, code } = diagnostic;
-  const name =
-    fileName &&
-    path.relative(process.cwd(), fileName).split(path.sep).join('/');
-  const message = flattenDiagnosticMessage(diagnostic, '\n');
-  const token =
-    fileName && program.getSourceFile(fileName)?.text.slice(pos, end);
-  const normalized = message
-    .replaceAll('\\', '/')
-    .replaceAll(process.cwd().split(path.sep).join('/') + '/', '')
-    .replace(/"[^"]*\/node_modules\//g, '"node_modules/');
-  const hash = createHash('sha256')
-    .update(normalized + '\n' + token)
-    .digest('hex')
-    .slice(0, 16);
-  const key = code + '-' + hash;
-  if (name?.startsWith('tests/')) {
-    current[name] ??= [];
-    current[name].push(key);
-    if (consume(baseline[name], key)) continue;
+try {
+  const config = api.parseConfigFile('tsconfig.tests.json');
+  // parseConfigFile recovers from JSON syntax errors without reporting them.
+  const { error: configError } = api.readConfigFile('tsconfig.tests.json');
+  const program = api.createProgram(config.fileNames, config.options);
+  const diagnostics = sortAndDeduplicateDiagnostics([
+    ...(configError ? [configError] : []),
+    ...config.errors,
+    ...program.getProgramDiagnostics(),
+    ...program.getSyntacticDiagnostics(),
+    ...program.getGlobalDiagnostics(),
+    ...program.getSemanticDiagnostics(),
+    ...program.getDeclarationDiagnostics(),
+  ]);
+  const current = {};
+  let failures = 0;
+  for (const diagnostic of diagnostics) {
+    const { fileName, pos, end, code } = diagnostic;
+    const name =
+      fileName &&
+      path.relative(process.cwd(), fileName).split(path.sep).join('/');
+    const message = flattenDiagnosticMessage(diagnostic, '\n');
+    const token =
+      fileName && program.getSourceFile(fileName)?.text.slice(pos, end);
+    const normalized = message
+      .replaceAll('\\', '/')
+      .replaceAll(process.cwd().split(path.sep).join('/') + '/', '')
+      .replace(/"[^"]*\/node_modules\//g, '"node_modules/');
+    const hash = createHash('sha256')
+      .update(normalized + '\n' + token)
+      .digest('hex')
+      .slice(0, 16);
+    const key = code + '-' + hash;
+    if (name?.startsWith('tests/')) {
+      current[name] ??= [];
+      current[name].push(key);
+      if (consume(baseline[name], key)) continue;
+    }
+    console.error(formatDiagnostics([diagnostic], program));
+    failures++;
   }
-  console.error(formatDiagnostics([diagnostic], program));
-  failures++;
-}
-const stale = unmatched(baseline);
-if (prune && !failures && stale.length) {
-  const sorted = Object.fromEntries(
-    Object.keys(current)
-      .sort()
-      .map((name) => [name, current[name].sort()]),
+  const stale = unmatched(baseline);
+  if (prune && !failures && stale.length) {
+    const sorted = Object.fromEntries(
+      Object.keys(current)
+        .sort()
+        .map((name) => [name, current[name].sort()]),
+    );
+    writeFileSync(baselineFile, JSON.stringify(sorted, null, 2) + '\n');
+    console.log(`Stale baseline entries removed: ${stale.length}.`);
+  } else if (stale.length) {
+    console.error(`Stale test type baseline entries (${stale.length}):`);
+    for (const entry of stale) console.error(entry);
+    console.error(
+      'Fix any new errors, then run npm run typecheck:tests -- --prune.',
+    );
+    process.exitCode = 1;
+  }
+  if (failures) process.exitCode = 1;
+  console.log(
+    `Checked ${config.fileNames.length} project files; ${diagnostics.length - failures} existing test diagnostics, ${failures} new.`,
   );
-  writeFileSync(baselineFile, JSON.stringify(sorted, null, 2) + '\n');
-  console.log(`Stale baseline entries removed: ${stale.length}.`);
-} else if (stale.length) {
-  console.error(`Stale test type baseline entries (${stale.length}):`);
-  for (const entry of stale) console.error(entry);
-  console.error(
-    'Fix any new errors, then run npm run typecheck:tests -- --prune.',
-  );
-  process.exitCode = 1;
+} finally {
+  api.close();
 }
-if (failures) process.exitCode = 1;
-console.log(
-  `Checked ${config.fileNames.length} project files; ${diagnostics.length - failures} existing test diagnostics, ${failures} new.`,
-);
-api.close();

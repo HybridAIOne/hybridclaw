@@ -19,7 +19,11 @@ const WORKSPACE_PACKAGES = ['contracts', 'shared'];
 const packageDeclarationsDir = (name) =>
   path.resolve(declarationsDir, '.packages', name);
 
-fs.rmSync(declarationsDir, { recursive: true, force: true });
+const removeDeclarations = () =>
+  fs.rmSync(declarationsDir, { recursive: true, force: true });
+removeDeclarations();
+// Also after a failure: release-check rejects directories under dist/.
+process.on('exit', removeDeclarations);
 const tsc = path.join(
   path.dirname(
     createRequire(import.meta.url).resolve('typescript/package.json'),
@@ -89,4 +93,3 @@ await bundle.write({
   format: 'es',
 });
 await bundle.close();
-fs.rmSync(declarationsDir, { recursive: true, force: true });

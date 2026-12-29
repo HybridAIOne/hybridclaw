@@ -113,8 +113,15 @@ function valueIdentifiers(sourceFile: SourceFile): Set<string> {
 // Mirrors tsc's import elision: a TS import survives only if one of its
 // bindings is used outside type positions. Over-counting only fails loudly.
 function runtimeImportSpecifiers(file: string, source: string): string[] {
-  const { sourceFile } = tsApi.createSourceFile(file, source);
-  const elides = file.endsWith('.ts');
+  const parsed = tsApi.createSourceFile(file, source);
+  try {
+    return importSpecifiers(parsed.sourceFile, file.endsWith('.ts'));
+  } finally {
+    parsed.dispose();
+  }
+}
+
+function importSpecifiers(sourceFile: SourceFile, elides: boolean): string[] {
   const used = elides ? valueIdentifiers(sourceFile) : new Set<string>();
   const specifiers: string[] = [];
   for (const statement of sourceFile.statements) {
