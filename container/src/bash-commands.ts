@@ -51,6 +51,11 @@ export const MAX_NESTED_SCRIPT_DEPTH = 3;
 // to deletesFiles(), since `git rm --cached` keeps the files.
 export const DELETE_RE =
   /(?<!\bgit\s+)\brm\s+-[^\n;|&]*\b|\bfind\b[^\n]*\s-delete\b/i;
+const GIT_VALUE_OPTION_RE =
+  /^(?:-[Cc]|--(?:attr-source|config-env|git-dir|namespace|super-prefix|work-tree))$/;
+// git also takes short options in one word (`-uf`) and shortened long ones
+// (`--del`). A lone `:` pushes matching branches without force.
+const GIT_PUSH_OVERWRITE_RE = /^(?:--(?:force|de|m|pru)|-[46nquv]*[df]|\+|:.)/;
 const RG_PROGRAM_OPTION_RE = /^--(?:pre|hostname-bin)(?:=|$)/;
 const FIND_WRITE_ACTIONS = new Set(['-fls', '-fprint', '-fprint0', '-fprintf']);
 const OPERAND_DELETERS = new Set(['rm', 'unlink']);
@@ -439,13 +444,25 @@ function commandOperands(args: string[]): string[] {
   return operands;
 }
 
-// git's global options come before the subcommand; -C and -c take a value.
+// git's global options come before the subcommand; some take a value.
 function gitSubcommandIndex(args: string[]): number {
   let index = 0;
   while (index < args.length && args[index].startsWith('-')) {
-    index += /^-[Cc]$/.test(args[index]) ? 2 : 1;
+    index += GIT_VALUE_OPTION_RE.test(args[index]) ? 2 : 1;
   }
   return index;
+}
+
+// A `git push` that can drop commits or branches the remote has: --force and
+// --force-with-lease, --mirror, --prune, --delete, `+ref` and `:ref`.
+export function overwritesRemote(words: string[]): boolean {
+  const { program, args } = commandProgram(words);
+  if (program !== 'git') return false;
+  const start = gitSubcommandIndex(args);
+  return (
+    args[start] === 'push' &&
+    args.slice(start + 1).some((arg) => GIT_PUSH_OVERWRITE_RE.test(arg))
+  );
 }
 
 // rm and unlink delete their operands, `find -delete` what it matches, and
