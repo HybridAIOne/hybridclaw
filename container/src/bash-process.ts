@@ -7,6 +7,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { parseBooleanWithDefault } from '@hybridclaw/shared/boolean-utils';
+import { protectParentProcess } from '@hybridclaw/shared/protected-spawn';
 import { buildSanitizedEnv } from '@hybridclaw/shared/sensitive-env';
 import { sleep } from '@hybridclaw/shared/sleep';
 import {
@@ -141,6 +142,7 @@ export async function runBashProcess(
   ).trim();
   if (gatewayUrl) env.HYBRIDCLAW_GATEWAY_URL = gatewayUrl;
   if (gatewayToken) env.HYBRIDCLAW_GATEWAY_TOKEN = gatewayToken;
+  const shell = protectParentProcess('shell', 'bash', args);
   const child = TASK_SANDBOX_FS_ENABLED
     ? spawn(
         'docker',
@@ -162,7 +164,7 @@ export async function runBashProcess(
         ],
         { env: { ...process.env, ...params.runtimeEnv }, detached: true },
       )
-    : spawn('bash', args, {
+    : spawn(shell.command, shell.args, {
         cwd: WORKSPACE_ROOT,
         env: { ...env, ...params.runtimeEnv },
         detached: true,
