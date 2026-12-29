@@ -540,7 +540,9 @@ test('device flow registers a device-capable client, polls through pending and s
         'urn:ietf:params:oauth:grant-type:device_code',
   );
   expect(polls).toHaveLength(3);
-  expect((polls[0]?.body as URLSearchParams).get('device_code')).toBe('dev-1');
+  expect(
+    (polls[0]?.body as URLSearchParams | undefined)?.get('device_code'),
+  ).toBe('dev-1');
   expect(secrets.readStoredRuntimeSecret('HYBRIDAI_API_KEY')).toBe(
     'hao_access-1',
   );

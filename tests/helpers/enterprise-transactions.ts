@@ -9,7 +9,7 @@ import type {
   PluginAdminRouteDefinition,
   PluginToolDefinition,
 } from '../../src/plugins/plugin-types.js';
-import { fetchPublicHttps } from '../../src/security/public-https-fetch.js';
+import type { fetchPublicHttps } from '../../src/security/public-https-fetch.js';
 import { useTempDir } from '../test-utils.js';
 import {
   actorSha256,

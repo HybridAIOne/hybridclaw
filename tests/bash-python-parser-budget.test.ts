@@ -21,7 +21,7 @@ test('one bounded parser allowance is shared by nested shells', () => {
     ...Array.from(
       { length: 8 },
       () =>
-        `bash -c "python3 -c 'print(open(\\\"/tmp/records.data\\\").read())'"`,
+        `bash -c "python3 -c 'print(open(\\"/tmp/records.data\\").read())'"`,
     ),
   ];
   const result = findFetchedCode(

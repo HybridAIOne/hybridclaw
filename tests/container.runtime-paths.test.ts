@@ -313,7 +313,7 @@ describe.sequential('container runtime path aliases', () => {
       ['cat /workspace/notes.md', `cat ${ws}/notes.md`],
       ['cd /workspace && ls', `cd ${ws} && ls`],
       ['cat /workspace/my\\ file.txt', `cat ${ws}/my\\ file.txt`],
-      ['echo /workspace/a\;touch x', `echo ${ws}/a\;touch x`],
+      ['echo /workspace/a;touch x', `echo ${ws}/a;touch x`],
       ['cp -r /workspace/src/. dst', `cp -r ${ws}/src/. dst`],
       ['curl -F f=@/workspace/r.pdf u', `curl -F f=@${ws}/r.pdf u`],
       ['cat {/workspace/a,/workspace/b}', `cat {${ws}/a,${ws}/b}`],

@@ -1385,8 +1385,8 @@ test.each([false, true])('MLX reasoning-only output preserves an empty answer an
     ? makeEventStreamResponse([`data: ${JSON.stringify(payload)}\n\n`, 'data: [DONE]\n\n'])
     : new Response(JSON.stringify(payload), { headers: { 'Content-Type': 'application/json' } })));
   const text: string[] = [];
-  const args = { provider: 'mlx' as const, baseUrl: 'http://127.0.0.1:8321/v1', apiKey: 'test-key', model: 'mlx/spark-x2.5-4b', chatbotId: '', enableRag: false, requestHeaders: undefined, messages: baseMessages, tools: [], isLocal: true, contextWindow: 40960, maxTokens: 2048 };
-  const result = stream ? await callLocalOpenAICompatProviderStream({ ...args, onTextDelta: (delta) => text.push(delta), onThinkingDelta: () => undefined }) : await callLocalOpenAICompatProvider(args);
+  const args = { provider: 'mlx' as const, baseUrl: 'http://127.0.0.1:8321/v1', apiKey: 'test-key', model: 'mlx/spark-x2.5-4b', chatbotId: '', enableRag: false, requestHeaders: undefined, messages: baseMessages, tools: [], isLocal: true, contextWindow: 40960, maxTokens: 2048, thinkingFormat: undefined };
+  const result = stream ? await callLocalOpenAICompatProviderStream({ ...args, onTextDelta: (delta) => { text.push(delta); }, onThinkingDelta: () => undefined }) : await callLocalOpenAICompatProvider(args);
   expect(result.choices[0].message.content).toBeNull();
   expect(result.choices[0].finish_reason).toBe('length');
   expect(result.usage?.completion_tokens).toBe(2048);
@@ -1399,8 +1399,8 @@ test.each([false, true])('Ollama structured reasoning never fabricates Done (str
     ? makeNdjsonResponse([JSON.stringify(payload) + '\n'])
     : new Response(JSON.stringify(payload), { headers: { 'Content-Type': 'application/json' } })));
   const text: string[] = []; const thinking: string[] = [];
-  const args = { provider: 'ollama' as const, baseUrl: 'http://127.0.0.1:11434', apiKey: '', model: 'ollama/qwen3', chatbotId: '', enableRag: false, requestHeaders: undefined, messages: baseMessages, tools: [], maxTokens: 2048 };
-  const result = stream ? await callOllamaProviderStream({ ...args, onTextDelta: (delta) => text.push(delta), onThinkingDelta: (delta) => thinking.push(delta) }) : await callOllamaProvider(args);
+  const args = { provider: 'ollama' as const, baseUrl: 'http://127.0.0.1:11434', apiKey: '', model: 'ollama/qwen3', chatbotId: '', enableRag: false, requestHeaders: undefined, messages: baseMessages, tools: [], isLocal: true, contextWindow: 40960, maxTokens: 2048, thinkingFormat: undefined };
+  const result = stream ? await callOllamaProviderStream({ ...args, onTextDelta: (delta) => { text.push(delta); }, onThinkingDelta: (delta) => { thinking.push(delta); } }) : await callOllamaProvider(args);
   expect(result.choices[0].message.content).toBeNull();
   expect(result.choices[0].finish_reason).toBe('length');
   expect(text.join('')).not.toContain('Done.');

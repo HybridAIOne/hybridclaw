@@ -88,7 +88,14 @@ async function runCli(args: string[]): Promise<string> {
 const configFile = () => path.join(root, 'data', 'config.json');
 const readConfig = () => JSON.parse(fs.readFileSync(configFile(), 'utf8'));
 
-function editConfig(edit: (config: Record<string, any>) => void): void {
+function editConfig(
+  edit: (config: {
+    deployment: Record<string, unknown>;
+    ops: { gatewayBaseUrl?: string };
+    voice: { mode?: string };
+    plugins: { list: Array<Record<string, unknown>> };
+  }) => void,
+): void {
   const config = readConfig();
   edit(config);
   fs.writeFileSync(configFile(), JSON.stringify(config, null, 2));

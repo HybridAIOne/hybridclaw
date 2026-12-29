@@ -34,7 +34,7 @@ async function setup() {
   }, actor);
   const detail = (caller = first) => follow.followThroughDetail(caller, follow.getTracked(caller, item.id));
   const storeDraft = (caller = first) => {
-    const messageId = messages.storeMessage({ sessionId: caller.id, userId: 'assistant', role: 'assistant', content: 'Prepared a reply.', agentId: caller.agent_id });
+    const messageId = messages.storeMessage({ sessionId: caller.id, userId: 'assistant', username: null, role: 'assistant', content: 'Prepared a reply.', agentId: caller.agent_id });
     email.storeEmailDraft(caller.id, messageId, { ...draft, track_id: item.id, reply: 'Prepared a reply.' });
     return { kind: 'message' as const, session_id: caller.id, message_id: messageId };
   };
@@ -99,7 +99,7 @@ test('drafts have one review and inaccessible references never expose their cont
   const otherItem = track.addTracked(first, { title: 'A different goal' }, 'user');
   expect(() => follow.mutateFollowThrough(first, otherItem.id, { action: 'link', reference: source, revision: 1, request_id: 'duplicate-review' }, 'agent')).toThrow('already belongs');
   for (const foreign of [session('foreign-owner', 'user-b'), session('foreign-agent', 'user-a', 'other-agent')]) {
-    const id = messages.storeMessage({ sessionId: foreign.id, userId: 'assistant', role: 'assistant', content: 'Private result.', agentId: foreign.agent_id });
+    const id = messages.storeMessage({ sessionId: foreign.id, userId: 'assistant', username: null, role: 'assistant', content: 'Private result.', agentId: foreign.agent_id });
     expect(() => update({ action: 'link', reference: { kind: 'message', session_id: foreign.id, message_id: id } })).toThrow('not accessible');
     expect(track.listTracked(foreign)).toEqual([]);
     expect(() => track.noteTracked(foreign, item.id, 'Overwritten', 'agent')).toThrow();
@@ -207,7 +207,7 @@ test('delivery cannot attach a different tracking scope’s identically numbered
   const { db, first, item, messages, work, follow, detail } = await setup();
   const origin = db.getOrCreateSession('separate-channel', null, 'discord', 'hy');
   work.startWork({ id: 'scoped-run', agentId: 'hy', owner: 'user-a', sessionId: origin.id, runSessionId: 'worker', taskId: 1 });
-  const messageId = messages.storeMessage({ sessionId: first.id, userId: 'assistant', role: 'assistant', content: 'Prepared.', agentId: 'hy' });
+  const messageId = messages.storeMessage({ sessionId: first.id, userId: 'assistant', username: null, role: 'assistant', content: 'Prepared.', agentId: 'hy' });
   db.setMessageEmailDraft(messageId, { ...draft, track_id: item.id, reply: 'Prepared.' });
   work.updateWork('scoped-run', (run) => { run.sessionId = first.id; run.messageId = messageId; });
   follow.recordTrackedDraft(first.id, messageId, 'scoped-run');

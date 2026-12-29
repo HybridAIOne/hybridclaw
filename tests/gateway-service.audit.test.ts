@@ -1096,7 +1096,11 @@ test('handleGatewayMessage persists the user message and an assistant placeholde
 test('handleGatewayMessage records streamed tool calls when a timeout output carries no executions', async () => {
   setupHome();
 
-  runAgentMock.mockImplementation(async (params: any) => {
+  runAgentMock.mockImplementation(
+    async (params: {
+      sessionId: string;
+      onToolProgress?: (event: Record<string, unknown>) => void;
+    }) => {
     params.onToolProgress?.({
       sessionId: params.sessionId,
       toolName: 'send_email',
@@ -1162,7 +1166,11 @@ test('handleGatewayMessage records streamed tool calls when a timeout output car
 test('handleGatewayMessage persists the user message when the agent run throws', async () => {
   setupHome();
 
-  runAgentMock.mockImplementation(async (params: any) => {
+  runAgentMock.mockImplementation(
+    async (params: {
+      sessionId: string;
+      onToolProgress?: (event: Record<string, unknown>) => void;
+    }) => {
     params.onToolProgress?.({
       sessionId: params.sessionId,
       toolName: 'write',

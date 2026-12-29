@@ -39,7 +39,13 @@ test('findPendingApprovalByApprovalId returns stored approvals', async () => {
     },
   });
 
-  await pendingApprovals.clearPendingApproval('session-1', { ...pendingApprovals.getPendingApproval('session-1')! });
+  const current = pendingApprovals.getPendingApproval('session-1');
+  if (current) {
+    await pendingApprovals.clearPendingApproval('session-1', {
+      approvalId: current.approvalId,
+      claimId: current.claimId,
+    });
+  }
 });
 
 test('findPendingApprovalByApprovalId removes expired approvals during lookup', async () => {
@@ -107,7 +113,13 @@ test('setPendingApproval disables and clears overwritten approval entries', asyn
     sessionId: 'session-2',
   });
 
-  await pendingApprovals.clearPendingApproval('session-2', { ...pendingApprovals.getPendingApproval('session-2')! });
+  const current = pendingApprovals.getPendingApproval('session-2');
+  if (current) {
+    await pendingApprovals.clearPendingApproval('session-2', {
+      approvalId: current.approvalId,
+      claimId: current.claimId,
+    });
+  }
 });
 
 test('cleanupExpiredPendingApprovals removes expired entries and disables buttons', async () => {
@@ -173,8 +185,20 @@ test('listPendingApprovals returns only unresolved, unexpired entries', async ()
     },
   ]);
 
-  await pendingApprovals.clearPendingApproval('session-active', { ...pendingApprovals.getPendingApproval('session-active')! });
-  await pendingApprovals.clearPendingApproval('session-resolved', { ...pendingApprovals.getPendingApproval('session-resolved')! });
+  const active = pendingApprovals.getPendingApproval('session-active');
+  if (active) {
+    await pendingApprovals.clearPendingApproval('session-active', {
+      approvalId: active.approvalId,
+      claimId: active.claimId,
+    });
+  }
+  const resolved = pendingApprovals.getPendingApproval('session-resolved');
+  if (resolved) {
+    await pendingApprovals.clearPendingApproval('session-resolved', {
+      approvalId: resolved.approvalId,
+      claimId: resolved.claimId,
+    });
+  }
 });
 
 test('claimPendingApprovalByApprovalId marks an approval handled after first claim', async () => {
@@ -208,7 +232,13 @@ test('claimPendingApprovalByApprovalId marks an approval handled after first cla
     sessionId: 'session-4',
   });
 
-  await pendingApprovals.clearPendingApproval('session-4', { ...pendingApprovals.getPendingApproval('session-4')! });
+  const current = pendingApprovals.getPendingApproval('session-4');
+  if (current) {
+    await pendingApprovals.clearPendingApproval('session-4', {
+      approvalId: current.approvalId,
+      claimId: current.claimId,
+    });
+  }
 });
 
 test('claimPendingApprovalByApprovalId leaves approvals unresolved for wrong users', async () => {
@@ -242,7 +272,13 @@ test('claimPendingApprovalByApprovalId leaves approvals unresolved for wrong use
     sessionId: 'session-5',
   });
 
-  await pendingApprovals.clearPendingApproval('session-5', { ...pendingApprovals.getPendingApproval('session-5')! });
+  const current = pendingApprovals.getPendingApproval('session-5');
+  if (current) {
+    await pendingApprovals.clearPendingApproval('session-5', {
+      approvalId: current.approvalId,
+      claimId: current.claimId,
+    });
+  }
 });
 
 test('rollbackPendingApprovalClaim reopens a claimed approval for retry', async () => {
@@ -284,7 +320,13 @@ test('rollbackPendingApprovalClaim reopens a claimed approval for retry', async 
     sessionId: 'session-6',
   });
 
-  await pendingApprovals.clearPendingApproval('session-6', { ...pendingApprovals.getPendingApproval('session-6')! });
+  const current = pendingApprovals.getPendingApproval('session-6');
+  if (current) {
+    await pendingApprovals.clearPendingApproval('session-6', {
+      approvalId: current.approvalId,
+      claimId: current.claimId,
+    });
+  }
 });
 
 test('pending approvals rehydrate from durable F4 state after module reload', async () => {
@@ -319,7 +361,13 @@ test('pending approvals rehydrate from durable F4 state after module reload', as
       userId: 'user-1',
     });
 
-    await reloadedPendingApprovals.clearPendingApproval('session-durable', { ...reloadedPendingApprovals.getPendingApproval('session-durable')! });
+    const current = reloadedPendingApprovals.getPendingApproval('session-durable');
+    if (current) {
+      await reloadedPendingApprovals.clearPendingApproval('session-durable', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   } finally {
     await cleanupGatewayRuntime();
   }

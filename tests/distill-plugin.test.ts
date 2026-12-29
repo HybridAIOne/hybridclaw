@@ -68,18 +68,38 @@ async function startDistillApi(): Promise<void> {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
+type DistillApiJson = {
+  error?: string;
+  subject: {
+    consent: { valid: boolean };
+    corpus: Array<{ id: string }>;
+    corpusDocuments: number;
+    registeredAgent: boolean;
+  };
+  subjects: Array<{ alias: string }>;
+  run: {
+    runId: string;
+    status: string;
+    artifacts: { report: { content: string } };
+  };
+  [key: string]: unknown;
+};
+
 async function call(
   method: string,
   route: string,
   body?: unknown,
-): Promise<{ status: number; json: Record<string, any> }> {
+): Promise<{ status: number; json: DistillApiJson }> {
   const response = await fetch(`${base}/api/admin/distill${route}`, {
     method,
     headers: body ? { 'content-type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await response.text();
-  return { status: response.status, json: text ? JSON.parse(text) : {} };
+  return {
+    status: response.status,
+    json: (text ? JSON.parse(text) : {}) as DistillApiJson,
+  };
 }
 
 async function upload(alias: string, filename: string, content: string) {

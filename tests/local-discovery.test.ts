@@ -384,7 +384,9 @@ describe('local discovery', () => {
 
     await discovery.discoverAllLocalModels({ force: true });
 
-    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).headers).toMatchObject(
+    expect(
+      (fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.headers,
+    ).toMatchObject(
       {
         Authorization: 'Bearer secret',
       },
@@ -582,7 +584,9 @@ describe('local discovery', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await discovery.discoverAllLocalModels({ force: true });
-    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).headers).toEqual({});
+    expect(
+      (fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.headers,
+    ).toEqual({});
   });
 
   test('discoverAllLocalModels caches discovered names for prefixed selection', async () => {

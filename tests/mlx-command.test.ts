@@ -35,7 +35,7 @@ test('serve connects after startup without selecting a default', async () => {
 
 test('failed registration unloads each owned child before retrying', async () => {
   const children = Array.from({ length: 3 }, () => Object.assign(new EventEmitter(), { exitCode: null }) as ChildProcess);
-  children.forEach((child) => mocks.start.mockResolvedValueOnce(child));
+  for (const child of children) mocks.start.mockResolvedValueOnce(child);
   mocks.connect.mockImplementation(() => { throw new Error('Registration failed'); });
   await expect(handleMlxCommand(['serve'])).rejects.toThrow('Registration failed');
   expect(mocks.stop.mock.calls.map(([child]) => child)).toEqual(children);

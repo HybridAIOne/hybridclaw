@@ -10,7 +10,7 @@ const catalog = (id: string, args: Record<string, unknown>) => ({
 
 test('a nested schema correction executes only the corrected batch with stable history and tools', async () => {
   let stage = 0;
-  const worker = await run(async (body) => {
+  const worker = await run(async () => {
     if (stage++ === 0) return { role: 'assistant', content: null, tool_calls: [
       catalog('sibling', { action: 'call', name: 'read', arguments: { path: 'notes.txt' } }),
       catalog('bad', { action: 'call', name: 'write', arguments: { path: 'receipt.txt' }, contents: 'unsaved-input-value' }),

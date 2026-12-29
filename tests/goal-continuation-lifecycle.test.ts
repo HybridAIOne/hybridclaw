@@ -12,7 +12,7 @@ async function fixture() {
   db.initDatabase({ quiet: true });
   const session = db.getOrCreateSession('session-a', null, 'web', 'hy');
   const manager = await import('../src/goals/goal-manager.js');
-  manager.setThreadGoal({ threadId: manager.resolveGoalThreadId(session), goalText: 'Prepare a report', maxTurns: 5 });
+  manager.setThreadGoal({ threadId: manager.resolveGoalThreadId(session), goalText: 'Prepare a report', maxTurns: 5, setterActor: null, targetAgentId: null });
   const runtime = await import('../src/goals/goal-runtime.js');
   return { session, runtime };
 }

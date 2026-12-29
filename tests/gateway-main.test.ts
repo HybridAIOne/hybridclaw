@@ -2333,7 +2333,13 @@ describe('gateway bootstrap', () => {
       undefined,
       expect.any(Array),
     );
-    await pendingApprovals.clearPendingApproval('session', { ...pendingApprovals.getPendingApproval('session')! });
+    const current = pendingApprovals.getPendingApproval('session');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('session', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('stores Slack pending approvals via the transport notification hook', async () => {
@@ -2413,7 +2419,13 @@ describe('gateway bootstrap', () => {
       },
       disableButtons: cleanup.disableButtons,
     });
-    await pendingApprovals.clearPendingApproval('session-slack', { ...pendingApprovals.getPendingApproval('session-slack')! });
+    const current = pendingApprovals.getPendingApproval('session-slack');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('session-slack', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('routes Slack slash-text commands through the gateway command handler', async () => {
@@ -2513,7 +2525,13 @@ describe('gateway bootstrap', () => {
         }),
       );
     } finally {
-      await pendingApprovals.clearPendingApproval(sessionId, { ...pendingApprovals.getPendingApproval(sessionId)! });
+      const current = pendingApprovals.getPendingApproval(sessionId);
+      if (current) {
+        await pendingApprovals.clearPendingApproval(sessionId, {
+          approvalId: current.approvalId,
+          claimId: current.claimId,
+        });
+      }
     }
   });
 
@@ -2561,7 +2579,13 @@ describe('gateway bootstrap', () => {
         );
       }
     } finally {
-      await pendingApprovals.clearPendingApproval(sessionId, { ...pendingApprovals.getPendingApproval(sessionId)! });
+      const current = pendingApprovals.getPendingApproval(sessionId);
+      if (current) {
+        await pendingApprovals.clearPendingApproval(sessionId, {
+          approvalId: current.approvalId,
+          claimId: current.claimId,
+        });
+      }
     }
   });
 
@@ -2629,7 +2653,13 @@ describe('gateway bootstrap', () => {
     expect(stream.finalize).toHaveBeenCalledWith(
       expect.not.stringContaining('- `4`'),
     );
-    await pendingApprovals.clearPendingApproval('teams:dm:user-aad-id', { ...pendingApprovals.getPendingApproval('teams:dm:user-aad-id')! });
+    const current = pendingApprovals.getPendingApproval('teams:dm:user-aad-id');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('teams:dm:user-aad-id', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('routes bare Teams numeric approvals through the approval command flow', async () => {
@@ -2691,7 +2721,13 @@ describe('gateway bootstrap', () => {
       }),
     );
     expect(reply).toHaveBeenCalledWith('Approved.');
-    await pendingApprovals.clearPendingApproval('teams:dm:user-aad-id', { ...pendingApprovals.getPendingApproval('teams:dm:user-aad-id')! });
+    const current = pendingApprovals.getPendingApproval('teams:dm:user-aad-id');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('teams:dm:user-aad-id', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('resolves Teams numeric approvals when the prompt is stored under the session instance id', async () => {
@@ -2759,7 +2795,13 @@ describe('gateway bootstrap', () => {
       expect(reply).toHaveBeenCalledWith('Approved.');
     } finally {
       state.currentSession.id = previousSessionId;
-      await pendingApprovals.clearPendingApproval(sessionInstanceId, { ...pendingApprovals.getPendingApproval(sessionInstanceId)! });
+      const current = pendingApprovals.getPendingApproval(sessionInstanceId);
+      if (current) {
+        await pendingApprovals.clearPendingApproval(sessionInstanceId, {
+          approvalId: current.approvalId,
+          claimId: current.claimId,
+        });
+      }
     }
   });
 

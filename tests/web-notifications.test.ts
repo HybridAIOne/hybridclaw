@@ -200,7 +200,7 @@ describe('push subscription boundary', () => {
   });
 
   test('validates browser keys and ignores a body-supplied operator', async () => {
-    const { store, operator } = await modules();
+    const { operator } = await modules();
     const { validateWebPushSubscription, handleWebNotificationRoute } = await import('../src/gateway/web-notification-routes.js');
     await expect(validateWebPushSubscription({ ...subscription(), keys: { p256dh: 'bad', auth: 'bad' } })).rejects.toThrow();
     const sub = subscription();

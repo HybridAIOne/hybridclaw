@@ -7,7 +7,7 @@ test('buildSlackApprovalBlocks uses the shared short approval labels', () => {
   const actions = blocks.find((block) => block.type === 'actions');
 
   expect(actions).toBeDefined();
-  if (!actions || actions.type !== 'actions') {
+  if (actions?.type !== 'actions') {
     throw new Error('Expected actions block.');
   }
 

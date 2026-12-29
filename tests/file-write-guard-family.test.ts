@@ -27,7 +27,7 @@ async function worker(sessionId: string, rootSessionId?: string) {
   return {
     guard,
     write: (args: Record<string, unknown>) => runFileWrite(args, name => path.join(workspace, name), undefined, sessionId),
-    shell: (command = 'printf replacement > report.md') => approval.evaluateToolCall({ toolName: 'bash', argsJson: JSON.stringify({ command }) }),
+    shell: (command = 'printf replacement > report.md') => approval.evaluateToolCall({ toolName: 'bash', argsJson: JSON.stringify({ command }), latestUserPrompt: '' }),
   };
 }
 

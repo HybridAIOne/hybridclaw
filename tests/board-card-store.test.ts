@@ -99,7 +99,7 @@ describe.sequential('board card store', () => {
   });
 
   test('enforces canonical edge storage constraints for direct SQLite writes', async () => {
-    const { boardModule, dbModule } = await loadBoardStore();
+    const { dbModule } = await loadBoardStore();
     seedBoardCard(dbModule, {
       id: 'logical-a',
       title: 'Logical A',

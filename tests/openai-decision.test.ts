@@ -13,7 +13,11 @@ vi.mock('../src/gateway/openai-compatible-model.js', async importOriginal => ({
 }));
 vi.mock('../src/gateway/openai-compatible-usage.js', () => ({ recordOpenAICompatibleUsage: mocks.recordUsage }));
 const { handleDecisionCompletion, isDecisionModel } = await import('../src/gateway/openai-decision.js');
-useCleanMocks({ cleanup: () => { Object.values(mocks).forEach(mock => mock.mockReset()); } });
+useCleanMocks({
+  cleanup: () => {
+    for (const mock of Object.values(mocks)) mock.mockReset();
+  },
+});
 beforeEach(() => {
   mocks.resolveAgent.mockReturnValue({ agentId: 'phone', model: 'vllm/primary', chatbotId: '' });
   mocks.recordUsage.mockResolvedValue(undefined);

@@ -101,6 +101,7 @@ test.each([
   const evaluation = instance.evaluateToolCall({
     toolName,
     argsJson: JSON.stringify(args),
+    latestUserPrompt: '',
   });
   expect(evaluation).toMatchObject({ pinned: true, decision: 'required' });
   const before = structuredClone(evaluation);

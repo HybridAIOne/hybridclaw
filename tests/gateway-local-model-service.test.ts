@@ -281,6 +281,6 @@ test('full status runs bounded probes concurrently while the event loop stays av
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(mocks.syncProbe).not.toHaveBeenCalled();
   expect(mocks.probe.mock.calls.every((call) => call[2].timeout === 2000 && call[2].maxBuffer > 0)).toBe(true);
-  release.forEach((resolve) => resolve());
+  for (const resolve of release) resolve();
   expect((await pending).uvAvailable).toBe(true);
 });

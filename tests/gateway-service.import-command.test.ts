@@ -295,9 +295,9 @@ test('mistakes answer in JSON, and nothing is staged', async () => {
     error: 'unknown-import',
   });
   // A path in place of an id is refused before the disk is looked at.
-  const escape = await send('/import review ../../etc');
-  expect(escape.kind).toBe('error');
-  expect(escape.continueWith).toBeUndefined();
+  const traversal = await send('/import review ../../etc');
+  expect(traversal.kind).toBe('error');
+  expect(traversal.continueWith).toBeUndefined();
   expect(fs.existsSync(imports())).toBe(false);
 
   // Without --json, a person reads plain text.

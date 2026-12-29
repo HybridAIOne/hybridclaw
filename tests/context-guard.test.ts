@@ -48,7 +48,7 @@ describe('applyContextGuard', () => {
     const history: ChatMessage[] = [
       { role: 'tool', content, tool_call_id: 'a' },
     ];
-    const result = applyContextGuard({ history, contextWindowTokens: 128_000 });
+    applyContextGuard({ history, contextWindowTokens: 128_000 });
     expect(history[0].content).toBe(content);
   });
 

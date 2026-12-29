@@ -322,10 +322,12 @@ test('agent email flow sends mail, acts on inbound mail, and replies in-thread',
     channelId: 'boss@example.com',
   });
   const agentMessages = (
-    runAgentMock.mock.calls[0]?.[0] as {
-      messages?: Array<{ content: string }>;
-    }
-  ).messages;
+    runAgentMock.mock.calls[0]?.[0] as
+      | {
+          messages?: Array<{ content: string }>;
+        }
+      | undefined
+  )?.messages;
   expect(
     agentMessages?.some((message) =>
       message.content.includes('[Subject: Runbook request]'),

@@ -146,6 +146,7 @@ test.each([
     guildId: null,
     channelId: 'web',
     userId: 'user_a',
+    username: 'user_a',
     content: 'Hello',
     model: 'test-model',
     chatbotId: 'test-bot',

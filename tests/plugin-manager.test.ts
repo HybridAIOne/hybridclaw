@@ -1867,7 +1867,10 @@ test('plugin manager survives unexpected gateway_start phase crashes', async () 
     cwd,
     getRuntimeConfig: () => config,
   });
-  vi.spyOn(manager as any, 'dispatchHook').mockImplementation(
+  vi.spyOn(
+    manager as unknown as { dispatchHook: (name: string) => Promise<void> },
+    'dispatchHook',
+  ).mockImplementation(
     async (name: string) => {
       if (name === 'gateway_start') {
         throw new Error('gateway start exploded');

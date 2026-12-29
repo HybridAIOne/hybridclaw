@@ -11,24 +11,50 @@ const helperPath = path.join(process.cwd(), 'skills', 'mailchimp', 'mailchimp.cj
 const skillPath = path.join(process.cwd(), 'skills', 'mailchimp', 'SKILL.md');
 const roadmapPath = path.join(process.cwd(), 'docs', 'content', 'internal', 'roadmap.md');
 const require = createRequire(import.meta.url);
+type MailchimpPayload = {
+  action: string;
+  layer: string;
+  secretVisibility: string;
+  requiredPlaceholders: unknown[];
+  requiredConfigVariables: unknown[];
+  requiredRuntimeSecrets: unknown[];
+  optionalRuntimeSecrets: unknown[];
+  httpRequest: { url: string; [key: string]: unknown };
+  auditPolicy: { automationContext: string };
+  approval: { requiredGrant: string; approvedHelperCommand: string[] };
+  preview: {
+    execution: string;
+    sample: { email: string; FNAME: string };
+    body: {
+      email_address: string;
+      merge_fields: Record<string, unknown>;
+      key: string;
+      html: string;
+      plain_text: string;
+      message: { to: string };
+    };
+  };
+  [key: string]: unknown;
+};
+
 const mailchimp = require('../skills/mailchimp/mailchimp.cjs') as {
-  buildRequest: (args: string[]) => Record<string, any>;
+  buildRequest: (args: string[]) => MailchimpPayload;
   executeGatewayRequest: (
-    request: Record<string, any>,
+    request: Record<string, unknown>,
     options: {
       fetch?: typeof fetch;
       gatewayToken?: string;
       gatewayUrl?: string;
     },
-  ) => Promise<Record<string, any>>;
+  ) => Promise<Record<string, unknown>>;
   executeLivePayload: (
-    payload: Record<string, any>,
+    payload: Record<string, unknown>,
     options: {
       fetch?: typeof fetch;
       gatewayToken?: string;
       gatewayUrl?: string;
     },
-  ) => Promise<{ result: Record<string, any> }>;
+  ) => Promise<{ result: Record<string, unknown> }>;
   operationFromResourceAction: (resource: string, action: string) => string;
   subscriberHash: (email: string) => string;
 };

@@ -584,7 +584,10 @@ test('a turn that stops at an approval retires its conversation, across restarts
   expect(first.json.result.content[0].text).toContain('send an email');
 
   const sessionConversation = decodeURIComponent(
-    String((dispatch.mock.calls[0]?.[0] as { sessionId: string }).sessionId),
+    String(
+      (dispatch.mock.calls[0]?.[0] as { sessionId: string } | undefined)
+        ?.sessionId,
+    ),
   )
     .split('.')
     .pop();

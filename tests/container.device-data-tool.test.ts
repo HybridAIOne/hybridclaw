@@ -27,7 +27,11 @@ test('the tool reads through the gateway what the running turn’s user shares',
     health: 'Health, last 7 days (Europe/Berlin):\n- nothing to read',
     contacts: 'Contacts (2):\n- Anna Schmidt · sister\n- Bob Meyer · ACME',
   });
-  const requests: Array<{ url: string; auth: string; body: unknown }> = [];
+  const requests: Array<{
+    url: string;
+    auth: string | undefined;
+    body: unknown;
+  }> = [];
   // The gateway's own route: it answers for the session's running turn.
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body)) as {
@@ -37,7 +41,7 @@ test('the tool reads through the gateway what the running turn’s user shares',
     };
     requests.push({
       url: String(input),
-      auth: (init?.headers as Record<string, string>).Authorization,
+      auth: (init?.headers as Record<string, string> | undefined)?.Authorization,
       body,
     });
     return new Response(

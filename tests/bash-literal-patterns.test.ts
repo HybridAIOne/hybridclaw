@@ -8,7 +8,7 @@ const temp = useTempDir('hc-literal-patterns-');
 
 function evaluate(command: string) {
   return new TrustedAgentApprovalRuntime(path.join(temp(), 'missing.yaml'))
-    .evaluateToolCall({ toolName: 'bash', argsJson: JSON.stringify({ command }) });
+    .evaluateToolCall({ toolName: 'bash', argsJson: JSON.stringify({ command }), latestUserPrompt: '' });
 }
 
 test.each([
@@ -64,6 +64,7 @@ test('an explicit path pin still applies to the input file', () => {
   const result = new TrustedAgentApprovalRuntime(policy).evaluateToolCall({
     toolName: 'bash',
     argsJson: JSON.stringify({ command: "grep '<tag>' page.html | sed 's/<[^>]*>//'" }),
+    latestUserPrompt: '',
   });
   expect(result).toMatchObject({ pinned: true, decision: 'required' });
 });

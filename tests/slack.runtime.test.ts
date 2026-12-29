@@ -506,7 +506,7 @@ describe('slack runtime', () => {
   test('merges duplicate message and app_mention events before dispatch', async () => {
     vi.useFakeTimers();
     const state = await importFreshSlackRuntime();
-    state.processInboundSlackEvent.mockImplementation(async ({ event }) => ({
+    (state.processInboundSlackEvent as ReturnType<typeof vi.fn>).mockImplementation(async ({ event }: { event: unknown }) => ({
       sessionId: 'agent:main:channel:slack:chat:thread:peer:c1234567890:thread:1710000000.200000',
       guildId: 'T0315EDR0',
       channelId: 'slack:C1234567890:1710000000.200000',
@@ -613,7 +613,13 @@ describe('slack runtime', () => {
     });
     const commandHandler = vi.fn(async (_1, _2, _3, _4, _5, _6, reply) => {
       await reply('Approval recorded.');
-      await pendingApprovals.clearPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890', { ...pendingApprovals.getPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890')! });
+      const current = pendingApprovals.getPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
     });
 
     await state.runtime.initSlack(async () => {}, commandHandler);
@@ -703,7 +709,13 @@ describe('slack runtime', () => {
       user: 'U0000000001',
       text: 'Only the requesting user can respond.',
     });
-    await pendingApprovals.clearPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890', { ...pendingApprovals.getPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890')! });
+    const current = pendingApprovals.getPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('reopens a Slack approval after command-handler failure so the user can retry', async () => {
@@ -725,7 +737,13 @@ describe('slack runtime', () => {
         throw new Error('approval failed');
       }
       await reply('Approval recorded.');
-      await pendingApprovals.clearPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890', { ...pendingApprovals.getPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890')! });
+      const current = pendingApprovals.getPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('agent:main:channel:slack:chat:dm:peer:u1234567890', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
     });
 
     await state.runtime.initSlack(async () => {}, commandHandler);

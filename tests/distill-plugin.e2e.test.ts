@@ -171,13 +171,25 @@ async function createScopedSession(
 
 type Caller = { token: string } | { cookie: string };
 
+type AdminApiJson = {
+  text?: string;
+  plugins: Array<{ id: string; [key: string]: unknown }>;
+  subjects: Array<{
+    alias: string;
+    corpus: Array<{ id: string }>;
+    [key: string]: unknown;
+  }>;
+  subject: Record<string, unknown>;
+  [key: string]: unknown;
+};
+
 async function api(
   gw: GatewayHarness,
   caller: Caller,
   method: string,
   route: string,
   body?: unknown,
-): Promise<{ status: number; json: Record<string, any> }> {
+): Promise<{ status: number; json: AdminApiJson }> {
   const response = await fetch(`${gw.baseUrl}/api/admin${route}`, {
     method,
     headers: {
@@ -190,11 +202,11 @@ async function api(
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await response.text();
-  let json: Record<string, any> = {};
+  let json = {} as AdminApiJson;
   try {
-    json = text ? JSON.parse(text) : {};
+    json = (text ? JSON.parse(text) : {}) as AdminApiJson;
   } catch {
-    json = { text };
+    json = { text } as AdminApiJson;
   }
   return { status: response.status, json };
 }
@@ -396,7 +408,7 @@ describe.skipIf(!RUN)('distill plugin on a real gateway', () => {
     const listed = await api(gw, web, 'GET', '/distill');
     const docId = listed.json.subjects.find(
       (entry: { alias: string }) => entry.alias === 'nova',
-    ).corpus[0].id;
+    )!.corpus[0].id;
     const doc = `/distill/corpus/${docId}?alias=nova`;
     expect((await api(gw, readerSession, 'GET', doc)).status).toBe(200);
     expect((await api(gw, reader, 'DELETE', doc)).status).toBe(403);

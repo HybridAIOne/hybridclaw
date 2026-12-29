@@ -105,18 +105,23 @@ function connector(
   if (req.method === 'GET' && member) {
     const id = decodeURIComponent(member[1]);
     getMemberCalls.push(id);
-    if (id !== ERIKA.teamsId) return json(res, 404, {});
-    return json(res, 200, {
+    if (id !== ERIKA.teamsId) {
+      json(res, 404, {});
+      return;
+    }
+    json(res, 200, {
       id: ERIKA.teamsId,
       aadObjectId: ERIKA.aadObjectId,
       name: ERIKA.name,
       email: ERIKA.email,
       userPrincipalName: ERIKA.email,
     });
+    return;
   }
   if (/\/activities/.test(req.url ?? '')) {
     sentTexts.push(String((JSON.parse(body || '{}') as { text?: string }).text));
-    return json(res, 200, { id: `bot-activity-${sentTexts.length}` });
+    json(res, 200, { id: `bot-activity-${sentTexts.length}` });
+    return;
   }
   json(res, 200, {});
 }
@@ -127,15 +132,17 @@ function model(
   body: string,
 ): void {
   if (req.method === 'GET' && req.url?.endsWith('/models')) {
-    return json(res, 200, { object: 'list', data: [{ id: 'fake-model' }] });
+    json(res, 200, { object: 'list', data: [{ id: 'fake-model' }] });
+    return;
   }
   if (req.method !== 'POST' || !req.url?.endsWith('/chat/completions')) {
-    return json(res, 404, {});
+    json(res, 404, {});
+    return;
   }
   const usage = { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 };
   const content = 'Hello from the fake model.';
   if (!(JSON.parse(body) as { stream?: boolean }).stream) {
-    return json(res, 200, {
+    json(res, 200, {
       id: 'c1',
       object: 'chat.completion',
       model: 'fake-model',
@@ -144,6 +151,7 @@ function model(
       ],
       usage,
     });
+    return;
   }
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   for (const chunk of [

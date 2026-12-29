@@ -190,7 +190,7 @@ describe('audio_transcribe runner', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url: string, init?: RequestInit) => {
-        expect((init?.body as FormData).get('file')).toBeTruthy();
+        expect((init?.body as FormData | undefined)?.get('file')).toBeTruthy();
         return jsonResponse({
           text: 'WebM transcript.',
           language: 'en',

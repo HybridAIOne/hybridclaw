@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import path from 'node:path';
 
 import { afterEach, expect, test, vi } from 'vitest';
 import { useTempDir } from './test-utils.js';

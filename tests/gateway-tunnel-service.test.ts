@@ -359,6 +359,8 @@ test.each([
       {
         mode: 'local',
         public_url: publicUrl,
+        a2a_local_mode: false,
+        a2a_e2ee_required: false,
         tunnel: {
           provider: providerName,
           health_check_interval_ms: 60_000,
@@ -388,11 +390,13 @@ test.each([
   'manual',
   'ssh',
   'localtunnel',
-])('admin tunnel status creates no managed provider for %s', async (providerName) => {
+] as const)('admin tunnel status creates no managed provider for %s', async (providerName) => {
   const service = await importService({
     config: makeRuntimeConfig({
       mode: 'local',
       public_url: '',
+      a2a_local_mode: false,
+      a2a_e2ee_required: false,
       tunnel: {
         provider: providerName,
         health_check_interval_ms: 30_000,

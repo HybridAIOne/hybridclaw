@@ -87,7 +87,7 @@ test.each([
   'cat report.md > report.md',
   'sed -i s/Original/Replacement/ report.md',
   'echo $(python3 generated.py)',
-  'find . -exec sh generated.sh \; ',
+  'find . -exec sh generated.sh ; ',
   'rm report.md && printf replacement > report.md',
   "python3 -c \"open('report.md', 'w').write('replacement')\"",
   'python3 generated.py',

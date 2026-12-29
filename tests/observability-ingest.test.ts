@@ -336,8 +336,9 @@ test('observability ingest reuses an old cached token and rotates only after ing
         });
       }
       if (url.endsWith('/api/v1/agent-observability/events:batch')) {
-        const authorization = (init?.headers as Record<string, string>)
-          .Authorization;
+        const authorization = (
+          init?.headers as Record<string, string> | undefined
+        )?.Authorization;
         if (authorization === 'Bearer revoked-ingest-token') {
           return Response.json({ message: 'Invalid token' }, { status: 401 });
         }

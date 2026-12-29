@@ -9309,7 +9309,9 @@ describe('gateway HTTP server', () => {
         'https://hybridai.one/api/v1/agent-handles/support-bot/mailbox/credentials'
       ) {
         expect(init?.method).toBe('POST');
-        expect((init?.headers as Record<string, string>).Authorization).toBe(
+        expect(
+          (init?.headers as Record<string, string> | undefined)?.Authorization,
+        ).toBe(
           'Bearer hai-test-token',
         );
         return {
@@ -10960,7 +10962,7 @@ describe('gateway HTTP server', () => {
         jobId: 'job-1',
       },
     });
-    const withoutBoardStatusRes = state.handler(withoutBoardStatusReq);
+    state.handler(withoutBoardStatusReq);
     await settle();
 
     expect(state.moveGatewayAdminSchedulerJob.mock.calls[0]?.[0]).toEqual({
@@ -10977,7 +10979,7 @@ describe('gateway HTTP server', () => {
         boardStatus: null,
       },
     });
-    const clearBoardStatusRes = state.handler(clearBoardStatusReq);
+    state.handler(clearBoardStatusReq);
     await settle();
 
     expect(state.moveGatewayAdminSchedulerJob.mock.calls[1]?.[0]).toEqual({
@@ -11030,7 +11032,7 @@ describe('gateway HTTP server', () => {
   test('admin audit `cursor` defaults to 0 when missing or non-positive', async () => {
     const state = await importFreshHealth();
     const req = makeRequest({ url: '/api/admin/audit?cursor=-1' });
-    const res = state.handler(req);
+    state.handler(req);
     await settle();
 
     expect(state.getGatewayAdminAudit).toHaveBeenCalledWith(
@@ -11777,7 +11779,6 @@ describe('gateway HTTP server', () => {
     });
     const req = makeRequest({
       url: '/api/events',
-      noAuth: true,
       headers: {
         cookie: makeSessionCookie(authSecret, {
           sessionId: 'admin-session-1',
@@ -12167,7 +12168,7 @@ describe('gateway HTTP server', () => {
   test.each([false, true])('dispatches inline escalation through normal chat (stream=%s)', async (stream) => {
     const state = await importFreshHealth();
     state.handleGatewayCommand.mockResolvedValueOnce({ kind: 'plain', text: 'Escalating', continueWithMessage: true });
-    state.handleGatewayMessage.mockImplementationOnce(async (request: { onTextDelta?: (text: string) => void; onToolProgress?: (event: { toolName: string; phase: 'start' }) => void }) => {
+    (state.handleGatewayMessage as ReturnType<typeof vi.fn>).mockImplementationOnce(async (request: { onTextDelta?: (text: string) => void; onToolProgress?: (event: { toolName: string; phase: 'start' }) => void }) => {
       request.onToolProgress?.({ toolName: 'test-tool', phase: 'start' });
       request.onTextDelta?.('Photosynthesis answer');
       return { status: 'success', result: 'Photosynthesis answer', toolsUsed: [] };
@@ -12189,7 +12190,7 @@ describe('gateway HTTP server', () => {
       kind: 'plain', text: 'Reading the import.',
       continueWith: { content: 'Import what ChatGPT knows about me.', instructions: 'Read imports/x.' },
     });
-    state.handleGatewayMessage.mockResolvedValueOnce({ status: 'success', result: 'Got it.', toolsUsed: [] });
+    state.handleGatewayMessage.mockResolvedValueOnce({ status: 'success', result: 'Got it.', toolsUsed: [], userMessageId: 0, assistantMessageId: 0, toolExecutions: [], artifacts: [] });
     const req = makeRequest({ method: 'POST', url: '/api/chat', body: {
       sessionId: 'session-import-review', channelId: 'web', userId: 'user-web',
       content: '/import review chatgpt-20261008-120000', stream,
@@ -12527,7 +12528,13 @@ describe('gateway HTTP server', () => {
     await waitForResponse(replayRes,next=>next.writableEnded);
     expect(replayRes.statusCode).toBe(409);
     expect(state.handleGatewayMessage).toHaveBeenCalledTimes(1);
-    await pending.clearPendingApproval('web-test', { ...pending.getPendingApproval('web-test')! });
+    const current = pending.getPendingApproval('web-test');
+    if (current) {
+      await pending.clearPendingApproval('web-test', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('handles /approve view from the web chat path', async () => {
@@ -12565,7 +12572,13 @@ describe('gateway HTTP server', () => {
       sessionId: 'session-web-approve',
     });
 
-    await pendingApprovals.clearPendingApproval('session-web-approve', { ...pendingApprovals.getPendingApproval('session-web-approve')! });
+    const current = pendingApprovals.getPendingApproval('session-web-approve');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('session-web-approve', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('rejects /approve always from the web chat path', async () => {
@@ -12610,7 +12623,13 @@ describe('gateway HTTP server', () => {
       sessionId: 'session-web-approve',
     });
 
-    await pendingApprovals.clearPendingApproval('session-web-approve', { ...pendingApprovals.getPendingApproval('session-web-approve')! });
+    const current = pendingApprovals.getPendingApproval('session-web-approve');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('session-web-approve', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('preserves pending approval metadata for /approve yes on the web chat stream path', async () => {
@@ -12693,7 +12712,13 @@ describe('gateway HTTP server', () => {
       },
     ]);
 
-    await pendingApprovals.clearPendingApproval('session-web-approve', { ...pendingApprovals.getPendingApproval('session-web-approve')! });
+    const current = pendingApprovals.getPendingApproval('session-web-approve');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('session-web-approve', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('preserves assistant role and structured reply fields after a web approval', async () => {
@@ -12713,9 +12738,9 @@ describe('gateway HTTP server', () => {
       body: 'See you then.', reply: 'Please review.',
     };
     const cost = { eur: 0, free: true, requests: 1 };
-    const receipt = { version: 1, items: [], more: 0 };
+    const receipt = { version: 1 as const, items: [], more: 0 };
     const { coordinateGatewayApproval } = await import('../src/gateway/approval-coordination.js');
-    state.handleGatewayMessage.mockImplementation(coordinateGatewayApproval(async (_request, accept) => { accept(); return {
+    (state.handleGatewayMessage as ReturnType<typeof vi.fn>).mockImplementation(coordinateGatewayApproval(async (_request, accept) => { accept(); return {
       status: 'success',
       assistantMessageId: 42,
       emailDraft, cost, receipt,
@@ -13163,7 +13188,7 @@ describe('gateway HTTP server', () => {
         args: ['help'],
       },
     });
-    const res = state.handler(req);
+    state.handler(req);
     await settle();
 
     expect(state.handleGatewayCommand).toHaveBeenCalledWith(
@@ -14022,7 +14047,7 @@ describe('gateway HTTP server', () => {
     const state = await importFreshHealth();
     const body = { action: 'send', channelId: 'chat-1', content: 'hi', from };
     const req = makeRequest({ method: 'POST', url: '/api/message/action', body });
-    const res = state.handler(req);
+    state.handler(req);
     await settle();
 
     expect(state.runMessageToolAction).toHaveBeenCalledWith(
@@ -15602,11 +15627,12 @@ describe('gateway HTTP server', () => {
       order.push('close');
     });
     vi.doMock('undici', () => ({
-      Agent: vi.fn().mockImplementation(function (options) {
-        return {
-          close: closeMock,
-          connect: options.connect,
-        };
+      Agent: vi.fn(function (
+        this: { close: typeof closeMock; connect: unknown },
+        options: { connect: unknown },
+      ) {
+        this.close = closeMock;
+        this.connect = options.connect;
       }),
       buildConnector: vi.fn(() => connectorMock),
     }));
@@ -15713,11 +15739,12 @@ describe('gateway HTTP server', () => {
     });
     const closeMock = vi.fn(async () => undefined);
     vi.doMock('undici', () => ({
-      Agent: vi.fn().mockImplementation(function (options) {
-        return {
-          close: closeMock,
-          connect: options.connect,
-        };
+      Agent: vi.fn(function (
+        this: { close: typeof closeMock; connect: unknown },
+        options: { connect: unknown },
+      ) {
+        this.close = closeMock;
+        this.connect = options.connect;
       }),
       buildConnector: vi.fn(() => connectorMock),
     }));
@@ -17282,11 +17309,12 @@ describe('gateway HTTP server', () => {
     const closeMock = vi.fn(async () => undefined);
     const buildConnectorMock = vi.fn(() => connectorMock);
     vi.doMock('undici', () => ({
-      Agent: vi.fn().mockImplementation(function (options) {
-        return {
-          close: closeMock,
-          connect: options.connect,
-        };
+      Agent: vi.fn(function (
+        this: { close: typeof closeMock; connect: unknown },
+        options: { connect: unknown },
+      ) {
+        this.close = closeMock;
+        this.connect = options.connect;
       }),
       buildConnector: buildConnectorMock,
     }));
@@ -18318,7 +18346,9 @@ describe('gateway HTTP server', () => {
 });
 
 
-test.each([
+test.each<
+  { remoteAddress?: string; headers: Record<string, string> }
+>([
   { remoteAddress: '192.0.2.10', headers: { host: 'localhost:9090' } },
   { headers: { host: 'example.com' } },
   { headers: { host: 'localhost:9090', 'x-forwarded-for': '192.0.2.10' } },
