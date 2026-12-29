@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import type { Server } from 'node:http';
+import type { RequestListener, Server } from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import { text } from 'node:stream/consumers';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -27,8 +27,8 @@ test.each([
   let server: Server | undefined;
   vi.doMock('node:http', async (importOriginal) => {
     const actual = await importOriginal<typeof import('node:http')>();
-    const createServer: typeof actual.createServer = (...args: never[]) => {
-      const created = actual.createServer(...args);
+    const createServer = (onRequest: RequestListener) => {
+      const created = actual.createServer(onRequest);
       const listen = created.listen.bind(created);
       created.listen = () => listen(0, '127.0.0.1');
       server = created;
