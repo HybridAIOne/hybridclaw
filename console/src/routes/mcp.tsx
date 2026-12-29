@@ -55,6 +55,8 @@ interface McpDraft {
 }
 
 const OAUTH_POLL_TIMEOUT_MS = 3 * 60_000;
+const HIDDEN_VALUES_HINT =
+  'Stored values show as “(hidden: …)”. Leave them like that to keep them.';
 
 function formatJson(value: Record<string, string> | undefined): string {
   if (!value || Object.keys(value).length === 0) return '';
@@ -464,6 +466,7 @@ export function McpPage() {
                       }
                       placeholder='{"GITHUB_TOKEN":"..."}'
                     />
+                    <FieldDescription>{HIDDEN_VALUES_HINT}</FieldDescription>
                   </Field>
                 </>
               ) : (
@@ -523,6 +526,7 @@ export function McpPage() {
                         }
                         placeholder='{"Authorization":"Bearer ..."}'
                       />
+                      <FieldDescription>{HIDDEN_VALUES_HINT}</FieldDescription>
                     </Field>
                   ) : null}
 

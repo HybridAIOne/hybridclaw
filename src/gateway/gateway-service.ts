@@ -216,6 +216,7 @@ import {
   parseRuntimeConfigCommandValue,
   setRuntimeConfigValueAtPath,
 } from '../config/runtime-config-edit.js';
+import { hideConfigSecrets } from '../config/runtime-config-secrets.js';
 import {
   readStoredRuntimeEnv,
   readStoredRuntimeEnvValue,
@@ -5240,7 +5241,7 @@ function redactGatewayAdminConfigSecrets(config: RuntimeConfig): RuntimeConfig {
     webhook.webhookUrl = '';
   }
   preserveGatewayAdminEmailAccountPasswordRefs(redacted);
-  return redacted;
+  return hideConfigSecrets(redacted);
 }
 
 function preserveGatewayAdminEmailAccountPasswordRefs(config: RuntimeConfig) {
@@ -6250,7 +6251,9 @@ export async function saveGatewayAdminModels(input: {
 }
 
 export function getGatewayAdminMcp(): GatewayAdminMcpResponse {
-  const servers = Object.entries(getRuntimeConfig().mcpServers)
+  const servers = Object.entries(
+    hideConfigSecrets(getRuntimeConfig()).mcpServers,
+  )
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([name, config]) => ({
       name,
@@ -8991,7 +8994,7 @@ export async function handleGatewayCommand(
   }
 
   function formatRuntimeConfigJson(config: RuntimeConfig): string {
-    return JSON.stringify(config, null, 2);
+    return JSON.stringify(hideConfigSecrets(config), null, 2);
   }
 
   async function runRuntimeConfigCheck(): Promise<{
@@ -10722,7 +10725,10 @@ export async function handleGatewayCommand(
             );
           }
           try {
-            const value = getRuntimeConfigValueAtPath(getRuntimeConfig(), key);
+            const value = getRuntimeConfigValueAtPath(
+              hideConfigSecrets(getRuntimeConfig()),
+              key,
+            );
             return infoCommand(
               'Runtime Config Value',
               [

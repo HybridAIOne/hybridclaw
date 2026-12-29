@@ -198,6 +198,10 @@ An agent-scoped token works on two routes only:
 Every other route returns `403`, including `/api/command`, `/api/agents`,
 `/v1/*`, voice token minting, media, and artifact downloads.
 
+Config reads never contain secret values, whatever the caller's role: the admin
+API and `/config` replace them with a marker (see
+[Configuration](../reference/configuration.md)).
+
 ## Role Bundles
 
 These bundles are least-privilege defaults for scoped admin sessions. Operators

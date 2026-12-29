@@ -205,6 +205,10 @@ import {
   syncRuntimeAssetRevisionState as syncTrackedRuntimeAssetRevisionState,
 } from './runtime-config-revisions.js';
 import {
+  restoreHiddenConfigSecrets,
+  SECRET_INPUT_PATHS,
+} from './runtime-config-secrets.js';
+import {
   normalizeBaseUrl,
   normalizeString,
   normalizeStringArray,
@@ -2051,16 +2055,6 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   },
 };
 
-const SECRET_INPUT_PATHS = [
-  'ops.webApiToken',
-  'ops.gatewayApiToken',
-  'email.password',
-  'imessage.password',
-  'telegram.botToken',
-  'threema.secret',
-  'voice.twilio.authToken',
-  'local.backends.vllm.apiKey',
-] as const;
 type RuntimeConfigSecretInputPath = (typeof SECRET_INPUT_PATHS)[number];
 
 let currentConfig: RuntimeConfig = cloneConfig(DEFAULT_RUNTIME_CONFIG);
@@ -8334,7 +8328,9 @@ export function saveRuntimeConfig(
   next: RuntimeConfig,
   meta?: RuntimeConfigChangeMeta,
 ): RuntimeConfig {
-  const normalized = normalizeRuntimeConfig(next);
+  const normalized = normalizeRuntimeConfig(
+    restoreHiddenConfigSecrets(next, currentConfig),
+  );
   validateRoutingForSave(normalized);
   const sandboxModeExplicit =
     currentConfigMetadata.containerSandboxModeExplicit ||

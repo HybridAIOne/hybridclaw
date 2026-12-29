@@ -773,6 +773,10 @@ credential checks run.
   per-agent `agents.list[].webSearch.searxngBearerTokenRef`
 - `mcpServers.*.env` and `mcpServers.*.headers` are currently stored in plain
   text in `config.json`
+- the admin console, the admin API and `/config` show a set secret, including
+  every value in those two maps, as a marker such as
+  `(hidden: telegram.botToken)`. Saving the marker keeps the stored value.
+  Server URLs and arguments are shown as they are, so keep keys out of them
 - In `host` sandbox mode, the agent can access the user home directory, the
   gateway working directory, `/tmp`, and any host paths explicitly added
   through `container.binds`
