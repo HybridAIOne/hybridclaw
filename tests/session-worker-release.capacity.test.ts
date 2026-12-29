@@ -98,9 +98,8 @@ async function loadRuntime(readOutput: () => Promise<ContainerOutput>) {
       }),
     );
   const dockerStops = () =>
-    spawn.mock.calls.filter(
-      (call) => (call as unknown[])[1]?.[0] === 'stop',
-    ).length;
+    spawn.mock.calls.filter((call) => (call as unknown[])[1]?.[0] === 'stop')
+      .length;
   return {
     capacity: MAX_CONCURRENT_CONTAINERS,
     runTurn,

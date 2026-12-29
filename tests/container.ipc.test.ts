@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { beforeEach, expect, test, vi } from 'vitest';
-import { encodeAuthenticatedInput, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
+import {
+  encodeAuthenticatedInput,
+  IPC_MAC_PURPOSES,
+} from '@hybridclaw/shared/ipc-input-auth';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
+import { beforeEach, expect, test, vi } from 'vitest';
 import type { ContainerOutput } from '../container/src/types.js';
-import { useCleanMocks, useTempDir } from './test-utils.js';
-
 import { mockIpcWatcher } from './helpers/ipc-watcher.js';
+import { useCleanMocks, useTempDir } from './test-utils.js';
 
 let watcher: ReturnType<typeof mockIpcWatcher>;
 beforeEach(() => {
@@ -66,11 +68,20 @@ test.each([
         path.join(ipcDir, 'input.json'),
         encodeAuthenticatedInput(
           WORKER_SECRET,
-          JSON.stringify({ sessionId: 'session-a', messages: [], visualMediaAllowed: false, primaryModelSupportsVisualMedia: true }),
+          JSON.stringify({
+            sessionId: 'session-a',
+            messages: [],
+            visualMediaAllowed: false,
+            primaryModelSupportsVisualMedia: true,
+          }),
           IPC_MAC_PURPOSES.input,
         ),
       ),
-    expected: { sessionId: 'session-a', visualMediaAllowed: false, primaryModelSupportsVisualMedia: true },
+    expected: {
+      sessionId: 'session-a',
+      visualMediaAllowed: false,
+      primaryModelSupportsVisualMedia: true,
+    },
   },
   {
     name: 'health-input.json',

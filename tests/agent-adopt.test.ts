@@ -1,8 +1,8 @@
-import { sessionDirectoryName } from '../src/utils/session-directory.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { expect, test, vi } from 'vitest';
+import { sessionDirectoryName } from '../src/utils/session-directory.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
 const { setupHome } = setupGatewayTest({ tempHomePrefix: 'agent-adopt-' });
@@ -71,7 +71,11 @@ test('adopt moves the phone thread, its task and memory and ends onboarding', as
   });
   ctx.db.setMemoryValue('main', 'preference', 'oat');
   ctx.db.setMemoryValue(session.id, 'gateway.activeAgent:' + OLD, 'main');
-  ctx.db.setMemoryValue('gateway.bootstrap_autostart.workspace.v1', 'gateway.bootstrap_autostart.v1.hy.BOOTSTRAP.md.x', { status: 'done' });
+  ctx.db.setMemoryValue(
+    'gateway.bootstrap_autostart.workspace.v1',
+    'gateway.bootstrap_autostart.v1.hy.BOOTSTRAP.md.x',
+    { status: 'done' },
+  );
   ctx.db.appendCanonicalMessages({
     agentId: 'main',
     userId: 'user_a',
@@ -79,15 +83,26 @@ test('adopt moves the phone thread, its task and memory and ends onboarding', as
   });
   const { DATA_DIR } = await import('../src/config/config.ts');
   const audit = await import('../src/audit/audit-trail.js');
-  await audit.appendAuditEvent({ sessionId: OLD, runId: 'test-run', event: { type: 'test' } });
+  await audit.appendAuditEvent({
+    sessionId: OLD,
+    runId: 'test-run',
+    event: { type: 'test' },
+  });
   const wireBefore = fs.readFileSync(audit.getAuditWirePath(OLD), 'utf8');
-  fs.mkdirSync(path.join(DATA_DIR, 'sessions', sessionDirectoryName(OLD)), { recursive: true });
-  fs.writeFileSync(path.join(DATA_DIR, 'sessions', sessionDirectoryName(OLD), 'state.json'), '{}');
+  fs.mkdirSync(path.join(DATA_DIR, 'sessions', sessionDirectoryName(OLD)), {
+    recursive: true,
+  });
+  fs.writeFileSync(
+    path.join(DATA_DIR, 'sessions', sessionDirectoryName(OLD), 'state.json'),
+    '{}',
+  );
   const { archiveTranscript } = await import(
     '../src/memory/compaction-archive.ts'
   );
   const archive = archiveTranscript({ sessionId: OLD, messages: [] });
-  const notifications = await import('../src/gateway/web-notification-store.ts');
+  const notifications = await import(
+    '../src/gateway/web-notification-store.ts'
+  );
   notifications.bindWebNotificationSession(OLD, 'operator', 'hy');
   expect(ctx.isBootstrapping('hy')).toBe(true);
 
@@ -111,34 +126,55 @@ test('adopt moves the phone thread, its task and memory and ends onboarding', as
     ctx.db.getConversationHistory(NEW, 10).map((message) => message.content),
   ).toEqual(expect.arrayContaining(['remember the milk', 'noted']));
   expect(
-    row<{ session_id: string }>(ctx, 'SELECT session_id FROM jobs WHERE legacy_task_id = ?', taskId),
+    row<{ session_id: string }>(
+      ctx,
+      'SELECT session_id FROM jobs WHERE legacy_task_id = ?',
+      taskId,
+    ),
   ).toEqual({ session_id: NEW });
   expect(ctx.db.getMemoryValue('hy', 'preference')).toBe('oat');
   expect(ctx.db.getMemoryValue('main', 'preference')).toBeNull();
   expect(ctx.db.getMemoryValue(NEW, 'gateway.activeAgent:' + NEW)).toBe('hy');
   expect(
-    ctx.db.getCanonicalContext({ agentId: 'hy', userId: 'user_a' }).recent_messages,
+    ctx.db.getCanonicalContext({ agentId: 'hy', userId: 'user_a' })
+      .recent_messages,
   ).toHaveLength(1);
   expect(
     ctx.db.listMemoryValues('gateway.bootstrap_autostart.workspace.v1'),
   ).toEqual([]);
-  expect(fs.existsSync(path.join(DATA_DIR, 'sessions', sessionDirectoryName(NEW), 'state.json'))).toBe(true);
+  expect(
+    fs.existsSync(
+      path.join(DATA_DIR, 'sessions', sessionDirectoryName(NEW), 'state.json'),
+    ),
+  ).toBe(true);
   expect(fs.readFileSync(audit.getAuditWirePath(NEW), 'utf8')).toBe(wireBefore);
   const { listAuditedSessions } = await import('../src/audit/leak-scanner.js');
-  expect(listAuditedSessions(DATA_DIR)).toContainEqual({ sessionId: NEW, filePath: audit.getAuditWirePath(NEW) });
-  expect(fs.readdirSync(path.join(DATA_DIR, 'compaction-archives', NEW))).toEqual([
-    path.basename(archive.path),
-  ]);
+  expect(listAuditedSessions(DATA_DIR)).toContainEqual({
+    sessionId: NEW,
+    filePath: audit.getAuditWirePath(NEW),
+  });
+  expect(
+    fs.readdirSync(path.join(DATA_DIR, 'compaction-archives', NEW)),
+  ).toEqual([path.basename(archive.path)]);
   expect(notifications.webNotificationSessionOperator(NEW)).toBe('operator');
 
-  expect(fs.readFileSync(path.join(ctx.hy, 'USER.md'), 'utf8')).toContain('Name: A');
-  expect(fs.readFileSync(path.join(ctx.hy, 'notes', 'list.md'), 'utf8')).toBe('eggs\n');
-  expect(fs.readFileSync(path.join(ctx.hy, 'IDENTITY.md'), 'utf8')).toBe('# Hy\n');
+  expect(fs.readFileSync(path.join(ctx.hy, 'USER.md'), 'utf8')).toContain(
+    'Name: A',
+  );
+  expect(fs.readFileSync(path.join(ctx.hy, 'notes', 'list.md'), 'utf8')).toBe(
+    'eggs\n',
+  );
+  expect(fs.readFileSync(path.join(ctx.hy, 'IDENTITY.md'), 'utf8')).toBe(
+    '# Hy\n',
+  );
   expect(fs.existsSync(path.join(ctx.main, 'notes', 'list.md'))).toBe(true);
   expect(fs.existsSync(path.join(ctx.hy, 'BOOTSTRAP.md'))).toBe(false);
   expect(ctx.isBootstrapping('hy')).toBe(false);
   const state = JSON.parse(
-    fs.readFileSync(path.join(ctx.hy, '.hybridclaw', 'workspace-state.json'), 'utf8'),
+    fs.readFileSync(
+      path.join(ctx.hy, '.hybridclaw', 'workspace-state.json'),
+      'utf8',
+    ),
   );
   expect(state.onboardingCompletedAt).toEqual(expect.any(String));
   const { getRuntimeConfig } = await import('../src/config/runtime-config.ts');
@@ -155,10 +191,17 @@ test('adopt moves the phone thread, its task and memory and ends onboarding', as
   expect(
     await ctx.adoptAgent({ to: 'hy', sessions: [{ from: OLD, to: NEW }] }),
   ).toEqual({ status: 'already', from: 'main', to: 'hy' });
-  await ctx.handleAgentPackageCommand(['config', JSON.stringify({ id: 'writer' })]);
-  await expect(ctx.adoptAgent({ to: 'hy', from: 'writer' })).rejects.toMatchObject({
+  await ctx.handleAgentPackageCommand([
+    'config',
+    JSON.stringify({ id: 'writer' }),
+  ]);
+  await expect(
+    ctx.adoptAgent({ to: 'hy', from: 'writer' }),
+  ).rejects.toMatchObject({
     status: 409,
-    message: expect.stringContaining('already imported from "main"; reset it first'),
+    message: expect.stringContaining(
+      'already imported from "main"; reset it first',
+    ),
   });
 });
 
@@ -172,7 +215,9 @@ test('an unused main leaves a new agent untouched', async () => {
   });
   expect(ctx.db.getSessionById(OLD)?.agent_id).toBe('main');
   expect(ctx.isBootstrapping('hy')).toBe(true);
-  expect(fs.existsSync(path.join(ctx.hy, '.hybridclaw', 'adopted-from.json'))).toBe(false);
+  expect(
+    fs.existsSync(path.join(ctx.hy, '.hybridclaw', 'adopted-from.json')),
+  ).toBe(false);
 });
 
 test('a thread the user already had with the new agent is kept aside, memory merged', async () => {
@@ -201,16 +246,24 @@ test('a thread the user already had with the new agent is kept aside, memory mer
     ctx.db.getConversationHistory(NEW, 10).map((m) => m.content),
   ).toContain('remember the milk');
   const memory = fs.readFileSync(path.join(ctx.hy, 'MEMORY.md'), 'utf8');
-  expect(memory).toMatch(/milk[\s\S]*## Before the import from main[\s\S]*likes tea/);
+  expect(memory).toMatch(
+    /milk[\s\S]*## Before the import from main[\s\S]*likes tea/,
+  );
 });
 
 test('refuses main as target, unknown sources and busy agents without changes', async () => {
   const ctx = await setup();
   const session = useMain(ctx);
-  await expect(ctx.adoptAgent({ to: 'main', from: 'hy' })).rejects.toMatchObject({ status: 400 });
-  await expect(ctx.adoptAgent({ to: 'hy', from: 'ghost' })).rejects.toMatchObject({ status: 400 });
+  await expect(
+    ctx.adoptAgent({ to: 'main', from: 'hy' }),
+  ).rejects.toMatchObject({ status: 400 });
+  await expect(
+    ctx.adoptAgent({ to: 'hy', from: 'ghost' }),
+  ).rejects.toMatchObject({ status: 400 });
   const executor = await import('../src/agent/executor.ts');
-  vi.spyOn(executor, 'getInFlightExecutorSessionIds').mockReturnValue([session.id]);
+  vi.spyOn(executor, 'getInFlightExecutorSessionIds').mockReturnValue([
+    session.id,
+  ]);
   await expect(
     ctx.adoptAgent({ to: 'hy', sessions: [{ from: OLD, to: NEW }] }),
   ).rejects.toMatchObject({ status: 409 });
@@ -225,13 +278,30 @@ test.each([
 ])('route requires a valid confirmation and body: %j', async (body) => {
   const ctx = await setup();
   useMain(ctx);
-  const { handleAgentAdoptRoute } = await import('../src/gateway/agent-reset-route.ts');
-  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), {
-    method: 'POST',
-    headers: {},
-  });
-  const res = { status: 0, writeHead(status: number) { this.status = status; }, end() {} };
-  expect(await handleAgentAdoptRoute(req as never, res as never, '/api/admin/agents/hy/adopt')).toBe(true);
+  const { handleAgentAdoptRoute } = await import(
+    '../src/gateway/agent-reset-route.ts'
+  );
+  const req = Object.assign(
+    Readable.from([Buffer.from(JSON.stringify(body))]),
+    {
+      method: 'POST',
+      headers: {},
+    },
+  );
+  const res = {
+    status: 0,
+    writeHead(status: number) {
+      this.status = status;
+    },
+    end() {},
+  };
+  expect(
+    await handleAgentAdoptRoute(
+      req as never,
+      res as never,
+      '/api/admin/agents/hy/adopt',
+    ),
+  ).toBe(true);
   expect(res.status).toBe(400);
   expect(ctx.db.getSessionById(OLD)?.agent_id).toBe('main');
 });
@@ -277,14 +347,28 @@ test('adopting an agent that is not the default takes its channels, not the defa
 
 test('CLI confirms, sends the contract body and prints one JSON line', async () => {
   const ctx = await setup();
-  await expect(ctx.handleAgentPackageCommand(['adopt', 'hy'])).rejects.toThrow('interactive');
-  const fetch = vi.fn().mockResolvedValue(
-    new Response(JSON.stringify({ status: 'nothing', from: 'main', to: 'hy' })),
+  await expect(ctx.handleAgentPackageCommand(['adopt', 'hy'])).rejects.toThrow(
+    'interactive',
   );
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(
+      new Response(
+        JSON.stringify({ status: 'nothing', from: 'main', to: 'hy' }),
+      ),
+    );
   vi.stubGlobal('fetch', fetch);
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ctx.handleAgentPackageCommand(['adopt', 'hy', '--session', `${OLD}=${NEW}`, '--yes']);
-  expect(String(fetch.mock.calls[0][0])).toMatch(/\/api\/admin\/agents\/hy\/adopt$/);
+  await ctx.handleAgentPackageCommand([
+    'adopt',
+    'hy',
+    '--session',
+    `${OLD}=${NEW}`,
+    '--yes',
+  ]);
+  expect(String(fetch.mock.calls[0][0])).toMatch(
+    /\/api\/admin\/agents\/hy\/adopt$/,
+  );
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
     confirmation: 'ADOPT AGENT',
     sessions: [{ from: OLD, to: NEW }],
@@ -294,8 +378,12 @@ test('CLI confirms, sends the contract body and prints one JSON line', async () 
     from: 'main',
     to: 'hy',
   });
-  const { resolveAdminRbacAction } = await import('../src/security/admin-rbac.ts');
-  expect(resolveAdminRbacAction('/api/admin/agents/hy/adopt', 'POST')).toBe('admin.agents.delete');
+  const { resolveAdminRbacAction } = await import(
+    '../src/security/admin-rbac.ts'
+  );
+  expect(resolveAdminRbacAction('/api/admin/agents/hy/adopt', 'POST')).toBe(
+    'admin.agents.delete',
+  );
 });
 
 test('reset after adopt clears the marker', async () => {
@@ -303,7 +391,11 @@ test('reset after adopt clears the marker', async () => {
   useMain(ctx);
   await ctx.adoptAgent({ to: 'hy' });
   const reset = await import('../src/agents/agent-reset.ts');
-  reset.saveAgentDefaults(JSON.stringify({ id: 'hy', markdown: { 'IDENTITY.md': '# Hy\n' } }));
+  reset.saveAgentDefaults(
+    JSON.stringify({ id: 'hy', markdown: { 'IDENTITY.md': '# Hy\n' } }),
+  );
   await reset.resetAgent('hy');
-  expect(fs.existsSync(path.join(ctx.hy, '.hybridclaw', 'adopted-from.json'))).toBe(false);
+  expect(
+    fs.existsSync(path.join(ctx.hy, '.hybridclaw', 'adopted-from.json')),
+  ).toBe(false);
 });

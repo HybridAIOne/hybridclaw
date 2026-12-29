@@ -42,13 +42,13 @@ test.each([
   heredoc('text = """\n# eval\n"""; print(text)'),
   heredoc('print(f"{eval(\'1\')}")'),
   heredoc("# eval\nprint('unterminated)"),
-  heredoc("# eval\nprint('done')", 'node <<\'PY\''),
+  heredoc("# eval\nprint('done')", "node <<'PY'"),
   heredoc("# $(eval 'printf marker')", 'python3 <<PY'),
   heredoc("# eval\nprint('done')", "python3 - <<'PY'"),
   heredoc("# eval\nprint('done')", "env python3 <<'PY'"),
   heredoc("# eval\nprint('done')", "echo python3 <<'PY'"),
   heredoc("# eval\nprint('done')", "python3 <<-'PY'"),
-  heredoc("# eval\nprint('done')", "python3 <<'P'\"Y\""),
+  heredoc("# eval\nprint('done')", 'python3 <<\'P\'"Y"'),
   heredoc("# eval\nprint('done')", "python3 <<'PY' | cat"),
   heredoc("# eval\nprint('done')", "python3 <<'PY' <<'OTHER'"),
   `${heredoc("# eval\nprint('done')")}\neval 'printf marker'`,
@@ -57,12 +57,17 @@ test.each([
   "python3 <<'PY'\n# eval\nprint('done')",
   heredoc('# coding: raw_unicode_escape\n# eval summary\n# \\u000aeval("1")'),
   heredoc('# coding: latin-1\n# eval\nprint("done")'),
-])('code, strings, expansions and unsupported input stay blocked: %s', (command) => {
-  expect(guardCommand(command)).toContain('safety rule eval:');
-});
+])(
+  'code, strings, expansions and unsupported input stay blocked: %s',
+  (command) => {
+    expect(guardCommand(command)).toContain('safety rule eval:');
+  },
+);
 
 test('comment filtering does not disable independent safety rules', () => {
-  const result = guardCommand(heredoc("# eval; rm -rf /example\nprint('done')"));
+  const result = guardCommand(
+    heredoc("# eval; rm -rf /example\nprint('done')"),
+  );
   expect(result).not.toContain('safety rule eval:');
   expect(result).toContain('safety rule recursive-delete:');
 });
@@ -100,7 +105,9 @@ test('ordinary commands and heredocs without the matching word need no parser', 
 
 test('inspection never executes the supplied program', () => {
   const marker = path.join(temporary(), 'unexpected');
-  const command = heredoc(`# eval\nopen(${JSON.stringify(marker)}, 'w').write('executed')`);
+  const command = heredoc(
+    `# eval\nopen(${JSON.stringify(marker)}, 'w').write('executed')`,
+  );
   expect(guardCommand(command)).toBeNull();
   expect(fs.existsSync(marker)).toBe(false);
 });

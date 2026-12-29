@@ -45,9 +45,9 @@ describe('retryDelayMs', () => {
   test('waits at least as long as the provider asks', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
 
-    expect(retryDelayMs(2_000, new ProviderRequestError(429, '{}', 7_000))).toBe(
-      7_000,
-    );
+    expect(
+      retryDelayMs(2_000, new ProviderRequestError(429, '{}', 7_000)),
+    ).toBe(7_000);
     expect(retryDelayMs(2_000, new ProviderRequestError(429, '{}', 500))).toBe(
       2_000,
     );

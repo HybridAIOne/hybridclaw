@@ -63,9 +63,7 @@ test('renders a running job with its current tool call as a code span', async ()
     STARTED_AT,
   );
   const lines = text.split('\n');
-  expect(lines[0]).toBe(
-    `-# Delegating · started <t:${STARTED_AT / 1_000}:R>`,
-  );
+  expect(lines[0]).toBe(`-# Delegating · started <t:${STARTED_AT / 1_000}:R>`);
   expect(lines[1]).toBe('🔄 **Fix \\*bold\\* PR** · 1 tool');
   expect(lines[2]).toBe("-# ↳ `mcp__github__fetch_file src/'a'.ts`");
   expect(text).not.toContain('[Delegate Status]');

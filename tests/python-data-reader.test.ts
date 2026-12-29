@@ -17,7 +17,8 @@ useCleanMocks({
 });
 const temporary = useTempDir('python-data-reader-');
 const saved = ['/tmp/records.data'];
-const inspectPythonData = (source: string, files: Iterable<string>) => inspectPythonInline(source, files)?.data ?? null;
+const inspectPythonData = (source: string, files: Iterable<string>) =>
+  inspectPythonInline(source, files)?.data ?? null;
 
 test.each([
   "import json; print(json.load(open('/tmp/records.data')))",
@@ -76,7 +77,9 @@ test.each([
       ),
     ).toBeNull();
     expect(inspectPythonInline('import json', [file])).toMatchObject({
-      data: null, imports: ['json'], changesPath: false,
+      data: null,
+      imports: ['json'],
+      changesPath: false,
     });
   },
 );

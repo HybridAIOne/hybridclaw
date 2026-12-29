@@ -8,12 +8,7 @@ import { expect, test } from 'vitest';
 
 import { parseSkillManifestFromMarkdown } from '../src/skills/skill-manifest.js';
 
-const helperPath = path.join(
-  process.cwd(),
-  'skills',
-  'posthog',
-  'posthog.cjs',
-);
+const helperPath = path.join(process.cwd(), 'skills', 'posthog', 'posthog.cjs');
 const skillPath = path.join(process.cwd(), 'skills', 'posthog', 'SKILL.md');
 
 function runHelper(args: string[]) {
@@ -293,7 +288,9 @@ test('PostHog helper refuses capture writes without explicit operator grant', ()
   ]);
 
   expect(result.status).not.toBe(0);
-  expect(result.stderr).toContain('Refusing PostHog write without --operator-grant');
+  expect(result.stderr).toContain(
+    'Refusing PostHog write without --operator-grant',
+  );
   expect(result.stderr).toContain('approve-posthog-event-capture');
 });
 

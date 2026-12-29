@@ -9,7 +9,9 @@ async function setup() {
   setupHome();
   const db = await import('../src/memory/db.js');
   db.initDatabase({ quiet: true });
-  const { getGatewayHistory } = await import('../src/gateway/gateway-service.js');
+  const { getGatewayHistory } = await import(
+    '../src/gateway/gateway-service.js'
+  );
   const session = db.getOrCreateSession('web:history', null, 'web');
   const other = db.getOrCreateSession('web:other-history', null, 'web');
   const add = (content: string, user = 'user_a') =>
@@ -30,7 +32,9 @@ test('80-message cursors traverse complete history despite concurrent appends an
   const pages = [...first.history];
   let cursor = first.nextCursor;
   while (cursor) {
-    const page = getGatewayHistory(session.id, 80, { beforeMessageId: Number(cursor) });
+    const page = getGatewayHistory(session.id, 80, {
+      beforeMessageId: Number(cursor),
+    });
     pages.unshift(...page.history);
     cursor = page.nextCursor;
   }
@@ -46,10 +50,14 @@ test('cursor advances across completely hidden pages and ends at the oldest stor
   const first = getGatewayHistory(session.id, 2);
   expect(first.history).toEqual([]);
   expect(first.nextCursor).toBeTruthy();
-  const last = getGatewayHistory(session.id, 2, { beforeMessageId: Number(first.nextCursor) });
+  const last = getGatewayHistory(session.id, 2, {
+    beforeMessageId: Number(first.nextCursor),
+  });
   expect(last.history.map((message) => message.id)).toEqual([oldest]);
   expect(last.nextCursor).toBeNull();
-  expect(getGatewayHistory(session.id, 2, { beforeMessageId: oldest }).history).toEqual([]);
+  expect(
+    getGatewayHistory(session.id, 2, { beforeMessageId: oldest }).history,
+  ).toEqual([]);
 });
 
 test('page size stays bounded and cursors survive deletion of their anchor row', async () => {
@@ -59,8 +67,13 @@ test('page size stays bounded and cursors survive deletion of their anchor row',
   expect(page.history).toHaveLength(200);
   expect(page.nextCursor).toBe(String(ids[5]));
   db.deleteMessagesByIds(session.id, [ids[5]]);
-  const oldest = getGatewayHistory(session.id, 200, { beforeMessageId: Number(page.nextCursor) });
+  const oldest = getGatewayHistory(session.id, 200, {
+    beforeMessageId: Number(page.nextCursor),
+  });
   expect(oldest.history.map((message) => message.id)).toEqual(ids.slice(0, 5));
   expect(oldest.nextCursor).toBeNull();
-  expect(getGatewayHistory('missing', 80)).toMatchObject({ history: [], nextCursor: null });
+  expect(getGatewayHistory('missing', 80)).toMatchObject({
+    history: [],
+    nextCursor: null,
+  });
 });

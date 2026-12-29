@@ -463,7 +463,9 @@ describe.skipIf(!NPM_E2E)('npm install user journey', () => {
 
   test('the gateway package does not carry skill-only libraries', () => {
     const readJson = (file: string) =>
-      JSON.parse(fs.readFileSync(path.join(installedPackageDir(), file), 'utf8'));
+      JSON.parse(
+        fs.readFileSync(path.join(installedPackageDir(), file), 'utf8'),
+      );
     const lockedPackages: Record<string, unknown> = readJson(
       'npm-shrinkwrap.json',
     ).packages;
@@ -482,7 +484,12 @@ describe.skipIf(!NPM_E2E)('npm install user journey', () => {
     }
     expect(
       fs.existsSync(
-        path.join(installedPackageDir(), 'container', 'node_modules', 'pdfjs-dist'),
+        path.join(
+          installedPackageDir(),
+          'container',
+          'node_modules',
+          'pdfjs-dist',
+        ),
       ),
     ).toBe(true);
   });
@@ -495,7 +502,13 @@ describe.skipIf(!NPM_E2E)('npm install user journey', () => {
         `RUN: pwd && ${NODE} skills/pdf/scripts/create_pdf.mjs report.pdf --text "Grüße aus Köln: 42 € — Łódź" && ${NODE} skills/pdf/scripts/extract_pdf_text.mjs report.pdf && ${NODE} skills/pdf/scripts/render_pdf_pages.mjs report.pdf pages`,
       );
       expect(result.split('\n')[0].trim()).toBe('.');
-      workspaceDir = path.join(dataDir(), 'data', 'agents', 'main', 'workspace');
+      workspaceDir = path.join(
+        dataDir(),
+        'data',
+        'agents',
+        'main',
+        'workspace',
+      );
       expect(result).toContain('Grüße aus Köln: 42 € — Łódź');
       expect(fs.readdirSync(path.join(workspaceDir, 'pages'))).toEqual([
         'page_1.png',
@@ -560,7 +573,12 @@ describe.skipIf(!NPM_E2E)('npm install user journey', () => {
       );
       expect(result).toContain('"output_path": "out.xlsx"');
       expect(result).toContain('"delimiter": ";"');
-      for (const file of ['out.xlsx', 'imported.xlsx', 'out.docx', 'out.pptx']) {
+      for (const file of [
+        'out.xlsx',
+        'imported.xlsx',
+        'out.docx',
+        'out.pptx',
+      ]) {
         expect(
           fs.statSync(path.join(workspaceDir, file)).size,
           file,

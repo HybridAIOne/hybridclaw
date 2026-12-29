@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 
 import { afterEach, expect, test, vi } from 'vitest';
-import { useTempDir } from './test-utils.js';
-
 import { runPolicyCommand } from '../src/commands/policy-command.js';
 import { handlePolicyCommand } from '../src/policy/policy-cli.js';
 import {
@@ -13,6 +11,7 @@ import {
   readPolicyState,
   resolveWorkspacePolicyPath,
 } from '../src/policy/policy-store.js';
+import { useTempDir } from './test-utils.js';
 
 const originalCwd = process.cwd();
 

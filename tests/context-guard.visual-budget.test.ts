@@ -1,3 +1,7 @@
+import {
+  createTokenEstimateCache,
+  estimateMessageTokens,
+} from '@hybridclaw/shared/token-estimate';
 import { afterEach, expect, test, vi } from 'vitest';
 import { applyContextGuard } from '../container/src/context-guard.js';
 import { compactInLoop } from '../container/src/in-loop-compaction.js';
@@ -6,10 +10,6 @@ import {
   estimateVisualMessageTokens,
   setVisualMediaAllowed,
 } from '../container/src/providers/visual-content.js';
-import {
-  createTokenEstimateCache,
-  estimateMessageTokens,
-} from '@hybridclaw/shared/token-estimate';
 import type { ChatMessage } from '../container/src/types.js';
 
 afterEach(() => setVisualMediaAllowed(false));

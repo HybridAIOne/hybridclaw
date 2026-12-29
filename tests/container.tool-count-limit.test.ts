@@ -1,5 +1,5 @@
-import { describe, expect, test, vi } from 'vitest';
 import { classifyProviderError } from '@hybridclaw/shared/provider-fallback';
+import { describe, expect, test, vi } from 'vitest';
 import { isRetryableModelError } from '../container/src/model-retry.js';
 import type { RuntimeProviderId } from '../container/src/providers/provider-ids.js';
 import { ProviderRequestError } from '../container/src/providers/shared.js';
@@ -86,17 +86,17 @@ describe('provider tool-count cap', () => {
     { provider: 'openai', reviewedRead: false },
     { provider: 'hybridai', reviewedRead: false },
     { provider: undefined, reviewedRead: true },
-  ] as const)('defers every MCP tool when %j would exceed the cap', ({
-    provider,
-    reviewedRead,
-  }) => {
-    const result = plan(provider, 40, 140, reviewedRead);
-    expect(result.limit).toBeDefined();
-    expect(result.deferred).toHaveLength(140);
-    expect(result.exposed).toContain('tool_catalog');
-    expect(result.exposed.length).toBeLessThanOrEqual(result.limit ?? 0);
-    expect(result.failure).toBeNull();
-  });
+  ] as const)(
+    'defers every MCP tool when %j would exceed the cap',
+    ({ provider, reviewedRead }) => {
+      const result = plan(provider, 40, 140, reviewedRead);
+      expect(result.limit).toBeDefined();
+      expect(result.deferred).toHaveLength(140);
+      expect(result.exposed).toContain('tool_catalog');
+      expect(result.exposed.length).toBeLessThanOrEqual(result.limit ?? 0);
+      expect(result.failure).toBeNull();
+    },
+  );
 
   test('fails before sending when built-ins alone exceed the cap', () => {
     const result = plan('openai', 130, 10);
@@ -119,16 +119,19 @@ describe('deterministic provider rejections', () => {
     },
   });
 
-  test.each([
-    180, 512,
-  ])('surfaces a 400 for %i tools without retry or fallback', (length) => {
-    const body = toolsRejection(length);
-    const error = new ProviderRequestError(400, JSON.stringify(body));
-    expect(error.message).toContain(body.error.message);
-    expect(isRetryableModelError(error)).toBe(false);
-    expect(classifyProviderError(error)).toBe('other');
-    expect(classifyProviderError(`API error: ${error.message}`)).toBe('other');
-  });
+  test.each([180, 512])(
+    'surfaces a 400 for %i tools without retry or fallback',
+    (length) => {
+      const body = toolsRejection(length);
+      const error = new ProviderRequestError(400, JSON.stringify(body));
+      expect(error.message).toContain(body.error.message);
+      expect(isRetryableModelError(error)).toBe(false);
+      expect(classifyProviderError(error)).toBe('other');
+      expect(classifyProviderError(`API error: ${error.message}`)).toBe(
+        'other',
+      );
+    },
+  );
 
   test.each([
     { status: 401, reason: 'auth' },

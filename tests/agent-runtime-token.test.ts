@@ -82,16 +82,26 @@ describe('agent runtime RBAC claims', () => {
 
   test('claims no catalog action but agent.runtime', () => {
     for (const action of ADMIN_RBAC_ACTIONS) {
-      expect(isAdminActionAllowed({ ...AGENT_RUNTIME_TOKEN_CLAIMS }, action)).toBe(
-        action === 'agent.runtime',
-      );
+      expect(
+        isAdminActionAllowed({ ...AGENT_RUNTIME_TOKEN_CLAIMS }, action),
+      ).toBe(action === 'agent.runtime');
     }
   });
 
   test.each([
-    [{ ...AGENT_RUNTIME_TOKEN_CLAIMS }, 'POST', '/v1/chat/completions', 'decision'],
+    [
+      { ...AGENT_RUNTIME_TOKEN_CLAIMS },
+      'POST',
+      '/v1/chat/completions',
+      'decision',
+    ],
     [{ ...AGENT_RUNTIME_TOKEN_CLAIMS }, 'GET', '/v1/models', 'denied'],
-    [{ ...AGENT_RUNTIME_TOKEN_CLAIMS }, 'GET', '/v1/chat/completions/x', 'denied'],
+    [
+      { ...AGENT_RUNTIME_TOKEN_CLAIMS },
+      'GET',
+      '/v1/chat/completions/x',
+      'denied',
+    ],
     [{ actions: ['openai.api'] }, 'GET', '/v1/models', 'full'],
     [{ actions: [] }, 'POST', '/v1/chat/completions', 'denied'],
     [null, 'POST', '/v1/chat/completions', 'full'],
@@ -179,7 +189,9 @@ async function send(
 ): Promise<{ status: number; body: string }> {
   const req = Object.assign(
     Readable.from(
-      params.body === undefined ? [] : [Buffer.from(JSON.stringify(params.body))],
+      params.body === undefined
+        ? []
+        : [Buffer.from(JSON.stringify(params.body))],
     ),
     {
       method: params.method,
@@ -256,38 +268,35 @@ describe('agent runtime gateway credential', () => {
     }
   });
 
-  test.each([
-    'the gateway',
-    'the other process',
-  ])('agrees on a generated gateway token when %s starts first', async (first) => {
-    vi.stubEnv('GATEWAY_API_TOKEN', '');
-    vi.stubEnv('WEB_API_TOKEN', '');
-    const earlier =
-      first === 'the other process' ? await resolveTokenInFreshProcess() : '';
-    const { handler, runtimeToken } = await startGateway({
-      operatorTokens: false,
-    });
-    const later = earlier || (await resolveTokenInFreshProcess());
+  test.each(['the gateway', 'the other process'])(
+    'agrees on a generated gateway token when %s starts first',
+    async (first) => {
+      vi.stubEnv('GATEWAY_API_TOKEN', '');
+      vi.stubEnv('WEB_API_TOKEN', '');
+      const earlier =
+        first === 'the other process' ? await resolveTokenInFreshProcess() : '';
+      const { handler, runtimeToken } = await startGateway({
+        operatorTokens: false,
+      });
+      const later = earlier || (await resolveTokenInFreshProcess());
 
-    expect(later).toBe(runtimeToken);
-    const response = await send(handler, {
-      method: 'POST',
-      url: '/api/runtime/shell-env',
-      token: later,
-    });
-    expect(response.status).toBe(200);
-  });
-
-  test.each(OPERATOR_ROUTES)(
-    'is refused on %s %s',
-    async (method, url) => {
-      const { handler, runtimeToken } = await startGateway();
-
-      const response = await send(handler, { method, url, token: runtimeToken });
-
-      expect(response.status).toBe(403);
+      expect(later).toBe(runtimeToken);
+      const response = await send(handler, {
+        method: 'POST',
+        url: '/api/runtime/shell-env',
+        token: later,
+      });
+      expect(response.status).toBe(200);
     },
   );
+
+  test.each(OPERATOR_ROUTES)('is refused on %s %s', async (method, url) => {
+    const { handler, runtimeToken } = await startGateway();
+
+    const response = await send(handler, { method, url, token: runtimeToken });
+
+    expect(response.status).toBe(403);
+  });
 
   test('is not a query-string credential', async () => {
     const { handler, runtimeToken } = await startGateway();
@@ -324,7 +333,9 @@ describe('agent runtime gateway credential', () => {
     );
     const { getAllJobs, getJob } = await import('../src/memory/jobs.js');
     const { beginTurnUser } = await import('../src/session/turn-user.js');
-    const { runTriggerTool } = await import('../container/src/tools/trigger.js');
+    const { runTriggerTool } = await import(
+      '../container/src/tools/trigger.js'
+    );
     initDatabase({ quiet: true });
     const session = getOrCreateSession('trigger-chat', null, 'web', 'main');
     const other = getOrCreateSession('other-chat', null, 'discord', 'main');
@@ -372,7 +383,10 @@ describe('agent runtime gateway credential', () => {
       });
       expect(
         await runTriggerTool({ action: 'list' }, gateway, defaults),
-      ).toMatchObject({ ok: true, text: expect.stringContaining(`#${task.id}`) });
+      ).toMatchObject({
+        ok: true,
+        text: expect.stringContaining(`#${task.id}`),
+      });
       const otherGateway = { ...gateway, sessionId: other.id };
       expect(
         await runTriggerTool({ action: 'list' }, otherGateway, defaults),

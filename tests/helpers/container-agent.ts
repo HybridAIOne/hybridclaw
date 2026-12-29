@@ -9,10 +9,12 @@ import fs from 'node:fs';
 import type http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach } from 'vitest';
 import {
   encodeAuthenticatedInput,
-  generateIpcAuthSecret, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
+  generateIpcAuthSecret,
+  IPC_MAC_PURPOSES,
+} from '@hybridclaw/shared/ipc-input-auth';
+import { afterEach } from 'vitest';
 import type {
   ContainerInput,
   ContainerOutput,
@@ -157,7 +159,11 @@ export function useContainerAgentHarness() {
         const nextInput = { ...input, ...patch };
         fs.writeFileSync(
           path.join(ipc, 'input.json'),
-          encodeAuthenticatedInput(ipcAuthSecret, JSON.stringify(nextInput), IPC_MAC_PURPOSES.input),
+          encodeAuthenticatedInput(
+            ipcAuthSecret,
+            JSON.stringify(nextInput),
+            IPC_MAC_PURPOSES.input,
+          ),
         );
         return waitOutput(nextInput.requestId);
       },

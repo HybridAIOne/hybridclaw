@@ -27,7 +27,13 @@ async function setup() {
 
 test('thumbs command rates the latest assistant answer with a comment', async () => {
   const { db, handleGatewayCommand, session } = await setup();
-  db.storeMessage(session.id, 'teams-user', 'Teams User', 'user', 'What is 100+100?');
+  db.storeMessage(
+    session.id,
+    'teams-user',
+    'Teams User',
+    'user',
+    'What is 100+100?',
+  );
   const assistantMessageId = db.storeMessage(
     session.id,
     'assistant',
@@ -136,9 +142,7 @@ test('thumbs command forwards a Teams rating under the member email', async () =
   expect(session.id).toMatch(/^sess_/);
   db.updateSessionModel(session.id, 'hybridai/gpt-5');
   db.updateSessionChatbot(session.id, 'bot-teams');
-  const { observeChannelUser } = await import(
-    '../src/memory/channel-users.js'
-  );
+  const { observeChannelUser } = await import('../src/memory/channel-users.js');
   observeChannelUser({
     channelKind: 'msteams',
     tenantId: 'tenant-a',
@@ -146,7 +150,14 @@ test('thumbs command forwards a Teams rating under the member email', async () =
     email: 'pat@example.com',
     isMessage: true,
   });
-  db.storeMessage(session.id, 'assistant', null, 'assistant', 'Answer.', 'main');
+  db.storeMessage(
+    session.id,
+    'assistant',
+    null,
+    'assistant',
+    'Answer.',
+    'main',
+  );
 
   const result = await handleGatewayCommand({
     sessionId: session.id,

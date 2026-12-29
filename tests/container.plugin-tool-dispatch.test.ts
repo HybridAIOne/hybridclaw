@@ -41,7 +41,9 @@ describe.sequential('container plugin tool dispatch', () => {
         res.end(JSON.stringify({ ok: true, result: 'plugin-result' }));
       });
     });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
     const { port } = server.address() as AddressInfo;
     const media = [
       {

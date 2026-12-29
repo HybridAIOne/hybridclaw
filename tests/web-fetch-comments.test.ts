@@ -92,4 +92,3 @@ test('fallback discards an unterminated comment through the end of input', async
   expect(result.text).not.toContain('Unpublished section');
   expect(result.truncated).toBe(false);
 });
-

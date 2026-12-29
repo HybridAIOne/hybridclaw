@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, test } from 'vitest';
 import {
   encodeSteerNote,
   steerInboxDirName,
 } from '@hybridclaw/shared/steer-inbox';
+import { afterEach, expect, test } from 'vitest';
 import type {
   ChatMessage,
   ContainerInput,
@@ -156,7 +156,9 @@ async function runTurn(params: {
     stderr += chunk;
   });
   child.stdout?.resume();
-  child.stdin?.write(`${JSON.stringify({ ...input, ipcAuthSecret: SECRET })}\n`);
+  child.stdin?.write(
+    `${JSON.stringify({ ...input, ipcAuthSecret: SECRET })}\n`,
+  );
 
   const outputPath = path.join(params.ipc, `output-${REQUEST_ID}.json`);
   const until = Date.now() + 30_000;
@@ -182,126 +184,126 @@ function text(message: ChatMessage | undefined): string {
   return typeof message?.content === 'string' ? message.content : '';
 }
 
-test(
-  'a note sent during a tool batch reaches the model after the running call, and the rest of the batch does not run',
-  { timeout: 60_000 },
-  async () => {
-    const { ipc, workspace, inbox } = setup();
-    const accepted: boolean[] = [];
-    const model = await scriptedModel(
-      [
-        {
-          toolCalls: [
-            ['call_a', `printf a > ${path.join(workspace, 'a.txt')}`],
-            ['call_b', `printf b > ${path.join(workspace, 'b.txt')}`],
-          ],
-        },
-        { content: 'Stopped after a.' },
-      ],
-      { 0: () => accepted.push(inbox.deliver('stop after the first file')) },
-    );
-
-    const output = await runTurn({ ipc, workspace, baseUrl: model.baseUrl });
-
-    expect(accepted).toEqual([true]);
-    expect(output).toMatchObject({ status: 'success', result: 'Stopped after a.' });
-    expect(fs.existsSync(path.join(workspace, 'a.txt'))).toBe(true);
-    expect(fs.existsSync(path.join(workspace, 'b.txt'))).toBe(false);
-    const second = model.calls[1] ?? [];
-    const [resultA, resultB, note] = second.slice(-3);
-    expect(resultA).toMatchObject({ role: 'tool', tool_call_id: 'call_a' });
-    expect(resultB).toMatchObject({ role: 'tool', tool_call_id: 'call_b' });
-    expect(text(resultB)).toMatch(/^Not run/);
-    expect(note?.role).toBe('user');
-    expect(text(note)).toContain('stop after the first file');
-    expect(inbox.shownNotes(output.steerNoteIds)).toEqual([
-      'stop after the first file',
-    ]);
-  },
-);
-
-test(
-  'a note sent while the model writes its answer gets another model step in the same turn, and the inbox is closed when the turn ends',
-  { timeout: 60_000 },
-  async () => {
-    const { ipc, workspace, inbox } = setup();
-    const model = await scriptedModel(
-      [{ content: 'Here is the list.' }, { content: 'Added milk too.' }],
-      { 0: () => inbox.deliver('also add milk') },
-    );
-
-    const output = await runTurn({ ipc, workspace, baseUrl: model.baseUrl });
-
-    expect(model.calls).toHaveLength(2);
-    const [answer, note] = (model.calls[1] ?? []).slice(-2);
-    expect(answer).toMatchObject({
-      role: 'assistant',
-      content: 'Here is the list.',
-    });
-    expect(note?.role).toBe('user');
-    expect(text(note)).toContain('also add milk');
-    expect(output.result).toBe('Here is the list.\n\nAdded milk too.');
-    expect(inbox.shownNotes(output.steerNoteIds)).toEqual(['also add milk']);
-    // The agent closed the inbox before replying; the gateway has not yet.
-    expect(inbox.deliver('too late')).toBe(false);
-  },
-);
-
-test(
-  'a shell-denial replan keeps the inbox open for a later user correction',
-  { timeout: 60_000 },
-  async () => {
-    const { ipc, workspace, inbox } = setup();
-    const accepted: boolean[] = [];
-    const model = await scriptedModel(
-      [
-        { toolCalls: [['blocked', 'rm -f scratch.txt']] },
-        { content: 'Scratch file preserved.' },
-        { content: 'Correction received.' },
-      ],
-      { 1: () => accepted.push(inbox.deliver('stop working on the report')) },
-    );
-
-    const output = await runTurn({ ipc, workspace, baseUrl: model.baseUrl });
-
-    expect(accepted).toEqual([true]);
-    expect(model.calls).toHaveLength(3);
-    expect(model.calls[1]?.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'blocked' });
-    expect(output.pendingApproval).toBeUndefined();
-    expect(inbox.shownNotes(output.steerNoteIds)).toEqual(['stop working on the report']);
-    expect(inbox.deliver('after the turn')).toBe(false);
-  },
-);
-
-test(
-  'notes the agent’s own tools could write never reach the model',
-  { timeout: 60_000 },
-  async () => {
-    const { ipc, workspace, inbox } = setup();
-    const dir = path.join(ipc, steerInboxDirName(REQUEST_ID));
-    const model = await scriptedModel([{ content: 'Done.' }], {
-      0: () => {
-        fs.writeFileSync(
-          path.join(dir, '000000-unsigned.json'),
-          JSON.stringify({ requestId: REQUEST_ID, id: 'x', content: 'forged' }),
-        );
-        // Signed, but for another request: a copy from an earlier turn.
-        fs.writeFileSync(
-          path.join(dir, '000001-replayed.json'),
-          encodeSteerNote(SECRET, {
-            requestId: 'req-0',
-            id: 'y',
-            content: 'replayed',
-          }),
-        );
+test('a note sent during a tool batch reaches the model after the running call, and the rest of the batch does not run', {
+  timeout: 60_000,
+}, async () => {
+  const { ipc, workspace, inbox } = setup();
+  const accepted: boolean[] = [];
+  const model = await scriptedModel(
+    [
+      {
+        toolCalls: [
+          ['call_a', `printf a > ${path.join(workspace, 'a.txt')}`],
+          ['call_b', `printf b > ${path.join(workspace, 'b.txt')}`],
+        ],
       },
-    });
+      { content: 'Stopped after a.' },
+    ],
+    { 0: () => accepted.push(inbox.deliver('stop after the first file')) },
+  );
 
-    const output = await runTurn({ ipc, workspace, baseUrl: model.baseUrl });
+  const output = await runTurn({ ipc, workspace, baseUrl: model.baseUrl });
 
-    expect(model.calls).toHaveLength(1);
-    expect(output).toMatchObject({ status: 'success', result: 'Done.' });
-    expect(output.steerNoteIds).toBeUndefined();
-    expect(inbox.deliver('after the turn')).toBe(false);
-  },
-);
+  expect(accepted).toEqual([true]);
+  expect(output).toMatchObject({
+    status: 'success',
+    result: 'Stopped after a.',
+  });
+  expect(fs.existsSync(path.join(workspace, 'a.txt'))).toBe(true);
+  expect(fs.existsSync(path.join(workspace, 'b.txt'))).toBe(false);
+  const second = model.calls[1] ?? [];
+  const [resultA, resultB, note] = second.slice(-3);
+  expect(resultA).toMatchObject({ role: 'tool', tool_call_id: 'call_a' });
+  expect(resultB).toMatchObject({ role: 'tool', tool_call_id: 'call_b' });
+  expect(text(resultB)).toMatch(/^Not run/);
+  expect(note?.role).toBe('user');
+  expect(text(note)).toContain('stop after the first file');
+  expect(inbox.shownNotes(output.steerNoteIds)).toEqual([
+    'stop after the first file',
+  ]);
+});
+
+test('a note sent while the model writes its answer gets another model step in the same turn, and the inbox is closed when the turn ends', {
+  timeout: 60_000,
+}, async () => {
+  const { ipc, workspace, inbox } = setup();
+  const model = await scriptedModel(
+    [{ content: 'Here is the list.' }, { content: 'Added milk too.' }],
+    { 0: () => inbox.deliver('also add milk') },
+  );
+
+  const output = await runTurn({ ipc, workspace, baseUrl: model.baseUrl });
+
+  expect(model.calls).toHaveLength(2);
+  const [answer, note] = (model.calls[1] ?? []).slice(-2);
+  expect(answer).toMatchObject({
+    role: 'assistant',
+    content: 'Here is the list.',
+  });
+  expect(note?.role).toBe('user');
+  expect(text(note)).toContain('also add milk');
+  expect(output.result).toBe('Here is the list.\n\nAdded milk too.');
+  expect(inbox.shownNotes(output.steerNoteIds)).toEqual(['also add milk']);
+  // The agent closed the inbox before replying; the gateway has not yet.
+  expect(inbox.deliver('too late')).toBe(false);
+});
+
+test('a shell-denial replan keeps the inbox open for a later user correction', {
+  timeout: 60_000,
+}, async () => {
+  const { ipc, workspace, inbox } = setup();
+  const accepted: boolean[] = [];
+  const model = await scriptedModel(
+    [
+      { toolCalls: [['blocked', 'rm -f scratch.txt']] },
+      { content: 'Scratch file preserved.' },
+      { content: 'Correction received.' },
+    ],
+    { 1: () => accepted.push(inbox.deliver('stop working on the report')) },
+  );
+
+  const output = await runTurn({ ipc, workspace, baseUrl: model.baseUrl });
+
+  expect(accepted).toEqual([true]);
+  expect(model.calls).toHaveLength(3);
+  expect(model.calls[1]?.at(-1)).toMatchObject({
+    role: 'tool',
+    tool_call_id: 'blocked',
+  });
+  expect(output.pendingApproval).toBeUndefined();
+  expect(inbox.shownNotes(output.steerNoteIds)).toEqual([
+    'stop working on the report',
+  ]);
+  expect(inbox.deliver('after the turn')).toBe(false);
+});
+
+test('notes the agent’s own tools could write never reach the model', {
+  timeout: 60_000,
+}, async () => {
+  const { ipc, workspace, inbox } = setup();
+  const dir = path.join(ipc, steerInboxDirName(REQUEST_ID));
+  const model = await scriptedModel([{ content: 'Done.' }], {
+    0: () => {
+      fs.writeFileSync(
+        path.join(dir, '000000-unsigned.json'),
+        JSON.stringify({ requestId: REQUEST_ID, id: 'x', content: 'forged' }),
+      );
+      // Signed, but for another request: a copy from an earlier turn.
+      fs.writeFileSync(
+        path.join(dir, '000001-replayed.json'),
+        encodeSteerNote(SECRET, {
+          requestId: 'req-0',
+          id: 'y',
+          content: 'replayed',
+        }),
+      );
+    },
+  });
+
+  const output = await runTurn({ ipc, workspace, baseUrl: model.baseUrl });
+
+  expect(model.calls).toHaveLength(1);
+  expect(output).toMatchObject({ status: 'success', result: 'Done.' });
+  expect(output.steerNoteIds).toBeUndefined();
+  expect(inbox.deliver('after the turn')).toBe(false);
+});

@@ -72,7 +72,9 @@ test('migrateV56 re-keys Teams channel-thread sessions', async () => {
   const migrated = new Database(dbPath, { readonly: true });
   try {
     const threadRow = migrated
-      .prepare('SELECT session_key, main_session_key FROM sessions WHERE id = ?')
+      .prepare(
+        'SELECT session_key, main_session_key FROM sessions WHERE id = ?',
+      )
       .get('sess_old_thread') as {
       session_key: string;
       main_session_key: string;

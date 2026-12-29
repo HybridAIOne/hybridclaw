@@ -4,10 +4,10 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 import {
-  readRuntimeToolInventory,
   RUNTIME_TOOLS_DIR,
   RUNTIME_TOOLS_TARGET,
   type RuntimeToolInventory,
+  readRuntimeToolInventory,
 } from './helpers/runtime-tools-inventory.js';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
@@ -33,7 +33,9 @@ function expectSystemRuntimeTools(runtime: string): void {
   expect(runtime).toMatch(/\bffmpeg\b/);
   expect(runtime).toMatch(/\bbuild-essential\b/);
   expect(runtime).toMatch(/\bprocps\b/);
-  expect(runtime).toMatch(/--from=ghcr\.io\/astral-sh\/uv:[\d.]+@sha256:\w+ \/uv \/uvx /);
+  expect(runtime).toMatch(
+    /--from=ghcr\.io\/astral-sh\/uv:[\d.]+@sha256:\w+ \/uv \/uvx /,
+  );
 }
 
 function expectRuntimePipInstallable(runtime: string): void {
@@ -90,9 +92,7 @@ describe('Docker runtime tool parity', () => {
       `NODE_PATH=${RUNTIME_TOOLS_TARGET}/node_modules:/usr/local/lib/node_modules:/app/node_modules:/app/container/node_modules`,
     );
     expect(runtime).toContain('ARG SIGNAL_CLI_VERSION=0.14.7');
-    expect(runtime).toContain(
-      '{"dataDir":"/workspace/.data/signal-cli"}',
-    );
+    expect(runtime).toContain('{"dataDir":"/workspace/.data/signal-cli"}');
   });
 
   test('standalone agent runtime installs the tools manifest', () => {
@@ -110,9 +110,10 @@ describe('Docker runtime tool parity', () => {
   });
 
   test('gateway package.json does not carry agent-only tool libraries', () => {
-    const packageJson = JSON.parse(
-      readRepoFile('package.json'),
-    ) as Record<string, Record<string, string>>;
+    const packageJson = JSON.parse(readRepoFile('package.json')) as Record<
+      string,
+      Record<string, string>
+    >;
     // Kept out of the gateway's own dependency graph on purpose: pptxgenjs
     // declares image-size, which the tools manifest replaces with a stub.
     expect(packageJson.dependencies?.['pptxgenjs']).toBeUndefined();

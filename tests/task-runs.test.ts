@@ -117,9 +117,7 @@ test('due times the scheduler never ran are recorded as missed and told once', a
     role: 'assistant',
     source: `schedule-notice:${taskId}`,
   });
-  expect(notices()[0]?.content).toContain(
-    'Your routine missed 2 runs',
-  );
+  expect(notices()[0]?.content).toContain('Your routine missed 2 runs');
 });
 
 test('a task in an app data chat skips its runs while nobody reads them', async () => {
@@ -192,7 +190,8 @@ test('failed runs keep their error and the chat hears of it once a day', async (
     prompt: 'Write my briefing',
   });
 
-  const diagnostic = 'Provider API error 504: Service unavailable.\n' + 'x'.repeat(600);
+  const diagnostic =
+    'Provider API error 504: Service unavailable.\n' + 'x'.repeat(600);
   const runner = vi.fn(async () => {
     throw new Error(diagnostic);
   });
@@ -226,16 +225,15 @@ test('failed runs keep their error and the chat hears of it once a day', async (
     /^Your routine “Morning briefing” scheduled for .+ couldn’t finish because a service was temporarily unavailable\.$/,
   );
 
-  const { getSessionAssistantMessage, getConversationHistoryPage } = await import(
-    '../src/memory/messages.ts'
-  );
+  const { getSessionAssistantMessage, getConversationHistoryPage } =
+    await import('../src/memory/messages.ts');
   const [notice] = notices();
   const device = getSessionAssistantMessage(session.id, notice.id);
   const history = getConversationHistoryPage(session.id).history;
   expect(device?.errorDetails).toContain(diagnostic);
-  expect(history.find((message) => message.id === notice.id)?.errorDetails).toBe(
-    device?.errorDetails,
-  );
+  expect(
+    history.find((message) => message.id === notice.id)?.errorDetails,
+  ).toBe(device?.errorDetails);
 
   // A routine paused after repeated failures is told at once.
   const third = runs.startTaskRun(

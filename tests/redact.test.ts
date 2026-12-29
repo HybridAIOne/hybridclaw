@@ -329,18 +329,22 @@ function encodeJsonDepth(doc: unknown, depth: number): string {
   return text;
 }
 
-test.each([
-  1, 2, 3,
-])('masks secret keys in JSON string-encoded %i times', (depth) => {
-  for (const key of ['password', 'api_key', 'apiKey', 'client_secret']) {
-    const value = 'correct horse "battery" staple placeholder';
-    const text = encodeJsonDepth({ id: 1, [key]: value, after: 'kept' }, depth);
-    const out = redactSecrets(text);
-    expect(out, key).not.toContain('battery');
-    expect(out, key).not.toContain('staple');
-    expect(out, key).toContain('kept');
-  }
-});
+test.each([1, 2, 3])(
+  'masks secret keys in JSON string-encoded %i times',
+  (depth) => {
+    for (const key of ['password', 'api_key', 'apiKey', 'client_secret']) {
+      const value = 'correct horse "battery" staple placeholder';
+      const text = encodeJsonDepth(
+        { id: 1, [key]: value, after: 'kept' },
+        depth,
+      );
+      const out = redactSecrets(text);
+      expect(out, key).not.toContain('battery');
+      expect(out, key).not.toContain('staple');
+      expect(out, key).toContain('kept');
+    }
+  },
+);
 
 test('keeps string-encoded JSON parseable after masking a secret value', () => {
   const text = encodeJsonDepth({ password: 'test-placeholder-value-long' }, 1);

@@ -464,10 +464,9 @@ describe('A2A JSON-RPC inbound adapter', () => {
         instanceId: 'inst-x',
         agentId: 'main',
       });
-      const keyPair =
-        instanceX.outbound.getOrCreateA2ADelegationTokenKeyPair({
-          now: new Date('2030-01-01T00:00:00.000Z'),
-        });
+      const keyPair = instanceX.outbound.getOrCreateA2ADelegationTokenKeyPair({
+        now: new Date('2030-01-01T00:00:00.000Z'),
+      });
 
       const instanceY = await loadHttpEnvelopeInstance({
         home: homeY,

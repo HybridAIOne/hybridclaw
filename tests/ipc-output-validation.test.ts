@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, vi } from 'vitest';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
+import { expect, test, vi } from 'vitest';
 import { isContainerOutput } from '../src/infra/ipc-output-validation.js';
 import { mockIpcWatcher } from './helpers/ipc-watcher.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
+
 const temp = useTempDir();
 useCleanMocks({ resetModules: true, unstubAllEnvs: true });
 const valid = { status: 'success', result: 'ok', toolsUsed: [] };

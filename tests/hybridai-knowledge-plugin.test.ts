@@ -23,7 +23,12 @@ function loadRuntimeConfig(): RuntimeConfig {
 
 function installBundledPlugin(cwd: string): string {
   const sourceDir = path.join(process.cwd(), 'plugins', 'hybridai-knowledge');
-  const targetDir = path.join(cwd, '.hybridclaw', 'plugins', 'hybridai-knowledge');
+  const targetDir = path.join(
+    cwd,
+    '.hybridclaw',
+    'plugins',
+    'hybridai-knowledge',
+  );
   fs.mkdirSync(path.dirname(targetDir), { recursive: true });
   fs.cpSync(sourceDir, targetDir, { recursive: true });
   return targetDir;
@@ -44,7 +49,11 @@ function toolResult(payload: unknown) {
   };
 }
 
-async function loadManager(config: RuntimeConfig, homeDir: string, cwd: string) {
+async function loadManager(
+  config: RuntimeConfig,
+  homeDir: string,
+  cwd: string,
+) {
   const { PluginManager } = await import('../src/plugins/plugin-manager.js');
   const manager = new PluginManager({
     homeDir,
@@ -154,7 +163,9 @@ test('hybridai-knowledge injects the best sections, tagged by collection and anc
   expect(fetchMock).toHaveBeenCalledTimes(1);
   const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
   expect(url).toBe('https://platform.example/api/v1/connectors/mcp');
-  expect(new Headers(init.headers).get('authorization')).toBe('Bearer hai-test-key');
+  expect(new Headers(init.headers).get('authorization')).toBe(
+    'Bearer hai-test-key',
+  );
   expect(JSON.parse(String(init.body)).params.arguments).toEqual({
     query: 'What discount do non-profits get?',
     limit: 3,
@@ -163,8 +174,12 @@ test('hybridai-knowledge injects the best sections, tagged by collection and anc
 
   const section = sections.find((text) => text.includes('[knowledge:'));
   expect(section).toBeDefined();
-  const curated = section!.indexOf('[knowledge: Handbook_1/concepts/pricing.md#discounts]');
-  const raw = section!.indexOf('[knowledge: Handbook_1/raw/pricelist.md#tiers]');
+  const curated = section!.indexOf(
+    '[knowledge: Handbook_1/concepts/pricing.md#discounts]',
+  );
+  const raw = section!.indexOf(
+    '[knowledge: Handbook_1/raw/pricelist.md#tiers]',
+  );
   expect(curated).toBeGreaterThan(-1);
   expect(raw).toBeGreaterThan(curated);
   expect(section).toContain('Non-profits get twenty percent off.');
@@ -182,7 +197,9 @@ test('hybridai-knowledge stays silent when the gateway fails or the key is missi
   vi.stubGlobal('fetch', fetchMock);
 
   const config = loadRuntimeConfig();
-  config.plugins.list = [{ id: 'hybridai-knowledge', enabled: true, config: {} }];
+  config.plugins.list = [
+    { id: 'hybridai-knowledge', enabled: true, config: {} },
+  ];
   const manager = await loadManager(config, homeDir, cwd);
   const recentMessages = [
     {

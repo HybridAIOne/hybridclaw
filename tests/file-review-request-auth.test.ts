@@ -1,12 +1,14 @@
-import { expect, test } from 'vitest';
 import {
   decodeFileWriteGuardContext,
   encodeFileWriteGuardContext,
 } from '@hybridclaw/shared/file-write-guard';
 import {
   decodeAuthenticatedInput,
-  encodeAuthenticatedInput, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
+  encodeAuthenticatedInput,
+  IPC_MAC_PURPOSES,
+} from '@hybridclaw/shared/ipc-input-auth';
 import { encodeSteerNote } from '@hybridclaw/shared/steer-inbox';
+import { expect, test } from 'vitest';
 import {
   beginFileWriteReviewContext,
   resolveFileWriteReviewContext,
@@ -80,7 +82,9 @@ test.each([
 });
 
 test('a review receipt cannot become an authenticated follow-up input', () => {
-  expect(decodeAuthenticatedInput(secret, proof, IPC_MAC_PURPOSES.input).status).toBe('rejected');
+  expect(
+    decodeAuthenticatedInput(secret, proof, IPC_MAC_PURPOSES.input).status,
+  ).toBe('rejected');
 });
 
 function output(): ContainerOutput {

@@ -13,18 +13,31 @@ vi.mock('../src/auth/google-auth.js', () => ({
 vi.mock('../src/logger.js', () => ({ logger: { warn: vi.fn() } }));
 vi.mock('node:child_process', async (original) => {
   const actual = await original<typeof import('node:child_process')>();
-  return { ...actual, spawn: vi.fn((...args: Parameters<typeof actual.spawn>) => {
-    const child = actual.spawn(...args);
-    if (child.stdin) vi.spyOn(child.stdin, 'end');
-    return child;
-  }) };
+  return {
+    ...actual,
+    spawn: vi.fn((...args: Parameters<typeof actual.spawn>) => {
+      const child = actual.spawn(...args);
+      if (child.stdin) vi.spyOn(child.stdin, 'end');
+      return child;
+    }),
+  };
 });
 async function mockDockerSpawn(output: string) {
-  const actual = await vi.importActual<typeof import('node:child_process')>('node:child_process');
+  const actual =
+    await vi.importActual<typeof import('node:child_process')>(
+      'node:child_process',
+    );
   vi.mocked(spawn).mockImplementation(() => {
-    const child = actual.spawn('bash', ['-c', 'printf "hybridclaw-bash-pgid:999999\\n"; cat >/dev/null; printf %s "$TEST_OUTPUT"'], {
-      env: { ...process.env, TEST_OUTPUT: output },
-    });
+    const child = actual.spawn(
+      'bash',
+      [
+        '-c',
+        'printf "hybridclaw-bash-pgid:999999\\n"; cat >/dev/null; printf %s "$TEST_OUTPUT"',
+      ],
+      {
+        env: { ...process.env, TEST_OUTPUT: output },
+      },
+    );
     vi.spyOn(child.stdin, 'end');
     return child;
   });
@@ -39,9 +52,13 @@ useCleanMocks({
 
 // The NUL-terminated fields a launch writes to the wrapper's stdin.
 function stdinFields(options: unknown): string[] {
-  const index = vi.mocked(spawn).mock.calls.findIndex((call) => call[2] === options);
-    const child = vi.mocked(spawn).mock.results[index].value;
-    return String(vi.mocked(child.stdin.end).mock.calls[0][0]).split('\0').slice(0, -1);
+  const index = vi
+    .mocked(spawn)
+    .mock.calls.findIndex((call) => call[2] === options);
+  const child = vi.mocked(spawn).mock.results[index].value;
+  return String(vi.mocked(child.stdin.end).mock.calls[0][0])
+    .split('\0')
+    .slice(0, -1);
 }
 
 function response() {
@@ -123,7 +140,8 @@ test.each([false, true])(
   'a GitHub CLI login in the shell home wins over the injected GH_TOKEN (login=%s)',
   async (login) => {
     const configDir = makeTemp();
-    if (login) fs.writeFileSync(path.join(configDir, 'hosts.yml'), 'github.com: {}\n');
+    if (login)
+      fs.writeFileSync(path.join(configDir, 'hosts.yml'), 'github.com: {}\n');
     vi.stubEnv('GH_CONFIG_DIR', configDir);
     vi.stubGlobal(
       'fetch',
@@ -213,11 +231,13 @@ test.each([false, true])(
       await vi.importActual<typeof import('node:child_process')>(
         'node:child_process',
       );
-    vi.mocked(spawn).mockImplementation((...args: Parameters<typeof actual.spawn>) => {
-      const child = actual.spawn(...args);
-      if (child.stdin) vi.spyOn(child.stdin, 'end');
-      return child;
-    });
+    vi.mocked(spawn).mockImplementation(
+      (...args: Parameters<typeof actual.spawn>) => {
+        const child = actual.spawn(...args);
+        if (child.stdin) vi.spyOn(child.stdin, 'end');
+        return child;
+      },
+    );
     const root = makeTemp();
     const workspace = path.join(
       root,
@@ -240,9 +260,7 @@ test.each([false, true])(
           JSON.stringify({ command }),
         );
         expect(output.trim()).toBe('ok');
-        const [executable, args, options] = vi
-          .mocked(spawn)
-          .mock.calls.at(-1)!;
+        const [executable, args, options] = vi.mocked(spawn).mock.calls.at(-1)!;
         expect(executable).toBe('bash');
         expect(args).not.toContainEqual(expect.stringContaining(workspace));
         expect(args).not.toContainEqual(expect.stringContaining(temp));

@@ -97,7 +97,11 @@ test('parseVonageInputWebhook extracts speech results, timeouts, and DTMF', () =
         results: [{ text: 'hello there', confidence: '0.9' }],
       },
     }),
-  ).toMatchObject({ uuid: 'call-1', transcript: 'hello there', timedOut: false });
+  ).toMatchObject({
+    uuid: 'call-1',
+    transcript: 'hello there',
+    timedOut: false,
+  });
 
   expect(
     parseVonageInputWebhook({

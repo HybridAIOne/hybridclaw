@@ -25,19 +25,18 @@ async function importToolCommand(disabled: string[] = []) {
   return { handleToolCommand, setRuntimeToolEnabled };
 }
 
-it.each([
-  'diagram_create',
-  'browser_await_two_factor',
-  'plugin_tool',
-])('disables %s', async (toolName) => {
-  const { handleToolCommand, setRuntimeToolEnabled } =
-    await importToolCommand();
-  vi.spyOn(console, 'log').mockImplementation(() => {});
+it.each(['diagram_create', 'browser_await_two_factor', 'plugin_tool'])(
+  'disables %s',
+  async (toolName) => {
+    const { handleToolCommand, setRuntimeToolEnabled } =
+      await importToolCommand();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
 
-  await handleToolCommand(['disable', toolName]);
+    await handleToolCommand(['disable', toolName]);
 
-  expect(setRuntimeToolEnabled).toHaveBeenCalledWith({}, toolName, false);
-});
+    expect(setRuntimeToolEnabled).toHaveBeenCalledWith({}, toolName, false);
+  },
+);
 
 it.each(['react', 'image_generate'])('rejects %s', async (toolName) => {
   const { handleToolCommand, setRuntimeToolEnabled } =

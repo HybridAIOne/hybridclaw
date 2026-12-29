@@ -412,7 +412,10 @@ describe('HybridAI login helpers', () => {
         if (url.includes('/api/v1/bot-management/bots')) {
           return json({ data: [] });
         }
-        return json({ error: `unexpected ${url} ${init?.method ?? 'GET'}` }, 404);
+        return json(
+          { error: `unexpected ${url} ${init?.method ?? 'GET'}` },
+          404,
+        );
       }),
     );
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -547,7 +550,12 @@ describe('HybridAI login helpers', () => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
     const hybridAIAuth = await importFreshHybridAIAuth(homeDir, {
-      readlineAnswers: ['n', 'hai-first1234567890', 'y', 'hai-second1234567890'],
+      readlineAnswers: [
+        'n',
+        'hai-first1234567890',
+        'y',
+        'hai-second1234567890',
+      ],
     });
     const result = await hybridAIAuth.loginHybridAIInteractive({
       method: 'api-key',

@@ -33,28 +33,31 @@ test('the tool reads through the gateway what the running turn’s user shares',
     body: unknown;
   }> = [];
   // The gateway's own route: it answers for the session's running turn.
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body)) as {
-      sessionId: string;
-      source: string;
-      query: string;
-    };
-    requests.push({
-      url: String(input),
-      auth: (init?.headers as Record<string, string> | undefined)?.Authorization,
-      body,
-    });
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        result: device.renderDeviceDataForSession(
-          body.sessionId,
-          body.source || null,
-          body.query || null,
-        ),
-      }),
-    );
-  }) as typeof fetch;
+  globalThis.fetch = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as {
+        sessionId: string;
+        source: string;
+        query: string;
+      };
+      requests.push({
+        url: String(input),
+        auth: (init?.headers as Record<string, string> | undefined)
+          ?.Authorization,
+        body,
+      });
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          result: device.renderDeviceDataForSession(
+            body.sessionId,
+            body.source || null,
+            body.query || null,
+          ),
+        }),
+      );
+    },
+  ) as typeof fetch;
   setGatewayContext(GATEWAY_URL, 'gateway-token', 'web');
   setSessionContext('chat-1');
 

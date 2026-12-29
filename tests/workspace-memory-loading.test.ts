@@ -44,8 +44,9 @@ test('loads current memory after replacement or deletion without a stale cache',
   vi.mocked(agentWorkspaceDir).mockReturnValue(directory);
   const file = path.join(directory, 'MEMORY.md');
   const load = () =>
-    loadStaticBootstrapFiles('agent_a').find((entry) => entry.name === 'MEMORY.md')
-      ?.content;
+    loadStaticBootstrapFiles('agent_a').find(
+      (entry) => entry.name === 'MEMORY.md',
+    )?.content;
 
   fs.writeFileSync(file, 'First memory');
   expect(load()).toBe('First memory');

@@ -66,7 +66,10 @@ test.each([
   ['no result', { ...artifact, result: undefined }],
   ['no server', { ...artifact, server: '' }],
   ['no tool', { ...artifact, tool: 7 }],
-  ['a view that is not a ui:// resource', { ...artifact, resourceUri: 'https://evil.example' }],
+  [
+    'a view that is not a ui:// resource',
+    { ...artifact, resourceUri: 'https://evil.example' },
+  ],
   ['something that is not an object', 'artifact'],
 ])('an app artifact with %s is not one', (_label, value) => {
   expect(parseMcpAppArtifact(value)).toBeNull();
@@ -94,12 +97,24 @@ test.each([
   ['no server', [{ ...VIEW, server: '', text: 'a' }]],
   ['a server name too long', [{ ...VIEW, server: 'a'.repeat(201), text: 'a' }]],
   ['a tool that is not text', [{ ...VIEW, tool: 7, text: 'a' }]],
-  ['a view that is not ui://', [{ ...VIEW, resourceUri: 'https://x', text: 'a' }]],
+  [
+    'a view that is not ui://',
+    [{ ...VIEW, resourceUri: 'https://x', text: 'a' }],
+  ],
   ['text that is not text', [{ ...VIEW, text: ['a'] }]],
   ['structured content that is a list', [{ ...VIEW, structuredContent: [1] }]],
   ['neither text nor structured content', [VIEW]],
   ['only an empty text', [{ ...VIEW, text: '' }]],
-  ['too large', [{ ...VIEW, text: 'a'.repeat(7990), structuredContent: { k: 'b'.repeat(4) } }]],
+  [
+    'too large',
+    [
+      {
+        ...VIEW,
+        text: 'a'.repeat(7990),
+        structuredContent: { k: 'b'.repeat(4) },
+      },
+    ],
+  ],
   ['one bad entry among good ones', [{ ...VIEW, text: 'a' }, null]],
 ])('refuses a context field with %s', (_name, value) => {
   expect(parseMcpAppViewContexts(value)).toBeNull();

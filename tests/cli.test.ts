@@ -1,9 +1,8 @@
-import { getChannelPluginCatalogEntry } from '../src/channels/channel-plugin-catalog.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-
 import { describe, expect, it, vi } from 'vitest';
+import { getChannelPluginCatalogEntry } from '../src/channels/channel-plugin-catalog.js';
 import type {
   InstructionIntegrityResult,
   InstructionSyncResult,
@@ -2829,17 +2828,20 @@ describe('CLI hybridai commands', () => {
     ['codex', ['help', 'codex']],
     ['hybridai', ['auth', 'login', 'hybridai', '--help']],
     ['codex', ['auth', 'login', 'codex', '--help']],
-  ])('prints %s help with only the auth surface (%j)', async (provider, argv) => {
-    const { cli } = await importFreshCli();
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  ])(
+    'prints %s help with only the auth surface (%j)',
+    async (provider, argv) => {
+      const { cli } = await importFreshCli();
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
-    await cli.main(argv);
+      await cli.main(argv);
 
-    const output = logSpy.mock.calls.flat().join('\n');
-    expect(output).toContain(`hybridclaw auth login ${provider}`);
-    expect(output).not.toContain(`hybridclaw ${provider} `);
-    expect(output).not.toContain('deprecated');
-  });
+      const output = logSpy.mock.calls.flat().join('\n');
+      expect(output).toContain(`hybridclaw auth login ${provider}`);
+      expect(output).not.toContain(`hybridclaw ${provider} `);
+      expect(output).not.toContain('deprecated');
+    },
+  );
 
   it('prints local help with the MLX commands and the auth backend surface', async () => {
     const { cli } = await importFreshCli();
@@ -3099,8 +3101,7 @@ describe('CLI hybridai commands', () => {
       pluginInstallResult: {
         pluginId: 'whatsapp',
         pluginDir: '/tmp/.hybridclaw/plugins/whatsapp',
-        source:
-          getChannelPluginCatalogEntry('whatsapp')?.installSource,
+        source: getChannelPluginCatalogEntry('whatsapp')?.installSource,
         alreadyInstalled: false,
         dependenciesInstalled: true,
         dependencySummary: {
@@ -3897,22 +3898,29 @@ describe('CLI hybridai commands', () => {
     expect(logSpy).toHaveBeenCalledWith('Base URL: http://localhost:5000');
   });
 
-  it.each([
-    '/relative',
-    'javascript://alert(1)',
-  ])('rejects the HybridAI login --base-url %s before persisting config', async (baseUrl) => {
-    const { cli, loginHybridAIInteractive, updateRuntimeConfig } =
-      await importFreshCli();
+  it.each(['/relative', 'javascript://alert(1)'])(
+    'rejects the HybridAI login --base-url %s before persisting config',
+    async (baseUrl) => {
+      const { cli, loginHybridAIInteractive, updateRuntimeConfig } =
+        await importFreshCli();
 
-    await expect(
-      cli.main(['auth', 'login', 'hybridai', '--base-url', baseUrl, '--browser']),
-    ).rejects.toThrow(
-      'Invalid HybridAI base URL. Expected an absolute http:// or https:// URL.',
-    );
+      await expect(
+        cli.main([
+          'auth',
+          'login',
+          'hybridai',
+          '--base-url',
+          baseUrl,
+          '--browser',
+        ]),
+      ).rejects.toThrow(
+        'Invalid HybridAI base URL. Expected an absolute http:// or https:// URL.',
+      );
 
-    expect(updateRuntimeConfig).not.toHaveBeenCalled();
-    expect(loginHybridAIInteractive).not.toHaveBeenCalled();
-  });
+      expect(updateRuntimeConfig).not.toHaveBeenCalled();
+      expect(loginHybridAIInteractive).not.toHaveBeenCalled();
+    },
+  );
 
   it('runs hybridai login with auto mode by default', async () => {
     const { cli, loginHybridAIInteractive } = await importFreshCli();
@@ -4260,9 +4268,7 @@ describe('CLI hybridai commands', () => {
     expect(nextConfig.openai.models[0]).toBe('openai/gpt-5.6-sol');
     expect(nextConfig.hybridai.defaultModel).toBe('openai/gpt-5.6-sol');
     expect(logSpy).toHaveBeenCalledWith('Provider: openai');
-    expect(logSpy).toHaveBeenCalledWith(
-      'Configured model: openai/gpt-5.6-sol',
-    );
+    expect(logSpy).toHaveBeenCalledWith('Configured model: openai/gpt-5.6-sol');
   });
 
   it('configures OpenRouter from auth login with --api-key', async () => {
@@ -4710,43 +4716,46 @@ describe('CLI hybridai commands', () => {
     [['codex', 'login', '--import']],
     [['codex', 'status']],
     [['codex', 'logout']],
-  ])('treats the removed provider namespace %j as an unknown command', async (argv) => {
-    const mocks = await importFreshCli();
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const exitSpy = vi
-      .spyOn(process, 'exit')
-      .mockImplementation((() => undefined) as never);
+  ])(
+    'treats the removed provider namespace %j as an unknown command',
+    async (argv) => {
+      const mocks = await importFreshCli();
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const exitSpy = vi
+        .spyOn(process, 'exit')
+        .mockImplementation((() => undefined) as never);
 
-    await mocks.cli.main(argv);
+      await mocks.cli.main(argv);
 
-    expect(exitSpy).toHaveBeenCalledWith(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Usage: hybridclaw <command>'),
-    );
-    for (const handler of [
-      mocks.loginHybridAIInteractive,
-      mocks.getHybridAIAuthStatus,
-      mocks.logoutHybridAI,
-      mocks.loginCodexInteractive,
-      mocks.getCodexAuthStatus,
-      mocks.clearCodexCredentials,
-      mocks.updateRuntimeConfig,
-    ]) {
-      expect(handler).not.toHaveBeenCalled();
-    }
-  });
+      expect(exitSpy).toHaveBeenCalledWith(1);
+      expect(logSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Usage: hybridclaw <command>'),
+      );
+      for (const handler of [
+        mocks.loginHybridAIInteractive,
+        mocks.getHybridAIAuthStatus,
+        mocks.logoutHybridAI,
+        mocks.loginCodexInteractive,
+        mocks.getCodexAuthStatus,
+        mocks.clearCodexCredentials,
+        mocks.updateRuntimeConfig,
+      ]) {
+        expect(handler).not.toHaveBeenCalled();
+      }
+    },
+  );
 
-  it.each([
-    [['status']],
-    [['configure', 'ollama', 'llama3.2']],
-  ])('rejects the removed local backend alias local %j', async (args) => {
-    const { cli, updateRuntimeConfig } = await importFreshCli();
+  it.each([[['status']], [['configure', 'ollama', 'llama3.2']]])(
+    'rejects the removed local backend alias local %j',
+    async (args) => {
+      const { cli, updateRuntimeConfig } = await importFreshCli();
 
-    await expect(cli.main(['local', ...args])).rejects.toThrow(
-      `Unknown MLX command: ${args[0]}`,
-    );
-    expect(updateRuntimeConfig).not.toHaveBeenCalled();
-  });
+      await expect(cli.main(['local', ...args])).rejects.toThrow(
+        `Unknown MLX command: ${args[0]}`,
+      );
+      expect(updateRuntimeConfig).not.toHaveBeenCalled();
+    },
+  );
 
   it('runs hybridai logout', async () => {
     const { cli, logoutHybridAI } = await importFreshCli();
@@ -5352,7 +5361,9 @@ describe('CLI hybridai commands', () => {
     expect(prompt).toContain(
       'Choosing yes overwrites the runtime copies with the installed defaults. Choosing no leaves them unchanged and exits.',
     );
-    expect(prompt).toContain('Restore the runtime instruction files now? [y/N]');
+    expect(prompt).toContain(
+      'Restore the runtime instruction files now? [y/N]',
+    );
     expect(syncRuntimeInstructionCopies).toHaveBeenCalledTimes(1);
     expect(runTui).toHaveBeenCalledTimes(1);
   });

@@ -44,12 +44,30 @@ function output(
 
 describe('model routing escalation classification', () => {
   test.each([
-    [output({ status: 'error', error: 'Provider returned HTTP 401' }), 'provider_auth'],
-    [output({ status: 'error', error: 'Provider returned HTTP 429' }), 'provider_rate_limit'],
-    [output({ status: 'error', error: 'Provider returned HTTP 503' }), 'provider_server_error'],
-    [output({ status: 'error', error: 'Model emitted malformed tool arguments for `bash`' }), 'malformed_tool_call'],
+    [
+      output({ status: 'error', error: 'Provider returned HTTP 401' }),
+      'provider_auth',
+    ],
+    [
+      output({ status: 'error', error: 'Provider returned HTTP 429' }),
+      'provider_rate_limit',
+    ],
+    [
+      output({ status: 'error', error: 'Provider returned HTTP 503' }),
+      'provider_server_error',
+    ],
+    [
+      output({
+        status: 'error',
+        error: 'Model emitted malformed tool arguments for `bash`',
+      }),
+      'malformed_tool_call',
+    ],
     [output({ status: 'success', result: '' }), 'empty_output'],
-    [output({ status: 'success', result: "I'll investigate this for you." }), 'narrate_only'],
+    [
+      output({ status: 'success', result: "I'll investigate this for you." }),
+      'narrate_only',
+    ],
   ])('classifies %#', (candidate, trigger) => {
     expect(classifyModelRoutingOutput(candidate)).toBe(trigger);
   });
@@ -174,37 +192,44 @@ test.each([
     output({ status: 'error', error: 'Provider returned HTTP 503' }),
   ],
   ['returns empty output', output({ status: 'success', result: '' })],
-])('an attempt that reported a tool and %s is never run again', async (_label, outcome) => {
-  const invoke = vi.fn(
-    async (_runtime: unknown, _model: string, markToolStarted: () => void) => {
-      markToolStarted();
-      if (outcome instanceof Error) throw outcome;
-      return outcome;
-    },
-  );
-  const onEscalation = vi.fn();
-  const settled = await executeModelRouting({
-    // A fallback model and a next rung leave every retry path open.
-    ladder: resolveLadder({
-      ...config,
-      tiers: [
-        { name: 'economy', models: ['local/small', 'local/backup'] },
-        { name: 'general', models: ['hybridai/medium'] },
-      ],
-    }),
-    agentId: 'main',
-    resolveRuntime: async ({ model }) => runtime(model),
-    invoke,
-    onEscalation,
-  }).then(
-    (result) => result.output,
-    (error: unknown) => error,
-  );
+])(
+  'an attempt that reported a tool and %s is never run again',
+  async (_label, outcome) => {
+    const invoke = vi.fn(
+      async (
+        _runtime: unknown,
+        _model: string,
+        markToolStarted: () => void,
+      ) => {
+        markToolStarted();
+        if (outcome instanceof Error) throw outcome;
+        return outcome;
+      },
+    );
+    const onEscalation = vi.fn();
+    const settled = await executeModelRouting({
+      // A fallback model and a next rung leave every retry path open.
+      ladder: resolveLadder({
+        ...config,
+        tiers: [
+          { name: 'economy', models: ['local/small', 'local/backup'] },
+          { name: 'general', models: ['hybridai/medium'] },
+        ],
+      }),
+      agentId: 'main',
+      resolveRuntime: async ({ model }) => runtime(model),
+      invoke,
+      onEscalation,
+    }).then(
+      (result) => result.output,
+      (error: unknown) => error,
+    );
 
-  expect(settled).toBe(outcome);
-  expect(invoke).toHaveBeenCalledTimes(1);
-  expect(onEscalation).not.toHaveBeenCalled();
-});
+    expect(settled).toBe(outcome);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(onEscalation).not.toHaveBeenCalled();
+  },
+);
 
 test('a later rung that reported a tool and threw surfaces its own error', async () => {
   const failure = new Error('container exited unexpectedly');
@@ -212,7 +237,11 @@ test('a later rung that reported a tool and threw surfaces its own error', async
     .fn()
     .mockResolvedValueOnce(output({ status: 'error', error: 'HTTP 503' }))
     .mockImplementationOnce(
-      async (_runtime: unknown, _model: string, markToolStarted: () => void) => {
+      async (
+        _runtime: unknown,
+        _model: string,
+        markToolStarted: () => void,
+      ) => {
         markToolStarted();
         throw failure;
       },
@@ -233,17 +262,33 @@ test.each([
   { recovery: { kind: 'refused' as const, turnId: 'run-a' } },
   { recovery: { kind: 'recovered' as const, turnId: 'run-a', calls: [] } },
   { toolHistory: [{ role: 'assistant' as const, content: null }] },
-  { sideEffects: { delegations: [{ action: 'delegate' as const, prompt: 'Sample.' }] } },
-])('evidence or queued effects prevent all routing retries even without executions: %j', async evidence => {
-  const candidate = output({ status: 'error', error: 'HTTP 503', ...evidence });
-  const invoke = vi.fn().mockResolvedValue(candidate);
-  const result = await executeModelRouting({
-    ladder: resolveLadder({ ...config, tiers: [
-      { name: 'economy', models: ['local/small', 'local/backup'] },
-      config.tiers[1],
-    ] }),
-    agentId: 'main', resolveRuntime: async ({ model }) => runtime(model), invoke,
-  });
-  expect(result.output).toBe(candidate);
-  expect(invoke).toHaveBeenCalledTimes(1);
-});
+  {
+    sideEffects: {
+      delegations: [{ action: 'delegate' as const, prompt: 'Sample.' }],
+    },
+  },
+])(
+  'evidence or queued effects prevent all routing retries even without executions: %j',
+  async (evidence) => {
+    const candidate = output({
+      status: 'error',
+      error: 'HTTP 503',
+      ...evidence,
+    });
+    const invoke = vi.fn().mockResolvedValue(candidate);
+    const result = await executeModelRouting({
+      ladder: resolveLadder({
+        ...config,
+        tiers: [
+          { name: 'economy', models: ['local/small', 'local/backup'] },
+          config.tiers[1],
+        ],
+      }),
+      agentId: 'main',
+      resolveRuntime: async ({ model }) => runtime(model),
+      invoke,
+    });
+    expect(result.output).toBe(candidate);
+    expect(invoke).toHaveBeenCalledTimes(1);
+  },
+);

@@ -37,7 +37,13 @@ test.each([false, true])(
 );
 
 test.each([
-  { name: 'bash', result: 'denied', isError: true, blocked: true, writeIntent: true },
+  {
+    name: 'bash',
+    result: 'denied',
+    isError: true,
+    blocked: true,
+    writeIntent: true,
+  },
   { name: 'web_search', result: 'read-only result' },
 ])('a non-mutating $name outcome retains the loop evidence', (outcome) => {
   const history = repeatedReads();

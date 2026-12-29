@@ -51,8 +51,12 @@ test('a successful empty catalog remains cached', async () => {
   const store = createDiscoveryStore({ models: [] as string[] });
   const fetchFreshState = vi.fn(async () => ({ models: [] as string[] }));
 
-  await expect(store.discover(fetchFreshState)).resolves.toEqual({ models: [] });
-  await expect(store.discover(fetchFreshState)).resolves.toEqual({ models: [] });
+  await expect(store.discover(fetchFreshState)).resolves.toEqual({
+    models: [],
+  });
+  await expect(store.discover(fetchFreshState)).resolves.toEqual({
+    models: [],
+  });
   expect(fetchFreshState).toHaveBeenCalledTimes(1);
 });
 
@@ -85,9 +89,11 @@ test.each([false, true])(
       { models: ['recovered-model'] },
     ]);
     expect(fetchFreshState).toHaveBeenCalledTimes(2);
-    await expect(store.discover(fetchFreshState, { onError })).resolves.toEqual({
-      models: ['recovered-model'],
-    });
+    await expect(store.discover(fetchFreshState, { onError })).resolves.toEqual(
+      {
+        models: ['recovered-model'],
+      },
+    );
     expect(fetchFreshState).toHaveBeenCalledTimes(2);
   },
 );

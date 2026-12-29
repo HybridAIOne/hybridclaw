@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from 'vitest';
 import {
   toolResultDigest,
   toolResultFilePath,
@@ -12,6 +11,7 @@ import {
   TurnCheckpoint,
   turnCheckpointPath,
 } from '@hybridclaw/shared/turn-checkpoint';
+import { expect, test } from 'vitest';
 import { TurnToolHistory } from '../container/src/turn-tool-history.js';
 import { recoverWorkerOutput } from '../src/infra/worker-recovery.js';
 import { useTempDir } from './test-utils.js';

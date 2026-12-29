@@ -1,11 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
-const { runAgentMock } = vi.hoisted(
-  () => ({
-    runAgentMock: vi.fn(),
-  }),
-);
+const { runAgentMock } = vi.hoisted(() => ({
+  runAgentMock: vi.fn(),
+}));
 
 vi.mock('../src/agent/agent.js', () => ({
   runAgent: runAgentMock,

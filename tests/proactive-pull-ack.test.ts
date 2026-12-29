@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { expect, test, vi } from 'vitest';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
+
 const temp = useTempDir();
 useCleanMocks({
   cleanup: cleanupGatewayRuntime,
@@ -144,9 +145,14 @@ test('schema upgrade preserves queued messages', async () => {
 
 test('nonlocal channels cannot be pulled by a local client', async () => {
   const { queue } = await setup();
-  const { handleApiProactivePull } = await import('../src/gateway/proactive-pull.js');
+  const { handleApiProactivePull } = await import(
+    '../src/gateway/proactive-pull.js'
+  );
   const reply = response();
-  handleApiProactivePull(reply.res, new URL('http://example.com/api/proactive/pull?channelId=discord:example'));
+  handleApiProactivePull(
+    reply.res,
+    new URL('http://example.com/api/proactive/pull?channelId=discord:example'),
+  );
   expect(reply.result().status).toBe(400);
   expect(queue.getQueuedProactiveMessageCount()).toBe(1);
 });

@@ -115,9 +115,7 @@ async function spawnArgsFor(params: {
     logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   }));
 
-  const { containerRunner } = await import(
-    '../src/infra/container-runner.js'
-  );
+  const { containerRunner } = await import('../src/infra/container-runner.js');
   await containerRunner.exec({
     sessionId: `session-host-alias-${params.platform}-${params.network}`,
     messages: [{ role: 'user', content: 'hello' }],

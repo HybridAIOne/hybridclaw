@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest';
 import type { TokenUsageStats } from '@hybridclaw/contracts/token-usage';
 import { createTokenUsageStats } from '@hybridclaw/shared/token-usage';
+import { expect, test } from 'vitest';
 import { readCacheTokenUsage } from '../src/usage/token-usage-buffer.js';
 
 test('primary cache pricing excludes helper cache counters', () => {

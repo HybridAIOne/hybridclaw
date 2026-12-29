@@ -48,14 +48,17 @@ test.each([
   [false, true, true],
   [true, false, true],
   [true, true, false],
-])('does not qualify reasoning-only, unmetered or incomplete streams (%s, %s, %s)', async (visible, usage, done) => {
-  const fetch = vi.fn(async () => stream(visible, usage, done));
-  vi.stubGlobal('fetch', fetch);
-  await expect(benchmarkMlx('/example')).rejects.toThrow(
-    'Incomplete local stream',
-  );
-  expect(fetch).toHaveBeenCalledTimes(1);
-});
+])(
+  'does not qualify reasoning-only, unmetered or incomplete streams (%s, %s, %s)',
+  async (visible, usage, done) => {
+    const fetch = vi.fn(async () => stream(visible, usage, done));
+    vi.stubGlobal('fetch', fetch);
+    await expect(benchmarkMlx('/example')).rejects.toThrow(
+      'Incomplete local stream',
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+  },
+);
 
 test('qualifies a reasoning stream only after a real tool result returns', async () => {
   let calls = 0;

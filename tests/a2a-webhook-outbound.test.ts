@@ -332,9 +332,7 @@ describe('A2A webhook outbound adapter', () => {
     ).resolves.toMatchObject({ processed: 1, retried: 1 });
 
     vi.setSystemTime(new Date('2030-01-01T00:00:02.000Z'));
-    mocks.fetchPublicHttps.mockResolvedValue(
-      new Response('', { status: 202 }),
-    );
+    mocks.fetchPublicHttps.mockResolvedValue(new Response('', { status: 202 }));
     try {
       webhook.startWebhookOutboxProcessor(1_000);
       await Promise.resolve();

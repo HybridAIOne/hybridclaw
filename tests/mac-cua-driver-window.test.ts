@@ -119,26 +119,28 @@ test('fails instead of falling back to an existing window when none opens', asyn
 test.each([
   { label: 'not running', running: false, ids: [7] },
   { label: 'running without windows', running: true, ids: [] as number[] },
-])('launches a new browser window when the browser is $label', async ({
-  running,
-  ids,
-}) => {
-  const calls = mockCuaMcp(({ name }) => {
-    if (name === 'list_apps') return safariRunning(running);
-    if (name === 'list_windows') return windows(...ids);
-    if (name === 'launch_app') return { pid: 42, ...windows(11) };
-    return {};
-  });
+])(
+  'launches a new browser window when the browser is $label',
+  async ({ running, ids }) => {
+    const calls = mockCuaMcp(({ name }) => {
+      if (name === 'list_apps') return safariRunning(running);
+      if (name === 'list_windows') return windows(...ids);
+      if (name === 'launch_app') return { pid: 42, ...windows(11) };
+      return {};
+    });
 
-  const session = await startSession();
+    const session = await startSession();
 
-  expect(session).toEqual({ sessionId: '42:11', windowId: 11 });
-  expect(calls.find((call) => call.name === 'launch_app')?.arguments).toEqual({
-    bundle_id: 'com.apple.Safari',
-    urls: ['about:blank'],
-  });
-  expect(calls.some((call) => call.name === 'hotkey')).toBe(false);
-});
+    expect(session).toEqual({ sessionId: '42:11', windowId: 11 });
+    expect(calls.find((call) => call.name === 'launch_app')?.arguments).toEqual(
+      {
+        bundle_id: 'com.apple.Safari',
+        urls: ['about:blank'],
+      },
+    );
+    expect(calls.some((call) => call.name === 'hotkey')).toBe(false);
+  },
+);
 
 // Safari with the operator's window 7 open; Cmd+N opens 100, 101, ...
 function fakeSafari() {
@@ -158,33 +160,32 @@ function fakeSafari() {
 test.each([
   { window: 'closed', closed: true, reopened: true, windowId: 101 },
   { window: 'still open', closed: false, reopened: false, windowId: 100 },
-])('sends keys to a dedicated window when the session window is $window', async ({
-  closed,
-  reopened,
-  windowId,
-}) => {
-  const { calls, open } = fakeSafari();
-  const driver = await createDriver();
-  const { sessionId } = await driver.startBrowserSession({
-    bundleId: 'com.apple.Safari',
-    backgroundSafe: true,
-  });
-  if (closed) open.delete(100);
+])(
+  'sends keys to a dedicated window when the session window is $window',
+  async ({ closed, reopened, windowId }) => {
+    const { calls, open } = fakeSafari();
+    const driver = await createDriver();
+    const { sessionId } = await driver.startBrowserSession({
+      bundleId: 'com.apple.Safari',
+      backgroundSafe: true,
+    });
+    if (closed) open.delete(100);
 
-  await expect(driver.ensureSessionWindow(sessionId)).resolves.toBe(reopened);
-  await driver.pressKey(sessionId, 'return');
+    await expect(driver.ensureSessionWindow(sessionId)).resolves.toBe(reopened);
+    await driver.pressKey(sessionId, 'return');
 
-  expect(calls.at(-1)).toEqual({
-    name: 'press_key',
-    arguments: { pid: 42, window_id: windowId, key: 'return' },
-  });
-  // The operator's window only anchors Cmd+N; nothing else is sent to it.
-  expect(
-    calls
-      .filter((call) => call.arguments.window_id === 7)
-      .map((call) => [call.name, String(call.arguments.keys)]),
-  ).toEqual(Array(reopened ? 2 : 1).fill(['hotkey', 'cmd,n']));
-});
+    expect(calls.at(-1)).toEqual({
+      name: 'press_key',
+      arguments: { pid: 42, window_id: windowId, key: 'return' },
+    });
+    // The operator's window only anchors Cmd+N; nothing else is sent to it.
+    expect(
+      calls
+        .filter((call) => call.arguments.window_id === 7)
+        .map((call) => [call.name, String(call.arguments.keys)]),
+    ).toEqual(Array(reopened ? 2 : 1).fill(['hotkey', 'cmd,n']));
+  },
+);
 
 test('reads the page title from the session window', async () => {
   mockCuaMcp(({ name }) => {
@@ -252,7 +253,9 @@ test('a text click presses the matching link, not the application', async () => 
   });
   await driver.click(sessionId, resolved.target);
 
-  expect(calls.find((call) => call.name === 'get_window_state')?.arguments).toEqual({
+  expect(
+    calls.find((call) => call.name === 'get_window_state')?.arguments,
+  ).toEqual({
     pid: 42,
     window_id: 11,
     query: 'Dashboard',
@@ -391,4 +394,3 @@ test('refuses to go forward when there is no next page', async () => {
   );
   expect(calls.some((call) => call.name === 'click')).toBe(false);
 });
-

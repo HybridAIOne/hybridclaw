@@ -86,9 +86,7 @@ test('Lexware Office helper --help exits cleanly', () => {
   expect(result.stdout).toContain(
     'list-expenses [--status STATUS] [--start-date YYYY-MM-DD] [--end-date YYYY-MM-DD] [--page N] [--size N]',
   );
-  expect(result.stdout).toContain(
-    'GET /v1/voucherlist requires voucherStatus',
-  );
+  expect(result.stdout).toContain('GET /v1/voucherlist requires voucherStatus');
   expect(result.stdout).toContain('defaults --status to "any"');
   expect(result.stdout).toContain('eval-scenarios');
 });
@@ -491,36 +489,48 @@ test.each([
   { ...invoice, lineItems: [] },
   { ...invoice, lineItems: [{ type: 'text', name: 'Note' }] },
   { ...invoice, lineItems: [line, { ...line, quantity: -1 }] },
-  { ...invoice, lineItems: [{ ...line, unitPrice: { ...line.unitPrice, netAmount: 0 } }] },
+  {
+    ...invoice,
+    lineItems: [{ ...line, unitPrice: { ...line.unitPrice, netAmount: 0 } }],
+  },
   { ...invoice, totalPrice: { currency: 'USD' } },
   { ...invoice, taxConditions: { taxType: 'gross' } },
 ])('rejects invalid Lexware invoice %# even with a grant', (value) => {
-  const result = runHelper(['http-request', 'create-invoice', '--json', JSON.stringify(value), '--operator-grant']);
+  const result = runHelper([
+    'http-request',
+    'create-invoice',
+    '--json',
+    JSON.stringify(value),
+    '--operator-grant',
+  ]);
   expect(result.status).toBe(2);
   expect(result.stdout).toBe('');
 });
 
-test.each([true, false])('Lexware Office helper emits a granted invoice with finalize=%s', (finalize) => {
-  const result = runHelper([
-    '--format',
-    'json',
-    'http-request',
-    'create-invoice',
-    '--json',
-    JSON.stringify(invoice),
-    ...(finalize ? ['--finalize'] : []),
-    '--operator-grant',
-  ]);
+test.each([true, false])(
+  'Lexware Office helper emits a granted invoice with finalize=%s',
+  (finalize) => {
+    const result = runHelper([
+      '--format',
+      'json',
+      'http-request',
+      'create-invoice',
+      '--json',
+      JSON.stringify(invoice),
+      ...(finalize ? ['--finalize'] : []),
+      '--operator-grant',
+    ]);
 
-  expect(result.status).toBe(0);
-  const payload = JSON.parse(result.stdout);
-  expect(payload.httpRequest).toMatchObject({
-    method: 'POST',
-    url: `https://api.lexware.io/v1/invoices?finalize=${finalize}`,
-    bearerSecretName: 'LEXWARE_OFFICE_API_KEY',
-  });
-  expect(payload.httpRequest.json).toEqual(invoice);
-});
+    expect(result.status).toBe(0);
+    const payload = JSON.parse(result.stdout);
+    expect(payload.httpRequest).toMatchObject({
+      method: 'POST',
+      url: `https://api.lexware.io/v1/invoices?finalize=${finalize}`,
+      bearerSecretName: 'LEXWARE_OFFICE_API_KEY',
+    });
+    expect(payload.httpRequest.json).toEqual(invoice);
+  },
+);
 
 test('Lexware Office helper emits quotation write request after grant', () => {
   const result = runHelper([

@@ -51,10 +51,9 @@ const FIXTURE_PLUGINS: FixturePlugin[] = [
   },
   {
     id: 'needs-bin',
-    manifest: [
-      'requires:',
-      '  bins: [hybridclaw-test-missing-binary]',
-    ].join('\n'),
+    manifest: ['requires:', '  bins: [hybridclaw-test-missing-binary]'].join(
+      '\n',
+    ),
     register: '',
   },
   ...['dup-a', 'dup-b'].map((id) => ({
@@ -201,13 +200,17 @@ describe('plugin CLI commands of bundled plugins that are not installed', () => 
   test.each([
     [['coworker', 'status', '--alias', 'maya']],
     [['help', 'coworker']],
-  ])('%j names the plugin and its install command on stderr', async (args) => {
-    const result = await cli(makeTempDir(), args);
-    expect(result.code).toBe(1);
-    expect(result.stdout).toBe('');
-    expect(result.stderr).toContain('"distill"');
-    expect(result.stderr).toContain('hybridclaw plugin install distill');
-  }, 120_000);
+  ])(
+    '%j names the plugin and its install command on stderr',
+    async (args) => {
+      const result = await cli(makeTempDir(), args);
+      expect(result.code).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toContain('"distill"');
+      expect(result.stderr).toContain('hybridclaw plugin install distill');
+    },
+    120_000,
+  );
 });
 
 // A plugin's gateway slash command typed at the top level (`browser-pool`
@@ -225,38 +228,49 @@ test('a gateway slash command at the top level names its gateway form', async ()
 // install, no plugin code may run, and following the hint must work.
 describe('plugin CLI commands of disabled plugins', () => {
   test.each([
-    ['bundled', 'distill', ['coworker', '--help'], /^Usage: hybridclaw coworker /m],
+    [
+      'bundled',
+      'distill',
+      ['coworker', '--help'],
+      /^Usage: hybridclaw coworker /m,
+    ],
     ['home-installed', 'echo', ['echo-args', 'x'], /^\["x"\]$/m],
-  ])('a %s plugin names the enable command, and enabling it runs the command', async (_kind, pluginId, args, ranPattern) => {
-    const home = makeTempDir();
-    const markerDir = path.join(home, 'markers');
-    fs.mkdirSync(markerDir, { recursive: true });
-    const echo = FIXTURE_PLUGINS.find((plugin) => plugin.id === 'echo');
-    if (!echo) throw new Error('missing echo fixture');
-    writeFixturePlugin(
-      path.join(home, '.hybridclaw', 'plugins'),
-      markerDir,
-      echo,
-    );
-    fs.writeFileSync(
-      path.join(home, '.hybridclaw', 'config.json'),
-      JSON.stringify({ plugins: { list: [{ id: pluginId, enabled: false }] } }),
-    );
+  ])(
+    'a %s plugin names the enable command, and enabling it runs the command',
+    async (_kind, pluginId, args, ranPattern) => {
+      const home = makeTempDir();
+      const markerDir = path.join(home, 'markers');
+      fs.mkdirSync(markerDir, { recursive: true });
+      const echo = FIXTURE_PLUGINS.find((plugin) => plugin.id === 'echo');
+      if (!echo) throw new Error('missing echo fixture');
+      writeFixturePlugin(
+        path.join(home, '.hybridclaw', 'plugins'),
+        markerDir,
+        echo,
+      );
+      fs.writeFileSync(
+        path.join(home, '.hybridclaw', 'config.json'),
+        JSON.stringify({
+          plugins: { list: [{ id: pluginId, enabled: false }] },
+        }),
+      );
 
-    const disabled = await cli(home, args);
-    expect(disabled.code).toBe(1);
-    expect(disabled.stderr).toContain(`"${pluginId}"`);
-    expect(disabled.stderr).toContain(`hybridclaw plugin enable ${pluginId}`);
-    expect(disabled.stderr).not.toContain('plugin install');
-    expect(fs.readdirSync(markerDir)).toEqual([]);
+      const disabled = await cli(home, args);
+      expect(disabled.code).toBe(1);
+      expect(disabled.stderr).toContain(`"${pluginId}"`);
+      expect(disabled.stderr).toContain(`hybridclaw plugin enable ${pluginId}`);
+      expect(disabled.stderr).not.toContain('plugin install');
+      expect(fs.readdirSync(markerDir)).toEqual([]);
 
-    expect(await cli(home, ['plugin', 'enable', pluginId])).toMatchObject({
-      code: 0,
-    });
-    const enabled = await cli(home, args);
-    expect(enabled.code).toBe(0);
-    expect(enabled.stdout).toMatch(ranPattern);
-  }, 180_000);
+      expect(await cli(home, ['plugin', 'enable', pluginId])).toMatchObject({
+        code: 0,
+      });
+      const enabled = await cli(home, args);
+      expect(enabled.code).toBe(0);
+      expect(enabled.stdout).toMatch(ranPattern);
+    },
+    180_000,
+  );
 });
 
 // Project plugins (`<cwd>/.hybridclaw/plugins`) never provide CLI commands:

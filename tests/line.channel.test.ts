@@ -97,9 +97,7 @@ afterEach(() => {
 
 test('normalizes only explicit LINE user-MID channel ids', () => {
   expect(buildLineChannelId(SELF_MID.toUpperCase())).toBe(`line:${SELF_MID}`);
-  expect(normalizeLineChannelId(` LINE:${SELF_MID} `)).toBe(
-    `line:${SELF_MID}`,
-  );
+  expect(normalizeLineChannelId(` LINE:${SELF_MID} `)).toBe(`line:${SELF_MID}`);
   expect(isLineChannelId(`line:${SELF_MID}`)).toBe(true);
   expect(isLineChannelId(SELF_MID)).toBe(false);
   expect(normalizeLineChannelId('line:self')).toBeNull();
@@ -235,9 +233,9 @@ test('the plugin reads a LINE pairing written by HybridClaw 0.39.1', async () =>
   await expect(registration.doctorChecks?.({ enabled: true })).resolves.toEqual(
     [{ severity: 'ok', message: 'LINE linked' }],
   );
-  await expect(registration.doctorChecks?.({ enabled: false })).resolves.toEqual(
-    [],
-  );
+  await expect(
+    registration.doctorChecks?.({ enabled: false }),
+  ).resolves.toEqual([]);
   await expect(registration.resetAuth()).resolves.toBe(authDir);
   await expect(registration.getAuthStatus()).resolves.toEqual({
     linked: false,
@@ -295,7 +293,5 @@ test('the registered LINE plugin decides which line: ids are targets', () => {
 test('core refuses the retired create-only LINE registration', () => {
   expect(() =>
     registerChannelTransport({ kind: 'line', create: vi.fn() } as never),
-  ).toThrow(
-    'hybridclaw plugin reinstall line',
-  );
+  ).toThrow('hybridclaw plugin reinstall line');
 });

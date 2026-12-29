@@ -1,14 +1,16 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, expect, test, vi } from 'vitest';
 import { lockMemoryFile } from '@hybridclaw/shared/memory-file';
+import { afterEach, expect, test, vi } from 'vitest';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
 const makeDir = useTempDir('memory-lock-owner-');
 useCleanMocks({ restoreAllMocks: true });
-const moduleUrl = new URL('../packages/shared/src/memory-file.ts', import.meta.url)
-  .href;
+const moduleUrl = new URL(
+  '../packages/shared/src/memory-file.ts',
+  import.meta.url,
+).href;
 const children: ChildProcess[] = [];
 
 afterEach(async () => {

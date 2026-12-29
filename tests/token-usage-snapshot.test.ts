@@ -1,9 +1,9 @@
-import { expect, test } from 'vitest';
 import {
   createTokenUsageStats,
   primaryTokenUsage,
   validateTokenUsage,
 } from '@hybridclaw/shared/token-usage';
+import { expect, test } from 'vitest';
 import {
   accumulateApiUsage,
   recordPerformanceSample,
@@ -99,7 +99,9 @@ test('preserves reported reasoning tokens in worker snapshots and primary call t
     apiTotalTokens: 60,
   });
   expect(isContainerOutput({ ...output, tokenUsage: recovered })).toBe(true);
-  expect(() => validateTokenUsage({ ...stats, apiReasoningTokens: 9 })).toThrow();
+  expect(() =>
+    validateTokenUsage({ ...stats, apiReasoningTokens: 9 }),
+  ).toThrow();
 });
 
 test.each([

@@ -281,7 +281,11 @@ test('Managed Cloud leases omit launch ttlSeconds and receive DELETE on shutdown
     if (req.method === 'DELETE' && req.url?.startsWith('/leases/')) {
       const leaseId = req.url.slice('/leases/'.length);
       res.end(
-        JSON.stringify({ leaseId, endedAt: new Date().toISOString(), costUsd: 0 }),
+        JSON.stringify({
+          leaseId,
+          endedAt: new Date().toISOString(),
+          costUsd: 0,
+        }),
       );
       return;
     }
@@ -379,70 +383,75 @@ test.each([
     closeMethod: 'DELETE',
     closePath: '/leases/lease-hang',
   },
-])('shutdown completes promptly when $provider hangs past the close timeout', async (spec) => {
-  vi.stubEnv(spec.envKey, spec.envValue);
-  let closeSawRequest = false;
-  let closeAborted = false;
+])(
+  'shutdown completes promptly when $provider hangs past the close timeout',
+  async (spec) => {
+    vi.stubEnv(spec.envKey, spec.envValue);
+    let closeSawRequest = false;
+    let closeAborted = false;
 
-  const { url } = await startFakeServer(async (req, res) => {
-    if (req.method === spec.createMethod && req.url === spec.createPath) {
-      await readBody(req);
-      res.statusCode = 201;
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify(spec.createBody));
-      return;
-    }
-    if (req.method === spec.closeMethod && req.url === spec.closePath) {
-      closeSawRequest = true;
-      req.on('close', () => {
-        if (!res.writableEnded) closeAborted = true;
-      });
-      // Intentionally never answer to simulate a hung cloud provider.
-      return;
-    }
-    res.statusCode = 404;
-    res.end('{}');
-  });
+    const { url } = await startFakeServer(async (req, res) => {
+      if (req.method === spec.createMethod && req.url === spec.createPath) {
+        await readBody(req);
+        res.statusCode = 201;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(spec.createBody));
+        return;
+      }
+      if (req.method === spec.closeMethod && req.url === spec.closePath) {
+        closeSawRequest = true;
+        req.on('close', () => {
+          if (!res.writableEnded) closeAborted = true;
+        });
+        // Intentionally never answer to simulate a hung cloud provider.
+        return;
+      }
+      res.statusCode = 404;
+      res.end('{}');
+    });
 
-  await setupRuntimeWithPlugins({
-    provider: spec.provider,
-    plugins: [
-      { id: spec.provider, enabled: true, config: { [spec.configKey]: url } },
-    ],
-  });
-
-  const { logger } = await import('../src/logger.js');
-  const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
-  const {
-    closeAllGatewayBrowserSessions,
-    getCachedGatewayBrowserSession,
-    getOrCreateGatewayBrowserSession,
-    setBrowserSessionCloseTimeoutForTests,
-  } = await import('../src/browser/session-registry.js');
-
-  await getOrCreateGatewayBrowserSession(`hang-${spec.provider}`, 'main');
-  setBrowserSessionCloseTimeoutForTests(150);
-
-  const startedAt = Date.now();
-  await expect(closeAllGatewayBrowserSessions()).resolves.toBe(1);
-  const elapsedMs = Date.now() - startedAt;
-
-  expect(closeSawRequest).toBe(true);
-  expect(elapsedMs).toBeLessThan(1_500);
-  expect(getCachedGatewayBrowserSession(`hang-${spec.provider}`)).toBeUndefined();
-  expect(warnSpy).toHaveBeenCalledWith(
-    expect.objectContaining({
-      sessionId: `hang-${spec.provider}`,
+    await setupRuntimeWithPlugins({
       provider: spec.provider,
-      reason: 'shutdown',
-      timeoutMs: 150,
-    }),
-    'Timed out closing cached gateway browser session; continuing',
-  );
-  // Give the TCP FIN from AbortController a brief tick to reach the fake server.
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  expect(closeAborted).toBe(true);
-});
+      plugins: [
+        { id: spec.provider, enabled: true, config: { [spec.configKey]: url } },
+      ],
+    });
+
+    const { logger } = await import('../src/logger.js');
+    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const {
+      closeAllGatewayBrowserSessions,
+      getCachedGatewayBrowserSession,
+      getOrCreateGatewayBrowserSession,
+      setBrowserSessionCloseTimeoutForTests,
+    } = await import('../src/browser/session-registry.js');
+
+    await getOrCreateGatewayBrowserSession(`hang-${spec.provider}`, 'main');
+    setBrowserSessionCloseTimeoutForTests(150);
+
+    const startedAt = Date.now();
+    await expect(closeAllGatewayBrowserSessions()).resolves.toBe(1);
+    const elapsedMs = Date.now() - startedAt;
+
+    expect(closeSawRequest).toBe(true);
+    expect(elapsedMs).toBeLessThan(1_500);
+    expect(
+      getCachedGatewayBrowserSession(`hang-${spec.provider}`),
+    ).toBeUndefined();
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: `hang-${spec.provider}`,
+        provider: spec.provider,
+        reason: 'shutdown',
+        timeoutMs: 150,
+      }),
+      'Timed out closing cached gateway browser session; continuing',
+    );
+    // Give the TCP FIN from AbortController a brief tick to reach the fake server.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(closeAborted).toBe(true);
+  },
+);
 
 test('a failing closeSession logs a warning without blocking other sessions during shutdown', async () => {
   const { getRuntimeConfig, saveRuntimeConfig } = await import(
@@ -586,7 +595,9 @@ test('in-flight launch survives unrelated plugin reload, but closes on explicit 
     id: 'explicit-reload-1',
   } as unknown as BrowserSession);
   await expect(explicitReloadLaunch).rejects.toThrow(/closed while launching/u);
-  expect(getCachedGatewayBrowserSession('chat-explicit-reload')).toBeUndefined();
+  expect(
+    getCachedGatewayBrowserSession('chat-explicit-reload'),
+  ).toBeUndefined();
   expect(closedSessions).toContain('explicit-reload-1');
 
   // 3. A reload that changes this provider's own fingerprint closes the
@@ -611,7 +622,9 @@ test('in-flight launch survives unrelated plugin reload, but closes on explicit 
     'main',
   );
   await closeAllGatewayBrowserSessions();
-  launchDeferred.resolve({ id: 'shutdown-race-1' } as unknown as BrowserSession);
+  launchDeferred.resolve({
+    id: 'shutdown-race-1',
+  } as unknown as BrowserSession);
   await expect(shutdownLaunch).rejects.toThrow(/closed while launching/u);
   expect(getCachedGatewayBrowserSession('chat-shutdown-race')).toBeUndefined();
   expect(closedSessions).toContain('shutdown-race-1');

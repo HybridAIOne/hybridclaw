@@ -84,7 +84,10 @@ const chatGptConversations = [
         parent: 'ctx',
         message: {
           author: { role: 'user' },
-          content: { content_type: 'text', parts: ['Plan  three days\nin Lisbon'] },
+          content: {
+            content_type: 'text',
+            parts: ['Plan  three days\nin Lisbon'],
+          },
         },
       },
       edited: {
@@ -220,9 +223,9 @@ test('an app stages a ChatGPT export and pasted text, then hands them to the age
   const id = String(staged.json.id);
   expect(id).toMatch(/^chatgpt-\d{8}-\d{6}$/);
   const folder = path.join(imports(), id);
-  expect(fs.readFileSync(path.join(folder, 'conversations.md'), 'utf-8')).toContain(
-    'I am Ben, a data scientist in Munich.',
-  );
+  expect(
+    fs.readFileSync(path.join(folder, 'conversations.md'), 'utf-8'),
+  ).toContain('I am Ben, a data scientist in Munich.');
   // Account data and pictures stay out of the workspace.
   expect(fs.existsSync(path.join(folder, 'user.json'))).toBe(false);
   expect(fs.readdirSync(folder).sort()).toEqual(['2', 'conversations.md']);
@@ -262,7 +265,9 @@ test('OpenClaw keeps its notes and leaves its settings and skills behind', async
   const review = await send(`/import review ${staged.json.id} --json`);
   expect(review.continueWith?.content).toBe('Import my memory from OpenClaw.');
   expect(
-    fs.existsSync(path.join(imports(), String(staged.json.id), 'openclaw.json')),
+    fs.existsSync(
+      path.join(imports(), String(staged.json.id), 'openclaw.json'),
+    ),
   ).toBe(false);
 });
 
@@ -290,7 +295,9 @@ test('mistakes answer in JSON, and nothing is staged', async () => {
       ])
     ).json,
   ).toEqual({ version: 1, error: 'nothing-found' });
-  expect((await send('/import review chatgpt-20260101-000000 --json')).json).toEqual({
+  expect(
+    (await send('/import review chatgpt-20260101-000000 --json')).json,
+  ).toEqual({
     version: 1,
     error: 'unknown-import',
   });

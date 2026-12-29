@@ -3,8 +3,8 @@ import path from 'node:path';
 
 import { expect, test, vi } from 'vitest';
 import type { ToolProgressEvent } from '../src/types/execution.ts';
-import { useCleanMocks, useTempDir } from './test-utils.ts';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
+import { useCleanMocks, useTempDir } from './test-utils.ts';
 
 const { runAgentMock } = vi.hoisted(() => ({
   runAgentMock: vi.fn(),
@@ -934,26 +934,49 @@ test('a transient full-auto retry is a fresh turn that sees the tools the failed
   expect(retryTurn.at(-1)).toEqual(failedTurn.at(-1));
 });
 
-
 test('a pending approval disables full-auto and cancels every continuation', async () => {
   vi.useFakeTimers();
   vi.stubEnv('HOME', makeTempHome());
   vi.resetModules();
   runAgentMock.mockResolvedValue({
-    status: 'success', result: 'Approval required', toolsUsed: [],
-    toolExecutions: [{ name: 'write', arguments: '{}', result: 'Approval required', durationMs: 0, blocked: true, approvalDecision: 'required' }],
+    status: 'success',
+    result: 'Approval required',
+    toolsUsed: [],
+    toolExecutions: [
+      {
+        name: 'write',
+        arguments: '{}',
+        result: 'Approval required',
+        durationMs: 0,
+        blocked: true,
+        approvalDecision: 'required',
+      },
+    ],
   });
-  const { initDatabase, updateSessionChatbot } = await import('../src/memory/db.ts');
+  const { initDatabase, updateSessionChatbot } = await import(
+    '../src/memory/db.ts'
+  );
   const { memoryService } = await import('../src/memory/memory-service.ts');
-  const { handleGatewayCommand } = await import('../src/gateway/gateway-service.ts');
-  const { initGatewayService } = await import('../src/gateway/gateway-plugin-service.ts');
+  const { handleGatewayCommand } = await import(
+    '../src/gateway/gateway-service.ts'
+  );
+  const { initGatewayService } = await import(
+    '../src/gateway/gateway-plugin-service.ts'
+  );
   const { FULLAUTO_COOLDOWN_MS } = await import('../src/config/config.ts');
   initDatabase({ quiet: true });
   await initGatewayService();
   const sessionId = 'session-approval';
   memoryService.getOrCreateSession(sessionId, null, 'tui');
   updateSessionChatbot(sessionId, 'bot-1');
-  await handleGatewayCommand({ sessionId, guildId: null, channelId: 'tui', userId: 'user_a', username: null, args: ['fullauto', 'Prepare', 'report'] });
+  await handleGatewayCommand({
+    sessionId,
+    guildId: null,
+    channelId: 'tui',
+    userId: 'user_a',
+    username: null,
+    args: ['fullauto', 'Prepare', 'report'],
+  });
   await vi.advanceTimersByTimeAsync(FULLAUTO_COOLDOWN_MS);
   expect(memoryService.getSessionById(sessionId)?.full_auto_enabled).toBe(0);
   await vi.advanceTimersByTimeAsync(FULLAUTO_COOLDOWN_MS * 3);

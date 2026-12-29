@@ -349,8 +349,9 @@ test('gatewayUploadMedia posts raw bytes with filename and content-type headers'
 });
 
 test('proactive acknowledgement sends the claim and rendered IDs', async () => {
-  const fetchMock = vi.fn(async () =>
-    new Response(JSON.stringify({ acknowledged: 1 }), { status: 200 }),
+  const fetchMock = vi.fn(
+    async () =>
+      new Response(JSON.stringify({ acknowledged: 1 }), { status: 200 }),
   );
   vi.stubGlobal('fetch', fetchMock);
   const { gatewayAcknowledgeProactive } = await importGatewayClient();
@@ -359,6 +360,8 @@ test('proactive acknowledgement sends the claim and rendered IDs', async () => {
   expect(url).toBe('http://gateway.test/api/proactive/pull');
   expect(init.method).toBe('POST');
   expect(JSON.parse(init.body as string)).toEqual({
-    channelId: 'tui', claimToken: 'test-claim', ids: [12],
+    channelId: 'tui',
+    claimToken: 'test-claim',
+    ids: [12],
   });
 });

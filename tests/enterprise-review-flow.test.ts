@@ -1,18 +1,18 @@
 import { hash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from 'vitest';
 import { stableStringify } from '../src/utils/stable-json.js';
 import {
-  host,
-  invoice,
-  load,
   credential,
-  owner,
-  installTable,
-  line,
   destination,
+  host,
+  installTable,
+  invoice,
+  line,
+  load,
+  owner,
   session,
 } from './helpers/enterprise-transactions.js';
 

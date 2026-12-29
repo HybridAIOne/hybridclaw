@@ -889,7 +889,9 @@ describe('email delivery helpers', () => {
       },
     });
 
-    expect(transport.sendMail.mock.calls[0]?.[0]).not.toHaveProperty('inReplyTo');
+    expect(transport.sendMail.mock.calls[0]?.[0]).not.toHaveProperty(
+      'inReplyTo',
+    );
     expect(transport.sendMail).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'ops@example.com',
@@ -943,7 +945,9 @@ describe('email delivery helpers', () => {
   });
 
   test('sends multiple files once, on the first part of a long reply', async () => {
-    vi.doMock('../src/config/config.ts', () => ({ EMAIL_TEXT_CHUNK_LIMIT: 500 }));
+    vi.doMock('../src/config/config.ts', () => ({
+      EMAIL_TEXT_CHUNK_LIMIT: 500,
+    }));
     const { sendEmail } = await import('../src/channels/email/delivery.js');
     const dir = makeTempDir();
     const attachments = ['a.json', 'b.json'].map((filename) => {
@@ -951,7 +955,9 @@ describe('email delivery helpers', () => {
       fs.writeFileSync(file, '{}');
       return { path: file, filename, mimeType: 'application/json' };
     });
-    const sendMail = vi.fn().mockResolvedValue({ messageId: '<part@example.com>' });
+    const sendMail = vi
+      .fn()
+      .mockResolvedValue({ messageId: '<part@example.com>' });
     await sendEmail({
       transport: { sendMail },
       to: 'sales@example.com',
@@ -968,20 +974,28 @@ describe('email delivery helpers', () => {
   });
 
   test('does not send a partial review or expose a missing file path', async () => {
-    vi.doMock('../src/config/config.ts', () => ({ EMAIL_TEXT_CHUNK_LIMIT: 500 }));
+    vi.doMock('../src/config/config.ts', () => ({
+      EMAIL_TEXT_CHUNK_LIMIT: 500,
+    }));
     const { sendEmail } = await import('../src/channels/email/delivery.js');
     const sendMail = vi.fn();
     const dir = makeTempDir();
-    await expect(sendEmail({
-      transport: { sendMail },
-      to: 'sales@example.com',
-      selfAddress: 'agent@example.com',
-      threadContext: null,
-      body: 'See attached.',
-      attachments: [
-        { path: path.join(dir, 'missing.json'), filename: 'missing.json', mimeType: 'application/json' },
-      ],
-    })).rejects.toThrow(expect.not.stringContaining(dir));
+    await expect(
+      sendEmail({
+        transport: { sendMail },
+        to: 'sales@example.com',
+        selfAddress: 'agent@example.com',
+        threadContext: null,
+        body: 'See attached.',
+        attachments: [
+          {
+            path: path.join(dir, 'missing.json'),
+            filename: 'missing.json',
+            mimeType: 'application/json',
+          },
+        ],
+      }),
+    ).rejects.toThrow(expect.not.stringContaining(dir));
     expect(sendMail).not.toHaveBeenCalled();
   });
 
@@ -1075,18 +1089,31 @@ describe('email runtime', () => {
     );
     const runtime = createEmailRuntime();
 
-    const changedSender = { agentId: 'research', expectedFrom: 'other@example.com' };
-    await expect(runtime.sendToEmail('boss@example.com', 'Hello', changedSender)).rejects.toThrow();
-    await expect(runtime.sendEmailAttachmentTo({
-      ...changedSender, to: 'boss@example.com', filePath: 'report.pdf',
-    })).rejects.toThrow();
+    const changedSender = {
+      agentId: 'research',
+      expectedFrom: 'other@example.com',
+    };
+    await expect(
+      runtime.sendToEmail('boss@example.com', 'Hello', changedSender),
+    ).rejects.toThrow();
+    await expect(
+      runtime.sendEmailAttachmentTo({
+        ...changedSender,
+        to: 'boss@example.com',
+        filePath: 'report.pdf',
+      }),
+    ).rejects.toThrow();
     expect(createTransport).not.toHaveBeenCalled();
 
     // An agent without its own mailbox is told which address it used.
     const from = await runtime.sendToEmail(
       'boss@example.com',
       'hello from the bot',
-      { agentId: 'research', fromName: 'assist', expectedFrom: 'agent@example.com' },
+      {
+        agentId: 'research',
+        fromName: 'assist',
+        expectedFrom: 'agent@example.com',
+      },
     );
 
     expect(from).toBe('agent@example.com');
@@ -1450,15 +1477,13 @@ describe('email runtime', () => {
     }));
 
     const transports: Array<{ authUser?: string }> = [];
-    const createTransport = vi.fn(
-      (options: { auth?: { user?: string } }) => {
-        transports.push({ authUser: options.auth?.user });
-        return {
-          close: vi.fn(async () => {}),
-          verify: vi.fn(async () => {}),
-        };
-      },
-    );
+    const createTransport = vi.fn((options: { auth?: { user?: string } }) => {
+      transports.push({ authUser: options.auth?.user });
+      return {
+        close: vi.fn(async () => {}),
+        verify: vi.fn(async () => {}),
+      };
+    });
     const connections: Array<{
       address: string;
       agentId: string;
@@ -1472,10 +1497,7 @@ describe('email runtime', () => {
     }));
     vi.doMock('../src/channels/email/connection.ts', () => ({
       createEmailConnectionManager: vi.fn(
-        (
-          config: { address: string; agentId: string },
-          password: string,
-        ) => {
+        (config: { address: string; agentId: string }, password: string) => {
           connections.push({
             address: config.address,
             agentId: config.agentId,

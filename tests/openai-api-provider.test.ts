@@ -124,7 +124,9 @@ describe('OpenAI API provider', () => {
       },
     ]);
     expect(response.choices[0]?.finish_reason).toBe('tool_calls');
-    expect(response.choices[0]?.message.openai_response_items).toEqual([reasoning]);
+    expect(response.choices[0]?.message.openai_response_items).toEqual([
+      reasoning,
+    ]);
     expect(response.choices[0]?.message.content).toBeNull();
 
     fetchMock.mockClear();
@@ -192,26 +194,27 @@ describe('OpenAI API provider', () => {
     const encoder = new TextEncoder();
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              controller.enqueue(
-                encoder.encode(
-                  'event: response.output_text.delta\r\n' +
-                    'data: {"type":"response.output_text.delta","delta":"Hello"}\r\n\r\n' +
-                    'event: response.completed\r\n' +
-                    'data: {"type":"response.completed","response":{"id":"resp_openai_2","model":"gpt-5.6-sol","output":[]}}\r\n\r\n',
-                ),
-              );
-              controller.close();
+      vi.fn(
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(
+                  encoder.encode(
+                    'event: response.output_text.delta\r\n' +
+                      'data: {"type":"response.output_text.delta","delta":"Hello"}\r\n\r\n' +
+                      'event: response.completed\r\n' +
+                      'data: {"type":"response.completed","response":{"id":"resp_openai_2","model":"gpt-5.6-sol","output":[]}}\r\n\r\n',
+                  ),
+                );
+                controller.close();
+              },
+            }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'text/event-stream' },
             },
-          }),
-          {
-            status: 200,
-            headers: { 'Content-Type': 'text/event-stream' },
-          },
-        ),
+          ),
       ),
     );
     const deltas: string[] = [];

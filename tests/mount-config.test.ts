@@ -86,11 +86,11 @@ describe('mount config parsing', () => {
   });
 
   test('surfaces warnings for invalid legacy additionalMounts JSON', () => {
-    expect(parseLegacyAdditionalMountBinds('{"hostPath":"/host/data"}')).toEqual(
-      {
-        binds: [],
-        warnings: ['container.additionalMounts must be a JSON array'],
-      },
-    );
+    expect(
+      parseLegacyAdditionalMountBinds('{"hostPath":"/host/data"}'),
+    ).toEqual({
+      binds: [],
+      warnings: ['container.additionalMounts must be a JSON array'],
+    });
   });
 });

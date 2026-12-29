@@ -21,10 +21,9 @@ function gatewayToolCalls(
   return fetchMock.mock.calls
     .map(
       ([, init]) =>
-        JSON.parse(String((init as RequestInit | undefined)?.body || '{}')) as Record<
-          string,
-          unknown
-        >,
+        JSON.parse(
+          String((init as RequestInit | undefined)?.body || '{}'),
+        ) as Record<string, unknown>,
     )
     .filter((body) => body.toolName !== 'browser_frame');
 }
@@ -224,36 +223,38 @@ test('mac-cua browser tools route through the gateway provider', async () => {
 test.each([
   { provider: 'mac-cua', gatewayHeaded: true, headed: true },
   { provider: 'managed-cloud', gatewayHeaded: undefined, headed: false },
-])('gateway browser_navigate reports headed=$headed for $provider', async ({
-  provider,
-  gatewayHeaded,
-  headed,
-}) => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify({ success: true, headed: gatewayHeaded }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    ),
-  );
-  setBrowserGatewayContext(
-    'http://127.0.0.1:4317',
-    'test-token',
-    provider,
-    'sess-gateway',
-    'agent-main',
-  );
+])(
+  'gateway browser_navigate reports headed=$headed for $provider',
+  async ({ provider, gatewayHeaded, headed }) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ success: true, headed: gatewayHeaded }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            },
+          ),
+      ),
+    );
+    setBrowserGatewayContext(
+      'http://127.0.0.1:4317',
+      'test-token',
+      provider,
+      'sess-gateway',
+      'agent-main',
+    );
 
-  const result = JSON.parse(
-    await executeBrowserTool(
-      'browser_navigate',
-      { url: 'https://example.com', headed: true },
-      'container-session',
-    ),
-  ) as Record<string, unknown>;
+    const result = JSON.parse(
+      await executeBrowserTool(
+        'browser_navigate',
+        { url: 'https://example.com', headed: true },
+        'container-session',
+      ),
+    ) as Record<string, unknown>;
 
-  expect(result).toMatchObject({ success: true, provider, headed });
-});
+    expect(result).toMatchObject({ success: true, provider, headed });
+  },
+);

@@ -1,5 +1,4 @@
 import { AGENT_LIFECYCLE } from '@hybridclaw/contracts/agent-io';
-import { WorkerLifecycle } from '../src/infra/worker-lifecycle.js';
 import { expect, test, vi } from 'vitest';
 import { WarmProcessPool } from '../src/infra/warm-process-pool.js';
 import {
@@ -10,13 +9,14 @@ import {
   formatWarmRunnerTerminalError,
   getCachedObservedMemoryBytes,
   IDLE_SESSION_EVICTION_MIN_AGE_MS,
+  type MemorySample,
   maintainWarmPool,
   observeAgentLifecycleLine,
   retryRefusedInputOnce,
-  type MemorySample,
   type WarmRunnerEntry,
   type WarmRunnerHealthEntry,
 } from '../src/infra/warm-runner-utils.js';
+import { WorkerLifecycle } from '../src/infra/worker-lifecycle.js';
 
 function makeWarmPool(config: {
   enabled?: boolean;
@@ -42,7 +42,11 @@ function makeEntry(
   const lifecycle = new WorkerLifecycle(null);
   return {
     id,
-    get sessionId() { return lifecycle.owner.kind === 'session' ? lifecycle.owner.sessionId : id; },
+    get sessionId() {
+      return lifecycle.owner.kind === 'session'
+        ? lifecycle.owner.sessionId
+        : id;
+    },
     agentId,
     lastUsedAt,
     lifecycle,
@@ -117,29 +121,30 @@ test.each([
   { workspaceDisplayRootOverride: '/display' },
   { bashProxy: { mode: 'docker-exec' } },
   { runtimeScope: { agentId: 'agent_a', scopeId: 'scope-1' } },
-])('skips warm claim when request eligibility is not pool-safe: %o', (
-  eligibility,
-) => {
-  const active = new Map<string, WarmRunnerEntry>();
-  const warmPool = makeWarmPool({});
-  const warm = makeEntry('warm-1');
-  warmPool.add(warm);
+])(
+  'skips warm claim when request eligibility is not pool-safe: %o',
+  (eligibility) => {
+    const active = new Map<string, WarmRunnerEntry>();
+    const warmPool = makeWarmPool({});
+    const warm = makeEntry('warm-1');
+    warmPool.add(warm);
 
-  const claimed = claimWarmEntry({
-    pool: active,
-    warmPool,
-    sessionId: 'request-1',
-    agentId: 'agent_a',
-    eligibility,
-    isCurrent: () => true,
-    discard: vi.fn(),
-    logClaim: vi.fn(),
-  });
+    const claimed = claimWarmEntry({
+      pool: active,
+      warmPool,
+      sessionId: 'request-1',
+      agentId: 'agent_a',
+      eligibility,
+      isCurrent: () => true,
+      discard: vi.fn(),
+      logClaim: vi.fn(),
+    });
 
-  expect(claimed).toBeNull();
-  expect(active.size).toBe(0);
-  expect(warmPool.size).toBe(1);
-});
+    expect(claimed).toBeNull();
+    expect(active.size).toBe(0);
+    expect(warmPool.size).toBe(1);
+  },
+);
 
 test('discards outdated spares until one is current', () => {
   const active = new Map<string, WarmRunnerEntry>();
@@ -202,7 +207,8 @@ test('observes readiness and records cold-start from agent request start', () =>
   entry.pendingColdStartProbeStartedAt = 1_000;
 
   nowSpy.mockReturnValue(1_050);
-  const observe = (line: string) => observeAgentLifecycleLine(entry, line, warmPool);
+  const observe = (line: string) =>
+    observeAgentLifecycleLine(entry, line, warmPool);
   expect(observe(`${AGENT_LIFECYCLE.ready} extra`)).toBe(false);
   expect(entry.lifecycle.readyForInputAt).toBeNull();
   expect(observe(AGENT_LIFECYCLE.ready)).toBe(true);
@@ -224,11 +230,16 @@ test('observes readiness and records cold-start from agent request start', () =>
 
 test('a second refusal ends the turn without a third attempt', async () => {
   let calls = 0;
-  const result = await retryRefusedInputOnce('session', async attempt => {
+  const result = await retryRefusedInputOnce('session', async (attempt) => {
     if (++calls > 2) throw new Error('unexpected replay');
     expect(attempt.inputRefused).toBe(false);
     attempt.inputRefused = true;
-    return { status: 'error', result: null, error: String(calls), toolsUsed: [] };
+    return {
+      status: 'error',
+      result: null,
+      error: String(calls),
+      toolsUsed: [],
+    };
   });
   expect(result.error).toBe('2');
 });
@@ -396,7 +407,9 @@ test('collectIdleSessionEvictions returns nothing under capacity', () => {
   const pool = new Map<string, WarmRunnerHealthEntry>([
     ['s1', makeHealthEntry({ id: 's1', lastUsedAt: 0 })],
   ]);
-  const warmPool = makeWarmPool({}) as unknown as WarmProcessPool<WarmRunnerHealthEntry>;
+  const warmPool = makeWarmPool(
+    {},
+  ) as unknown as WarmProcessPool<WarmRunnerHealthEntry>;
 
   const evictions = collectIdleSessionEvictions({
     pool,
@@ -420,7 +433,9 @@ test('collectIdleSessionEvictions skips busy entries', () => {
       }),
     ],
   ]);
-  const warmPool = makeWarmPool({}) as unknown as WarmProcessPool<WarmRunnerHealthEntry>;
+  const warmPool = makeWarmPool(
+    {},
+  ) as unknown as WarmProcessPool<WarmRunnerHealthEntry>;
 
   const evictions = collectIdleSessionEvictions({
     pool,
@@ -438,7 +453,9 @@ test('collectIdleSessionEvictions skips dead processes', () => {
     ['s1', makeHealthEntry({ id: 's1', lastUsedAt: 0, killed: true })],
     ['s2', makeHealthEntry({ id: 's2', lastUsedAt: 0, exitCode: 1 })],
   ]);
-  const warmPool = makeWarmPool({}) as unknown as WarmProcessPool<WarmRunnerHealthEntry>;
+  const warmPool = makeWarmPool(
+    {},
+  ) as unknown as WarmProcessPool<WarmRunnerHealthEntry>;
 
   const evictions = collectIdleSessionEvictions({
     pool,
@@ -461,7 +478,9 @@ test('collectIdleSessionEvictions skips entries used too recently', () => {
       }),
     ],
   ]);
-  const warmPool = makeWarmPool({}) as unknown as WarmProcessPool<WarmRunnerHealthEntry>;
+  const warmPool = makeWarmPool(
+    {},
+  ) as unknown as WarmProcessPool<WarmRunnerHealthEntry>;
 
   const evictions = collectIdleSessionEvictions({
     pool,
@@ -483,7 +502,9 @@ test('collectIdleSessionEvictions returns LRU-first up to the excess count', () 
     ['oldest', oldest],
     ['middle', middle],
   ]);
-  const warmPool = makeWarmPool({}) as unknown as WarmProcessPool<WarmRunnerHealthEntry>;
+  const warmPool = makeWarmPool(
+    {},
+  ) as unknown as WarmProcessPool<WarmRunnerHealthEntry>;
 
   // pool.size(3) + warmPool.size(0) + 1 - maxProcessCount(3) = 1 excess slot needed.
   const evictions = collectIdleSessionEvictions({

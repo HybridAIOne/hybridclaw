@@ -34,35 +34,39 @@ test('Blink skill manifest declares SecretRef credentials and guarded operations
   const skill = fs.readFileSync(skillPath, 'utf-8');
   const manifest = parseSkillManifestFromMarkdown(skill, { name: 'blink' });
 
-  expect(manifest.credentials).toEqual(expect.arrayContaining([
-    expect.objectContaining({
-      id: 'blink-email',
-      kind: 'api_key',
-      required: true,
-      secretRef: { source: 'store', id: 'BLINK_EMAIL' },
-    }),
-    expect.objectContaining({
-      id: 'blink-password',
-      kind: 'api_key',
-      required: true,
-      secretRef: { source: 'store', id: 'BLINK_PASSWORD' },
-    }),
-    expect.objectContaining({
-      id: 'blink-auth-token',
-      kind: 'bearer',
-      required: false,
-      secretRef: { source: 'store', id: 'BLINK_AUTH_TOKEN' },
-    }),
-    expect.objectContaining({
-      id: 'blink-refresh-token',
-      kind: 'bearer',
-      required: false,
-      secretRef: { source: 'store', id: 'BLINK_REFRESH_TOKEN' },
-    }),
-  ]));
+  expect(manifest.credentials).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: 'blink-email',
+        kind: 'api_key',
+        required: true,
+        secretRef: { source: 'store', id: 'BLINK_EMAIL' },
+      }),
+      expect.objectContaining({
+        id: 'blink-password',
+        kind: 'api_key',
+        required: true,
+        secretRef: { source: 'store', id: 'BLINK_PASSWORD' },
+      }),
+      expect.objectContaining({
+        id: 'blink-auth-token',
+        kind: 'bearer',
+        required: false,
+        secretRef: { source: 'store', id: 'BLINK_AUTH_TOKEN' },
+      }),
+      expect.objectContaining({
+        id: 'blink-refresh-token',
+        kind: 'bearer',
+        required: false,
+        secretRef: { source: 'store', id: 'BLINK_REFRESH_TOKEN' },
+      }),
+    ]),
+  );
   expect(skill).toContain('category: home-automation');
   expect(skill).toContain('video-doorbell');
-  expect(skill).toContain('`BLINK_DEVICE_ID` and `BLINK_CLIENT_NAME` are not secrets');
+  expect(skill).toContain(
+    '`BLINK_DEVICE_ID` and `BLINK_CLIENT_NAME` are not secrets',
+  );
   expect(skill).toContain('/secret set BLINK_EMAIL');
   expect(skill).toContain('/secret set BLINK_PASSWORD');
   expect(skill).toContain('hybridclaw secret set BLINK_EMAIL');
@@ -70,7 +74,9 @@ test('Blink skill manifest declares SecretRef credentials and guarded operations
   expect(skill.indexOf('/secret set BLINK_EMAIL')).toBeLessThan(
     skill.indexOf('hybridclaw secret set BLINK_EMAIL'),
   );
-  expect(skill).toContain('Do not ask the operator to set these manually after');
+  expect(skill).toContain(
+    'Do not ask the operator to set these manually after',
+  );
   expect(skill).toContain('helper owns all Blink host and path selection');
   expect(skill).not.toContain('rest-<BLINK_TIER>.immedia-semi.com');
   expect(skill).toContain('Use `run` for live Blink calls');
@@ -79,7 +85,9 @@ test('Blink skill manifest declares SecretRef credentials and guarded operations
   expect(skill).toContain('captureResponseFields');
   expect(skill).toContain('OAuth v2 Authorization Code + PKCE');
   expect(skill).toContain('Do not run `hybridclaw secret get`');
-  expect(skill).toContain('Do not tell the operator all Blink credentials are missing');
+  expect(skill).toContain(
+    'Do not tell the operator all Blink credentials are missing',
+  );
   expect(skill).toContain('clips-list --network <id>` is accepted');
   expect(skill).toContain('Stop after the first 401');
   expect(skill).toContain('PIN via F14');
@@ -98,7 +106,9 @@ test('Blink helper --help exits cleanly and lists read and guarded commands', ()
   expect(result.stdout).toContain('http-request account-login');
   expect(result.stdout).toContain('subject-verb');
   expect(result.stdout).toContain('BLINK_DEVICE_ID');
-  expect(result.stdout).toContain('optional generated OAuth v2 hardware id override');
+  expect(result.stdout).toContain(
+    'optional generated OAuth v2 hardware id override',
+  );
   expect(result.stdout).toContain('BLINK_USER_AGENT');
   expect(result.stdout).toContain('http-request pin-verify --pin <code>');
   expect(result.stdout).toContain('http-request devices-list');
@@ -179,7 +189,10 @@ test('Blink helper runs OAuth v2 login through gateway and captures secrets', as
     const requestBody = JSON.parse(String(init.body));
     seenRequests.push(requestBody);
     const targetUrl = String(requestBody.url);
-    if (targetUrl.includes('/oauth/v2/authorize') && seenRequests.length === 1) {
+    if (
+      targetUrl.includes('/oauth/v2/authorize') &&
+      seenRequests.length === 1
+    ) {
       return new Response(
         JSON.stringify({
           ok: true,
@@ -236,7 +249,9 @@ test('Blink helper runs OAuth v2 login through gateway and captures secrets', as
         }),
       );
     }
-    if (targetUrl === 'https://rest-prod.immedia-semi.com/api/v1/users/tier_info') {
+    if (
+      targetUrl === 'https://rest-prod.immedia-semi.com/api/v1/users/tier_info'
+    ) {
       return new Response(
         JSON.stringify({
           ok: true,
@@ -572,7 +587,9 @@ test('Blink helper resumes OAuth 2FA handover without re-submitting credentials'
         }),
       );
     }
-    if (targetUrl === 'https://rest-prod.immedia-semi.com/api/v1/users/tier_info') {
+    if (
+      targetUrl === 'https://rest-prod.immedia-semi.com/api/v1/users/tier_info'
+    ) {
       return new Response(
         JSON.stringify({
           ok: true,
@@ -769,7 +786,10 @@ test('Blink live read recovers missing account metadata from a saved refresh tok
           }),
         );
       }
-      if (targetUrl === 'https://rest-prod.immedia-semi.com/api/v1/users/tier_info') {
+      if (
+        targetUrl ===
+        'https://rest-prod.immedia-semi.com/api/v1/users/tier_info'
+      ) {
         return new Response(
           JSON.stringify({
             ok: true,
@@ -868,11 +888,12 @@ test('Blink live read routes missing refresh token to account-login instead of a
 
 test('Blink login reports missing primary credentials with TUI slash commands', async () => {
   const result = await blink.runAccountLogin([], {
-    fetch: vi.fn(async () =>
-      new Response(
-        JSON.stringify({ error: 'Stored secret BLINK_EMAIL is not set.' }),
-        { status: 400 },
-      ),
+    fetch: vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ error: 'Stored secret BLINK_EMAIL is not set.' }),
+          { status: 400 },
+        ),
     ),
     gatewayUrl: 'http://127.0.0.1:9090',
   });
@@ -1168,7 +1189,10 @@ test('Blink live thumbnail refresh reports stale freshness when Blink returns th
         { status: 200 },
       );
     }
-    if (requestBody.url.includes('/thumbnail') && requestBody.method === 'POST') {
+    if (
+      requestBody.url.includes('/thumbnail') &&
+      requestBody.method === 'POST'
+    ) {
       return new Response(
         JSON.stringify({
           ok: true,
@@ -1225,7 +1249,9 @@ test('Blink live thumbnail refresh reports stale freshness when Blink returns th
         { status: 200 },
       );
     }
-    throw new Error(`Unexpected request ${requestBody.method} ${requestBody.url}`);
+    throw new Error(
+      `Unexpected request ${requestBody.method} ${requestBody.url}`,
+    );
   });
 
   const result = await blink.runLive(
@@ -1364,7 +1390,9 @@ test('Blink live thumbnail refresh infers Mini owl route from homescreen type', 
         { status: 200 },
       );
     }
-    throw new Error(`Unexpected request ${requestBody.method} ${requestBody.url}`);
+    throw new Error(
+      `Unexpected request ${requestBody.method} ${requestBody.url}`,
+    );
   });
 
   const result = await blink.runLive(
@@ -1435,7 +1463,10 @@ test('Blink live thumbnail refresh does not download when Blink command never co
         { status: 200 },
       );
     }
-    if (requestBody.url.includes('/thumbnail') && requestBody.method === 'POST') {
+    if (
+      requestBody.url.includes('/thumbnail') &&
+      requestBody.method === 'POST'
+    ) {
       return new Response(
         JSON.stringify({
           ok: true,
@@ -1476,7 +1507,9 @@ test('Blink live thumbnail refresh does not download when Blink command never co
     ) {
       throw new Error('stale thumbnail should not be downloaded');
     }
-    throw new Error(`Unexpected request ${requestBody.method} ${requestBody.url}`);
+    throw new Error(
+      `Unexpected request ${requestBody.method} ${requestBody.url}`,
+    );
   });
 
   const result = await blink.runLive(
@@ -1580,7 +1613,9 @@ test('Blink live thumbnail refresh reports busy trigger without inferred cause',
     if (requestBody.url.includes('/thumbnail/thumbnail.jpg')) {
       throw new Error('busy trigger should not download thumbnail');
     }
-    throw new Error(`Unexpected request ${requestBody.method} ${requestBody.url}`);
+    throw new Error(
+      `Unexpected request ${requestBody.method} ${requestBody.url}`,
+    );
   });
 
   const result = await blink.runLive(
@@ -1667,7 +1702,10 @@ test('Blink live thumbnail refresh does not download when Blink command complete
         { status: 200 },
       );
     }
-    if (requestBody.url.includes('/thumbnail') && requestBody.method === 'POST') {
+    if (
+      requestBody.url.includes('/thumbnail') &&
+      requestBody.method === 'POST'
+    ) {
       return new Response(
         JSON.stringify({
           ok: true,
@@ -1712,7 +1750,9 @@ test('Blink live thumbnail refresh does not download when Blink command complete
     ) {
       throw new Error('failed command should not download stale thumbnail');
     }
-    throw new Error(`Unexpected request ${requestBody.method} ${requestBody.url}`);
+    throw new Error(
+      `Unexpected request ${requestBody.method} ${requestBody.url}`,
+    );
   });
 
   const result = await blink.runLive(

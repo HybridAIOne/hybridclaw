@@ -16,6 +16,7 @@ import {
   credentialFor,
   evidencePolicy,
 } from './enterprise-evidence.js';
+
 const temp = useTempDir();
 const host = vi.hoisted(() => ({
   dir: '',

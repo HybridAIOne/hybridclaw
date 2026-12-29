@@ -47,9 +47,9 @@ describe.sequential('container show_widget tool', () => {
         mimeType: 'application/vnd.hybridai.widget+html',
       },
     ]);
-    expect(fs.readFileSync(path.join(workspaceRoot, parsed.path), 'utf-8')).toBe(
-      html,
-    );
+    expect(
+      fs.readFileSync(path.join(workspaceRoot, parsed.path), 'utf-8'),
+    ).toBe(html);
     expect(TOOL_DEFINITIONS.map((tool) => tool.function.name)).toContain(
       'show_widget',
     );

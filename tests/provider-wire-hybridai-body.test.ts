@@ -116,9 +116,7 @@ describe('HybridAI request body', () => {
       },
     },
   ])('$label', ({ params, expected }) => {
-    expect(buildHybridAIRequestBody({ messages, ...params })).toEqual(
-      expected,
-    );
+    expect(buildHybridAIRequestBody({ messages, ...params })).toEqual(expected);
   });
 });
 

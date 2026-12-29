@@ -230,19 +230,25 @@ describe('diagram tools', () => {
     ['er', 'erDiagram\n  USER ||--o{ ORDER : places'],
     ['mindmap', 'mindmap\n  root))Bang((\n    child'],
     ['sequence', 'sequenceDiagram\n  Alice->>Bob: retry (1 of 3'],
-    ['gantt', 'gantt\n  title Plan\n  section A\n  Task (draft :a1, 2026-01-01, 3d'],
-  ])('accepts free-text brackets and apostrophes in %s source', async (type, source) => {
-    const { executeToolWithMetadata } = await loadTools();
+    [
+      'gantt',
+      'gantt\n  title Plan\n  section A\n  Task (draft :a1, 2026-01-01, 3d',
+    ],
+  ])(
+    'accepts free-text brackets and apostrophes in %s source',
+    async (type, source) => {
+      const { executeToolWithMetadata } = await loadTools();
 
-    const result = await executeToolWithMetadata(
-      'diagram_validate',
-      JSON.stringify({ source, type, format: 'mermaid' }),
-    );
-    const parsed = JSON.parse(result.output) as { valid: boolean };
+      const result = await executeToolWithMetadata(
+        'diagram_validate',
+        JSON.stringify({ source, type, format: 'mermaid' }),
+      );
+      const parsed = JSON.parse(result.output) as { valid: boolean };
 
-    expect(result.isError).toBe(false);
-    expect(parsed.valid).toBe(true);
-  });
+      expect(result.isError).toBe(false);
+      expect(parsed.valid).toBe(true);
+    },
+  );
 
   test('accepts CRLF fenced source and escaped quotes during validation', async () => {
     const { executeToolWithMetadata } = await loadTools();

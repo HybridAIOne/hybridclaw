@@ -3,8 +3,8 @@ import path from 'node:path';
 
 import { expect, test, vi } from 'vitest';
 import {
-  DEFAULT_GATEWAY_AUXILIARY_PRELUDE,
   callAuxiliaryModelMock,
+  DEFAULT_GATEWAY_AUXILIARY_PRELUDE,
 } from './helpers/gateway-auxiliary-mock.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
@@ -120,111 +120,119 @@ test('agent create seeds BOOTSTRAP.md when workspace directory exists first', as
   expect(state.onboardingCompletedAt).toBeUndefined();
 });
 
-test.each([false, true])('agent switch starts BOOTSTRAP hatching and attributes Teams usage (%s)', async (teams) => {
-  setupHome();
+test.each([false, true])(
+  'agent switch starts BOOTSTRAP hatching and attributes Teams usage (%s)',
+  async (teams) => {
+    setupHome();
 
-  runAgentMock.mockResolvedValue({
-    status: 'success',
-    result: 'Hi. I am hatching now.',
-    tokenUsage: {
-      apiUsageAvailable: true,
-      apiPromptTokens: 10,
-      apiCompletionTokens: 5,
-      apiTotalTokens: 15,
-    },
-    toolsUsed: [],
-    toolExecutions: [],
-  });
-
-  const { upsertRegisteredAgent } = await import(
-    '../src/agents/agent-registry.ts'
-  );
-  const { initDatabase, storeMessage, getOrCreateSession } = await import('../src/memory/db.ts');
-  const { handleGatewayCommand, getGatewayHistory } = await import(
-    '../src/gateway/gateway-service.ts'
-  );
-  const { ensureBootstrapFiles } = await import('../src/workspace.ts');
-
-  initDatabase({ quiet: true });
-  upsertRegisteredAgent({
-    id: 'research',
-    model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-  });
-  ensureBootstrapFiles('research');
-
-  const { observeChannelUser, listChannelUsers } = await import(
-    '../src/memory/channel-users.ts'
-  );
-  const { flushTokenUsageBuffer } = await import(
-    '../src/usage/token-usage-buffer.ts'
-  );
-  for (const userId of ['user-1', 'user-2']) {
-    observeChannelUser({
-      channelKind: 'msteams',
-      tenantId: 'tenant-a',
-      userId,
-      isMessage: false,
+    runAgentMock.mockResolvedValue({
+      status: 'success',
+      result: 'Hi. I am hatching now.',
+      tokenUsage: {
+        apiUsageAvailable: true,
+        apiPromptTokens: 10,
+        apiCompletionTokens: 5,
+        apiTotalTokens: 15,
+      },
+      toolsUsed: [],
+      toolExecutions: [],
     });
-  }
-  const sessionId = 'session-agent-switch-bootstrap';
-  getOrCreateSession(sessionId, null, 'web');
-  storeMessage(sessionId, 'user-1', 'user', 'user', 'previous turn', 'bob');
 
-  const result = await handleGatewayCommand({
-    sessionId,
-    guildId: null,
-    channelId: teams ? '19:group-a' : 'web',
-    msteamsTenantId: teams ? 'tenant-a' : undefined,
-    userId: 'user-1',
-    username: 'user',
-    args: ['agent', 'switch', 'research'],
-  });
+    const { upsertRegisteredAgent } = await import(
+      '../src/agents/agent-registry.ts'
+    );
+    const { initDatabase, storeMessage, getOrCreateSession } = await import(
+      '../src/memory/db.ts'
+    );
+    const { handleGatewayCommand, getGatewayHistory } = await import(
+      '../src/gateway/gateway-service.ts'
+    );
+    const { ensureBootstrapFiles } = await import('../src/workspace.ts');
 
-  expect(result.kind).toBe('plain');
-  if (result.kind !== 'plain') {
-    throw new Error(`Unexpected result kind: ${result.kind}`);
-  }
-  expect(result.text).toContain('Hatching will start automatically');
+    initDatabase({ quiet: true });
+    upsertRegisteredAgent({
+      id: 'research',
+      model: 'vllm/Qwen/Qwen3.5-27B-FP8',
+    });
+    ensureBootstrapFiles('research');
 
-  await vi.waitFor(() => {
-    expect(runAgentMock).toHaveBeenCalledTimes(1);
-  });
-  const request = runAgentMock.mock.calls[0]?.[0] as
-    | {
-        messages?: Array<{ role: string; content: string }>;
-        agentId?: string;
-      }
-    | undefined;
-  expect(request?.agentId).toBe('research');
-  expect(request?.messages?.at(-1)).toEqual({
-    role: 'user',
-    content: expect.stringContaining(
-      'Greet the user like you are his new coworker or companion',
-    ),
-  });
-  await vi.waitFor(() => {
-    expect(getGatewayHistory(sessionId, 10).history).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          role: 'assistant',
-          agent_id: 'research',
-          content: DEFAULT_GATEWAY_AUXILIARY_PRELUDE,
-        }),
-        expect.objectContaining({
-          role: 'assistant',
-          agent_id: 'research',
-          content: 'Hi. I am hatching now.',
-        }),
+    const { observeChannelUser, listChannelUsers } = await import(
+      '../src/memory/channel-users.ts'
+    );
+    const { flushTokenUsageBuffer } = await import(
+      '../src/usage/token-usage-buffer.ts'
+    );
+    for (const userId of ['user-1', 'user-2']) {
+      observeChannelUser({
+        channelKind: 'msteams',
+        tenantId: 'tenant-a',
+        userId,
+        isMessage: false,
+      });
+    }
+    const sessionId = 'session-agent-switch-bootstrap';
+    getOrCreateSession(sessionId, null, 'web');
+    storeMessage(sessionId, 'user-1', 'user', 'user', 'previous turn', 'bob');
+
+    const result = await handleGatewayCommand({
+      sessionId,
+      guildId: null,
+      channelId: teams ? '19:group-a' : 'web',
+      msteamsTenantId: teams ? 'tenant-a' : undefined,
+      userId: 'user-1',
+      username: 'user',
+      args: ['agent', 'switch', 'research'],
+    });
+
+    expect(result.kind).toBe('plain');
+    if (result.kind !== 'plain') {
+      throw new Error(`Unexpected result kind: ${result.kind}`);
+    }
+    expect(result.text).toContain('Hatching will start automatically');
+
+    await vi.waitFor(() => {
+      expect(runAgentMock).toHaveBeenCalledTimes(1);
+    });
+    const request = runAgentMock.mock.calls[0]?.[0] as
+      | {
+          messages?: Array<{ role: string; content: string }>;
+          agentId?: string;
+        }
+      | undefined;
+    expect(request?.agentId).toBe('research');
+    expect(request?.messages?.at(-1)).toEqual({
+      role: 'user',
+      content: expect.stringContaining(
+        'Greet the user like you are his new coworker or companion',
+      ),
+    });
+    await vi.waitFor(() => {
+      expect(getGatewayHistory(sessionId, 10).history).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            role: 'assistant',
+            agent_id: 'research',
+            content: DEFAULT_GATEWAY_AUXILIARY_PRELUDE,
+          }),
+          expect.objectContaining({
+            role: 'assistant',
+            agent_id: 'research',
+            content: 'Hi. I am hatching now.',
+          }),
+        ]),
+      );
+    });
+    await flushTokenUsageBuffer();
+    const users = new Map(
+      listChannelUsers('msteams', 'tenant-a').map((user) => [
+        user.userId,
+        user,
       ]),
     );
-  });
-  await flushTokenUsageBuffer();
-  const users = new Map(
-    listChannelUsers('msteams', 'tenant-a').map((user) => [user.userId, user]),
-  );
-  expect(users.get('user-1')?.totalTokens).toBe(teams ? 15 : 0);
-  expect(users.get('user-2')?.totalTokens).toBe(0);
-});
+    expect(users.get('user-1')?.totalTokens).toBe(teams ? 15 : 0);
+    expect(users.get('user-2')?.totalTokens).toBe(0);
+  },
+);
 
 test('agent switch omits hatching hint when BOOTSTRAP is not active', async () => {
   setupHome();

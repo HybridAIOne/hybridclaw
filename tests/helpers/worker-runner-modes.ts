@@ -123,7 +123,10 @@ export const RUNNER_MODES: RunnerMode[] = [
     isWorkerSpawn: () => true,
     workerWorkspace: ([, , options]) => String(options?.cwd || ''),
     stopCount: (run) =>
-      run.workers.reduce((sum, worker) => sum + worker.kill.mock.calls.length, 0),
+      run.workers.reduce(
+        (sum, worker) => sum + worker.kill.mock.calls.length,
+        0,
+      ),
     wasStopped: (worker) =>
       worker.kill.mock.calls.some(([signal]) => signal === 'SIGTERM'),
     storedEnvValue: (run, index, name) =>

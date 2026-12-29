@@ -282,9 +282,9 @@ describe.runIf(RUN)('Teams through a relay that owns the bot', () => {
       expect(await relay(`${platformUrl}${RELAY_PATH}/`, null)).toBe(401);
       // The platform credential only ever goes to the platform.
       expect(await relay(`${strangerUrl}/`)).toBe(400);
-      expect(await relay(`${platformUrl}${RELAY_PATH}/`, WEB_API_TOKEN, 'a/../x')).toBe(
-        400,
-      );
+      expect(
+        await relay(`${platformUrl}${RELAY_PATH}/`, WEB_API_TOKEN, 'a/../x'),
+      ).toBe(400);
       // Only the relay's own surface of the platform counts as the relay.
       for (const elsewhere of [
         `${platformUrl}/v1/`,
@@ -295,9 +295,14 @@ describe.runIf(RUN)('Teams through a relay that owns the bot', () => {
       }
       for (const id of ['..', 'x/y', 'x?y']) {
         expect(
-          await relay(`${platformUrl}${RELAY_PATH}/`, WEB_API_TOKEN, CONVERSATION, {
-            replyToId: id,
-          }),
+          await relay(
+            `${platformUrl}${RELAY_PATH}/`,
+            WEB_API_TOKEN,
+            CONVERSATION,
+            {
+              replyToId: id,
+            },
+          ),
           id,
         ).toBe(400);
       }
@@ -331,18 +336,29 @@ describe.runIf(RUN)('Teams through a relay that owns the bot', () => {
       // with the platform credential.
       const image = `${RELAY_PATH}/v3/conversations/${CONVERSATION}/attachments/att-1/views/original`;
       expect(
-        await relay(`${platformUrl}${RELAY_PATH}/`, WEB_API_TOKEN, CONVERSATION, {
-          attachments: [
-            { contentType: 'image/png', contentUrl: `${platformUrl}${image}` },
-          ],
-        }),
+        await relay(
+          `${platformUrl}${RELAY_PATH}/`,
+          WEB_API_TOKEN,
+          CONVERSATION,
+          {
+            attachments: [
+              {
+                contentType: 'image/png',
+                contentUrl: `${platformUrl}${image}`,
+              },
+            ],
+          },
+        ),
       ).toBe(202);
       await expect
         .poll(() => connectorCalls.find((call) => call.url === image), {
           timeout: TURN_TIMEOUT_MS,
           message: gatewayLog.slice(-4000),
         })
-        .toMatchObject({ method: 'GET', authorization: `Bearer ${PLATFORM_KEY}` });
+        .toMatchObject({
+          method: 'GET',
+          authorization: `Bearer ${PLATFORM_KEY}`,
+        });
 
       // Once the turn is over, a later message for this chat uses the stored
       // reply address, which is still the relay.

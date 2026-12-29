@@ -718,13 +718,16 @@ test('a task added with --model runs on that model, not the agent’s', async ()
     fetchHybridAIBots: vi.fn(async () => []),
     HybridAIBotFetchError: class extends Error {},
   }));
-  vi.doMock('../src/providers/hybridai-discovery.js', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    getDiscoveredHybridAIModelNames: () => [
-      'hybridai/gpt-6-luna',
-      'hybridai/gpt-6.1-sol',
-    ],
-  }));
+  vi.doMock(
+    '../src/providers/hybridai-discovery.js',
+    async (importOriginal) => ({
+      ...(await importOriginal<object>()),
+      getDiscoveredHybridAIModelNames: () => [
+        'hybridai/gpt-6-luna',
+        'hybridai/gpt-6.1-sol',
+      ],
+    }),
+  );
   vi.doMock('../src/providers/model-catalog.js', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     refreshAvailableModelCatalogs: async () => ({}),
@@ -745,7 +748,12 @@ test('a task added with --model runs on that model, not the agent’s', async ()
     '../src/gateway/gateway-scheduled-task-service.ts'
   );
   initDatabase({ quiet: true });
-  const chat = memoryService.getOrCreateSession('app-check', null, 'web', 'main');
+  const chat = memoryService.getOrCreateSession(
+    'app-check',
+    null,
+    'web',
+    'main',
+  );
   const add = (...args: string[]) =>
     handleGatewayCommand({
       sessionId: chat.id,
@@ -754,10 +762,16 @@ test('a task added with --model runs on that model, not the agent’s', async ()
       args: ['schedule', 'add', '--json', ...args],
     });
 
-  const refused = await add('--model', 'hybridai/nope', '"*/30 * * * *"', 'Check.');
+  const refused = await add(
+    '--model',
+    'hybridai/nope',
+    '"*/30 * * * *"',
+    'Check.',
+  );
   expect(refused.kind).toBe('error');
   expect(
-    (await add('--on', 'mail', '--model', 'hybridai/gpt-6-luna', 'Check.')).kind,
+    (await add('--on', 'mail', '--model', 'hybridai/gpt-6-luna', 'Check.'))
+      .kind,
   ).toBe('error');
 
   const added = await add(

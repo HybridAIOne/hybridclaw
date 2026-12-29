@@ -8,8 +8,15 @@ import {
   DEVICE_TOKEN_ACTIONS,
   OWNER_DEVICE_TOKEN_ACTIONS,
 } from '../src/gateway/device-grants.js';
-import { closeDatabase, initDatabase, withMemoryDatabase } from '../src/memory/database.js';
-import { storeSemanticMemory, updateSessionSummary } from '../src/memory/semantic-memory.js';
+import {
+  closeDatabase,
+  initDatabase,
+  withMemoryDatabase,
+} from '../src/memory/database.js';
+import {
+  storeSemanticMemory,
+  updateSessionSummary,
+} from '../src/memory/semantic-memory.js';
 import { getOrCreateSession } from '../src/memory/sessions.js';
 import { resolveAdminRbacAction } from '../src/security/admin-rbac.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
@@ -20,7 +27,9 @@ vi.mock('../src/agents/agent-registry.js', () => ({
   listAgents: () => [...homes.keys()].map((id) => ({ id })),
   resolveAgentWorkspaceId: (id: string) => id,
 }));
-vi.mock('../src/infra/ipc.js', () => ({ agentWorkspaceDir: (id: string) => homes.get(id) }));
+vi.mock('../src/infra/ipc.js', () => ({
+  agentWorkspaceDir: (id: string) => homes.get(id),
+}));
 vi.mock('../src/agent/executor.js', () => ({
   getInFlightExecutorSessionIds: () => running.sessions,
 }));
@@ -40,7 +49,10 @@ beforeEach(() => {
   const workspace = temp();
   fs.mkdirSync(path.join(workspace, 'memory'));
   fs.writeFileSync(path.join(workspace, 'MEMORY.md'), '- Prefers tea\n');
-  fs.writeFileSync(path.join(workspace, 'memory', '2026-10-08.md'), '- Dentist on Friday\n');
+  fs.writeFileSync(
+    path.join(workspace, 'memory', '2026-10-08.md'),
+    '- Dentist on Friday\n',
+  );
   homes.set('hy', workspace);
 });
 
@@ -59,15 +71,21 @@ async function call(pathname: string, body?: unknown) {
       payload = value;
     },
   } as unknown as ServerResponse;
-  await handleDataControlsRoute(req, res, body === undefined ? 'GET' : 'POST', pathname);
+  await handleDataControlsRoute(
+    req,
+    res,
+    body === undefined ? 'GET' : 'POST',
+    pathname,
+  );
   return { status, json: JSON.parse(payload) };
 }
-const memories = async () => (await call('/api/data-controls')).json.memories as Array<{
-  id: string;
-  kind: string;
-  content: string;
-  revision: string;
-}>;
+const memories = async () =>
+  (await call('/api/data-controls')).json.memories as Array<{
+    id: string;
+    kind: string;
+    content: string;
+    revision: string;
+  }>;
 
 describe('data controls', () => {
   test('lists notes, summaries and read-only shared memory, but not untouched templates', async () => {
@@ -90,9 +108,9 @@ describe('data controls', () => {
       content: '- Prefers green tea\n',
     });
     expect(saved.status).toBe(200);
-    expect(fs.readFileSync(path.join(homes.get('hy')!, 'MEMORY.md'), 'utf8')).toBe(
-      '- Prefers green tea\n',
-    );
+    expect(
+      fs.readFileSync(path.join(homes.get('hy')!, 'MEMORY.md'), 'utf8'),
+    ).toBe('- Prefers green tea\n');
     const stale = await call('/api/data-controls/memories/update', {
       id: note.id,
       revision: note.revision,
@@ -113,7 +131,9 @@ describe('data controls', () => {
       content: 'Planning a trip to Lisbon.',
       embedding: [0.1, 0.2],
     });
-    const summary = (await memories()).find((memory) => memory.kind === 'summary')!;
+    const summary = (await memories()).find(
+      (memory) => memory.kind === 'summary',
+    )!;
     await call('/api/data-controls/memories/update', {
       id: summary.id,
       revision: summary.revision,
@@ -122,7 +142,9 @@ describe('data controls', () => {
     const rows = withMemoryDatabase((db) =>
       db.prepare('SELECT content, embedding FROM semantic_memories').all(),
     );
-    expect(rows).toEqual([{ content: 'Planning a trip to Porto.', embedding: null }]);
+    expect(rows).toEqual([
+      { content: 'Planning a trip to Porto.', embedding: null },
+    ]);
   });
 
   test('refuses changes while Hy works, to shared memory, and without text', async () => {
@@ -157,22 +179,26 @@ describe('data controls', () => {
       revision: daily.revision,
       confirmation: 'delete',
     });
-    expect(fs.existsSync(path.join(homes.get('hy')!, 'memory', '2026-10-08.md'))).toBe(false);
+    expect(
+      fs.existsSync(path.join(homes.get('hy')!, 'memory', '2026-10-08.md')),
+    ).toBe(false);
     const { json } = await call('/api/data-controls');
     const cleared = await call('/api/data-controls/memories/delete-all', {
       revision: json.memoryRevision,
       confirmation: 'delete',
     });
-    expect(cleared.json.memories.map((memory: { kind: string }) => memory.kind)).toEqual([
-      'shared',
-    ]);
+    expect(
+      cleared.json.memories.map((memory: { kind: string }) => memory.kind),
+    ).toEqual(['shared']);
   });
 
   test('only the owner phone may read and change memories', () => {
-    expect(resolveAdminRbacAction('/api/data-controls', 'GET')).toBe('data_controls.read');
-    expect(resolveAdminRbacAction('/api/data-controls/memories/update', 'POST')).toBe(
-      'data_controls.write',
+    expect(resolveAdminRbacAction('/api/data-controls', 'GET')).toBe(
+      'data_controls.read',
     );
+    expect(
+      resolveAdminRbacAction('/api/data-controls/memories/update', 'POST'),
+    ).toBe('data_controls.write');
     expect(OWNER_DEVICE_TOKEN_ACTIONS).toEqual(
       expect.arrayContaining(['data_controls.read', 'data_controls.write']),
     );

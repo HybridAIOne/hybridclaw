@@ -86,7 +86,12 @@ function createHarness(
   const websockets = new Map<string, PluginWebsocketWebhookDefinition>();
   const commands: PluginCommandDefinition[] = [];
   const services: PluginService[] = [];
-  const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+  const logger = {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  };
   const realtimeSession = {
     handleCallerAudio: vi.fn(),
     handleDtmf: vi.fn(),
@@ -247,7 +252,9 @@ test('an incoming call gets ConversationRelay TwiML pointing at the plugin socke
   expect(res.body).toContain(
     `<ConversationRelay url="wss://voice.example.com${RELAY_PATH}"`,
   );
-  expect(res.body).toContain('<Parameter name="callReference" value="CA123" />');
+  expect(res.body).toContain(
+    '<Parameter name="callReference" value="CA123" />',
+  );
 });
 
 test.each([
@@ -261,19 +268,21 @@ test.each([
       'x-forwarded-proto': 'https',
     },
   },
-])('realtime mode answers with a media stream on $source', async ({
-  publicBaseUrl,
-  headers,
-}) => {
-  const harness = createHarness({ publicBaseUrl });
-  harness.voice.mode = 'realtime';
+])(
+  'realtime mode answers with a media stream on $source',
+  async ({ publicBaseUrl, headers }) => {
+    const harness = createHarness({ publicBaseUrl });
+    harness.voice.mode = 'realtime';
 
-  const res = await harness.post('webhook', CALL, headers);
+    const res = await harness.post('webhook', CALL, headers);
 
-  expect(res.statusCode).toBe(200);
-  expect(res.body).toContain(`<Stream url="wss://voice.example.com${STREAM_PATH}">`);
-  expect(res.body).not.toContain('<ConversationRelay');
-});
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain(
+      `<Stream url="wss://voice.example.com${STREAM_PATH}">`,
+    );
+    expect(res.body).not.toContain('<ConversationRelay');
+  },
+);
 
 test.each([
   {
@@ -294,18 +303,21 @@ test.each([
     status: 403,
     body: '<Response></Response>',
   },
-])('rejects $case before touching call state', async ({ headers, status, body }) => {
-  const harness = createHarness();
+])(
+  'rejects $case before touching call state',
+  async ({ headers, status, body }) => {
+    const harness = createHarness();
 
-  const res = await harness.post('webhook', CALL, headers);
+    const res = await harness.post('webhook', CALL, headers);
 
-  expect(res.statusCode).toBe(status);
-  expect(res.body).toContain(body);
-  expect(harness.logger.warn).toHaveBeenCalledWith(
-    expect.objectContaining({ webhook: 'webhook', hasSignature: true }),
-    'Twilio webhook rejected: invalid signature',
-  );
-});
+    expect(res.statusCode).toBe(status);
+    expect(res.body).toContain(body);
+    expect(harness.logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ webhook: 'webhook', hasSignature: true }),
+      'Twilio webhook rejected: invalid signature',
+    );
+  },
+);
 
 test.each(['webhook', 'action'] as const)(
   'refuses a replayed %s request inside the replay window',
@@ -345,19 +357,19 @@ test.each([
     },
     spoken: 'HybridClaw voice is at capacity right now.',
   },
-])('hangs up with a spoken notice when $case, read live per call', async ({
-  edit,
-  spoken,
-}) => {
-  const harness = createHarness();
-  edit(harness.voice);
+])(
+  'hangs up with a spoken notice when $case, read live per call',
+  async ({ edit, spoken }) => {
+    const harness = createHarness();
+    edit(harness.voice);
 
-  const res = await harness.post('webhook', CALL);
+    const res = await harness.post('webhook', CALL);
 
-  expect(res.statusCode).toBe(200);
-  expect(res.body).toContain(spoken);
-  expect(res.body).toContain('<Hangup />');
-});
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain(spoken);
+    expect(res.body).toContain('<Hangup />');
+  },
+);
 
 test('a missing auth token rejects calls and warns once', async () => {
   const harness = createHarness({ authToken: '' });
@@ -383,9 +395,18 @@ test('a relay turn streams the agent reply as speech tokens and normalizes appro
   await harness.post('webhook', CALL);
   const { socket } = await harness.upgrade('relay');
 
-  socket.receive({ type: 'setup', callSid: 'CA123', from: CALL.From, to: CALL.To });
+  socket.receive({
+    type: 'setup',
+    callSid: 'CA123',
+    from: CALL.From,
+    to: CALL.To,
+  });
   socket.receive({ type: 'prompt', voicePrompt: 'Yes, for the', last: false });
-  socket.receive({ type: 'prompt', voicePrompt: 'Yes, for the session.', last: true });
+  socket.receive({
+    type: 'prompt',
+    voicePrompt: 'Yes, for the session.',
+    last: true,
+  });
   await settle();
 
   expect(harness.api.dispatchInboundMessage).toHaveBeenCalledWith(
@@ -407,12 +428,22 @@ test('each call answers with the default agent current when it started', async (
   const harness = createHarness();
   await harness.post('webhook', CALL);
   const first = (await harness.upgrade('relay')).socket;
-  first.receive({ type: 'setup', callSid: 'CA123', from: CALL.From, to: CALL.To });
+  first.receive({
+    type: 'setup',
+    callSid: 'CA123',
+    from: CALL.From,
+    to: CALL.To,
+  });
 
   harness.agents.defaultAgentId = 'support';
   await harness.post('webhook', { ...CALL, CallSid: 'CA456' });
   const second = (await harness.upgrade('relay')).socket;
-  second.receive({ type: 'setup', callSid: 'CA456', from: CALL.From, to: CALL.To });
+  second.receive({
+    type: 'setup',
+    callSid: 'CA456',
+    from: CALL.From,
+    to: CALL.To,
+  });
   first.receive({ type: 'prompt', voicePrompt: 'Hi', last: true });
   second.receive({ type: 'prompt', voicePrompt: 'Hi', last: true });
   await settle();
@@ -452,32 +483,39 @@ test.each([
     result: 'Done.',
     spoken: ['Done.'],
   },
-])('a relay turn speaks the undelivered reply when $case', async ({
-  deltas,
-  late,
-  result,
-  spoken,
-}) => {
-  let lateDelta: ((delta: string) => void) | undefined;
-  const harness = createHarness({
-    dispatch: async (request) => {
-      for (const delta of deltas) request.onTextDelta?.(delta);
-      lateDelta = request.onTextDelta;
-      return { status: 'success', result } as never;
-    },
-  });
-  await harness.post('webhook', CALL);
-  const { socket } = await harness.upgrade('relay');
+])(
+  'a relay turn speaks the undelivered reply when $case',
+  async ({ deltas, late, result, spoken }) => {
+    let lateDelta: ((delta: string) => void) | undefined;
+    const harness = createHarness({
+      dispatch: async (request) => {
+        for (const delta of deltas) request.onTextDelta?.(delta);
+        lateDelta = request.onTextDelta;
+        return { status: 'success', result } as never;
+      },
+    });
+    await harness.post('webhook', CALL);
+    const { socket } = await harness.upgrade('relay');
 
-  socket.receive({ type: 'setup', callSid: 'CA123', from: CALL.From, to: CALL.To });
-  socket.receive({ type: 'prompt', voicePrompt: 'What time is it?', last: true });
-  await settle();
-  if (late) lateDelta?.(late);
-  await settle();
+    socket.receive({
+      type: 'setup',
+      callSid: 'CA123',
+      from: CALL.From,
+      to: CALL.To,
+    });
+    socket.receive({
+      type: 'prompt',
+      voicePrompt: 'What time is it?',
+      last: true,
+    });
+    await settle();
+    if (late) lateDelta?.(late);
+    await settle();
 
-  expect(socket.sent.map((frame) => frame.token)).toEqual(spoken);
-  expect(socket.sent.at(-1)?.last).toBe(true);
-});
+    expect(socket.sent.map((frame) => frame.token)).toEqual(spoken);
+    expect(socket.sent.at(-1)?.last).toBe(true);
+  },
+);
 
 test.each([
   { case: 'streams nothing', deltas: [], spoken: [] },
@@ -486,36 +524,41 @@ test.each([
     deltas: ['Let me send that. '],
     spoken: ['Let me send that.'],
   },
-])('a relay turn that $case speaks the pending approval prompt', async ({
-  deltas,
-  spoken,
-}) => {
-  const harness = createHarness({
-    dispatch: async (request) => {
-      for (const delta of deltas) request.onTextDelta?.(delta);
-      return {
-        status: 'success',
-        result: 'raw',
-        pendingApproval: {
-          approvalId: 'appr-1',
-          intent: 'send the **invoice**',
-          reason: 'it emails a customer',
-        },
-      } as never;
-    },
-  });
-  await harness.post('webhook', CALL);
-  const { socket } = await harness.upgrade('relay');
+])(
+  'a relay turn that $case speaks the pending approval prompt',
+  async ({ deltas, spoken }) => {
+    const harness = createHarness({
+      dispatch: async (request) => {
+        for (const delta of deltas) request.onTextDelta?.(delta);
+        return {
+          status: 'success',
+          result: 'raw',
+          pendingApproval: {
+            approvalId: 'appr-1',
+            intent: 'send the **invoice**',
+            reason: 'it emails a customer',
+          },
+        } as never;
+      },
+    });
+    await harness.post('webhook', CALL);
+    const { socket } = await harness.upgrade('relay');
 
-  socket.receive({ type: 'setup', callSid: 'CA123', from: CALL.From, to: CALL.To });
-  socket.receive({ type: 'prompt', voicePrompt: 'Send it', last: true });
-  await settle();
+    socket.receive({
+      type: 'setup',
+      callSid: 'CA123',
+      from: CALL.From,
+      to: CALL.To,
+    });
+    socket.receive({ type: 'prompt', voicePrompt: 'Send it', last: true });
+    await settle();
 
-  const tokens = socket.sent.map((frame) => frame.token).join(' ');
-  expect(tokens.startsWith(spoken.join(' '))).toBe(true);
-  expect(tokens).toContain('Approval ID: appr-1');
-  expect(socket.sent.at(-1)?.last).toBe(true);
-});
+    const tokens = socket.sent.map((frame) => frame.token).join(' ');
+    expect(tokens.startsWith(spoken.join(' '))).toBe(true);
+    expect(tokens).toContain('Approval ID: appr-1');
+    expect(socket.sent.at(-1)?.last).toBe(true);
+  },
+);
 
 test('a dropped relay socket keeps the running agent turn alive', async () => {
   let release: () => void = () => {};
@@ -532,7 +575,12 @@ test('a dropped relay socket keeps the running agent turn alive', async () => {
   await harness.post('webhook', CALL);
   const { socket } = await harness.upgrade('relay');
 
-  socket.receive({ type: 'setup', callSid: 'CA123', from: CALL.From, to: CALL.To });
+  socket.receive({
+    type: 'setup',
+    callSid: 'CA123',
+    from: CALL.From,
+    to: CALL.To,
+  });
   socket.receive({ type: 'prompt', voicePrompt: 'hello there', last: true });
   await settle();
   socket.close();
@@ -654,7 +702,12 @@ test('stopping the plugin ends live relay calls', async () => {
   const harness = createHarness();
   await harness.post('webhook', CALL);
   const { socket } = await harness.upgrade('relay');
-  socket.receive({ type: 'setup', callSid: 'CA123', from: CALL.From, to: CALL.To });
+  socket.receive({
+    type: 'setup',
+    callSid: 'CA123',
+    from: CALL.From,
+    to: CALL.To,
+  });
   await settle();
 
   await harness.services[0].stop?.();
@@ -721,7 +774,12 @@ type Harness = ReturnType<typeof createHarness>;
 async function startRelayCall(harness: Harness) {
   await harness.post('webhook', CALL);
   const { socket } = await harness.upgrade('relay');
-  socket.receive({ type: 'setup', callSid: 'CA123', from: CALL.From, to: CALL.To });
+  socket.receive({
+    type: 'setup',
+    callSid: 'CA123',
+    from: CALL.From,
+    to: CALL.To,
+  });
   await settle();
   return socket;
 }

@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
+import brevo from '../plugins/brevo-email/src/index.js';
 import { PluginManager } from '../src/plugins/plugin-manager.js';
 import type { PluginToolDefinition } from '../src/plugins/plugin-types.js';
-import brevo from '../plugins/brevo-email/src/index.js';
 
 test('Brevo exposes the session mailbox and the gateway rejects a changed sender before dispatch', async () => {
   const manager = new PluginManager();

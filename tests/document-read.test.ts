@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { writeVisualPdfFixture } from './helpers/pdf-visual-fixture.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
+
 const tempDir = useTempDir();
 useCleanMocks({
   resetModules: true,

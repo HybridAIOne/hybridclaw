@@ -476,53 +476,62 @@ describe('ensureContainerImageReady', () => {
     expect(logSpy).not.toHaveBeenCalledWith('Agent runtime ready.');
   });
 
-  test.each([
-    'packages/shared/src/regex.ts',
-    'container/scripts/bundle.mjs',
-  ])('rebuilds after a %s edit in a source checkout', async (input) => {
-    const cwd = createTempDir();
-    const homeDir = createTempDir();
-    writeTrackedFiles(cwd);
-    const sharedFile = path.join(cwd, input);
-    fs.mkdirSync(path.dirname(sharedFile), { recursive: true });
-    fs.writeFileSync(sharedFile, 'export const a = 1;\n');
-    Object.defineProperty(process.stdin, 'isTTY', {
-      value: true,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: true,
-      configurable: true,
-    });
+  test.each(['packages/shared/src/regex.ts', 'container/scripts/bundle.mjs'])(
+    'rebuilds after a %s edit in a source checkout',
+    async (input) => {
+      const cwd = createTempDir();
+      const homeDir = createTempDir();
+      writeTrackedFiles(cwd);
+      const sharedFile = path.join(cwd, input);
+      fs.mkdirSync(path.dirname(sharedFile), { recursive: true });
+      fs.writeFileSync(sharedFile, 'export const a = 1;\n');
+      Object.defineProperty(process.stdin, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
 
-    const spawnMock = vi.fn((command: string, args: string[]) => {
-      const dockerAvailable = mockDockerAvailable(command, args);
-      if (dockerAvailable) return dockerAvailable;
-      if (command === 'docker' && args[0] === 'image') {
-        return makeSpawnResult({ code: 0 });
-      }
-      if (command === 'npm' && args[1] === 'build:container') {
-        return makeSpawnResult({ code: 1, err: 'build failed' });
-      }
-      throw new Error(`Unexpected spawn: ${command} ${args.join(' ')}`);
-    });
-    const containerSetup = await importFreshContainerSetup({
-      homeDir,
-      spawnMock,
-    });
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    const buildCalls = () =>
-      spawnMock.mock.calls.filter(([command]) => command === 'npm').length;
+      const spawnMock = vi.fn((command: string, args: string[]) => {
+        const dockerAvailable = mockDockerAvailable(command, args);
+        if (dockerAvailable) return dockerAvailable;
+        if (command === 'docker' && args[0] === 'image') {
+          return makeSpawnResult({ code: 0 });
+        }
+        if (command === 'npm' && args[1] === 'build:container') {
+          return makeSpawnResult({ code: 1, err: 'build failed' });
+        }
+        throw new Error(`Unexpected spawn: ${command} ${args.join(' ')}`);
+      });
+      const containerSetup = await importFreshContainerSetup({
+        homeDir,
+        spawnMock,
+      });
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      const buildCalls = () =>
+        spawnMock.mock.calls.filter(([command]) => command === 'npm').length;
 
-    await containerSetup.ensureContainerImageReady({ commandName: 'test', cwd });
-    await containerSetup.ensureContainerImageReady({ commandName: 'test', cwd });
-    expect(buildCalls()).toBe(0);
+      await containerSetup.ensureContainerImageReady({
+        commandName: 'test',
+        cwd,
+      });
+      await containerSetup.ensureContainerImageReady({
+        commandName: 'test',
+        cwd,
+      });
+      expect(buildCalls()).toBe(0);
 
-    fs.writeFileSync(sharedFile, 'export const a = 2;\n');
-    await containerSetup.ensureContainerImageReady({ commandName: 'test', cwd });
-    expect(buildCalls()).toBe(1);
-  });
+      fs.writeFileSync(sharedFile, 'export const a = 2;\n');
+      await containerSetup.ensureContainerImageReady({
+        commandName: 'test',
+        cwd,
+      });
+      expect(buildCalls()).toBe(1);
+    },
+  );
 
   test('throws when the required image is missing and build fails', async () => {
     const cwd = createTempDir();
@@ -641,66 +650,70 @@ describe('ensureContainerImageReady', () => {
       pullImage: 'ghcr.io/hybridaione/hybridclaw-agent:latest',
       sourceCheckout: true,
     },
-  ])('pulls and tags the missing image without a TTY ($mode)', async ({
-    pullImage,
-    sourceCheckout,
-  }) => {
-    const cwd = createTempDir();
-    if (sourceCheckout) {
-      writeTrackedFiles(cwd);
-      vi.stubEnv('HYBRIDCLAW_CONTAINER_PULL_IMAGE', pullImage);
-    }
-    Object.defineProperty(process.stdin, 'isTTY', {
-      value: undefined,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: undefined,
-      configurable: true,
-    });
-
-    const spawnMock = vi.fn((command: string, args: string[]) => {
-      const dockerAvailable = mockDockerAvailable(command, args);
-      if (dockerAvailable) return dockerAvailable;
-      if (
-        command === 'docker' &&
-        args[0] === 'image' &&
-        args[1] === 'inspect'
-      ) {
-        return makeSpawnResult({ code: 1, err: 'missing image' });
+  ])(
+    'pulls and tags the missing image without a TTY ($mode)',
+    async ({ pullImage, sourceCheckout }) => {
+      const cwd = createTempDir();
+      if (sourceCheckout) {
+        writeTrackedFiles(cwd);
+        vi.stubEnv('HYBRIDCLAW_CONTAINER_PULL_IMAGE', pullImage);
       }
-      if (command === 'docker' && args[0] === 'pull' && args[1] === pullImage) {
-        return makeSpawnResult({ code: 0 });
-      }
-      if (command === 'docker' && args[0] === 'tag') {
-        return makeSpawnResult({ code: 0 });
-      }
-      throw new Error(`Unexpected spawn: ${command} ${args.join(' ')}`);
-    });
+      Object.defineProperty(process.stdin, 'isTTY', {
+        value: undefined,
+        configurable: true,
+      });
+      Object.defineProperty(process.stdout, 'isTTY', {
+        value: undefined,
+        configurable: true,
+      });
 
-    const containerSetup = await importFreshContainerSetup({
-      homeDir: createTempDir(),
-      spawnMock,
-    });
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+      const spawnMock = vi.fn((command: string, args: string[]) => {
+        const dockerAvailable = mockDockerAvailable(command, args);
+        if (dockerAvailable) return dockerAvailable;
+        if (
+          command === 'docker' &&
+          args[0] === 'image' &&
+          args[1] === 'inspect'
+        ) {
+          return makeSpawnResult({ code: 1, err: 'missing image' });
+        }
+        if (
+          command === 'docker' &&
+          args[0] === 'pull' &&
+          args[1] === pullImage
+        ) {
+          return makeSpawnResult({ code: 0 });
+        }
+        if (command === 'docker' && args[0] === 'tag') {
+          return makeSpawnResult({ code: 0 });
+        }
+        throw new Error(`Unexpected spawn: ${command} ${args.join(' ')}`);
+      });
 
-    await expect(
-      containerSetup.ensureContainerImageReady({
-        commandName: 'hybridclaw gateway start',
-        cwd,
-      }),
-    ).resolves.toBeUndefined();
-    expect(spawnMock).toHaveBeenCalledWith(
-      'docker',
-      ['pull', pullImage],
-      expect.anything(),
-    );
-    expect(spawnMock).toHaveBeenCalledWith(
-      'docker',
-      ['tag', pullImage, 'hybridclaw-agent'],
-      expect.anything(),
-    );
-  });
+      const containerSetup = await importFreshContainerSetup({
+        homeDir: createTempDir(),
+        spawnMock,
+      });
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+
+      await expect(
+        containerSetup.ensureContainerImageReady({
+          commandName: 'hybridclaw gateway start',
+          cwd,
+        }),
+      ).resolves.toBeUndefined();
+      expect(spawnMock).toHaveBeenCalledWith(
+        'docker',
+        ['pull', pullImage],
+        expect.anything(),
+      );
+      expect(spawnMock).toHaveBeenCalledWith(
+        'docker',
+        ['tag', pullImage, 'hybridclaw-agent'],
+        expect.anything(),
+      );
+    },
+  );
 
   test('does not start a local build without a TTY when the pull fails', async () => {
     const cwd = createTempDir();
@@ -750,9 +763,9 @@ describe('ensureContainerImageReady', () => {
       "hybridclaw gateway start: Required container image 'hybridclaw-agent' not found.",
     );
     expect((error as Error).message).toContain('pull failed');
-    expect(
-      spawnMock.mock.calls.some(([command]) => command === 'npm'),
-    ).toBe(false);
+    expect(spawnMock.mock.calls.some(([command]) => command === 'npm')).toBe(
+      false,
+    );
   });
 
   test('falls back to a local build when the configured pull image is unavailable', async () => {
@@ -836,8 +849,9 @@ describe('ensureContainerImageReady', () => {
     ).toBe(true);
     // Exactly one success line, and no scary per-candidate pull warnings.
     expect(
-      logSpy.mock.calls.filter(([message]) => message === 'Agent runtime ready.')
-        .length,
+      logSpy.mock.calls.filter(
+        ([message]) => message === 'Agent runtime ready.',
+      ).length,
     ).toBe(1);
     expect(warnSpy).not.toHaveBeenCalled();
   });
@@ -1045,7 +1059,9 @@ describe('ensureContainerImageReady', () => {
       .map(([chunk]) => String(chunk))
       .join('');
     // A live spinner frame announcing the download phase was drawn...
-    expect(rendered).toContain('Updating the agent runtime — downloading image');
+    expect(rendered).toContain(
+      'Updating the agent runtime — downloading image',
+    );
     expect(rendered).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/);
     // ...then cleared before the final result line is printed (with a check
     // mark, since this is the interactive/animated path).

@@ -48,8 +48,7 @@ test('cleanIncomingContent drops the html attachment mirroring the text', async 
       attachments: [
         {
           contentType: 'text/html',
-          content:
-            '<p>how many fused couplers are we selling per year?</p>',
+          content: '<p>how many fused couplers are we selling per year?</p>',
         },
       ],
     }),

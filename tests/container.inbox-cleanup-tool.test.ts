@@ -206,7 +206,10 @@ async function setup(now = NOW) {
       'inbox_cleanup',
       JSON.stringify(args),
     );
-    return { ...result, json: result.isError ? null : JSON.parse(result.output) };
+    return {
+      ...result,
+      json: result.isError ? null : JSON.parse(result.output),
+    };
   }
   return { tools, cleanup, mailbox, run };
 }
@@ -347,7 +350,11 @@ describe('inbox_cleanup', () => {
       older_than_days: 2,
       max_messages: 5,
     });
-    expect(cut).toMatchObject({ inbox_total: 17, looked_at: 5, not_looked_at: 12 });
+    expect(cut).toMatchObject({
+      inbox_total: 17,
+      looked_at: 5,
+      not_looked_at: 12,
+    });
 
     const card = (groups: string[]) =>
       JSON.parse(

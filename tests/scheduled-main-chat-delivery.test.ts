@@ -62,7 +62,9 @@ async function load() {
     return runScheduledTask(
       {
         source: 'scheduled-task',
-        ...(owner ? { taskOwner: { userId: owner, sessionId: task.session_id } } : {}),
+        ...(owner
+          ? { taskOwner: { userId: owner, sessionId: task.session_id } }
+          : {}),
         taskId,
         sessionId: task.session_id,
         channelId: 'web',
@@ -132,9 +134,9 @@ test('a task from a side chat runs apart and replies in the main chat', async ()
 
   for (const reader of [MAIN_CHAT, SIDE_CHAT]) {
     const answer = JSON.parse(results(reader, taskId).text);
-    expect(
-      answer.results.map((reply: { text: string }) => reply.text),
-    ).toEqual([REPLY]);
+    expect(answer.results.map((reply: { text: string }) => reply.text)).toEqual(
+      [REPLY],
+    );
   }
   const otherChat = 'ios-other';
   chat(otherChat);
@@ -200,7 +202,6 @@ test("tasks of the apps' hidden data chats keep replying there", async () => {
   }
 });
 
-
 test('an owned main-chat test stays with its owner when another main chat is newer', async () => {
   const { chat, addTask, fire, messages, setLastActive } = await load();
   const other = `main-${'ef'.repeat(16)}-main`;
@@ -210,6 +211,8 @@ test('an owned main-chat test stays with its owner when another main chat is new
   setLastActive(other, '2026-10-08 09:00:00');
   const task = addTask(MAIN_CHAT);
   await fire(task, 'user-a');
-  expect(messages(MAIN_CHAT)).toEqual([{ content: REPLY, source: `schedule:${task}` }]);
+  expect(messages(MAIN_CHAT)).toEqual([
+    { content: REPLY, source: `schedule:${task}` },
+  ]);
   expect(messages(other)).toEqual([]);
 });

@@ -83,7 +83,9 @@ async function startFakeModelServer(): Promise<{
         model: parsed.model,
         chatbotId: parsed.chatbot_id,
         authorization: req.headers.authorization,
-        systemPrompt: String(parsed.system ?? parsed.messages?.[0]?.content ?? ''),
+        systemPrompt: String(
+          parsed.system ?? parsed.messages?.[0]?.content ?? '',
+        ),
       });
       if (url.endsWith('/messages')) {
         res.end(
@@ -161,7 +163,9 @@ function defaultModelConfig(provider: 'anthropic' | 'ollama', origin: string) {
     },
     ...(provider === 'anthropic'
       ? { anthropic: { enabled: true, baseUrl: `${origin}/v1` } }
-      : { local: { backends: { ollama: { enabled: true, baseUrl: origin } } } }),
+      : {
+          local: { backends: { ollama: { enabled: true, baseUrl: origin } } },
+        }),
   };
 }
 
@@ -189,9 +193,7 @@ function writeFixture(dir: string, config: Record<string, unknown>) {
       id: 'stderr-memory-smoke',
       name: 'stderr memory smoke',
       costBudgetUsd: 0.05,
-      tasks: [
-        { id: 'remember-stderr', command: `node ${checker} ${target}` },
-      ],
+      tasks: [{ id: 'remember-stderr', command: `node ${checker} ${target}` }],
     }),
   );
   return { dir, dataDir, home, target, suite };
@@ -270,15 +272,27 @@ describe('npm run eval -- harness-evolve', () => {
     const fixture = writeFixture(makeTempDir(), vllmJudgeConfig(model.origin));
     const { target } = fixture;
 
-    expect((await harnessEvolve(fixture, ['init', '--target', target])).code).toBe(0);
-    const seed = await harnessEvolve(fixture, ['validate-seed', '--target', target]);
+    expect(
+      (await harnessEvolve(fixture, ['init', '--target', target])).code,
+    ).toBe(0);
+    const seed = await harnessEvolve(fixture, [
+      'validate-seed',
+      '--target',
+      target,
+    ]);
     expect(seed.code).toBe(0);
     expect(seed.stdout).toContain('minimal bash-only harness');
 
-    const run = await harnessEvolve(fixture, runArgs(fixture, '--rounds', '2', '--fresh-seed'));
+    const run = await harnessEvolve(
+      fixture,
+      runArgs(fixture, '--rounds', '2', '--fresh-seed'),
+    );
     expect(run.code).toBe(0);
     expect(run.stdout).toContain('Best: round 2 pass@1=1');
-    expect(model.calls.map((call) => call.model)).toEqual(['fake-evolver', 'fake-evolver']);
+    expect(model.calls.map((call) => call.model)).toEqual([
+      'fake-evolver',
+      'fake-evolver',
+    ]);
     expect(model.calls[0]?.systemPrompt).toBe(EVOLVE_AGENT_SYSTEM_PROMPT);
     expect(readMemory(target)).toMatch(/stderr/);
 
@@ -288,10 +302,16 @@ describe('npm run eval -- harness-evolve', () => {
     expect(list.stdout).toContain(`summary: ${summaryPath}`);
     expect(list.stdout).not.toContain('Incomplete runs');
 
-    const status = await harnessEvolve(fixture, ['status', '--summary', summaryPath]);
+    const status = await harnessEvolve(fixture, [
+      'status',
+      '--summary',
+      summaryPath,
+    ]);
     expect(status.code).toBe(0);
     expect(status.stdout).toContain('long_term_memory:1');
-    expect(status.stdout).toContain('edits from: evolve_agent via vllm vllm/fake-evolver');
+    expect(status.stdout).toContain(
+      'edits from: evolve_agent via vllm vllm/fake-evolver',
+    );
 
     const manifest = await harnessEvolve(fixture, [
       'manifest',
@@ -310,11 +330,21 @@ describe('npm run eval -- harness-evolve', () => {
 
   test('falls back to the HybridAI default model when no eval_judge is configured', async () => {
     const model = await startFakeModelServer();
-    const fixture = writeFixture(makeTempDir(), hybridaiOnlyConfig(model.origin));
+    const fixture = writeFixture(
+      makeTempDir(),
+      hybridaiOnlyConfig(model.origin),
+    );
     const env = { HYBRIDAI_API_KEY: 'test-key' };
 
-    expect((await harnessEvolve(fixture, ['init', '--target', fixture.target], env)).code).toBe(0);
-    const run = await harnessEvolve(fixture, runArgs(fixture, '--rounds', '1', '--fresh-seed'), env);
+    expect(
+      (await harnessEvolve(fixture, ['init', '--target', fixture.target], env))
+        .code,
+    ).toBe(0);
+    const run = await harnessEvolve(
+      fixture,
+      runArgs(fixture, '--rounds', '1', '--fresh-seed'),
+      env,
+    );
 
     expect(run.code, run.stderr).toBe(0);
     expect(model.calls).toEqual([
@@ -329,26 +359,42 @@ describe('npm run eval -- harness-evolve', () => {
 
   test('fails cleanly without any usable model and lists the run as incomplete', async () => {
     // Port 9 (discard) refuses connections: HybridAI is configured but down.
-    const fixture = writeFixture(makeTempDir(), hybridaiOnlyConfig('http://127.0.0.1:9'));
+    const fixture = writeFixture(
+      makeTempDir(),
+      hybridaiOnlyConfig('http://127.0.0.1:9'),
+    );
 
-    expect((await harnessEvolve(fixture, ['init', '--target', fixture.target])).code).toBe(0);
+    expect(
+      (await harnessEvolve(fixture, ['init', '--target', fixture.target])).code,
+    ).toBe(0);
     const run = await harnessEvolve(fixture, runArgs(fixture, '--rounds', '1'));
     expect(run.code).toBe(1);
     expect(run.stderr).toMatch(/^eval error: /m);
 
-    const list = await harnessEvolve(fixture, ['list', '--target', fixture.target]);
+    const list = await harnessEvolve(fixture, [
+      'list',
+      '--target',
+      fixture.target,
+    ]);
     expect(list.code).toBe(0);
     expect(list.stdout).toMatch(/: 0$/m);
     const [runId] = fs.readdirSync(path.join(fixture.target, 'runs'));
-    expect(list.stdout).toMatch(new RegExp(`^Incomplete runs .*${runId}$`, 'm'));
+    expect(list.stdout).toMatch(
+      new RegExp(`^Incomplete runs .*${runId}$`, 'm'),
+    );
   }, 120_000);
 
   test('--dry-run measures the seed without calling the model or editing surfaces', async () => {
     const model = await startFakeModelServer();
     const fixture = writeFixture(makeTempDir(), vllmJudgeConfig(model.origin));
 
-    expect((await harnessEvolve(fixture, ['init', '--target', fixture.target])).code).toBe(0);
-    const run = await harnessEvolve(fixture, runArgs(fixture, '--rounds', '2', '--dry-run'));
+    expect(
+      (await harnessEvolve(fixture, ['init', '--target', fixture.target])).code,
+    ).toBe(0);
+    const run = await harnessEvolve(
+      fixture,
+      runArgs(fixture, '--rounds', '2', '--dry-run'),
+    );
 
     expect(run.code, run.stderr).toBe(0);
     expect(model.calls).toEqual([]);
@@ -360,11 +406,18 @@ describe('npm run eval -- harness-evolve', () => {
     const model = await startFakeModelServer();
     const fixture = writeFixture(makeTempDir(), vllmJudgeConfig(model.origin));
 
-    expect((await harnessEvolve(fixture, ['init', '--target', fixture.target])).code).toBe(0);
-    const run = await harnessEvolve(fixture, runArgs(fixture, '--rounds', '2', '--commit'));
+    expect(
+      (await harnessEvolve(fixture, ['init', '--target', fixture.target])).code,
+    ).toBe(0);
+    const run = await harnessEvolve(
+      fixture,
+      runArgs(fixture, '--rounds', '2', '--commit'),
+    );
     expect(run.code, run.stderr).toBe(0);
 
-    const summary = JSON.parse(fs.readFileSync(summaryPathOf(run.stdout), 'utf-8')) as {
+    const summary = JSON.parse(
+      fs.readFileSync(summaryPathOf(run.stdout), 'utf-8'),
+    ) as {
       rounds: Array<{ gitCommit: string | null }>;
     };
     const head = await runCli('git', ['rev-parse', 'HEAD'], {
@@ -373,7 +426,10 @@ describe('npm run eval -- harness-evolve', () => {
     });
     expect(summary.rounds[0]?.gitCommit).toMatch(/^[0-9a-f]{40}$/);
     expect(head.stdout.trim()).toBe(
-      summary.rounds.map((round) => round.gitCommit).filter(Boolean).at(-1),
+      summary.rounds
+        .map((round) => round.gitCommit)
+        .filter(Boolean)
+        .at(-1),
     );
     const tracked = await runCli('git', ['ls-files', 'long_term_memory'], {
       cwd: fixture.target,
@@ -388,31 +444,69 @@ describe('npm run eval -- harness-evolve', () => {
     const npmEval = (args: string[]) =>
       runCli(
         'npm',
-        ['--prefix', ROOT, 'run', '-s', 'eval', '--', 'harness-evolve', ...args],
+        [
+          '--prefix',
+          ROOT,
+          'run',
+          '-s',
+          'eval',
+          '--',
+          'harness-evolve',
+          ...args,
+        ],
         { cwd: fixture.dir, env: cliEnv(fixture) },
       );
 
     expect((await npmEval(['init', '--target', 'agent'])).code).toBe(0);
-    expect(fs.existsSync(path.join(fixture.dir, 'agent', 'system_prompt.md'))).toBe(true);
+    expect(
+      fs.existsSync(path.join(fixture.dir, 'agent', 'system_prompt.md')),
+    ).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'agent'))).toBe(false);
 
-    const run = await npmEval(['run', '--target', 'agent', '--suite', 'suite.json', '--rounds', '1', '--k', '1']);
+    const run = await npmEval([
+      'run',
+      '--target',
+      'agent',
+      '--suite',
+      'suite.json',
+      '--rounds',
+      '1',
+      '--k',
+      '1',
+    ]);
     expect(run.code, run.stderr).toBe(0);
-    expect(summaryPathOf(run.stdout).startsWith(path.join(fixture.dir, 'agent', 'runs'))).toBe(true);
+    expect(
+      summaryPathOf(run.stdout).startsWith(
+        path.join(fixture.dir, 'agent', 'runs'),
+      ),
+    ).toBe(true);
   }, 180_000);
 
   test('labels a run that does not beat the best of an earlier run', async () => {
     const model = await startFakeModelServer();
     const fixture = writeFixture(makeTempDir(), vllmJudgeConfig(model.origin));
-    expect((await harnessEvolve(fixture, ['init', '--target', fixture.target])).code).toBe(0);
-    expect((await harnessEvolve(fixture, runArgs(fixture, '--rounds', '2'))).code).toBe(0);
+    expect(
+      (await harnessEvolve(fixture, ['init', '--target', fixture.target])).code,
+    ).toBe(0);
+    expect(
+      (await harnessEvolve(fixture, runArgs(fixture, '--rounds', '2'))).code,
+    ).toBe(0);
 
     // The memory edit is already in place, so this run starts at pass@1=1.
-    const rerun = await harnessEvolve(fixture, runArgs(fixture, '--rounds', '1'));
+    const rerun = await harnessEvolve(
+      fixture,
+      runArgs(fixture, '--rounds', '1'),
+    );
     expect(rerun.code, rerun.stderr).toBe(0);
-    expect(rerun.stdout).toContain('Best: no round beat the prior best (pass@1=1)');
+    expect(rerun.stdout).toContain(
+      'Best: no round beat the prior best (pass@1=1)',
+    );
 
-    const list = await harnessEvolve(fixture, ['list', '--target', fixture.target]);
+    const list = await harnessEvolve(fixture, [
+      'list',
+      '--target',
+      fixture.target,
+    ]);
     expect(list.stdout).toMatch(/rounds=1 {2}no new best \(prior pass@1=1\)/);
     expect(list.stdout).toMatch(/rounds=2 {2}best pass@1=1 \(round 2\)/);
   }, 180_000);
@@ -421,26 +515,59 @@ describe('npm run eval -- harness-evolve', () => {
   // the fixed remote fallback for each provider with credentials, and only then
   // the default model. So an Anthropic user gets the fixed Anthropic fallback.
   test.each([
-    ['anthropic', '/v1/messages', 'claude-haiku-4-5', { ANTHROPIC_API_KEY: 'test-key' }],
+    [
+      'anthropic',
+      '/v1/messages',
+      'claude-haiku-4-5',
+      { ANTHROPIC_API_KEY: 'test-key' },
+    ],
     ['ollama', '/api/chat', 'fake-evolver', {}],
-  ] as const)('without eval_judge, a %s default model setup reaches %s', async (provider, url, sentModel, env) => {
-    const model = await startFakeModelServer();
-    const fixture = writeFixture(makeTempDir(), defaultModelConfig(provider, model.origin));
+  ] as const)(
+    'without eval_judge, a %s default model setup reaches %s',
+    async (provider, url, sentModel, env) => {
+      const model = await startFakeModelServer();
+      const fixture = writeFixture(
+        makeTempDir(),
+        defaultModelConfig(provider, model.origin),
+      );
 
-    expect((await harnessEvolve(fixture, ['init', '--target', fixture.target], env)).code).toBe(0);
-    const run = await harnessEvolve(fixture, runArgs(fixture, '--rounds', '1', '--fresh-seed'), env);
+      expect(
+        (
+          await harnessEvolve(
+            fixture,
+            ['init', '--target', fixture.target],
+            env,
+          )
+        ).code,
+      ).toBe(0);
+      const run = await harnessEvolve(
+        fixture,
+        runArgs(fixture, '--rounds', '1', '--fresh-seed'),
+        env,
+      );
 
-    expect(run.code, run.stderr).toBe(0);
-    expect(model.calls).toEqual([
-      expect.objectContaining({ url, model: sentModel, systemPrompt: EVOLVE_AGENT_SYSTEM_PROMPT }),
-    ]);
-    expect(run.stdout).toMatch(new RegExp(`edits from: evolve_agent via ${provider} `));
-    expect(readMemory(fixture.target)).toMatch(/stderr/);
-  }, 120_000);
+      expect(run.code, run.stderr).toBe(0);
+      expect(model.calls).toEqual([
+        expect.objectContaining({
+          url,
+          model: sentModel,
+          systemPrompt: EVOLVE_AGENT_SYSTEM_PROMPT,
+        }),
+      ]);
+      expect(run.stdout).toMatch(
+        new RegExp(`edits from: evolve_agent via ${provider} `),
+      );
+      expect(readMemory(fixture.target)).toMatch(/stderr/);
+    },
+    120_000,
+  );
 
   test('uses a HybridAI API key from the encrypted credential store', async () => {
     const model = await startFakeModelServer();
-    const fixture = writeFixture(makeTempDir(), hybridaiOnlyConfig(model.origin));
+    const fixture = writeFixture(
+      makeTempDir(),
+      hybridaiOnlyConfig(model.origin),
+    );
     const storeScript = path.join(fixture.dir, 'store-key.mts');
     fs.writeFileSync(
       storeScript,
@@ -454,15 +581,26 @@ describe('npm run eval -- harness-evolve', () => {
       env: cliEnv(fixture),
     });
     expect(stored.code, stored.stderr).toBe(0);
-    const credentials = fs.readFileSync(path.join(fixture.dataDir, 'credentials.json'), 'utf-8');
+    const credentials = fs.readFileSync(
+      path.join(fixture.dataDir, 'credentials.json'),
+      'utf-8',
+    );
     expect(credentials).not.toContain('test-key');
 
-    expect((await harnessEvolve(fixture, ['init', '--target', fixture.target])).code).toBe(0);
-    const run = await harnessEvolve(fixture, runArgs(fixture, '--rounds', '1', '--fresh-seed'));
+    expect(
+      (await harnessEvolve(fixture, ['init', '--target', fixture.target])).code,
+    ).toBe(0);
+    const run = await harnessEvolve(
+      fixture,
+      runArgs(fixture, '--rounds', '1', '--fresh-seed'),
+    );
 
     expect(run.code, run.stderr).toBe(0);
     expect(model.calls).toEqual([
-      expect.objectContaining({ model: 'gpt-5', authorization: 'Bearer test-key' }),
+      expect.objectContaining({
+        model: 'gpt-5',
+        authorization: 'Bearer test-key',
+      }),
     ]);
   }, 120_000);
 
@@ -470,29 +608,67 @@ describe('npm run eval -- harness-evolve', () => {
   // target path replaced by a placeholder that the test points at a copy.
   test('lists and reads runs written by hybridclaw v0.39.1', async () => {
     const fixture = writeFixture(makeTempDir(), {});
-    const source = path.join(ROOT, 'tests', 'fixtures', 'harness-evolution-v0.39.1');
+    const source = path.join(
+      ROOT,
+      'tests',
+      'fixtures',
+      'harness-evolution-v0.39.1',
+    );
     fs.cpSync(source, fixture.target, { recursive: true });
-    const runDir = path.join(fixture.target, 'runs', 'evolve-2026-10-08T18-31-00-161Z');
-    for (const file of ['summary.json', 'list-entry.json', 'round-1/f12-manifest.json', 'round-2/f12-manifest.json']) {
+    const runDir = path.join(
+      fixture.target,
+      'runs',
+      'evolve-2026-10-08T18-31-00-161Z',
+    );
+    for (const file of [
+      'summary.json',
+      'list-entry.json',
+      'round-1/f12-manifest.json',
+      'round-2/f12-manifest.json',
+    ]) {
       const filePath = path.join(runDir, file);
       const text = fs.readFileSync(filePath, 'utf-8');
-      fs.writeFileSync(filePath, text.replaceAll('/tmp/hc-evolve-agent', fixture.target));
+      fs.writeFileSync(
+        filePath,
+        text.replaceAll('/tmp/hc-evolve-agent', fixture.target),
+      );
     }
 
-    const list = await harnessEvolve(fixture, ['list', '--target', fixture.target]);
+    const list = await harnessEvolve(fixture, [
+      'list',
+      '--target',
+      fixture.target,
+    ]);
     expect(list.code, list.stderr).toBe(0);
-    expect(list.stdout).toMatch(/^evolve-2026-10-08T18-31-00-161Z {2}stderr memory smoke {2}rounds=2 {2}best pass@1=1 \(round 2\)/m);
-    expect(list.stdout).toContain(`summary: ${path.join(runDir, 'summary.json')}`);
+    expect(list.stdout).toMatch(
+      /^evolve-2026-10-08T18-31-00-161Z {2}stderr memory smoke {2}rounds=2 {2}best pass@1=1 \(round 2\)/m,
+    );
+    expect(list.stdout).toContain(
+      `summary: ${path.join(runDir, 'summary.json')}`,
+    );
 
-    const status = await harnessEvolve(fixture, ['status', '--summary', path.join(runDir, 'summary.json')]);
+    const status = await harnessEvolve(fixture, [
+      'status',
+      '--summary',
+      path.join(runDir, 'summary.json'),
+    ]);
     expect(status.code, status.stderr).toBe(0);
     expect(status.stdout).toContain('Best: round 2 pass@1=1');
-    expect(status.stdout).toContain('edits from: evolve_agent via vllm vllm/fake-evolver');
+    expect(status.stdout).toContain(
+      'edits from: evolve_agent via vllm vllm/fake-evolver',
+    );
 
-    const manifest = await harnessEvolve(fixture, ['manifest', '--manifest', path.join(runDir, 'round-2', 'f12-manifest.json')]);
+    const manifest = await harnessEvolve(fixture, [
+      'manifest',
+      '--manifest',
+      path.join(runDir, 'round-2', 'f12-manifest.json'),
+    ]);
     expect(manifest.code, manifest.stderr).toBe(0);
     expect(JSON.parse(manifest.stdout).entries).toEqual([
-      expect.objectContaining({ surface: 'long_term_memory', path: MEMORY_EDIT.relativePath }),
+      expect.objectContaining({
+        surface: 'long_term_memory',
+        path: MEMORY_EDIT.relativePath,
+      }),
     ]);
   }, 60_000);
 
@@ -506,22 +682,32 @@ describe('npm run eval -- harness-evolve', () => {
     );
 
     expect(result.code, result.stderr).toBe(0);
-    expect(fs.existsSync(path.join(fixture.dir, 'agent', 'system_prompt.md'))).toBe(true);
+    expect(
+      fs.existsSync(path.join(fixture.dir, 'agent', 'system_prompt.md')),
+    ).toBe(true);
     expect(fs.readdirSync(elsewhere)).toEqual([]);
   }, 60_000);
 
-  test.each([['run', '--help'], ['init', '-h'], ['status', '--summary', 'x', '--help']])(
+  test.each([
+    ['run', '--help'],
+    ['init', '-h'],
+    ['status', '--summary', 'x', '--help'],
+  ])(
     'prints subcommand usage for %j',
     async (...args) => {
       const result = await harnessEvolve(writeFixture(makeTempDir(), {}), args);
       expect(result.code, result.stderr).toBe(0);
-      expect(result.stdout).toMatch(new RegExp(`^Usage: npm run eval -- harness-evolve ${args[0]} --`));
+      expect(result.stdout).toMatch(
+        new RegExp(`^Usage: npm run eval -- harness-evolve ${args[0]} --`),
+      );
     },
     60_000,
   );
 
   test('contract prints the evolve-agent prompt and tool schema', async () => {
-    const result = await harnessEvolve(writeFixture(makeTempDir(), {}), ['contract']);
+    const result = await harnessEvolve(writeFixture(makeTempDir(), {}), [
+      'contract',
+    ]);
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
       systemPrompt: EVOLVE_AGENT_SYSTEM_PROMPT,
@@ -533,14 +719,28 @@ describe('npm run eval -- harness-evolve', () => {
     const fixture = writeFixture(makeTempDir(), {});
     const help = await harnessEvolve(fixture, ['help']);
     expect(help.code).toBe(0);
-    for (const sub of ['init', 'validate-seed', 'run', 'list', 'status', 'manifest', 'contract']) {
-      expect(help.stdout).toMatch(new RegExp(`^ {2}harness-evolve ${sub}\\b`, 'm'));
+    for (const sub of [
+      'init',
+      'validate-seed',
+      'run',
+      'list',
+      'status',
+      'manifest',
+      'contract',
+    ]) {
+      expect(help.stdout).toMatch(
+        new RegExp(`^ {2}harness-evolve ${sub}\\b`, 'm'),
+      );
     }
 
-    const evalHelp = await runCli(process.execPath, [TSX_CLI, HARNESS_CLI, 'help'], {
-      cwd: ROOT,
-      env: cliEnv(fixture),
-    });
+    const evalHelp = await runCli(
+      process.execPath,
+      [TSX_CLI, HARNESS_CLI, 'help'],
+      {
+        cwd: ROOT,
+        env: cliEnv(fixture),
+      },
+    );
     expect(evalHelp.code, evalHelp.stderr).toBe(0);
     expect(evalHelp.stdout).toMatch(/npm run eval -- harness-evolve /);
   }, 60_000);
@@ -549,13 +749,23 @@ describe('npm run eval -- harness-evolve', () => {
     [['bogus'], /Unknown harness-evolve subcommand: bogus/],
     [['list', '--nope'], /Unknown option '--nope'/],
     [['init', '--target', 'x', '--commit'], /Unknown option '--commit'/],
-    [['run', '--target', 'x', '--suite', 'y', '--manifest', 'z'], /Unknown option '--manifest'/],
+    [
+      ['run', '--target', 'x', '--suite', 'y', '--manifest', 'z'],
+      /Unknown option '--manifest'/,
+    ],
     [['status', '--target', 'x'], /Unknown option '--target'/],
     [['run', '--target', 'x'], /Usage: harness-evolve run/],
-    [['run', '--target', 'x', '--suite', 'y', '--k', '0'], /--k must be a positive integer/],
-  ])('rejects %j', async (args, message) => {
-    const result = await harnessEvolve(writeFixture(makeTempDir(), {}), args);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toMatch(message);
-  }, 60_000);
+    [
+      ['run', '--target', 'x', '--suite', 'y', '--k', '0'],
+      /--k must be a positive integer/,
+    ],
+  ])(
+    'rejects %j',
+    async (args, message) => {
+      const result = await harnessEvolve(writeFixture(makeTempDir(), {}), args);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toMatch(message);
+    },
+    60_000,
+  );
 });

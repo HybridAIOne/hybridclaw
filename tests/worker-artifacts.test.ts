@@ -137,7 +137,7 @@ test('attaches a browser frame, with its host path, to the next browser result',
   }
 });
 
-test('carries a sign-in ask to the sign-in tool\'s finish event', () => {
+test("carries a sign-in ask to the sign-in tool's finish event", () => {
   const entry: BrowserFrameSink = {};
   expect(
     stashBrowserFrameLine(

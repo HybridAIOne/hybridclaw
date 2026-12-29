@@ -17,7 +17,10 @@ async function proofTool() {
 test('a screenshot proof is copied where the phone can open it', async () => {
   const { workspace, runProofTool } = await proofTool();
   fs.mkdirSync(path.join(workspace, '.browser-artifacts'));
-  fs.writeFileSync(path.join(workspace, '.browser-artifacts', 'shot.png'), 'png');
+  fs.writeFileSync(
+    path.join(workspace, '.browser-artifacts', 'shot.png'),
+    'png',
+  );
 
   const result = runProofTool(
     {
@@ -34,7 +37,10 @@ test('a screenshot proof is copied where the phone can open it', async () => {
     path: 'receipts/proof-1000-shot.png',
   });
   expect(
-    fs.readFileSync(path.join(workspace, 'receipts', 'proof-1000-shot.png'), 'utf8'),
+    fs.readFileSync(
+      path.join(workspace, 'receipts', 'proof-1000-shot.png'),
+      'utf8',
+    ),
   ).toBe('png');
 });
 

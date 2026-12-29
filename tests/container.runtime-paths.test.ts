@@ -42,7 +42,7 @@ describe.sequential('container runtime path aliases', () => {
       resolveFileToolGlob(
         '/Users/example/OneDrive - Example/Buchhaltung/**/*.pdf',
       ),
-    ).toEqual({root: '/workspace/extra/buchhaltung', pattern: '**/*.pdf'});
+    ).toEqual({ root: '/workspace/extra/buchhaltung', pattern: '**/*.pdf' });
   });
 
   test('allows host-mode absolute paths under configured allowed roots', async () => {
@@ -318,7 +318,10 @@ describe.sequential('container runtime path aliases', () => {
       ['curl -F f=@/workspace/r.pdf u', `curl -F f=@${ws}/r.pdf u`],
       ['cat {/workspace/a,/workspace/b}', `cat {${ws}/a,${ws}/b}`],
       ['ls "/workspace/$NAME"', `ls "${ws}/$NAME"`],
-      ['docker run -v /data:/workspace img', 'docker run -v /data:/workspace img'],
+      [
+        'docker run -v /data:/workspace img',
+        'docker run -v /data:/workspace img',
+      ],
       ['scp host:/workspace/x .', 'scp host:/workspace/x .'],
       [`cat ${ws}/notes.md`, `cat ${ws}/notes.md`],
       ['ls /workspace/.data/home/x', 'ls /workspace/.data/home/x'],

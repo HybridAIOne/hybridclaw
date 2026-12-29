@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { judgeGoalCompletion } from '../src/goals/goal-judge.js';
 import { getThreadGoal, setThreadGoal } from '../src/goals/goal-manager.js';
 import {
+  beginGoalContinuationRun,
   buildGoalContinuationPrompt,
   buildGoalInitialPrompt,
   clearScheduledGoalContinuation,
@@ -14,9 +15,12 @@ import {
   pauseGoalForAgentBudgetHardStop,
   scheduleGoalContinuation,
   setGoalContinuationRunHandler,
-  beginGoalContinuationRun,
 } from '../src/goals/goal-runtime.js';
-import { getOrCreateSession, initDatabase, storeMessage } from '../src/memory/db.js';
+import {
+  getOrCreateSession,
+  initDatabase,
+  storeMessage,
+} from '../src/memory/db.js';
 import type { ToolExecution } from '../src/types/execution.js';
 import type { Session } from '../src/types/session.js';
 

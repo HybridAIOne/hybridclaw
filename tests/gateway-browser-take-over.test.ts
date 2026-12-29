@@ -93,7 +93,9 @@ function serveBrowser(): Promise<void> {
         ],
       }),
     );
-    socket.send(JSON.stringify({ type: 'command', action: 'fill', value: 'x' }));
+    socket.send(
+      JSON.stringify({ type: 'command', action: 'fill', value: 'x' }),
+    );
     socket.send(
       JSON.stringify({
         type: 'frame',
@@ -149,7 +151,10 @@ test('relays frames and the page out and only known input in, then reports the o
   const connected = await post(takeOver.TAKE_OVER_CONNECT_PATH, {
     sessionId: 'main-abc',
   });
-  expect(connected.body).toMatchObject({ id, reason: 'Sign in to shop.example' });
+  expect(connected.body).toMatchObject({
+    id,
+    reason: 'Sign in to shop.example',
+  });
 
   const phone = new WebSocket(`ws://${gatewayUrl}${connected.body.path}`);
   const messages: Array<Record<string, unknown>> = [];
@@ -201,13 +206,15 @@ test('relays frames and the page out and only known input in, then reports the o
   });
   expect(received[1]).toMatchObject({ type: 'input_keyboard', key: 'a' });
 
-  expect(
-    (await post(takeOver.TAKE_OVER_STATUS_PATH, { id })).body,
-  ).toEqual({ state: 'active' });
+  expect((await post(takeOver.TAKE_OVER_STATUS_PATH, { id })).body).toEqual({
+    state: 'active',
+  });
   await post(takeOver.TAKE_OVER_FINISH_PATH, { id, remember: true });
-  expect(
-    (await post(takeOver.TAKE_OVER_STATUS_PATH, { id })).body,
-  ).toEqual({ state: 'ended', reason: 'handed_back', remember: true });
+  expect((await post(takeOver.TAKE_OVER_STATUS_PATH, { id })).body).toEqual({
+    state: 'ended',
+    reason: 'handed_back',
+    remember: true,
+  });
   // A retried tap answers as the first did, and audits once.
   expect(
     (await post(takeOver.TAKE_OVER_FINISH_PATH, { id, remember: false })).body,
@@ -249,7 +256,8 @@ test('nothing to take over in another chat or outside host sandbox mode', async 
     port: browserPort,
   });
   expect(
-    (await post(takeOver.TAKE_OVER_CONNECT_PATH, { sessionId: 'other' })).status,
+    (await post(takeOver.TAKE_OVER_CONNECT_PATH, { sessionId: 'other' }))
+      .status,
   ).toBe(404);
 
   sandbox.mode = 'container';
@@ -288,22 +296,25 @@ test.each([
 test.each([
   ['replaced by a newer take-over in the chat', 'replaced'],
   ['unknown to the gateway', 'lost'],
-])('a take-over %s ends as %s, never as handed back', async (_label, reason) => {
-  const first = await post(takeOver.TAKE_OVER_OPEN_PATH, {
-    sessionId: 'main-abc',
-    port: browserPort,
-  });
-  await post(takeOver.TAKE_OVER_OPEN_PATH, {
-    sessionId: 'main-abc',
-    port: browserPort,
-  });
-  const id = reason === 'replaced' ? first.body.id : 'unknown-id';
-  expect((await post(takeOver.TAKE_OVER_STATUS_PATH, { id })).body).toEqual({
-    state: 'ended',
-    reason,
-    remember: false,
-  });
-});
+])(
+  'a take-over %s ends as %s, never as handed back',
+  async (_label, reason) => {
+    const first = await post(takeOver.TAKE_OVER_OPEN_PATH, {
+      sessionId: 'main-abc',
+      port: browserPort,
+    });
+    await post(takeOver.TAKE_OVER_OPEN_PATH, {
+      sessionId: 'main-abc',
+      port: browserPort,
+    });
+    const id = reason === 'replaced' ? first.body.id : 'unknown-id';
+    expect((await post(takeOver.TAKE_OVER_STATUS_PATH, { id })).body).toEqual({
+      state: 'ended',
+      reason,
+      remember: false,
+    });
+  },
+);
 
 test('the gateway times a take-over out and says so to the worker', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });

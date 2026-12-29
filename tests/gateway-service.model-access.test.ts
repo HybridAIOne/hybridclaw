@@ -23,9 +23,7 @@ async function load() {
   const { DEVICE_TOKEN_ACTIONS, OWNER_DEVICE_TOKEN_ACTIONS } = await import(
     '../src/gateway/device-grants.ts'
   );
-  const { getRuntimeConfig } = await import(
-    '../src/config/runtime-config.ts'
-  );
+  const { getRuntimeConfig } = await import('../src/config/runtime-config.ts');
   const { findAgentConfig, getStoredAgentConfig } = await import(
     '../src/agents/agent-registry.ts'
   );
@@ -96,7 +94,8 @@ test('the local operator and an admin still change the default model and the age
 
   expect((await run(['agent', 'create', 'operator-agent'])).kind).toBe('info');
   expect(
-    (await run(['agent', 'create', 'admin-agent'], ['admin.agents.write'])).kind,
+    (await run(['agent', 'create', 'admin-agent'], ['admin.agents.write']))
+      .kind,
   ).toBe('info');
   expect(findAgent('operator-agent')).toBeDefined();
   expect(findAgent('admin-agent')).toBeDefined();

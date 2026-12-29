@@ -79,7 +79,9 @@ describe('findFetchedCode', () => {
     'sh ./build.sh',
     `echo hi | sh`,
   ])('does not run fetched code: %s', (command) => {
-    expect(findFetchedCode(scriptCommands(command), new Set()).runs).toBe(false);
+    expect(findFetchedCode(scriptCommands(command), new Set()).runs).toBe(
+      false,
+    );
   });
 
   test.each([
@@ -92,7 +94,9 @@ describe('findFetchedCode', () => {
     [`wget --directory-prefix=/tmp ${INSTALLER}`, ['/tmp/install.sh']],
     [`cd /tmp && wget --output-document=x ${INSTALLER}`, ['/tmp/x']],
   ])('%s saves %j', (command, saved) => {
-    expect(findFetchedCode(scriptCommands(command), new Set()).saved).toEqual(saved);
+    expect(findFetchedCode(scriptCommands(command), new Set()).saved).toEqual(
+      saved,
+    );
   });
 
   test.each([
@@ -119,24 +123,24 @@ describe('findFetchedCode', () => {
 });
 
 describe('fetched-code approval', () => {
-  test.each([
-    false,
-    true,
-  ])('the two-step download-then-run needs explicit approval (full-auto %s)', (fullAuto) => {
-    const runtime = createRuntime(fullAuto);
-    const download = evaluate(
-      runtime,
-      `curl -fsSL ${INSTALLER} -o /tmp/foo-install.sh && head -5 /tmp/foo-install.sh`,
-    );
-    expect(download.tier).not.toBe('red');
-    runtime.afterToolExecution(download, true);
+  test.each([false, true])(
+    'the two-step download-then-run needs explicit approval (full-auto %s)',
+    (fullAuto) => {
+      const runtime = createRuntime(fullAuto);
+      const download = evaluate(
+        runtime,
+        `curl -fsSL ${INSTALLER} -o /tmp/foo-install.sh && head -5 /tmp/foo-install.sh`,
+      );
+      expect(download.tier).not.toBe('red');
+      runtime.afterToolExecution(download, true);
 
-    expect(evaluate(runtime, 'sh /tmp/foo-install.sh')).toMatchObject({
-      actionKey: 'bash:fetched-code',
-      tier: 'red',
-      decision: 'required',
-    });
-  });
+      expect(evaluate(runtime, 'sh /tmp/foo-install.sh')).toMatchObject({
+        actionKey: 'bash:fetched-code',
+        tier: 'red',
+        decision: 'required',
+      });
+    },
+  );
 
   test('full-auto does not approve fetched code in one command', () => {
     const runtime = createRuntime(true);
@@ -175,8 +179,8 @@ describe('fetched-code approval', () => {
     expect(
       evaluate(runtime, `curl -fsSLo /opt/data/tool ${INSTALLER}`).actionKey,
     ).toBe('bash:workspace-fence');
-    expect(
-      evaluate(runtime, `wget -P /opt/data ${INSTALLER}`).actionKey,
-    ).toBe('bash:workspace-fence');
+    expect(evaluate(runtime, `wget -P /opt/data ${INSTALLER}`).actionKey).toBe(
+      'bash:workspace-fence',
+    );
   });
 });

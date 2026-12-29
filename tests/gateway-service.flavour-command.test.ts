@@ -57,7 +57,8 @@ async function load() {
     return { kind: result.kind, text: result.text, json };
   };
   // The model a chat turn or scheduled task of the agent would use.
-  const effectiveModel = () => resolveAgentForRequest({ session: session() }).model;
+  const effectiveModel = () =>
+    resolveAgentForRequest({ session: session() }).model;
   return { send, session, effectiveModel, updateSessionModel, sessionId };
 }
 
@@ -143,33 +144,36 @@ async function loadAgentWithConfigEntry() {
   return { ...loaded, syncRegistry, configPath: runtimeConfigPath() };
 }
 
-test.each(
-  CHAT_MODEL_COMMANDS,
-)('a model chosen in chat outlives the agent\'s config entry (%s)', async (command) => {
-  const { send, effectiveModel, syncRegistry, configPath } =
-    await loadAgentWithConfigEntry();
+test.each(CHAT_MODEL_COMMANDS)(
+  "a model chosen in chat outlives the agent's config entry (%s)",
+  async (command) => {
+    const { send, effectiveModel, syncRegistry, configPath } =
+      await loadAgentWithConfigEntry();
 
-  expect((await send(command)).kind).not.toBe('error');
-  syncRegistry();
+    expect((await send(command)).kind).not.toBe('error');
+    syncRegistry();
 
-  expect(effectiveModel()).toBe('hybridai/anthropic/claude-opus-5-5');
-  expect(JSON.parse(fs.readFileSync(configPath, 'utf-8')).agents.list).toEqual([
-    { id: 'main', model: 'hybridai/anthropic/claude-opus-5-5' },
-  ]);
-});
+    expect(effectiveModel()).toBe('hybridai/anthropic/claude-opus-5-5');
+    expect(
+      JSON.parse(fs.readFileSync(configPath, 'utf-8')).agents.list,
+    ).toEqual([{ id: 'main', model: 'hybridai/anthropic/claude-opus-5-5' }]);
+  },
+);
 
-test.skipIf(process.getuid?.() === 0).each(
-  CHAT_MODEL_COMMANDS,
-)('a model that cannot be written to config.json is not kept (%s)', async (command) => {
-  const { send, effectiveModel, configPath } = await loadAgentWithConfigEntry();
+test.skipIf(process.getuid?.() === 0).each(CHAT_MODEL_COMMANDS)(
+  'a model that cannot be written to config.json is not kept (%s)',
+  async (command) => {
+    const { send, effectiveModel, configPath } =
+      await loadAgentWithConfigEntry();
 
-  const configDir = path.dirname(configPath);
-  fs.chmodSync(configDir, 0o555);
-  try {
-    await expect(send(command)).rejects.toThrow();
-  } finally {
-    fs.chmodSync(configDir, 0o755);
-  }
+    const configDir = path.dirname(configPath);
+    fs.chmodSync(configDir, 0o555);
+    try {
+      await expect(send(command)).rejects.toThrow();
+    } finally {
+      fs.chmodSync(configDir, 0o755);
+    }
 
-  expect(effectiveModel()).toBe('hybridai/gpt-6.1-sol');
-});
+    expect(effectiveModel()).toBe('hybridai/gpt-6.1-sol');
+  },
+);

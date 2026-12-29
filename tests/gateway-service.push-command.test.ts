@@ -34,7 +34,12 @@ test('/push registers a phone for the web chat operator through the gateway', as
   expect(registered.kind).toBe('plain');
   expect(JSON.parse(registered.text)).toMatchObject({ registered: true });
   expect(store.readMobilePushDevices(operator)).toEqual([
-    { token: TOKEN, environment: 'production', kinds: ['proactive'], app: 'hy' },
+    {
+      token: TOKEN,
+      environment: 'production',
+      kinds: ['proactive'],
+      app: 'hy',
+    },
   ]);
 
   const elsewhere = await handleGatewayCommand({
@@ -45,7 +50,10 @@ test('/push registers a phone for the web chat operator through the gateway', as
   });
   expect(JSON.parse(elsewhere.text)).toHaveProperty('error');
 
-  await handleGatewayCommand({ ...request, args: ['push', 'unregister', TOKEN] });
+  await handleGatewayCommand({
+    ...request,
+    args: ['push', 'unregister', TOKEN],
+  });
   expect(store.readMobilePushDevices(operator)).toEqual([]);
 });
 

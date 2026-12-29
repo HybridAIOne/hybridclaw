@@ -1,9 +1,8 @@
-import { describe, expect, test } from 'vitest';
-
 import {
   CONTEXT_GUARD_DEFAULTS,
   normalizeContextGuardConfig,
 } from '@hybridclaw/shared/context-guard-config';
+import { describe, expect, test } from 'vitest';
 
 describe('normalizeContextGuardConfig', () => {
   test('clamps the shared guard bounds from one place', () => {

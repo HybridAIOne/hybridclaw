@@ -30,21 +30,24 @@ test('Hue skill manifest declares env store host, SecretRefs, and guarded stakes
       id: 'hue-bridge-host',
       env: 'HUE_BRIDGE_HOST',
       required: true,
-      scope: 'Local Hue Bridge HTTPS base URL used in gateway http_request URLs',
+      scope:
+        'Local Hue Bridge HTTPS base URL used in gateway http_request URLs',
       howToObtain:
         'Find the bridge IP through the Hue app, router DHCP table, mDNS, or discovery.meethue.com, then store it in chat with `/env set HUE_BRIDGE_HOST "https://<bridge-ip>"`.',
     },
   ]);
-  expect(manifest.credentials).toEqual(expect.arrayContaining([
-    expect.objectContaining({
-      id: 'hue-application-key',
-      secretRef: { source: 'store', id: 'HUE_APPLICATION_KEY' },
-    }),
-    expect.objectContaining({
-      id: 'hue-bridge-certificate',
-      secretRef: { source: 'store', id: 'HUE_BRIDGE_CERTIFICATE_SHA256' },
-    }),
-  ]));
+  expect(manifest.credentials).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: 'hue-application-key',
+        secretRef: { source: 'store', id: 'HUE_APPLICATION_KEY' },
+      }),
+      expect.objectContaining({
+        id: 'hue-bridge-certificate',
+        secretRef: { source: 'store', id: 'HUE_BRIDGE_CERTIFICATE_SHA256' },
+      }),
+    ]),
+  );
   expect(skill).toContain('category: home-automation');
   expect(skill).toContain('local-bridge-status');
   expect(skill).toContain('local-light-list');
@@ -65,11 +68,17 @@ test('Hue skill manifest declares env store host, SecretRefs, and guarded stakes
   expect(skill).toContain('run `bridge\n   status` first');
   expect(skill).toContain('reports `linkbutton: true`');
   expect(skill).toContain('retry `bridge link`\n  immediately');
-  expect(skill).toContain('modern bridge config responses\n   can omit the field');
+  expect(skill).toContain(
+    'modern bridge config responses\n   can omit the field',
+  );
   expect(skill).toContain('do not pass `--host`');
   expect(skill).toContain('send only `devicetype`');
-  expect(skill).toContain('That endpoint requires an existing\n  authorized user');
-  expect(skill).toContain('retry the same\n   operation with no `--host` override');
+  expect(skill).toContain(
+    'That endpoint requires an existing\n  authorized user',
+  );
+  expect(skill).toContain(
+    'retry the same\n   operation with no `--host` override',
+  );
   expect(skill).toContain('captureResponseFields');
   expect(skill).toContain('captures the returned Hue credential\nsecret');
   expect(skill).not.toContain('application-key-from-response');
@@ -189,7 +198,14 @@ test('Hue helper builds granted local mutation request shapes', () => {
 
 test('Hue helper builds link and remote request shapes without runtime side effects', () => {
   const status = request(['bridge', 'status']);
-  const link = request(['bridge', 'link', '--app-name', 'hybridclaw', '--instance-name', 'lab']);
+  const link = request([
+    'bridge',
+    'link',
+    '--app-name',
+    'hybridclaw',
+    '--instance-name',
+    'lab',
+  ]);
   const linkWithHost = request([
     'bridge',
     'link',
@@ -200,7 +216,13 @@ test('Hue helper builds link and remote request shapes without runtime side effe
     '--instance-name',
     'lab',
   ]);
-  const remoteLights = request(['remote', 'light', 'list', '--bridge', 'bridge-1']);
+  const remoteLights = request([
+    'remote',
+    'light',
+    'list',
+    '--bridge',
+    'bridge-1',
+  ]);
   const remoteOauth = request(['remote', 'oauth-token']);
 
   expect(status).toMatchObject({

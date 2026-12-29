@@ -136,17 +136,41 @@ describe('SecretHandle', () => {
 describe('secret resolution policy', () => {
   test.each([
     { name: 'no secret section', policy: {}, decision: 'allow' },
-    { name: 'an empty secret section', policy: { secret: null }, decision: 'allow' },
-    { name: 'rules and no default', policy: { secret: { rules: [] } }, decision: 'allow' },
+    {
+      name: 'an empty secret section',
+      policy: { secret: null },
+      decision: 'allow',
+    },
+    {
+      name: 'rules and no default',
+      policy: { secret: { rules: [] } },
+      decision: 'allow',
+    },
     {
       name: 'empty default and rules',
       policy: { secret: { default: null, rules: null } },
       decision: 'allow',
     },
-    { name: 'default allow', policy: { secret: { default: 'allow' } }, decision: 'allow' },
-    { name: 'default deny', policy: { secret: { default: 'deny' } }, decision: 'deny' },
-    { name: 'default block', policy: { secret: { default: 'block' } }, decision: 'deny' },
-    { name: 'default " Deny "', policy: { secret: { default: ' Deny ' } }, decision: 'deny' },
+    {
+      name: 'default allow',
+      policy: { secret: { default: 'allow' } },
+      decision: 'allow',
+    },
+    {
+      name: 'default deny',
+      policy: { secret: { default: 'deny' } },
+      decision: 'deny',
+    },
+    {
+      name: 'default block',
+      policy: { secret: { default: 'block' } },
+      decision: 'deny',
+    },
+    {
+      name: 'default " Deny "',
+      policy: { secret: { default: ' Deny ' } },
+      decision: 'deny',
+    },
     {
       name: 'a block rule',
       policy: { secret: { rules: [{ action: 'block' }] } },
@@ -154,7 +178,9 @@ describe('secret resolution policy', () => {
     },
     {
       name: 'a typed deny rule',
-      policy: { secret: { rules: [{ action: { type: 'deny', reason: 'test' } }] } },
+      policy: {
+        secret: { rules: [{ action: { type: 'deny', reason: 'test' } }] },
+      },
       decision: 'deny',
     },
   ])('$name resolves as $decision', async ({ policy, decision }) => {
@@ -220,7 +246,9 @@ describe('secret resolution policy', () => {
     {
       name: 'a rule without an action',
       policy: {
-        secret: { rules: [{ when: { predicate: 'secret.id', equals: 'DATEV_*' } }] },
+        secret: {
+          rules: [{ when: { predicate: 'secret.id', equals: 'DATEV_*' } }],
+        },
       },
       error: /secret rule #1 action/,
     },
@@ -237,12 +265,20 @@ describe('secret resolution policy', () => {
   test.each([
     {
       name: 'a misspelled when key',
-      rule: { wehn: { predicate: 'secret.id', equals: 'DATEV_*' }, action: 'allow' },
+      rule: {
+        wehn: { predicate: 'secret.id', equals: 'DATEV_*' },
+        action: 'allow',
+      },
       error: /secret rule #1 .*"wehn"/,
     },
     {
       name: 'its when body indented as rule keys',
-      rule: { when: null, predicate: 'secret.id', equals: 'DATEV_*', action: 'allow' },
+      rule: {
+        when: null,
+        predicate: 'secret.id',
+        equals: 'DATEV_*',
+        action: 'allow',
+      },
       error: /secret rule #1 .*"predicate"/,
     },
     { name: 'a scalar rule', rule: 'allow', error: /secret rule #1 .*"allow"/ },
@@ -280,10 +316,26 @@ describe('secret resolution policy', () => {
       rule: allowWhen({ predicate: 'constructor' }),
       error: /secret rule #1 when predicate .*"constructor"/,
     },
-    { name: 'a string when', rule: allowWhen('always'), error: /secret rule #1 when .*"always"/ },
-    { name: 'a false when', rule: allowWhen(false), error: /secret rule #1 when .*false/ },
-    { name: 'an empty when', rule: allowWhen(null), error: /secret rule #1 when .*null/ },
-    { name: 'an empty when list', rule: allowWhen([]), error: /secret rule #1 when .*empty list/ },
+    {
+      name: 'a string when',
+      rule: allowWhen('always'),
+      error: /secret rule #1 when .*"always"/,
+    },
+    {
+      name: 'a false when',
+      rule: allowWhen(false),
+      error: /secret rule #1 when .*false/,
+    },
+    {
+      name: 'an empty when',
+      rule: allowWhen(null),
+      error: /secret rule #1 when .*null/,
+    },
+    {
+      name: 'an empty when list',
+      rule: allowWhen([]),
+      error: /secret rule #1 when .*empty list/,
+    },
     {
       name: 'an empty all list',
       rule: allowWhen({ all: [] }),
@@ -352,7 +404,10 @@ describe('secret resolution policy', () => {
     },
     {
       name: 'an unknown sink',
-      rule: allowWhen({ predicate: 'secret_resolve_allowed', sink: 'websocket' }),
+      rule: allowWhen({
+        predicate: 'secret_resolve_allowed',
+        sink: 'websocket',
+      }),
       error: /secret rule #1 when\.sink .*"websocket"/,
     },
     {
@@ -370,20 +425,20 @@ describe('secret resolution policy', () => {
       rule: allowWhen(YAML.parse('&loop {not: *loop}')),
       error: /secret rule #1 when\.not .*itself/,
     },
-  ])('a rule with $name throws instead of resolving', async ({
-    rule,
-    error,
-  }) => {
-    const { readSecretPolicyStateFromDocument } = await import(
-      '../src/security/secret-policy.js'
-    );
+  ])(
+    'a rule with $name throws instead of resolving',
+    async ({ rule, error }) => {
+      const { readSecretPolicyStateFromDocument } = await import(
+        '../src/security/secret-policy.js'
+      );
 
-    expect(() =>
-      readSecretPolicyStateFromDocument({
-        secret: { default: 'deny', rules: [rule] },
-      }),
-    ).toThrow(error);
-  });
+      expect(() =>
+        readSecretPolicyStateFromDocument({
+          secret: { default: 'deny', rules: [rule] },
+        }),
+      ).toThrow(error);
+    },
+  );
 
   test.each([
     {
@@ -417,7 +472,10 @@ describe('secret resolution policy', () => {
     },
     {
       name: 'mixed-case sinks',
-      rule: allowWhen({ predicate: 'secret_resolve_allowed', sinks: ['HTTP', 'Dom'] }),
+      rule: allowWhen({
+        predicate: 'secret_resolve_allowed',
+        sinks: ['HTTP', 'Dom'],
+      }),
       decision: 'allow',
     },
     {
@@ -625,39 +683,62 @@ describe('secret resolution policy', () => {
   });
 
   test.each([
-    { predicate: 'secret.id', pattern: 'KEY_?', value: 'KEY_1', decision: 'allow' },
-    { predicate: 'secret.id', pattern: 'KEY_?', value: 'KEY_12', decision: 'deny' },
-    { predicate: 'secret.id', pattern: '?_TOKEN', value: 'A_TOKEN', decision: 'allow' },
-    { predicate: 'secret.selector', pattern: '#pass?ord', value: '#password', decision: 'allow' },
-    { predicate: 'secret.selector', pattern: '#pass?ord', value: '#passwd', decision: 'deny' },
-  ])('$predicate glob $pattern vs $value: $decision', async ({
-    predicate,
-    pattern,
-    value,
-    decision,
-  }) => {
-    const { evaluateSecretPolicyAccess, readSecretPolicyStateFromDocument } =
-      await import('../src/security/secret-policy.js');
+    {
+      predicate: 'secret.id',
+      pattern: 'KEY_?',
+      value: 'KEY_1',
+      decision: 'allow',
+    },
+    {
+      predicate: 'secret.id',
+      pattern: 'KEY_?',
+      value: 'KEY_12',
+      decision: 'deny',
+    },
+    {
+      predicate: 'secret.id',
+      pattern: '?_TOKEN',
+      value: 'A_TOKEN',
+      decision: 'allow',
+    },
+    {
+      predicate: 'secret.selector',
+      pattern: '#pass?ord',
+      value: '#password',
+      decision: 'allow',
+    },
+    {
+      predicate: 'secret.selector',
+      pattern: '#pass?ord',
+      value: '#passwd',
+      decision: 'deny',
+    },
+  ])(
+    '$predicate glob $pattern vs $value: $decision',
+    async ({ predicate, pattern, value, decision }) => {
+      const { evaluateSecretPolicyAccess, readSecretPolicyStateFromDocument } =
+        await import('../src/security/secret-policy.js');
 
-    const state = readSecretPolicyStateFromDocument({
-      secret: {
-        default: 'deny',
-        rules: [{ when: { predicate, matches: pattern }, action: 'allow' }],
-      },
-    });
-
-    expect(
-      evaluateSecretPolicyAccess({
-        state,
-        context: {
-          secretSource: 'store',
-          secretId: predicate === 'secret.id' ? value : 'KEY_1',
-          sinkKind: 'dom',
-          selector: predicate === 'secret.selector' ? value : '#password',
+      const state = readSecretPolicyStateFromDocument({
+        secret: {
+          default: 'deny',
+          rules: [{ when: { predicate, matches: pattern }, action: 'allow' }],
         },
-      }).decision,
-    ).toBe(decision);
-  });
+      });
+
+      expect(
+        evaluateSecretPolicyAccess({
+          state,
+          context: {
+            secretSource: 'store',
+            secretId: predicate === 'secret.id' ? value : 'KEY_1',
+            sinkKind: 'dom',
+            selector: predicate === 'secret.selector' ? value : '#password',
+          },
+        }).decision,
+      ).toBe(decision);
+    },
+  );
 
   test('caches workspace secret policy reads until the policy file changes', async () => {
     const workspacePath = fs.mkdtempSync(
@@ -709,7 +790,10 @@ describe('secret resolution policy', () => {
     const workspacePath = makeTempDir();
     const policyPath = path.join(workspacePath, '.hybridclaw', 'policy.yaml');
     fs.mkdirSync(path.dirname(policyPath), { recursive: true });
-    fs.writeFileSync(policyPath, ['secret:', '  default: denied', ''].join('\n'));
+    fs.writeFileSync(
+      policyPath,
+      ['secret:', '  default: denied', ''].join('\n'),
+    );
     const { clearSecretPolicyStateCache, readWorkspaceSecretPolicyState } =
       await import('../src/security/secret-policy.js');
 
@@ -1000,44 +1084,47 @@ describe('gateway secret injection', () => {
         '        equals: "*.example.com"',
       ],
     },
-  ])('fails the resolve on $name without releasing the secret', async ({
-    policy,
-  }) => {
-    const workspacePath = makeTempDir();
-    fs.mkdirSync(path.join(workspacePath, '.hybridclaw'), { recursive: true });
-    fs.writeFileSync(
-      path.join(workspacePath, '.hybridclaw', 'policy.yaml'),
-      [...policy, ''].join('\n'),
-    );
-    const recordAuditEvent = vi.fn();
+  ])(
+    'fails the resolve on $name without releasing the secret',
+    async ({ policy }) => {
+      const workspacePath = makeTempDir();
+      fs.mkdirSync(path.join(workspacePath, '.hybridclaw'), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(workspacePath, '.hybridclaw', 'policy.yaml'),
+        [...policy, ''].join('\n'),
+      );
+      const recordAuditEvent = vi.fn();
 
-    vi.doMock('../src/infra/ipc.js', () => ({
-      agentWorkspaceDir: () => workspacePath,
-    }));
-    vi.doMock('../src/audit/audit-events.js', () => ({
-      makeAuditRunId: () => 'run-secret',
-      recordAuditEvent,
-    }));
-    mockRuntimeSecrets((name) =>
-      name === 'AIRTABLE_PAT' ? 'pat-cleartext-secret' : null,
-    );
+      vi.doMock('../src/infra/ipc.js', () => ({
+        agentWorkspaceDir: () => workspacePath,
+      }));
+      vi.doMock('../src/audit/audit-events.js', () => ({
+        makeAuditRunId: () => 'run-secret',
+        recordAuditEvent,
+      }));
+      mockRuntimeSecrets((name) =>
+        name === 'AIRTABLE_PAT' ? 'pat-cleartext-secret' : null,
+      );
 
-    const { resolveStoredSecretForInjection } = await import(
-      '../src/gateway/gateway-secret-injection.js'
-    );
+      const { resolveStoredSecretForInjection } = await import(
+        '../src/gateway/gateway-secret-injection.js'
+      );
 
-    expect(() =>
-      resolveStoredSecretForInjection({
-        secretName: 'AIRTABLE_PAT',
-        sessionId: 'agent:main:channel:web:chat:dm:peer:test',
-        skillName: 'airtable',
-        sinkKind: 'http',
-        host: 'api.airtable.com',
-        selector: 'Authorization',
-      }),
-    ).toThrow(/^Invalid secret policy in .*policy\.yaml: secret/);
-    expect(recordAuditEvent).not.toHaveBeenCalled();
-  });
+      expect(() =>
+        resolveStoredSecretForInjection({
+          secretName: 'AIRTABLE_PAT',
+          sessionId: 'agent:main:channel:web:chat:dm:peer:test',
+          skillName: 'airtable',
+          sinkKind: 'http',
+          host: 'api.airtable.com',
+          selector: 'Authorization',
+        }),
+      ).toThrow(/^Invalid secret policy in .*policy\.yaml: secret/);
+      expect(recordAuditEvent).not.toHaveBeenCalled();
+    },
+  );
 
   test('audits every stored secret resolve with sink metadata', async () => {
     const workspacePath = fs.mkdtempSync(

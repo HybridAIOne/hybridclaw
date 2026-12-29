@@ -494,9 +494,7 @@ describe.sequential('container message tool normalization', () => {
     const description = getMessageToolDescription(CHANNEL_ID, ['discord']);
     expect(description).toContain('The current Discord channel supports:');
     expect(description).toContain('Active channels: Discord.');
-    expect(description).toContain(
-      `Configured channels: ${CHANNEL_ID} (`,
-    );
+    expect(description).toContain(`Configured channels: ${CHANNEL_ID} (`);
     expect(description).toContain(`, ${otherChannelId} (`);
   });
 });

@@ -26,12 +26,12 @@ describe('agent identity slug normalization', () => {
 
   test('trims before truncating while preserving punctuation at the length limit', () => {
     const prefix = 'a'.repeat(AGENT_IDENTITY_COMPONENT_MAX_LENGTH - 1);
-    expect(
-      slugifyAgentIdentityComponent(`._-${prefix}-b._-`, 'fallback'),
-    ).toBe(`${prefix}-`);
-    expect(
-      slugifyAgentIdentityComponent(`._-${prefix}._-`, 'fallback'),
-    ).toBe(prefix);
+    expect(slugifyAgentIdentityComponent(`._-${prefix}-b._-`, 'fallback')).toBe(
+      `${prefix}-`,
+    );
+    expect(slugifyAgentIdentityComponent(`._-${prefix}._-`, 'fallback')).toBe(
+      prefix,
+    );
   });
 
   test.each([

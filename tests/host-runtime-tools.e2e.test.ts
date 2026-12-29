@@ -1,8 +1,4 @@
-import {
-  type ChildProcess,
-  spawn,
-  spawnSync,
-} from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import type http from 'node:http';
 import os from 'node:os';
@@ -251,14 +247,22 @@ function upload(
 
 /** The checkout CLI against a gateway's data dir, as an operator runs it. */
 function cli(home: string, ...args: string[]) {
-  const env = { ...process.env, HOME: home, HYBRIDCLAW_DATA_DIR: path.join(home, 'data') };
+  const env = {
+    ...process.env,
+    HOME: home,
+    HYBRIDCLAW_DATA_DIR: path.join(home, 'data'),
+  };
   delete env.NODE_PATH;
-  const run = spawnSync(NODE, [path.join(repoRoot, 'dist', 'cli.js'), ...args], {
-    cwd: home,
-    env,
-    encoding: 'utf8',
-    timeout: SETUP_TIMEOUT_MS,
-  });
+  const run = spawnSync(
+    NODE,
+    [path.join(repoRoot, 'dist', 'cli.js'), ...args],
+    {
+      cwd: home,
+      env,
+      encoding: 'utf8',
+      timeout: SETUP_TIMEOUT_MS,
+    },
+  );
   return { status: run.status, output: `${run.stdout}\n${run.stderr}` };
 }
 
@@ -435,341 +439,364 @@ describe.runIf(RUN)('host-sandbox scheduled web delivery', () => {
   );
 });
 
-describe.runIf(RUN)('host-sandbox runtime libraries outside the npm tarball', () => {
-  const tempDirs: string[] = [];
-  let tempRoot = '';
-  let modelServer: http.Server | undefined;
-  let modelRequests: ModelRequestBody[] = [];
-  let modelPort = 0;
-
-  beforeAll(async () => {
-    for (const required of [
-      path.join(repoRoot, 'dist', 'cli.js'),
-      agentRuntimeLibraries,
-      toolLibraries,
-    ]) {
-      expect(fs.existsSync(required), `${required}: run build and setup`).toBe(
-        true,
-      );
-    }
-    tempRoot = fs.mkdtempSync(
-      path.join(os.tmpdir(), 'hybridclaw-host-runtime-e2e-'),
-    );
-    tempDirs.push(tempRoot);
-    const model = await startScriptedModelServer(scriptedAgent, {
-      model: MODEL_ID,
-    });
-    modelServer = model.server;
-    modelRequests = model.requests;
-    modelPort = model.port;
-  });
-
-  afterAll(async () => {
-    modelServer?.close();
-    cleanupTrackedTempDirs(tempDirs);
-  });
-
-  describe('gateway image layout: dist/cli.js with the libraries on NODE_PATH', () => {
-    let gateway: Gateway | undefined;
-    let workspace = '';
+describe.runIf(RUN)(
+  'host-sandbox runtime libraries outside the npm tarball',
+  () => {
+    const tempDirs: string[] = [];
+    let tempRoot = '';
+    let modelServer: http.Server | undefined;
+    let modelRequests: ModelRequestBody[] = [];
+    let modelPort = 0;
 
     beforeAll(async () => {
-      const home = path.join(tempRoot, 'image');
-      fs.mkdirSync(home);
-      gateway = await startGateway({
-        home,
-        entry: path.join(repoRoot, 'dist', 'cli.js'),
-        preferredPort: 19360,
-        modelPort,
-        env: { ...process.env, NODE_PATH: toolLibraries },
+      for (const required of [
+        path.join(repoRoot, 'dist', 'cli.js'),
+        agentRuntimeLibraries,
+        toolLibraries,
+      ]) {
+        expect(
+          fs.existsSync(required),
+          `${required}: run build and setup`,
+        ).toBe(true);
+      }
+      tempRoot = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'hybridclaw-host-runtime-e2e-'),
+      );
+      tempDirs.push(tempRoot);
+      const model = await startScriptedModelServer(scriptedAgent, {
+        model: MODEL_ID,
       });
-    }, STARTUP_TIMEOUT_MS + 60_000);
+      modelServer = model.server;
+      modelRequests = model.requests;
+      modelPort = model.port;
+    });
 
     afterAll(async () => {
-      await gateway?.stop();
+      modelServer?.close();
+      cleanupTrackedTempDirs(tempDirs);
     });
 
-    test(
-      'a host agent inherits the image NODE_PATH and runs the pdf and xlsx scripts',
-      async () => {
-        if (!gateway) throw new Error('gateway did not start');
-        const result = await chat(
-          gateway,
-          'host-runtime-image',
-          [
-            'RUN: pwd && echo "$NODE_PATH"',
-            `node skills/pdf/scripts/create_pdf.mjs report.pdf --text "${PDF_TEXT}"`,
-            `node skills/pdf/scripts/render_pdf_pages.mjs report.pdf pages`,
-            `node skills/xlsx/scripts/create_xlsx.cjs out.xlsx --headers "Name,Amount" --rows "Alice,12.5" --json`,
-          ].join(' && '),
-        );
-        const [cwd, nodePath] = result.split('\n');
-        expect(cwd.trim()).toBe('.');
-        workspace = path.join(gateway.dataDir, 'data', 'agents', 'main', 'workspace');
-        expect(nodePath.split(path.delimiter)).toEqual([
-          agentRuntimeLibraries,
-          path.join(gateway.dataDir, 'runtime-tools', 'node_modules'),
-          toolLibraries,
-        ]);
-        expect(fs.readdirSync(path.join(workspace, 'pages'))).toEqual([
-          'page_1.png',
-        ]);
-        expect(
-          fs.statSync(path.join(workspace, 'out.xlsx')).size,
-        ).toBeGreaterThan(0);
-      },
-      TURN_TIMEOUT_MS,
-    );
+    describe('gateway image layout: dist/cli.js with the libraries on NODE_PATH', () => {
+      let gateway: Gateway | undefined;
+      let workspace = '';
 
-    test(
-      "the host agent's read tool extracts the PDF text",
-      async () => {
-        if (!gateway) throw new Error('gateway did not start');
-        expect(
-          await chat(gateway, 'host-runtime-read', 'READ: report.pdf'),
-        ).toContain(PDF_TEXT);
-      },
-      TURN_TIMEOUT_MS,
-    );
-
-    test(
-      'web chat hands the original multipart email to the agent',
-      async () => {
-        if (!gateway) throw new Error('gateway did not start');
-        const pdf = await PDFDocument.create();
-        pdf.addPage();
-        const attachment = Buffer.from(await pdf.save());
-        const boundary = 'hybridclaw-test-boundary';
-        const email = Buffer.from(
-          [
-            'From: sender@example.test',
-            'To: receiver@example.test',
-            'Subject: Synthetic multipart email',
-            'MIME-Version: 1.0',
-            `Content-Type: multipart/mixed; boundary="${boundary}"`,
-            '',
-            `--${boundary}`,
-            'Content-Type: text/plain; charset=UTF-8',
-            '',
-            'A small PDF is attached.',
-            `--${boundary}`,
-            'Content-Type: application/pdf',
-            'Content-Disposition: attachment; filename="sample.pdf"',
-            'Content-Transfer-Encoding: base64',
-            '',
-            ...(attachment.toString('base64').match(/.{1,76}/g) ?? []),
-            `--${boundary}--`,
-            '',
-          ].join('\r\n'),
-        );
-
-        const response = await upload(
-          gateway,
-          'original email.eml',
-          'message/rfc822',
-          email,
-        );
-        const uploaded = await response.text();
-        expect(response.status, uploaded).toBe(200);
-        const { media } = JSON.parse(uploaded) as { media: GatewayMediaItem };
-        expect(media).toMatchObject({
-          filename: 'original-email.eml',
-          mimeType: 'message/rfc822',
-          sizeBytes: email.length,
+      beforeAll(async () => {
+        const home = path.join(tempRoot, 'image');
+        fs.mkdirSync(home);
+        gateway = await startGateway({
+          home,
+          entry: path.join(repoRoot, 'dist', 'cli.js'),
+          preferredPort: 19360,
+          modelPort,
+          env: { ...process.env, NODE_PATH: toolLibraries },
         });
-        expect(path.dirname(path.dirname(media.path ?? ''))).toBe(
-          path.join(gateway.dataDir, 'data', 'uploaded-media-cache'),
-        );
+      }, STARTUP_TIMEOUT_MS + 60_000);
 
-        const download = await fetch(`${gateway.url}${media.url}`, {
-          headers: { Authorization: `Bearer ${WEB_API_TOKEN}` },
-          signal: AbortSignal.timeout(10_000),
-        });
-        expect(download.status).toBe(200);
-        expect(download.headers.get('content-disposition')).toMatch(
-          /^attachment;/,
-        );
-        expect(Buffer.from(await download.arrayBuffer())).toEqual(email);
-
-        const before = modelRequests.length;
-        const result = await post<{ status: string }>(gateway, '/api/chat', {
-          sessionId: 'host-runtime-email-upload',
-          agentId: 'main',
-          content: 'Read the attached original email.',
-          media: [media],
-        });
-        expect(result.status).toBe('success');
-        const toolReply = modelRequests
-          .slice(before)
-          .flatMap((request) => request.messages)
-          .find((message) => message.role === 'tool');
-        expect(messageText(toolReply)).toBe(email.toString('utf8'));
-      },
-      TURN_TIMEOUT_MS,
-    );
-
-    // The 1 GiB size cap is the cache writer's (uploaded-media-cache.test.ts).
-    test('web chat email uploads retain the media type check', async () => {
-      if (!gateway) throw new Error('gateway did not start');
-      const unsupported = await upload(
-        gateway,
-        'unsupported.eml',
-        'text/html',
-        Buffer.from('<p>HTML</p>'),
-      );
-      expect(unsupported.status).toBe(415);
-      await unsupported.arrayBuffer();
-    });
-
-    test(
-      'the bundled gateway previews a referenced PDF',
-      async () => {
-        if (!gateway) throw new Error('gateway did not start');
-        const before = modelRequests.length;
-        await chat(
-          gateway,
-          'host-runtime-preview',
-          `Summarize ${path.join(workspace, 'report.pdf')}`,
-        );
-        const preview = modelRequests
-          .slice(before)
-          .flatMap((request) =>
-            request.messages
-              .filter((message) => message.role === 'user')
-              .map(messageText),
-          )
-          .find((text) => text.includes('[PDFPreview]'));
-        expect(preview).toContain(PDF_TEXT);
-      },
-      TURN_TIMEOUT_MS,
-    );
-
-    test('/skill setup installs nothing when NODE_PATH already provides the libraries', async () => {
-      if (!gateway) throw new Error('gateway did not start');
-      const result = await skillCommand(gateway, 'setup', 'xlsx');
-      expect(result.kind, result.text).toBe('info');
-      expect(result.text).toContain('already resolve');
-      expect(fs.existsSync(path.join(gateway.dataDir, 'runtime-tools'))).toBe(
-        false,
-      );
-      expect(await skillState(gateway, 'xlsx')).toBe('enabled');
-    });
-  });
-
-  describe('checkout layout: dist/cli.js with /skill setup through the gateway', () => {
-    let gateway: Gateway | undefined;
-    const startCheckoutGateway = async () => {
-      const env = { ...process.env };
-      delete env.NODE_PATH;
-      const home = path.join(tempRoot, 'checkout');
-      fs.mkdirSync(home, { recursive: true });
-      gateway = await startGateway({
-        home,
-        entry: path.join(repoRoot, 'dist', 'cli.js'),
-        preferredPort: 19361,
-        modelPort,
-        env,
+      afterAll(async () => {
+        await gateway?.stop();
       });
-    };
 
-    // Longer than the health wait, so a gateway that never starts reports its
-    // stderr instead of a bare hook timeout.
-    beforeAll(startCheckoutGateway, STARTUP_TIMEOUT_MS + 30_000);
-
-    afterAll(async () => {
-      await gateway?.stop();
-    });
-
-    test(
-      '/skill setup installs the locked libraries that a new host agent then loads',
-      async () => {
-        if (!gateway) throw new Error('gateway did not start');
-        expect(await skillState(gateway, 'xlsx')).toContain('node_module:xlsx');
-
-        const pending = skillCommand(gateway, 'setup', 'xlsx');
-        const lock = path.join(gateway.dataDir, 'runtime-tools', 'setup.lock');
-        await expect.poll(() => fs.existsSync(lock), { timeout: 10_000 }).toBe(
-          true,
-        );
-        // An operator's CLI run on the same data dir while the gateway's
-        // `npm ci` is still in flight.
-        const competing = cli(path.dirname(gateway.dataDir), 'skill', 'setup', 'docx');
-        expect(competing.status).not.toBe(0);
-        expect(competing.output).toContain(
-          'Another skill library setup is running',
-        );
-
-        const setup = await pending;
-        expect(setup.kind, setup.text).toBe('info');
-        expect(fs.existsSync(lock)).toBe(false);
-        expect(setup.text).toContain('Set up xlsx');
-        for (const skill of ['xlsx', 'docx', 'pptx']) {
-          expect(await skillState(gateway, skill), skill).toBe('enabled');
-        }
-
-        const result = await chat(
-          gateway,
-          'host-runtime-setup',
-          [
-            `RUN: node skills/xlsx/scripts/create_xlsx.cjs out.xlsx --headers "Name" --rows "Alice" --json`,
-            `node -e 'const d=require("docx");d.Packer.toBuffer(new d.Document({sections:[{children:[new d.Paragraph("hi")]}]})).then(b=>console.log("docx bytes", b.length))'`,
-            `node -p 'require.resolve("pptxgenjs")'`,
-          ].join(' && '),
-        );
-        expect(result).toContain('"output_path": "out.xlsx"');
-        expect(result).toMatch(/docx bytes \d+/);
-        expect(result).toContain(
-          path.join(gateway.dataDir, 'runtime-tools', 'node_modules'),
-        );
-      },
-      SETUP_TIMEOUT_MS,
-    );
-
-    test(
-      'after an upgrade to another lockfile, the stale libraries stay hidden until setup runs again',
-      async () => {
-        if (!gateway) throw new Error('gateway did not start');
-        fs.appendFileSync(
-          path.join(gateway.dataDir, 'runtime-tools', 'package-lock.json'),
-          '\n',
-        );
-        // An upgrade restarts the gateway, so no warm agent keeps the old env.
-        await gateway.stop();
-        await startCheckoutGateway();
-        if (!gateway) throw new Error('gateway did not restart');
-
-        expect(await skillState(gateway, 'xlsx')).toContain('node_module:xlsx');
-        const nodePath = await chat(
-          gateway,
-          'host-runtime-stale',
-          'RUN: echo "$NODE_PATH"',
-        );
-        expect(nodePath.trim().split(path.delimiter)).toEqual([
-          agentRuntimeLibraries,
-        ]);
-      },
-      STARTUP_TIMEOUT_MS + TURN_TIMEOUT_MS,
-    );
-  });
-
-  describe('container sandbox: the CLI setup leaves the data dir alone', () => {
-    test('`skill setup xlsx` installs nothing and `skill list` shows the image libraries', () => {
-      const home = path.join(tempRoot, 'container');
-      fs.mkdirSync(path.join(home, 'data'), { recursive: true });
-      fs.writeFileSync(
-        path.join(home, 'data', 'config.json'),
-        JSON.stringify({ container: { sandboxMode: 'container' } }),
+      test(
+        'a host agent inherits the image NODE_PATH and runs the pdf and xlsx scripts',
+        async () => {
+          if (!gateway) throw new Error('gateway did not start');
+          const result = await chat(
+            gateway,
+            'host-runtime-image',
+            [
+              'RUN: pwd && echo "$NODE_PATH"',
+              `node skills/pdf/scripts/create_pdf.mjs report.pdf --text "${PDF_TEXT}"`,
+              `node skills/pdf/scripts/render_pdf_pages.mjs report.pdf pages`,
+              `node skills/xlsx/scripts/create_xlsx.cjs out.xlsx --headers "Name,Amount" --rows "Alice,12.5" --json`,
+            ].join(' && '),
+          );
+          const [cwd, nodePath] = result.split('\n');
+          expect(cwd.trim()).toBe('.');
+          workspace = path.join(
+            gateway.dataDir,
+            'data',
+            'agents',
+            'main',
+            'workspace',
+          );
+          expect(nodePath.split(path.delimiter)).toEqual([
+            agentRuntimeLibraries,
+            path.join(gateway.dataDir, 'runtime-tools', 'node_modules'),
+            toolLibraries,
+          ]);
+          expect(fs.readdirSync(path.join(workspace, 'pages'))).toEqual([
+            'page_1.png',
+          ]);
+          expect(
+            fs.statSync(path.join(workspace, 'out.xlsx')).size,
+          ).toBeGreaterThan(0);
+        },
+        TURN_TIMEOUT_MS,
       );
 
-      const setup = cli(home, 'skill', 'setup', 'xlsx');
-      expect(setup.status, setup.output).toBe(0);
-      expect(setup.output).toContain('container sandbox');
-      expect(fs.existsSync(path.join(home, 'data', 'runtime-tools'))).toBe(
-        false,
+      test(
+        "the host agent's read tool extracts the PDF text",
+        async () => {
+          if (!gateway) throw new Error('gateway did not start');
+          expect(
+            await chat(gateway, 'host-runtime-read', 'READ: report.pdf'),
+          ).toContain(PDF_TEXT);
+        },
+        TURN_TIMEOUT_MS,
       );
-      const list = cli(home, 'skill', 'list');
-      expect(list.status, list.output).toBe(0);
-      expect(list.output).not.toContain('node_module:');
+
+      test(
+        'web chat hands the original multipart email to the agent',
+        async () => {
+          if (!gateway) throw new Error('gateway did not start');
+          const pdf = await PDFDocument.create();
+          pdf.addPage();
+          const attachment = Buffer.from(await pdf.save());
+          const boundary = 'hybridclaw-test-boundary';
+          const email = Buffer.from(
+            [
+              'From: sender@example.test',
+              'To: receiver@example.test',
+              'Subject: Synthetic multipart email',
+              'MIME-Version: 1.0',
+              `Content-Type: multipart/mixed; boundary="${boundary}"`,
+              '',
+              `--${boundary}`,
+              'Content-Type: text/plain; charset=UTF-8',
+              '',
+              'A small PDF is attached.',
+              `--${boundary}`,
+              'Content-Type: application/pdf',
+              'Content-Disposition: attachment; filename="sample.pdf"',
+              'Content-Transfer-Encoding: base64',
+              '',
+              ...(attachment.toString('base64').match(/.{1,76}/g) ?? []),
+              `--${boundary}--`,
+              '',
+            ].join('\r\n'),
+          );
+
+          const response = await upload(
+            gateway,
+            'original email.eml',
+            'message/rfc822',
+            email,
+          );
+          const uploaded = await response.text();
+          expect(response.status, uploaded).toBe(200);
+          const { media } = JSON.parse(uploaded) as { media: GatewayMediaItem };
+          expect(media).toMatchObject({
+            filename: 'original-email.eml',
+            mimeType: 'message/rfc822',
+            sizeBytes: email.length,
+          });
+          expect(path.dirname(path.dirname(media.path ?? ''))).toBe(
+            path.join(gateway.dataDir, 'data', 'uploaded-media-cache'),
+          );
+
+          const download = await fetch(`${gateway.url}${media.url}`, {
+            headers: { Authorization: `Bearer ${WEB_API_TOKEN}` },
+            signal: AbortSignal.timeout(10_000),
+          });
+          expect(download.status).toBe(200);
+          expect(download.headers.get('content-disposition')).toMatch(
+            /^attachment;/,
+          );
+          expect(Buffer.from(await download.arrayBuffer())).toEqual(email);
+
+          const before = modelRequests.length;
+          const result = await post<{ status: string }>(gateway, '/api/chat', {
+            sessionId: 'host-runtime-email-upload',
+            agentId: 'main',
+            content: 'Read the attached original email.',
+            media: [media],
+          });
+          expect(result.status).toBe('success');
+          const toolReply = modelRequests
+            .slice(before)
+            .flatMap((request) => request.messages)
+            .find((message) => message.role === 'tool');
+          expect(messageText(toolReply)).toBe(email.toString('utf8'));
+        },
+        TURN_TIMEOUT_MS,
+      );
+
+      // The 1 GiB size cap is the cache writer's (uploaded-media-cache.test.ts).
+      test('web chat email uploads retain the media type check', async () => {
+        if (!gateway) throw new Error('gateway did not start');
+        const unsupported = await upload(
+          gateway,
+          'unsupported.eml',
+          'text/html',
+          Buffer.from('<p>HTML</p>'),
+        );
+        expect(unsupported.status).toBe(415);
+        await unsupported.arrayBuffer();
+      });
+
+      test(
+        'the bundled gateway previews a referenced PDF',
+        async () => {
+          if (!gateway) throw new Error('gateway did not start');
+          const before = modelRequests.length;
+          await chat(
+            gateway,
+            'host-runtime-preview',
+            `Summarize ${path.join(workspace, 'report.pdf')}`,
+          );
+          const preview = modelRequests
+            .slice(before)
+            .flatMap((request) =>
+              request.messages
+                .filter((message) => message.role === 'user')
+                .map(messageText),
+            )
+            .find((text) => text.includes('[PDFPreview]'));
+          expect(preview).toContain(PDF_TEXT);
+        },
+        TURN_TIMEOUT_MS,
+      );
+
+      test('/skill setup installs nothing when NODE_PATH already provides the libraries', async () => {
+        if (!gateway) throw new Error('gateway did not start');
+        const result = await skillCommand(gateway, 'setup', 'xlsx');
+        expect(result.kind, result.text).toBe('info');
+        expect(result.text).toContain('already resolve');
+        expect(fs.existsSync(path.join(gateway.dataDir, 'runtime-tools'))).toBe(
+          false,
+        );
+        expect(await skillState(gateway, 'xlsx')).toBe('enabled');
+      });
     });
-  });
-});
+
+    describe('checkout layout: dist/cli.js with /skill setup through the gateway', () => {
+      let gateway: Gateway | undefined;
+      const startCheckoutGateway = async () => {
+        const env = { ...process.env };
+        delete env.NODE_PATH;
+        const home = path.join(tempRoot, 'checkout');
+        fs.mkdirSync(home, { recursive: true });
+        gateway = await startGateway({
+          home,
+          entry: path.join(repoRoot, 'dist', 'cli.js'),
+          preferredPort: 19361,
+          modelPort,
+          env,
+        });
+      };
+
+      // Longer than the health wait, so a gateway that never starts reports its
+      // stderr instead of a bare hook timeout.
+      beforeAll(startCheckoutGateway, STARTUP_TIMEOUT_MS + 30_000);
+
+      afterAll(async () => {
+        await gateway?.stop();
+      });
+
+      test(
+        '/skill setup installs the locked libraries that a new host agent then loads',
+        async () => {
+          if (!gateway) throw new Error('gateway did not start');
+          expect(await skillState(gateway, 'xlsx')).toContain(
+            'node_module:xlsx',
+          );
+
+          const pending = skillCommand(gateway, 'setup', 'xlsx');
+          const lock = path.join(
+            gateway.dataDir,
+            'runtime-tools',
+            'setup.lock',
+          );
+          await expect
+            .poll(() => fs.existsSync(lock), { timeout: 10_000 })
+            .toBe(true);
+          // An operator's CLI run on the same data dir while the gateway's
+          // `npm ci` is still in flight.
+          const competing = cli(
+            path.dirname(gateway.dataDir),
+            'skill',
+            'setup',
+            'docx',
+          );
+          expect(competing.status).not.toBe(0);
+          expect(competing.output).toContain(
+            'Another skill library setup is running',
+          );
+
+          const setup = await pending;
+          expect(setup.kind, setup.text).toBe('info');
+          expect(fs.existsSync(lock)).toBe(false);
+          expect(setup.text).toContain('Set up xlsx');
+          for (const skill of ['xlsx', 'docx', 'pptx']) {
+            expect(await skillState(gateway, skill), skill).toBe('enabled');
+          }
+
+          const result = await chat(
+            gateway,
+            'host-runtime-setup',
+            [
+              `RUN: node skills/xlsx/scripts/create_xlsx.cjs out.xlsx --headers "Name" --rows "Alice" --json`,
+              `node -e 'const d=require("docx");d.Packer.toBuffer(new d.Document({sections:[{children:[new d.Paragraph("hi")]}]})).then(b=>console.log("docx bytes", b.length))'`,
+              `node -p 'require.resolve("pptxgenjs")'`,
+            ].join(' && '),
+          );
+          expect(result).toContain('"output_path": "out.xlsx"');
+          expect(result).toMatch(/docx bytes \d+/);
+          expect(result).toContain(
+            path.join(gateway.dataDir, 'runtime-tools', 'node_modules'),
+          );
+        },
+        SETUP_TIMEOUT_MS,
+      );
+
+      test(
+        'after an upgrade to another lockfile, the stale libraries stay hidden until setup runs again',
+        async () => {
+          if (!gateway) throw new Error('gateway did not start');
+          fs.appendFileSync(
+            path.join(gateway.dataDir, 'runtime-tools', 'package-lock.json'),
+            '\n',
+          );
+          // An upgrade restarts the gateway, so no warm agent keeps the old env.
+          await gateway.stop();
+          await startCheckoutGateway();
+          if (!gateway) throw new Error('gateway did not restart');
+
+          expect(await skillState(gateway, 'xlsx')).toContain(
+            'node_module:xlsx',
+          );
+          const nodePath = await chat(
+            gateway,
+            'host-runtime-stale',
+            'RUN: echo "$NODE_PATH"',
+          );
+          expect(nodePath.trim().split(path.delimiter)).toEqual([
+            agentRuntimeLibraries,
+          ]);
+        },
+        STARTUP_TIMEOUT_MS + TURN_TIMEOUT_MS,
+      );
+    });
+
+    describe('container sandbox: the CLI setup leaves the data dir alone', () => {
+      test('`skill setup xlsx` installs nothing and `skill list` shows the image libraries', () => {
+        const home = path.join(tempRoot, 'container');
+        fs.mkdirSync(path.join(home, 'data'), { recursive: true });
+        fs.writeFileSync(
+          path.join(home, 'data', 'config.json'),
+          JSON.stringify({ container: { sandboxMode: 'container' } }),
+        );
+
+        const setup = cli(home, 'skill', 'setup', 'xlsx');
+        expect(setup.status, setup.output).toBe(0);
+        expect(setup.output).toContain('container sandbox');
+        expect(fs.existsSync(path.join(home, 'data', 'runtime-tools'))).toBe(
+          false,
+        );
+        const list = cli(home, 'skill', 'list');
+        expect(list.status, list.output).toBe(0);
+        expect(list.output).not.toContain('node_module:');
+      });
+    });
+  },
+);

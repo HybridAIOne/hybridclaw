@@ -71,9 +71,9 @@ test('buildResponseText leaves text unchanged when no tools were used', () => {
 });
 
 test('cleanIncomingContent maps native agent labels to @slug addressing', () => {
-  expect(cleanIncomingContent('@"Research Agent" review this', null, '!claw')).toBe(
-    '@Research-Agent review this',
-  );
+  expect(
+    cleanIncomingContent('@"Research Agent" review this', null, '!claw'),
+  ).toBe('@Research-Agent review this');
 });
 
 test('message updates ignore unchanged content from embed unfurls', () => {
@@ -625,7 +625,12 @@ test('summarizeEmbeds bounds what one message can contribute', () => {
   expect(many).not.toContain('e4');
 
   const fields = summarizeEmbeds([
-    { fields: Array.from({ length: 12 }, (_u, i) => ({ name: `f${i}`, value: 'v' })) },
+    {
+      fields: Array.from({ length: 12 }, (_u, i) => ({
+        name: `f${i}`,
+        value: 'v',
+      })),
+    },
   ]);
   expect(fields).toContain('f5: v');
   expect(fields).not.toContain('f6: v');
@@ -649,7 +654,11 @@ test('the free-mode gate lets an allowlisted alert through, but not an empty one
     shouldReplyInFreeMode({ ...base, content, isAllowlistedBotMessage: true }),
   ).toBe(true);
   expect(
-    shouldReplyInFreeMode({ ...base, content: '', isAllowlistedBotMessage: true }),
+    shouldReplyInFreeMode({
+      ...base,
+      content: '',
+      isAllowlistedBotMessage: true,
+    }),
   ).toBe(false);
 });
 
@@ -752,7 +761,12 @@ test('renderMessageText falls back from content to embeds to attachments to syst
     }),
   ).toBe('[system] pinned a message');
   expect(
-    renderMessageText({ ...base, content: '', embeds: [], attachmentNames: [] }),
+    renderMessageText({
+      ...base,
+      content: '',
+      embeds: [],
+      attachmentNames: [],
+    }),
   ).toBe('');
 });
 
@@ -778,7 +792,9 @@ test('renderMessageText keeps the rich embeds a bot posts under its headline', (
       content: 'see https://example.com/article',
       embeds: [LINK_PREVIEW_EMBED, report],
     }),
-  ).toBe(`see https://example.com/article\n[embed] ${summarizeEmbeds([report])}`);
+  ).toBe(
+    `see https://example.com/article\n[embed] ${summarizeEmbeds([report])}`,
+  );
   expect(
     renderMessageText({
       ...base,
@@ -850,7 +866,9 @@ test('renderMessageText reads a forwarded message when the outer message is empt
       content: 'own text',
       embeds: [],
       attachmentNames: [],
-      forwarded: [{ content: 'Original text', embeds: [], attachmentNames: [] }],
+      forwarded: [
+        { content: 'Original text', embeds: [], attachmentNames: [] },
+      ],
     }),
   ).toBe('own text');
   expect(

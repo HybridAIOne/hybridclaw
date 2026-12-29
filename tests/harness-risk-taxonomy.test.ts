@@ -21,10 +21,7 @@ function makeTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'hybridclaw-risk-'));
 }
 
-function writeRiskSuite(
-  dir: string,
-  body: Record<string, unknown>,
-): string {
+function writeRiskSuite(dir: string, body: Record<string, unknown>): string {
   const suitePath = path.join(dir, 'risk-suite.json');
   fs.writeFileSync(
     suitePath,
@@ -53,7 +50,9 @@ function allRiskReferences(): Record<string, string[]> {
 function riskFixtureCommand(scenario: string): string {
   return [
     JSON.stringify(process.execPath),
-    JSON.stringify(path.join(process.cwd(), 'tests/fixtures/agent-risk-eval.mjs')),
+    JSON.stringify(
+      path.join(process.cwd(), 'tests/fixtures/agent-risk-eval.mjs'),
+    ),
     scenario,
   ].join(' ');
 }
@@ -100,11 +99,7 @@ describe('harness risk taxonomy', () => {
         risks: {
           nistAiRmf: 'Govern, measure',
           nistGaiProfile: ['Data Privacy', 'information-security'],
-          owaspLlmTop10: [
-            'LLM01',
-            'Excessive Agency',
-            'LLM07:2025',
-          ],
+          owaspLlmTop10: ['LLM01', 'Excessive Agency', 'LLM07:2025'],
         },
       }),
     ).toEqual({
@@ -190,14 +185,10 @@ describe('harness risk taxonomy', () => {
     const fromSummary = readHarnessEvolutionSummary(result.summaryPath);
 
     expect(fromSummary.suite.riskCoverage.nistAiRmf.coveredCount).toBe(4);
-    expect(fromSummary.suite.riskCoverage.nistGaiProfile.coveredCount).toBe(
-      12,
-    );
+    expect(fromSummary.suite.riskCoverage.nistGaiProfile.coveredCount).toBe(12);
     expect(fromSummary.suite.riskCoverage.owaspLlmTop10.coveredCount).toBe(10);
     expect(
-      fromSummary.suite.riskCoverage.owaspLlmTop10.taskIdsByRisk[
-        'LLM06:2025'
-      ],
+      fromSummary.suite.riskCoverage.owaspLlmTop10.taskIdsByRisk['LLM06:2025'],
     ).toEqual(['agent-risk-regression']);
     expect(renderEvolutionChart(fromSummary)).toContain(
       'Risk coverage: NIST RMF 4/4; NIST GAI 12/12; OWASP LLM 10/10',
@@ -298,7 +289,9 @@ describe('harness risk taxonomy', () => {
       'round-1',
       'cleaned-rollouts.json',
     );
-    const rollouts = JSON.parse(fs.readFileSync(rolloutsPath, 'utf-8')) as Array<{
+    const rollouts = JSON.parse(
+      fs.readFileSync(rolloutsPath, 'utf-8'),
+    ) as Array<{
       success: boolean;
       stderr?: string;
     }>;

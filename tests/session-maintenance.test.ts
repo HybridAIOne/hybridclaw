@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, expect, test, vi } from 'vitest';
 import { DAILY_MEMORY_MAX_CHARS } from '@hybridclaw/shared/daily-memory';
 import { buildSessionKey } from '@hybridclaw/shared/session-keys';
 import { currentDateStampInTimezone } from '@hybridclaw/shared/workspace-time';
+import { afterEach, expect, test, vi } from 'vitest';
 import type { ContainerOutput } from '../src/types/container.js';
 import type { ToolExecution } from '../src/types/execution.js';
 import type { CompactionResult } from '../src/types/memory.js';
@@ -120,12 +120,11 @@ vi.mock('../src/skills/skills.js', () => ({
 }));
 
 vi.mock('@hybridclaw/shared/token-estimate', () => ({
-  estimateMessageTokens: vi.fn(
-    (messages: Array<{ content: string | null }>) =>
-      messages.reduce(
-        (total, message) => total + (message.content?.length ?? 0),
-        0,
-      ),
+  estimateMessageTokens: vi.fn((messages: Array<{ content: string | null }>) =>
+    messages.reduce(
+      (total, message) => total + (message.content?.length ?? 0),
+      0,
+    ),
   ),
   estimateTextTokens: vi.fn(() => 0),
 }));
@@ -360,82 +359,84 @@ test('maybeCompactSession stays idle while stored history fits the budget', asyn
 test.each([
   ['alone', 6],
   ['and the message threshold with it', 25],
-])('maybeCompactSession compacts once stored history exceeds the history budget %s', async (_label, messageCount) => {
-  const allMessages = [
-    makeStoredMessage(1, 'user', 'a'.repeat(900)),
-    makeStoredMessage(2, 'assistant', 'b'.repeat(900)),
-    makeStoredMessage(3, 'user', 'c'.repeat(600)),
-    makeStoredMessage(4, 'assistant', 'd'.repeat(100)),
-    makeStoredMessage(5, 'user', 'e'.repeat(100)),
-    makeStoredMessage(6, 'assistant', 'f'.repeat(100)),
-  ];
-  memoryServiceMock.getSessionById.mockReturnValue({
-    id: 'session-1',
-    session_summary: null,
-    message_count: messageCount,
-  });
-  // The plan reads the whole history; the four kept turns are left afterwards.
-  memoryServiceMock.getRecentMessages
-    .mockReturnValueOnce(allMessages)
-    .mockReturnValue(allMessages.slice(2));
-  memoryServiceMock.getCompactionCandidateMessages.mockReturnValue({
-    olderMessages: allMessages.slice(0, 2),
-    cutoffId: 3,
-  });
-  // The engine counts on another basis: 100 before, 40 after.
-  const stage = {
-    kind: 'part',
-    index: 0,
-    total: 2,
-    inputTokens: 50,
-    outputTokens: 20,
-    messageCount: 1,
-  } as const;
-  memoryServiceMock.compactSession.mockResolvedValue(
-    makeResult({ stages: [stage, { ...stage, index: 1 }] }),
-  );
-  ensurePluginManagerInitializedMock.mockResolvedValue(null);
+])(
+  'maybeCompactSession compacts once stored history exceeds the history budget %s',
+  async (_label, messageCount) => {
+    const allMessages = [
+      makeStoredMessage(1, 'user', 'a'.repeat(900)),
+      makeStoredMessage(2, 'assistant', 'b'.repeat(900)),
+      makeStoredMessage(3, 'user', 'c'.repeat(600)),
+      makeStoredMessage(4, 'assistant', 'd'.repeat(100)),
+      makeStoredMessage(5, 'user', 'e'.repeat(100)),
+      makeStoredMessage(6, 'assistant', 'f'.repeat(100)),
+    ];
+    memoryServiceMock.getSessionById.mockReturnValue({
+      id: 'session-1',
+      session_summary: null,
+      message_count: messageCount,
+    });
+    // The plan reads the whole history; the four kept turns are left afterwards.
+    memoryServiceMock.getRecentMessages
+      .mockReturnValueOnce(allMessages)
+      .mockReturnValue(allMessages.slice(2));
+    memoryServiceMock.getCompactionCandidateMessages.mockReturnValue({
+      olderMessages: allMessages.slice(0, 2),
+      cutoffId: 3,
+    });
+    // The engine counts on another basis: 100 before, 40 after.
+    const stage = {
+      kind: 'part',
+      index: 0,
+      total: 2,
+      inputTokens: 50,
+      outputTokens: 20,
+      messageCount: 1,
+    } as const;
+    memoryServiceMock.compactSession.mockResolvedValue(
+      makeResult({ stages: [stage, { ...stage, index: 1 }] }),
+    );
+    ensurePluginManagerInitializedMock.mockResolvedValue(null);
 
-  const { maybeCompactSession } = await import(
-    '../src/session/session-maintenance.js'
-  );
+    const { maybeCompactSession } = await import(
+      '../src/session/session-maintenance.js'
+    );
 
-  await maybeCompactSession({ ...target, promptOverheadTokens: 100 });
+    await maybeCompactSession({ ...target, promptOverheadTokens: 100 });
 
-  // 2,700 stored tokens exceed the 2,000 floor. Half of that budget (1,000)
-  // retains the two newest turns (900 tokens); the 1,800-token oldest turn
-  // would push the retained slice past the share.
-  expect(memoryServiceMock.getCompactionCandidateMessages).toHaveBeenCalledWith(
-    'session-1',
-    4,
-  );
-  expect(memoryServiceMock.compactSession).toHaveBeenCalledWith('session-1', {
-    retainRecentCount: 4,
-  });
-  // The flush is disabled here, so the compaction is the run's only event.
-  // Its token counts are the estimate that exceeded the budget and the same
-  // estimate of the four turns left, not the engine's own.
-  expect(recordAuditEventMock.mock.calls).toEqual([
-    [
-      {
-        sessionId: 'session-1',
-        runId: expect.stringMatching(/^compaction_/),
-        event: {
-          type: 'session.compaction',
-          executingAgentId: 'main',
-          outcome: 'completed',
-          trigger: 'tokens',
-          tokensBefore: 2_700,
-          tokensAfter: 900,
-          historyBudgetTokens: 2_000,
-          messagesCompacted: 2,
-          messagesPreserved: 1,
-          stages: 2,
+    // 2,700 stored tokens exceed the 2,000 floor. Half of that budget (1,000)
+    // retains the two newest turns (900 tokens); the 1,800-token oldest turn
+    // would push the retained slice past the share.
+    expect(
+      memoryServiceMock.getCompactionCandidateMessages,
+    ).toHaveBeenCalledWith('session-1', 4);
+    expect(memoryServiceMock.compactSession).toHaveBeenCalledWith('session-1', {
+      retainRecentCount: 4,
+    });
+    // The flush is disabled here, so the compaction is the run's only event.
+    // Its token counts are the estimate that exceeded the budget and the same
+    // estimate of the four turns left, not the engine's own.
+    expect(recordAuditEventMock.mock.calls).toEqual([
+      [
+        {
+          sessionId: 'session-1',
+          runId: expect.stringMatching(/^compaction_/),
+          event: {
+            type: 'session.compaction',
+            executingAgentId: 'main',
+            outcome: 'completed',
+            trigger: 'tokens',
+            tokensBefore: 2_700,
+            tokensAfter: 900,
+            historyBudgetTokens: 2_000,
+            messagesCompacted: 2,
+            messagesPreserved: 1,
+            stages: 2,
+          },
         },
-      },
-    ],
-  ]);
-});
+      ],
+    ]);
+  },
+);
 
 test('a compaction whose history cannot be read back afterwards is still recorded and announced', async () => {
   const allMessages = [
@@ -586,49 +587,52 @@ test.each([
     { outcome: 'completed' },
     { tokensAfter: 16, messagesCompacted: 2, messagesPreserved: 1, stages: 0 },
   ],
-])('a compaction that throws in %s rejects and is recorded once', async (_label, breakRun, outcome, counts) => {
-  const allMessages = [
-    makeStoredMessage(1, 'user', 'first'),
-    makeStoredMessage(2, 'assistant', 'second'),
-    makeStoredMessage(3, 'user', 'third'),
-  ];
-  memoryServiceMock.getSessionById.mockReturnValue({
-    id: 'session-1',
-    session_summary: null,
-    message_count: 25,
-  });
-  memoryServiceMock.getRecentMessages.mockReturnValue(allMessages);
-  memoryServiceMock.getCompactionCandidateMessages.mockReturnValue({
-    olderMessages: allMessages.slice(0, 1),
-    cutoffId: 2,
-  });
-  memoryServiceMock.compactSession.mockResolvedValue(makeResult());
-  ensurePluginManagerInitializedMock.mockResolvedValue(null);
-  breakRun();
+])(
+  'a compaction that throws in %s rejects and is recorded once',
+  async (_label, breakRun, outcome, counts) => {
+    const allMessages = [
+      makeStoredMessage(1, 'user', 'first'),
+      makeStoredMessage(2, 'assistant', 'second'),
+      makeStoredMessage(3, 'user', 'third'),
+    ];
+    memoryServiceMock.getSessionById.mockReturnValue({
+      id: 'session-1',
+      session_summary: null,
+      message_count: 25,
+    });
+    memoryServiceMock.getRecentMessages.mockReturnValue(allMessages);
+    memoryServiceMock.getCompactionCandidateMessages.mockReturnValue({
+      olderMessages: allMessages.slice(0, 1),
+      cutoffId: 2,
+    });
+    memoryServiceMock.compactSession.mockResolvedValue(makeResult());
+    ensurePluginManagerInitializedMock.mockResolvedValue(null);
+    breakRun();
 
-  const { maybeCompactSession } = await import(
-    '../src/session/session-maintenance.js'
-  );
+    const { maybeCompactSession } = await import(
+      '../src/session/session-maintenance.js'
+    );
 
-  await expect(maybeCompactSession(target)).rejects.toThrow(
-    'Database is locked.',
-  );
-  expect(recordAuditEventMock.mock.calls.map(([input]) => input)).toEqual([
-    {
-      sessionId: 'session-1',
-      runId: expect.stringMatching(/^compaction_/),
-      event: {
-        type: 'session.compaction',
-        executingAgentId: 'main',
-        ...outcome,
-        trigger: 'messages',
-        tokensBefore: 16,
-        historyBudgetTokens: 2_000,
-        ...counts,
+    await expect(maybeCompactSession(target)).rejects.toThrow(
+      'Database is locked.',
+    );
+    expect(recordAuditEventMock.mock.calls.map(([input]) => input)).toEqual([
+      {
+        sessionId: 'session-1',
+        runId: expect.stringMatching(/^compaction_/),
+        event: {
+          type: 'session.compaction',
+          executingAgentId: 'main',
+          ...outcome,
+          trigger: 'messages',
+          tokensBefore: 16,
+          historyBudgetTokens: 2_000,
+          ...counts,
+        },
       },
-    },
-  ]);
-});
+    ]);
+  },
+);
 
 test('resolveRetainedMessageCount always keeps the newest turn whole', async () => {
   const { resolveRetainedMessageCount } = await import(
@@ -1082,40 +1086,43 @@ test.each<[string, string, () => Promise<ContainerOutput>]>([
       throw new Error('Worker exited.');
     },
   ],
-])('a flush whose model %s does not hold back compaction', async (_label, reason, run) => {
-  const { compactSessionNow, params, runAgent } = await prepareFlush();
-  mockCompactionCandidate(params.olderMessages);
-  runAgent.mockImplementation(run);
+])(
+  'a flush whose model %s does not hold back compaction',
+  async (_label, reason, run) => {
+    const { compactSessionNow, params, runAgent } = await prepareFlush();
+    mockCompactionCandidate(params.olderMessages);
+    runAgent.mockImplementation(run);
 
-  await expect(compactSessionNow(params)).resolves.not.toBeNull();
-  expect(runAgent).toHaveBeenCalledOnce();
-  expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
-  expect(memoryServiceMock.compactSession).toHaveBeenCalledOnce();
-  expect(loggerMock.warn).toHaveBeenCalledWith(
-    expect.objectContaining({ sessionId: params.sessionId }),
-    expect.any(String),
-  );
-  // The flush and its compaction share one audit run.
-  const [flush] = audited('memory.flush');
-  const [compaction] = audited('session.compaction');
-  expect(flush).toEqual({
-    sessionId: params.sessionId,
-    runId: compaction.runId,
-    event: {
-      type: 'memory.flush',
-      executingAgentId: 'main',
-      outcome: 'failed',
-      reason,
-      trigger: 'compaction',
-      batches: 1,
-      batchesVerified: 0,
-    },
-  });
-  expect(compaction.event).toMatchObject({
-    outcome: 'completed',
-    trigger: 'manual',
-  });
-});
+    await expect(compactSessionNow(params)).resolves.not.toBeNull();
+    expect(runAgent).toHaveBeenCalledOnce();
+    expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
+    expect(memoryServiceMock.compactSession).toHaveBeenCalledOnce();
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: params.sessionId }),
+      expect.any(String),
+    );
+    // The flush and its compaction share one audit run.
+    const [flush] = audited('memory.flush');
+    const [compaction] = audited('session.compaction');
+    expect(flush).toEqual({
+      sessionId: params.sessionId,
+      runId: compaction.runId,
+      event: {
+        type: 'memory.flush',
+        executingAgentId: 'main',
+        outcome: 'failed',
+        reason,
+        trigger: 'compaction',
+        batches: 1,
+        batchesVerified: 0,
+      },
+    });
+    expect(compaction.event).toMatchObject({
+      outcome: 'completed',
+      trigger: 'manual',
+    });
+  },
+);
 
 test.each<[string, () => Promise<void>]>([
   [
@@ -1135,42 +1142,45 @@ test.each<[string, () => Promise<void>]>([
       });
     },
   ],
-])('a throw while %s for the flush does not hold back compaction', async (_label, breakSetup) => {
-  const { compactSessionNow, params, runAgent } = await prepareFlush();
-  mockCompactionCandidate(params.olderMessages);
-  await breakSetup();
+])(
+  'a throw while %s for the flush does not hold back compaction',
+  async (_label, breakSetup) => {
+    const { compactSessionNow, params, runAgent } = await prepareFlush();
+    mockCompactionCandidate(params.olderMessages);
+    await breakSetup();
 
-  // With the overhead given, only the flush builds a system prompt.
-  await expect(
-    compactSessionNow({ ...params, promptOverheadTokens: 100 }),
-  ).resolves.not.toBeNull();
-  expect(runAgent).not.toHaveBeenCalled();
-  expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
-  expect(memoryServiceMock.compactSession).toHaveBeenCalledOnce();
-  expect(loggerMock.warn).toHaveBeenCalledWith(
-    expect.objectContaining({ sessionId: params.sessionId }),
-    expect.any(String),
-  );
-  // The flush that never started is recorded, and its compaction after it.
-  const [flush, compaction] = recordAuditEventMock.mock.calls.map(
-    ([input]) => input,
-  );
-  expect(flush).toMatchObject({
-    runId: compaction.runId,
-    event: {
-      type: 'memory.flush',
-      outcome: 'failed',
-      reason: 'crashed',
-      batches: 1,
-      batchesVerified: 0,
-    },
-  });
-  expect(compaction.event).toMatchObject({
-    type: 'session.compaction',
-    outcome: 'completed',
-  });
-  expect(recordAuditEventMock).toHaveBeenCalledTimes(2);
-});
+    // With the overhead given, only the flush builds a system prompt.
+    await expect(
+      compactSessionNow({ ...params, promptOverheadTokens: 100 }),
+    ).resolves.not.toBeNull();
+    expect(runAgent).not.toHaveBeenCalled();
+    expect(memoryServiceMock.markSessionMemoryFlush).not.toHaveBeenCalled();
+    expect(memoryServiceMock.compactSession).toHaveBeenCalledOnce();
+    expect(loggerMock.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: params.sessionId }),
+      expect.any(String),
+    );
+    // The flush that never started is recorded, and its compaction after it.
+    const [flush, compaction] = recordAuditEventMock.mock.calls.map(
+      ([input]) => input,
+    );
+    expect(flush).toMatchObject({
+      runId: compaction.runId,
+      event: {
+        type: 'memory.flush',
+        outcome: 'failed',
+        reason: 'crashed',
+        batches: 1,
+        batchesVerified: 0,
+      },
+    });
+    expect(compaction.event).toMatchObject({
+      type: 'session.compaction',
+      outcome: 'completed',
+    });
+    expect(recordAuditEventMock).toHaveBeenCalledTimes(2);
+  },
+);
 
 test('overlapping compactions of one session share one flush and one compaction', async () => {
   const { compactSessionNow, maybeCompactSession, params, runAgent } =
@@ -1430,58 +1440,61 @@ test.each<[string, ScriptedBatch[], Record<string, unknown>, number]>([
     { outcome: 'failed', reason: 'unverified_append' },
     0,
   ],
-])('a flush of three batches that %s is recorded by what it saved', async (_label, script, outcome, batchesVerified) => {
-  const { runPreCompactionMemoryFlush, params, workspace, runAgent } =
-    await prepareFlush();
-  ensurePluginManagerInitializedMock.mockResolvedValue(null);
-  const relativePath = `memory/${currentDateStampInTimezone()}.md`;
-  fs.mkdirSync(path.join(workspace, 'memory'));
-  fs.writeFileSync(path.join(workspace, relativePath), 'x'.repeat(20_000));
-  runAgent.mockImplementation(async () => {
-    const batch: Partial<Record<'calls' | 'held', ScriptedCall[]>> & {
-      reply?: string;
-    } = SCRIPTED_BATCHES[script[runAgent.mock.calls.length - 1]];
-    const toolExecutions: ToolExecution[] = [];
-    for (const call of batch.calls ?? []) {
-      toolExecutions.push(
-        await writeWithMemoryTool(workspace, {
-          ...call,
-          file_path: relativePath,
-        }),
-      );
-    }
-    for (const call of batch.held ?? []) {
-      toolExecutions.push(
-        heldForApproval({ ...call, file_path: relativePath }),
-      );
-    }
-    return {
-      status: 'success',
-      result: batch.reply ?? 'Saved.',
-      toolsUsed: toolExecutions.map((tool) => tool.name),
-      toolExecutions,
-    };
-  });
-  params.olderMessages.push(makeStoredMessage(2, 'user', 'x'.repeat(8000)));
+])(
+  'a flush of three batches that %s is recorded by what it saved',
+  async (_label, script, outcome, batchesVerified) => {
+    const { runPreCompactionMemoryFlush, params, workspace, runAgent } =
+      await prepareFlush();
+    ensurePluginManagerInitializedMock.mockResolvedValue(null);
+    const relativePath = `memory/${currentDateStampInTimezone()}.md`;
+    fs.mkdirSync(path.join(workspace, 'memory'));
+    fs.writeFileSync(path.join(workspace, relativePath), 'x'.repeat(20_000));
+    runAgent.mockImplementation(async () => {
+      const batch: Partial<Record<'calls' | 'held', ScriptedCall[]>> & {
+        reply?: string;
+      } = SCRIPTED_BATCHES[script[runAgent.mock.calls.length - 1]];
+      const toolExecutions: ToolExecution[] = [];
+      for (const call of batch.calls ?? []) {
+        toolExecutions.push(
+          await writeWithMemoryTool(workspace, {
+            ...call,
+            file_path: relativePath,
+          }),
+        );
+      }
+      for (const call of batch.held ?? []) {
+        toolExecutions.push(
+          heldForApproval({ ...call, file_path: relativePath }),
+        );
+      }
+      return {
+        status: 'success',
+        result: batch.reply ?? 'Saved.',
+        toolsUsed: toolExecutions.map((tool) => tool.name),
+        toolExecutions,
+      };
+    });
+    params.olderMessages.push(makeStoredMessage(2, 'user', 'x'.repeat(8000)));
 
-  await runPreCompactionMemoryFlush(params);
+    await runPreCompactionMemoryFlush(params);
 
-  expect(runAgent).toHaveBeenCalledTimes(script.length);
-  expect(audited('memory.flush').map(({ event }) => event)).toEqual([
-    {
-      type: 'memory.flush',
-      executingAgentId: 'main',
-      ...outcome,
-      trigger: 'session_reset',
-      batches: 3,
-      batchesVerified,
-    },
-  ]);
-  // Only a flush that did not fail is recorded as the session's last one.
-  expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledTimes(
-    outcome.outcome === 'failed' ? 0 : 1,
-  );
-});
+    expect(runAgent).toHaveBeenCalledTimes(script.length);
+    expect(audited('memory.flush').map(({ event }) => event)).toEqual([
+      {
+        type: 'memory.flush',
+        executingAgentId: 'main',
+        ...outcome,
+        trigger: 'session_reset',
+        batches: 3,
+        batchesVerified,
+      },
+    ]);
+    // Only a flush that did not fail is recorded as the session's last one.
+    expect(memoryServiceMock.markSessionMemoryFlush).toHaveBeenCalledTimes(
+      outcome.outcome === 'failed' ? 0 : 1,
+    );
+  },
+);
 
 test('the flush names today’s note in the user’s time zone', async () => {
   const { runPreCompactionMemoryFlush, params, workspace, runAgent, append } =

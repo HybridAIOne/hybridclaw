@@ -7,9 +7,20 @@ import { expect, test } from 'vitest';
 
 import { parseSkillManifestFromMarkdown } from '../src/skills/skill-manifest.js';
 
-const helperPath = path.join(process.cwd(), 'skills', 'mailchimp', 'mailchimp.cjs');
+const helperPath = path.join(
+  process.cwd(),
+  'skills',
+  'mailchimp',
+  'mailchimp.cjs',
+);
 const skillPath = path.join(process.cwd(), 'skills', 'mailchimp', 'SKILL.md');
-const roadmapPath = path.join(process.cwd(), 'docs', 'content', 'internal', 'roadmap.md');
+const roadmapPath = path.join(
+  process.cwd(),
+  'docs',
+  'content',
+  'internal',
+  'roadmap.md',
+);
 const require = createRequire(import.meta.url);
 type MailchimpPayload = {
   action: string;
@@ -86,7 +97,8 @@ test('mailchimp skill manifest declares Marketing and Mandrill credentials', () 
         source: 'store',
         id: 'MAILCHIMP_MARKETING_BASIC_AUTH',
       },
-      scope: 'Mailchimp Marketing API Authorization Basic header secret for https://<dc>.api.mailchimp.com/3.0',
+      scope:
+        'Mailchimp Marketing API Authorization Basic header secret for https://<dc>.api.mailchimp.com/3.0',
     }),
     expect.objectContaining({
       id: 'mailchimp-marketing-oauth-token',
@@ -186,7 +198,9 @@ test('mailchimp helper reports gateway-resolved placeholders without reading sto
       }),
     ]),
   );
-  expect(payload.secretVisibility).toContain('does not read runtime env or secret values');
+  expect(payload.secretVisibility).toContain(
+    'does not read runtime env or secret values',
+  );
 });
 
 test('mailchimp helper emits compact json and indented pretty output', () => {
@@ -197,8 +211,12 @@ test('mailchimp helper emits compact json and indented pretty output', () => {
   expect(pretty.status).toBe(0);
   expect(json.stdout).not.toContain('\n  "command"');
   expect(pretty.stdout).toContain('\n  "command"');
-  expect(JSON.parse(json.stdout)).toMatchObject({ command: 'credential-check' });
-  expect(JSON.parse(pretty.stdout)).toMatchObject({ command: 'credential-check' });
+  expect(JSON.parse(json.stdout)).toMatchObject({
+    command: 'credential-check',
+  });
+  expect(JSON.parse(pretty.stdout)).toMatchObject({
+    command: 'credential-check',
+  });
 });
 
 test('mailchimp helper builds OAuth metadata request without server prefix', () => {
@@ -270,7 +288,9 @@ test('mailchimp helper builds placeholder-backed audience member lookup', () => 
       stakesTier: 'green',
     },
     auditPolicy: {
-      automationContext: expect.stringContaining('status and audit-safe context capture'),
+      automationContext: expect.stringContaining(
+        'status and audit-safe context capture',
+      ),
       pii: expect.stringContaining('subscriber_hash'),
     },
   });
@@ -424,7 +444,9 @@ test('mailchimp helper builds automation and journey status reads', () => {
   expect(journey.httpRequest.url).toBe(
     'https://us21.api.mailchimp.com/3.0/customer-journeys/journeys/journey%2Fid',
   );
-  expect(automation.auditPolicy.automationContext).toContain('ids, names, status');
+  expect(automation.auditPolicy.automationContext).toContain(
+    'ids, names, status',
+  );
   expect(journey.auditPolicy.automationContext).toContain('ids, names, status');
 });
 
@@ -581,7 +603,9 @@ test('mailchimp helper requires a red approval preview for bulk member plans', (
   });
   expect(plan.preview.sample.email).toBe('<redacted:email>');
   expect(plan.preview.sample.FNAME).toBe('<redacted:FNAME>');
-  expect(plan.preview.execution).toContain('does not expose Mailchimp batch endpoints');
+  expect(plan.preview.execution).toContain(
+    'does not expose Mailchimp batch endpoints',
+  );
   expect(plan.approval.requiredGrant).toContain('mailchimp:audience.bulk-plan');
   expect(plan.approval.approvedHelperCommand).toEqual(
     expect.arrayContaining(['approval-plan', 'audience', 'bulk-plan']),
@@ -621,16 +645,20 @@ test('mailchimp approval previews redact subscriber fields and campaign content 
     '--body-json',
     '{"html":"<p>Hello subscriber</p>","plain_text":"Hello subscriber"}',
   ]);
-  expect(campaignContent.preview.body.html).toBe(
-    '<redacted:html:length=23>',
-  );
+  expect(campaignContent.preview.body.html).toBe('<redacted:html:length=23>');
   expect(campaignContent.preview.body.plain_text).toBe(
     '<redacted:plain_text:length=16>',
   );
 });
 
 test('mailchimp helper injects Mandrill key as placeholder and rejects raw key bodies', () => {
-  const info = build(['--request', 'mandrill', 'message-info', '--id', 'msg-123']);
+  const info = build([
+    '--request',
+    'mandrill',
+    'message-info',
+    '--id',
+    'msg-123',
+  ]);
   expect(info).toMatchObject({
     command: 'operation',
     resource: 'mandrill',
@@ -712,7 +740,13 @@ test('mailchimp helper classifies credential and rate-limit API errors', () => {
     },
   });
 
-  const rateLimit = build(['classify-response', '--status', '429', '--body-json', '{}']);
+  const rateLimit = build([
+    'classify-response',
+    '--status',
+    '429',
+    '--body-json',
+    '{}',
+  ]);
   expect(rateLimit.layer).toBe('rate-limit');
 });
 
@@ -731,6 +765,10 @@ test('mailchimp helper classifies missing runtime secret gateway errors', () => 
       detail: 'Stored secret MAILCHIMP_MARKETING_BASIC_AUTH is not set.',
     },
   });
-  expect(payload.action).toContain('hybridclaw secret set MAILCHIMP_MARKETING_BASIC_AUTH');
-  expect(payload.action).toContain('hybridclaw secret set MAILCHIMP_MARKETING_OAUTH_TOKEN');
+  expect(payload.action).toContain(
+    'hybridclaw secret set MAILCHIMP_MARKETING_BASIC_AUTH',
+  );
+  expect(payload.action).toContain(
+    'hybridclaw secret set MAILCHIMP_MARKETING_OAUTH_TOKEN',
+  );
 });

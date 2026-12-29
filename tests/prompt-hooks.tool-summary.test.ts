@@ -1,5 +1,5 @@
-import { expect, test, vi } from 'vitest';
 import { ACTION_PREREQUISITE_LINES } from '@hybridclaw/shared/action-prerequisites';
+import { expect, test, vi } from 'vitest';
 import { FILE_HYGIENE_LINES } from '../src/agent/file-hygiene-prompt.js';
 import {
   AFTER_FILE_CHANGE_LINES,
@@ -125,7 +125,9 @@ test('mobile follow-ups and prerequisites follow a large skill catalog', () => {
   const blocks = buildSystemPromptBlocksFromHooks({
     agentId: 'catalog-order-test',
     runtimeInfo: { client: 'mobile' },
-    skills: Array.from({ length: 80 }, (_, i) => makeSkill({ name: `fixture-${i}` })),
+    skills: Array.from({ length: 80 }, (_, i) =>
+      makeSkill({ name: `fixture-${i}` }),
+    ),
   });
   const policy = ACTION_PREREQUISITE_LINES.join('\n');
   expect(blocks.length).toBeGreaterThan(1);
@@ -267,9 +269,7 @@ test('buildSystemPromptFromHooks can render compact skill metadata only', () => 
   expect(prompt).toContain('Available skills');
   expect(prompt).toContain('\n- pdf [');
   expect(prompt).toContain('[office]');
-  expect(prompt).toContain(
-    'Create, inspect, and edit PDF files.',
-  );
+  expect(prompt).toContain('Create, inspect, and edit PDF files.');
   expect(prompt).toContain('skills/<name>/SKILL.md');
   expect(prompt).not.toContain('<skill_always');
   expect(prompt).not.toContain('<version>');
@@ -325,7 +325,10 @@ test('buildSystemPromptFromHooks keeps the skill catalog stable when the user ex
 test('buildSkillsPrompt preserves every skill identity before compacting descriptions', () => {
   const skills = Array.from({ length: 80 }, (_, index) =>
     makeSkill({
-      name: index === 79 ? 'pdf' : `catalog-skill-${String(index).padStart(2, '0')}`,
+      name:
+        index === 79
+          ? 'pdf'
+          : `catalog-skill-${String(index).padStart(2, '0')}`,
       category: index === 79 ? 'office' : 'catalog',
       description: `Skill ${index} ${'detailed routing guidance '.repeat(30)}`,
       location:
@@ -377,7 +380,9 @@ test('buildSkillsPrompt never splits an XML escape when compacting', () => {
   );
 
   const prompt = buildSkillsPrompt(skills);
-  const descriptions = [...prompt.matchAll(/<description>(.*)<\/description>/g)];
+  const descriptions = [
+    ...prompt.matchAll(/<description>(.*)<\/description>/g),
+  ];
 
   expect(descriptions.length).toBeGreaterThan(0);
   for (const [, description] of descriptions) {
@@ -643,86 +648,197 @@ test('buildRetrievedContextPrompt returns empty text when no retrieval is presen
   expect(buildRetrievedContextPrompt('   ')).toBe('');
 });
 
-
 test('local skill stars trim the prompt while preserving the full eligible directory and mandatory skills', () => {
   const config = structuredClone(runtimeConfig.getRuntimeConfig());
-  config.skills.localSkillMode = 'starred'; config.skills.localStarterSkills = ['pdf'];
-  config.agents.list = [{ id: 'main' }, { id: 'worker', localSkillMode: 'starred', localStarterSkills: [] }];
-  const spy = vi.spyOn(runtimeConfig, 'getRuntimeConfig').mockReturnValue(config);
+  config.skills.localSkillMode = 'starred';
+  config.skills.localStarterSkills = ['pdf'];
+  config.agents.list = [
+    { id: 'main' },
+    { id: 'worker', localSkillMode: 'starred', localStarterSkills: [] },
+  ];
+  const spy = vi
+    .spyOn(runtimeConfig, 'getRuntimeConfig')
+    .mockReturnValue(config);
   try {
-    const skills = [makeSkill(), makeSkill({ name: 'docx', location: 'skills/docx/SKILL.md', description: 'Word documents' }), makeSkill({ name: 'mandatory', location: 'skills/mandatory/SKILL.md', always: true })];
-    const context = { agentId: 'main', skills, skillPromptMode: 'compact' as const, includePromptParts: ['skills'] as const, runtimeInfo: { model: 'mlx/example' } };
-    const prompt = buildSystemPromptFromHooks({ ...context, includePromptParts: ['skills'] });
+    const skills = [
+      makeSkill(),
+      makeSkill({
+        name: 'docx',
+        location: 'skills/docx/SKILL.md',
+        description: 'Word documents',
+      }),
+      makeSkill({
+        name: 'mandatory',
+        location: 'skills/mandatory/SKILL.md',
+        always: true,
+      }),
+    ];
+    const context = {
+      agentId: 'main',
+      skills,
+      skillPromptMode: 'compact' as const,
+      includePromptParts: ['skills'] as const,
+      runtimeInfo: { model: 'mlx/example' },
+    };
+    const prompt = buildSystemPromptFromHooks({
+      ...context,
+      includePromptParts: ['skills'],
+    });
     expect(prompt).toContain('\n- pdf [');
     expect(prompt).toContain('\n- mandatory [');
     expect(prompt).not.toContain('\n- docx [');
     expect(prompt).toContain('skills_list');
-    expect(buildEligibleSkillCatalog(skills).map((s) => s.name)).toEqual(['pdf', 'docx', 'mandatory']);
-    const worker = buildSystemPromptFromHooks({ ...context, agentId: 'worker', includePromptParts: ['skills'] });
+    expect(buildEligibleSkillCatalog(skills).map((s) => s.name)).toEqual([
+      'pdf',
+      'docx',
+      'mandatory',
+    ]);
+    const worker = buildSystemPromptFromHooks({
+      ...context,
+      agentId: 'worker',
+      includePromptParts: ['skills'],
+    });
     expect(worker).not.toContain('\n- pdf [');
-    const cloud = buildSystemPromptFromHooks({ ...context, includePromptParts: ['skills'], runtimeInfo: { model: 'openai/gpt-4.1' } });
+    const cloud = buildSystemPromptFromHooks({
+      ...context,
+      includePromptParts: ['skills'],
+      runtimeInfo: { model: 'openai/gpt-4.1' },
+    });
     expect(cloud).toContain('\n- docx [');
-    const denied = buildSystemPromptFromHooks({ ...context, includePromptParts: ['skills'], blockedTools: ['skills_list'] });
+    const denied = buildSystemPromptFromHooks({
+      ...context,
+      includePromptParts: ['skills'],
+      blockedTools: ['skills_list'],
+    });
     expect(denied).not.toContain('Additional skills:');
     config.skills.localStarterSkills = [];
-    const directoryOnly = buildSystemPromptFromHooks({ ...context, skills: skills.filter((skill) => !skill.always), includePromptParts: ['skills'] });
+    const directoryOnly = buildSystemPromptFromHooks({
+      ...context,
+      skills: skills.filter((skill) => !skill.always),
+      includePromptParts: ['skills'],
+    });
     expect(directoryOnly).not.toContain('Available skills');
     expect(directoryOnly).not.toContain('\n- ');
     expect(directoryOnly).toContain('Additional skills:');
     expect(directoryOnly).toContain('skills_list');
     config.skills.localSkillMode = 'full';
-    expect(buildSystemPromptFromHooks({ ...context, includePromptParts: ['skills'] })).toContain('\n- docx [');
-  } finally { spy.mockRestore(); }
-});
-
-
-test.each([
-  { provider: 'mlx', instanceMode: 'starred', agentMode: undefined, compact: true },
-  { provider: 'mlx', instanceMode: 'full', agentMode: undefined, compact: false },
-  { provider: 'mlx', instanceMode: 'full', agentMode: 'starred', compact: true },
-  { provider: 'mlx', instanceMode: 'starred', agentMode: 'full', compact: false },
-  { provider: 'openai', instanceMode: 'starred', agentMode: undefined, compact: false },
-] as const)('tool prompt matches exposure for $provider, instance $instanceMode, agent $agentMode', ({ provider, instanceMode, agentMode, compact }) => {
-  const original = runtimeConfig.getRuntimeConfig();
-  const configSpy = vi.spyOn(runtimeConfig, 'getRuntimeConfig').mockReturnValue({
-    ...original,
-    tools: { ...original.tools, localToolMode: instanceMode, localStarterTools: ['skills_list'] },
-    agents: { ...original.agents, list: [{ id: 'test-agent', localToolMode: agentMode }] },
-  });
-  const providerSpy = vi.spyOn(providerFactory, 'resolveModelProvider').mockReturnValue(provider);
-  try {
-    const context = {
-      agentId: 'test-agent', skills: [],
-      runtimeInfo: { model: `${provider}/test-model` },
-      allowedTools: ['read', 'skills_list'], blockedTools: ['bash'],
-    };
-    const prompt = buildSystemPromptFromHooks(context);
-    const tools = prompt.split('## Your Tools')[1]?.split('## Tool Call Style')[0];
-    expect(tools).toBeDefined();
-    if (compact) {
-      expect(tools).not.toContain('**Files**:');
-      expect(tools).not.toContain('**Skills**:');
-      expect(tools).toContain('Tool access has two paths: direct function calls');
-      expect(tools).toContain('A permitted catalog tool can run this way without its own directly exposed schema');
-      expect(tools).toContain('the target tool name in name, and its parameters in arguments');
-      expect(tools).toContain('Skills do not register functions or grant tool permissions');
-      expect(tools).not.toContain('Only the function schemas supplied with this request');
-      expect(tools).toContain('If tool_catalog is exposed, call it with action=list before describing additional tools');
-      expect(tools).toContain('describe only if its arguments are unknown');
-      expect(tools).toContain('When tool_catalog is absent, available tools are limited to the exposed functions');
-      expect(tools).toContain('Discovery never bypasses tool permissions or action approvals');
-    } else {
-      expect(tools).toContain('**Files**: `read`');
-      expect(tools).toContain('**Skills**: `skills_list`');
-      expect(tools).not.toContain('tool_catalog');
-    }
-    expect(tools).not.toContain('`bash`');
-    expect(buildSystemPromptFromHooks(context)).toBe(prompt);
+    expect(
+      buildSystemPromptFromHooks({
+        ...context,
+        includePromptParts: ['skills'],
+      }),
+    ).toContain('\n- docx [');
   } finally {
-    providerSpy.mockRestore();
-    configSpy.mockRestore();
+    spy.mockRestore();
   }
 });
+
+test.each([
+  {
+    provider: 'mlx',
+    instanceMode: 'starred',
+    agentMode: undefined,
+    compact: true,
+  },
+  {
+    provider: 'mlx',
+    instanceMode: 'full',
+    agentMode: undefined,
+    compact: false,
+  },
+  {
+    provider: 'mlx',
+    instanceMode: 'full',
+    agentMode: 'starred',
+    compact: true,
+  },
+  {
+    provider: 'mlx',
+    instanceMode: 'starred',
+    agentMode: 'full',
+    compact: false,
+  },
+  {
+    provider: 'openai',
+    instanceMode: 'starred',
+    agentMode: undefined,
+    compact: false,
+  },
+] as const)(
+  'tool prompt matches exposure for $provider, instance $instanceMode, agent $agentMode',
+  ({ provider, instanceMode, agentMode, compact }) => {
+    const original = runtimeConfig.getRuntimeConfig();
+    const configSpy = vi
+      .spyOn(runtimeConfig, 'getRuntimeConfig')
+      .mockReturnValue({
+        ...original,
+        tools: {
+          ...original.tools,
+          localToolMode: instanceMode,
+          localStarterTools: ['skills_list'],
+        },
+        agents: {
+          ...original.agents,
+          list: [{ id: 'test-agent', localToolMode: agentMode }],
+        },
+      });
+    const providerSpy = vi
+      .spyOn(providerFactory, 'resolveModelProvider')
+      .mockReturnValue(provider);
+    try {
+      const context = {
+        agentId: 'test-agent',
+        skills: [],
+        runtimeInfo: { model: `${provider}/test-model` },
+        allowedTools: ['read', 'skills_list'],
+        blockedTools: ['bash'],
+      };
+      const prompt = buildSystemPromptFromHooks(context);
+      const tools = prompt
+        .split('## Your Tools')[1]
+        ?.split('## Tool Call Style')[0];
+      expect(tools).toBeDefined();
+      if (compact) {
+        expect(tools).not.toContain('**Files**:');
+        expect(tools).not.toContain('**Skills**:');
+        expect(tools).toContain(
+          'Tool access has two paths: direct function calls',
+        );
+        expect(tools).toContain(
+          'A permitted catalog tool can run this way without its own directly exposed schema',
+        );
+        expect(tools).toContain(
+          'the target tool name in name, and its parameters in arguments',
+        );
+        expect(tools).toContain(
+          'Skills do not register functions or grant tool permissions',
+        );
+        expect(tools).not.toContain(
+          'Only the function schemas supplied with this request',
+        );
+        expect(tools).toContain(
+          'If tool_catalog is exposed, call it with action=list before describing additional tools',
+        );
+        expect(tools).toContain('describe only if its arguments are unknown');
+        expect(tools).toContain(
+          'When tool_catalog is absent, available tools are limited to the exposed functions',
+        );
+        expect(tools).toContain(
+          'Discovery never bypasses tool permissions or action approvals',
+        );
+      } else {
+        expect(tools).toContain('**Files**: `read`');
+        expect(tools).toContain('**Skills**: `skills_list`');
+        expect(tools).not.toContain('tool_catalog');
+      }
+      expect(tools).not.toContain('`bash`');
+      expect(buildSystemPromptFromHooks(context)).toBe(prompt);
+    } finally {
+      providerSpy.mockRestore();
+      configSpy.mockRestore();
+    }
+  },
+);
 
 test('buildSystemPromptFromHooks trims channel and browser guidance for the mobile client only', () => {
   const web = buildSystemPromptFromHooks({
@@ -845,19 +961,18 @@ test.each([
     present: TOOL_STATUS_STYLE_LINES,
     absent: SILENT_TOOL_CALL_STYLE_LINES,
   },
-])('tool call style follows whether the client shows tool status: $runtimeInfo', ({
-  runtimeInfo,
-  present,
-  absent,
-}) => {
-  const prompt = buildSystemPromptFromHooks({
-    agentId: 'test-agent',
-    skills: [],
-    runtimeInfo,
-  });
-  for (const line of present) expect(prompt).toContain(line);
-  for (const line of absent) expect(prompt).not.toContain(line);
-});
+])(
+  'tool call style follows whether the client shows tool status: $runtimeInfo',
+  ({ runtimeInfo, present, absent }) => {
+    const prompt = buildSystemPromptFromHooks({
+      agentId: 'test-agent',
+      skills: [],
+      runtimeInfo,
+    });
+    for (const line of present) expect(prompt).toContain(line);
+    for (const line of absent) expect(prompt).not.toContain(line);
+  },
+);
 
 test('the mobile client prompt lists fewer skills and points to skills_list for the rest', () => {
   const skills = [
@@ -963,8 +1078,13 @@ test('the one-line skill catalog shortens descriptions to fit its budget', () =>
 });
 
 test('web retrieval routing names the search tool the instance offers', () => {
-  const local = buildSystemPromptFromHooks({ agentId: 'test-agent', skills: [] });
-  expect(local.match(/## Web Retrieval Routing \(([^/]+)\/web_fetch/)?.[1]).toBe('web_search');
+  const local = buildSystemPromptFromHooks({
+    agentId: 'test-agent',
+    skills: [],
+  });
+  expect(
+    local.match(/## Web Retrieval Routing \(([^/]+)\/web_fetch/)?.[1],
+  ).toBe('web_search');
   expect(local).not.toContain('hybridai__web_search');
 
   const hosted = buildSystemPromptFromHooks({
@@ -972,7 +1092,9 @@ test('web retrieval routing names the search tool the instance offers', () => {
     skills: [],
     blockedTools: ['web_search'],
   });
-  expect(hosted.match(/## Web Retrieval Routing \(([^/]+)\/web_fetch/)?.[1]).toBe('hybridai__web_search');
+  expect(
+    hosted.match(/## Web Retrieval Routing \(([^/]+)\/web_fetch/)?.[1],
+  ).toBe('hybridai__web_search');
   expect(hosted).not.toContain('use `web_search`');
 });
 
@@ -980,16 +1102,28 @@ test('with fetch tools disabled, web guidance never names them and routes HTTP t
   const original = runtimeConfig.getRuntimeConfig();
   const spy = vi.spyOn(runtimeConfig, 'getRuntimeConfig').mockReturnValue({
     ...original,
-    tools: { ...original.tools, disabled: ['http_request', 'web_fetch', 'web_extract', 'web_search'] },
+    tools: {
+      ...original.tools,
+      disabled: ['http_request', 'web_fetch', 'web_extract', 'web_search'],
+    },
   });
   try {
-    const { buildConversationContext } = await import('../src/agent/conversation.js');
-    const prompt = buildConversationContext({ agentId: 'test-agent', history: [] })
+    const { buildConversationContext } = await import(
+      '../src/agent/conversation.js'
+    );
+    const prompt = buildConversationContext({
+      agentId: 'test-agent',
+      history: [],
+    })
       .messages.filter((message) => message.role === 'system')
       .map((message) => String(message.content))
       .join('\n\n');
-    expect(prompt).toContain('## Web Retrieval Routing (hybridai__web_search vs browser_*)');
-    expect(prompt).toContain('Use `bash` + `curl` for HTTP API calls and direct JSON/XML/text/CSV endpoints.');
+    expect(prompt).toContain(
+      '## Web Retrieval Routing (hybridai__web_search vs browser_*)',
+    );
+    expect(prompt).toContain(
+      'Use `bash` + `curl` for HTTP API calls and direct JSON/XML/text/CSV endpoints.',
+    );
     expect(prompt).not.toMatch(/http_request|web_fetch|web_extract/);
   } finally {
     spy.mockRestore();
@@ -997,33 +1131,71 @@ test('with fetch tools disabled, web guidance never names them and routes HTTP t
 });
 
 test('browser guidance names only the browser tools the agent is allowed', () => {
-  const allowedTools = ['bash', 'web_fetch', 'browser_click', 'browser_snapshot'];
-  const noNavigate = buildSystemPromptFromHooks({ agentId: 'test-agent', skills: [], allowedTools });
-  expect(noNavigate).not.toMatch(/browser_navigate|browser_evaluate|browser_sign_in|browser_take_over|browser_\*/);
-  const noEvaluate = buildSystemPromptFromHooks({ agentId: 'test-agent', skills: [], allowedTools: [...allowedTools, 'browser_navigate'] });
-  expect(noEvaluate).toContain('continue with `browser_navigate` for the requested URL');
+  const allowedTools = [
+    'bash',
+    'web_fetch',
+    'browser_click',
+    'browser_snapshot',
+  ];
+  const noNavigate = buildSystemPromptFromHooks({
+    agentId: 'test-agent',
+    skills: [],
+    allowedTools,
+  });
+  expect(noNavigate).not.toMatch(
+    /browser_navigate|browser_evaluate|browser_sign_in|browser_take_over|browser_\*/,
+  );
+  const noEvaluate = buildSystemPromptFromHooks({
+    agentId: 'test-agent',
+    skills: [],
+    allowedTools: [...allowedTools, 'browser_navigate'],
+  });
+  expect(noEvaluate).toContain(
+    'continue with `browser_navigate` for the requested URL',
+  );
   expect(noEvaluate).not.toContain('browser_evaluate');
 });
 
 test('with fetch tools enabled, web guidance keeps naming them', () => {
-  const prompt = buildSystemPromptFromHooks({ agentId: 'test-agent', skills: [] });
-  expect(prompt).toContain('## Web Retrieval Routing (web_search/web_fetch vs browser_*)');
-  expect(prompt).toContain('Use `http_request` for direct API calls that need a specific method, headers, JSON body, or secret-backed auth injection.');
-  expect(prompt).toContain('Use `web_extract` when you want the fetched page condensed');
-  expect(prompt).toContain('Prefer web_fetch for: docs/wikis/READMEs/articles/reference pages, direct JSON/XML/text/CSV/PDF endpoints');
-  expect(prompt).toContain('(3) `web_fetch` returned escalation hints, (4) user explicitly requested browser use.');
+  const prompt = buildSystemPromptFromHooks({
+    agentId: 'test-agent',
+    skills: [],
+  });
+  expect(prompt).toContain(
+    '## Web Retrieval Routing (web_search/web_fetch vs browser_*)',
+  );
+  expect(prompt).toContain(
+    'Use `http_request` for direct API calls that need a specific method, headers, JSON body, or secret-backed auth injection.',
+  );
+  expect(prompt).toContain(
+    'Use `web_extract` when you want the fetched page condensed',
+  );
+  expect(prompt).toContain(
+    'Prefer web_fetch for: docs/wikis/READMEs/articles/reference pages, direct JSON/XML/text/CSV/PDF endpoints',
+  );
+  expect(prompt).toContain(
+    '(3) `web_fetch` returned escalation hints, (4) user explicitly requested browser use.',
+  );
   expect(prompt).not.toContain('`curl` for HTTP API calls');
 });
 
-test.each(['mobile', 'web'])('scheduled task guidance preserves future-run requirements (%s)', (client) => {
-  const prompt = buildSystemPromptFromHooks({
-    agentId: 'test-agent', skills: [],
-    runtimeInfo: { channel: 'web', client },
-  });
-  expect(prompt).toMatch(/scheduled task[^\n]+scope[^\n]+sources[^\n]+format[^\n]+destination/);
-  expect(prompt).toMatch(/scheduled task[^\n]+notifying[^\n]+quiet/);
-  expect(prompt).toMatch(/references[^\n]+conversation[^\n]+requirements/);
-  expect(prompt).toMatch(/concise[^\n]+heading/);
-  expect(prompt).toMatch(/recurring work[^\n]+successful run[^\n]+unequal intervals/);
-  expect(prompt).toMatch(/progress[^\n]+successful delivery/);
-});
+test.each(['mobile', 'web'])(
+  'scheduled task guidance preserves future-run requirements (%s)',
+  (client) => {
+    const prompt = buildSystemPromptFromHooks({
+      agentId: 'test-agent',
+      skills: [],
+      runtimeInfo: { channel: 'web', client },
+    });
+    expect(prompt).toMatch(
+      /scheduled task[^\n]+scope[^\n]+sources[^\n]+format[^\n]+destination/,
+    );
+    expect(prompt).toMatch(/scheduled task[^\n]+notifying[^\n]+quiet/);
+    expect(prompt).toMatch(/references[^\n]+conversation[^\n]+requirements/);
+    expect(prompt).toMatch(/concise[^\n]+heading/);
+    expect(prompt).toMatch(
+      /recurring work[^\n]+successful run[^\n]+unequal intervals/,
+    );
+    expect(prompt).toMatch(/progress[^\n]+successful delivery/);
+  },
+);

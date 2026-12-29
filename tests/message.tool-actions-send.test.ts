@@ -244,9 +244,11 @@ async function importFreshMessageToolActions(
       null
     );
   });
-  const resolveAgentForRequest = vi.fn((params?: { session?: { agent_id?: string | null } | null }) => ({
-    agentId: params?.session?.agent_id || 'main',
-  }));
+  const resolveAgentForRequest = vi.fn(
+    (params?: { session?: { agent_id?: string | null } | null }) => ({
+      agentId: params?.session?.agent_id || 'main',
+    }),
+  );
   const getAgentById = vi.fn((agentId: string) =>
     agentId === 'assist'
       ? { id: 'assist', displayName: 'assist' }
@@ -321,13 +323,16 @@ async function importFreshMessageToolActions(
       getAuthStatus: getWhatsAppAuthStatus,
       describeSend: ({ target, auth }) => {
         const recipient = '+' + target.split('@')[0];
-        const sentFrom = typeof auth.jid === 'string'
-          ? '+' + auth.jid.split(/[:@]/)[0]
-          : 'the linked WhatsApp account';
+        const sentFrom =
+          typeof auth.jid === 'string'
+            ? '+' + auth.jid.split(/[:@]/)[0]
+            : 'the linked WhatsApp account';
         return {
           recipient,
           sentFrom,
-          ...(sentFrom === recipient ? { note: 'fixture self-chat advisory' } : {}),
+          ...(sentFrom === recipient
+            ? { note: 'fixture self-chat advisory' }
+            : {}),
         };
       },
     });
@@ -841,17 +846,17 @@ test('send action queues local targets like tui', async () => {
   });
 });
 
-test.each([
-  'teams:conversation',
-  'web',
-])('send action never queues %s around channel send rules', async (channelId) => {
-  const state = await importFreshMessageToolActions();
+test.each(['teams:conversation', 'web'])(
+  'send action never queues %s around channel send rules',
+  async (channelId) => {
+    const state = await importFreshMessageToolActions();
 
-  await expect(
-    state.runMessageToolAction({ action: 'send', channelId, content: 'hi' }),
-  ).rejects.toThrow();
-  expect(state.enqueueProactiveMessage).not.toHaveBeenCalled();
-});
+    await expect(
+      state.runMessageToolAction({ action: 'send', channelId, content: 'hi' }),
+    ).rejects.toThrow();
+    expect(state.enqueueProactiveMessage).not.toHaveBeenCalled();
+  },
+);
 
 test('send action rejects unknown targets instead of defaulting to Discord', async () => {
   const state = await importFreshMessageToolActions();
@@ -1657,19 +1662,20 @@ test.each([
       content: 'hi',
     }),
   },
-])('$channel-bound actions fail without loading $channel when it is not running', async ({
-  request,
-}) => {
-  const state = await importFreshMessageToolActions(false, false);
+])(
+  '$channel-bound actions fail without loading $channel when it is not running',
+  async ({ request }) => {
+    const state = await importFreshMessageToolActions(false, false);
 
-  await expect(
-    state.runMessageToolAction(request(state.slackSessionId)),
-  ).rejects.toThrow('is not running.');
-  expect(state.runDiscordToolAction).not.toHaveBeenCalled();
-  expect(state.sendToActiveSlackSession).not.toHaveBeenCalled();
-  expect(state.loaders.discordRuntimeLoader.current()).toBeNull();
-  expect(state.loaders.slackRuntimeLoader.current()).toBeNull();
-});
+    await expect(
+      state.runMessageToolAction(request(state.slackSessionId)),
+    ).rejects.toThrow('is not running.');
+    expect(state.runDiscordToolAction).not.toHaveBeenCalled();
+    expect(state.sendToActiveSlackSession).not.toHaveBeenCalled();
+    expect(state.loaders.discordRuntimeLoader.current()).toBeNull();
+    expect(state.loaders.slackRuntimeLoader.current()).toBeNull();
+  },
+);
 
 test('Discord-bound actions wait for a Discord runtime that is still loading', async () => {
   const state = await importFreshMessageToolActions(false, false);
@@ -1725,7 +1731,6 @@ test('WhatsApp send results warn when the recipient is the linked account itself
   });
   expect(result.note).toBe('fixture self-chat advisory');
 });
-
 
 test.each(['+15550100200', '', null])(
   'WhatsApp rejects from=%s before text or media sends',

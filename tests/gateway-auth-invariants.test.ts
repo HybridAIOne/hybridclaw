@@ -5,14 +5,7 @@ import { EventEmitter } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 
-import {
-  beforeEach,
-  describe,
-  expect,
-  onTestFinished,
-  test,
-  vi,
-} from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { SESSION_COOKIE_NAME } from '../src/gateway/auth-token.js';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
 import {
@@ -75,7 +68,9 @@ async function startGateway(): Promise<Handler> {
   vi.stubEnv('HYBRIDCLAW_AUTH_SECRET', AUTH_SECRET);
   vi.stubEnv('GATEWAY_API_TOKEN', GATEWAY_TOKEN);
   vi.stubEnv('WEB_API_TOKEN', WEB_TOKEN);
-  const { updateRuntimeConfig } = await import('../src/config/runtime-config.js');
+  const { updateRuntimeConfig } = await import(
+    '../src/config/runtime-config.js'
+  );
   updateRuntimeConfig((draft) => {
     draft.hybridai.baseUrl = HOSTED_TEST_ISSUER;
     draft.deployment.public_url = HOSTED_TEST_AUDIENCE;
@@ -211,7 +206,10 @@ async function mintToken(
     body: { label: 'probe', ...body },
     ...auth,
   });
-  const parsed = JSON.parse(response.body) as { token?: string; error?: string };
+  const parsed = JSON.parse(response.body) as {
+    token?: string;
+    error?: string;
+  };
   return { status: response.status, ...parsed };
 }
 
@@ -229,25 +227,28 @@ describe('S5: scoped sessions get the API-token rule on every /api route', () =>
   ];
   const scopedClaims = [{ actions: [] }, { roles: ['admin:auditor'] }];
 
-  test.each(routes)('a scoped session is refused %s %s like a token', async (method, url, body) => {
-    const handler = await startGateway();
-    for (const claims of scopedClaims) {
-      const minted = await mintToken(handler, { claims });
-      const viaToken = await send(handler, {
-        method,
-        url,
-        body,
-        token: minted.token,
-      });
-      const viaSession = await send(handler, {
-        method,
-        url,
-        body,
-        cookie: await sessionCookie(claims),
-      });
-      expect([viaToken.status, viaSession.status]).toEqual([403, 403]);
-    }
-  });
+  test.each(routes)(
+    'a scoped session is refused %s %s like a token',
+    async (method, url, body) => {
+      const handler = await startGateway();
+      for (const claims of scopedClaims) {
+        const minted = await mintToken(handler, { claims });
+        const viaToken = await send(handler, {
+          method,
+          url,
+          body,
+          token: minted.token,
+        });
+        const viaSession = await send(handler, {
+          method,
+          url,
+          body,
+          cookie: await sessionCookie(claims),
+        });
+        expect([viaToken.status, viaSession.status]).toEqual([403, 403]);
+      }
+    },
+  );
 
   test('the live event stream needs the overview action it streams', async () => {
     const handler = await startGateway();
@@ -380,7 +381,7 @@ describe('MCP Apps: a view asks through the caller, and its frame holds nothing'
     const csp = JSON.stringify({
       connectDomains: [
         'https://api.weather.example',
-        "https://ok.example; script-src *",
+        'https://ok.example; script-src *',
         '*',
         'http://plain.example',
       ],
@@ -435,7 +436,9 @@ describe('S6: a minted token never exceeds its minter', () => {
   ])('a security manager cannot mint %j', async (body) => {
     const handler = await startGateway();
 
-    const minted = await mintToken(handler, body, { cookie: await securityManager() });
+    const minted = await mintToken(handler, body, {
+      cookie: await securityManager(),
+    });
 
     expect(minted.status).toBe(403);
     expect(minted.token).toBeUndefined();
@@ -463,7 +466,9 @@ describe('S6: a minted token never exceeds its minter', () => {
 
   test('approving a device needs the claims the device token gets', async () => {
     const handler = await startGateway();
-    const { startDeviceGrant } = await import('../src/gateway/device-grants.js');
+    const { startDeviceGrant } = await import(
+      '../src/gateway/device-grants.js'
+    );
     const grant = startDeviceGrant({
       clientName: 'Probe phone',
       sourceIp: null,
@@ -485,7 +490,10 @@ describe('M16: only a launch token is accepted at /auth/callback', () => {
   test.each([
     ['a session cookie', { typ: 'session', sub: 'user_a' }],
     ['an untyped token', { sub: 'user_a' }],
-    ['a device handoff pass', { typ: 'device-handoff', sub: 'user_a', jti: 'j' }],
+    [
+      'a device handoff pass',
+      { typ: 'device-handoff', sub: 'user_a', jti: 'j' },
+    ],
   ])('refuses %s', async (_label, payload) => {
     const handler = await startGateway();
     const now = Math.floor(Date.now() / 1000);
@@ -557,19 +565,19 @@ describe('runtime route list covers the agent tool callbacks', () => {
 });
 
 describe('stored expiry: verify and prune apply one rule', () => {
-  test.each([
-    '+010000-01-01T00:00:00.000Z',
-    '-000001-01-01T00:00:00.000Z',
-  ])('rejects expiry %s at mint', async (expiresAt) => {
-    const handler = await startGateway();
+  test.each(['+010000-01-01T00:00:00.000Z', '-000001-01-01T00:00:00.000Z'])(
+    'rejects expiry %s at mint',
+    async (expiresAt) => {
+      const handler = await startGateway();
 
-    const minted = await mintToken(handler, {
-      actions: ['status.read'],
-      expiresAt,
-    });
+      const minted = await mintToken(handler, {
+        actions: ['status.read'],
+        expiresAt,
+      });
 
-    expect(minted.status).toBe(400);
-  });
+      expect(minted.status).toBe(400);
+    },
+  );
 
   test('a far-future token stays valid after a prune', async () => {
     const handler = await startGateway();
@@ -594,19 +602,22 @@ describe('stored expiry: verify and prune apply one rule', () => {
     ['+010000-01-01T00:00:00.000Z', true],
     ['2099-01-01', true],
     [null, false],
-  ] as const)('isStoredExpiryPast(%s) = %s, as the SQL prune decides', async (expiresAt, past) => {
-    const { isStoredExpiryPast, normalizeStoredExpiry } = await import(
-      '../src/security/stored-expiry.js'
-    );
-    const now = new Date('2026-12-04T00:00:00.000Z');
-    expect(isStoredExpiryPast(expiresAt, now)).toBe(past);
-    if (expiresAt && /^\d{4}-.*Z$/.test(expiresAt)) {
-      expect(isStoredExpiryPast(expiresAt, now)).toBe(
-        expiresAt <= now.toISOString(),
+  ] as const)(
+    'isStoredExpiryPast(%s) = %s, as the SQL prune decides',
+    async (expiresAt, past) => {
+      const { isStoredExpiryPast, normalizeStoredExpiry } = await import(
+        '../src/security/stored-expiry.js'
       );
-      expect(normalizeStoredExpiry(expiresAt, 'expiry')).toBe(expiresAt);
-    }
-  });
+      const now = new Date('2026-12-04T00:00:00.000Z');
+      expect(isStoredExpiryPast(expiresAt, now)).toBe(past);
+      if (expiresAt && /^\d{4}-.*Z$/.test(expiresAt)) {
+        expect(isStoredExpiryPast(expiresAt, now)).toBe(
+          expiresAt <= now.toISOString(),
+        );
+        expect(normalizeStoredExpiry(expiresAt, 'expiry')).toBe(expiresAt);
+      }
+    },
+  );
 
   test('a publication takes the same expiry range', async () => {
     await startGateway();

@@ -12,7 +12,9 @@ afterEach(async () => {
 });
 
 test('a hosted launch grant can be consumed only once across a database reopen', async () => {
-  const { claimHostedLaunchGrant } = await import('../src/memory/hosted-launch-grants.js');
+  const { claimHostedLaunchGrant } = await import(
+    '../src/memory/hosted-launch-grants.js'
+  );
   const { closeDatabase } = await import('../src/memory/database.js');
   expect(claimHostedLaunchGrant('grant-a', 1_300, 1_000)).toBe(true);
   closeDatabase();

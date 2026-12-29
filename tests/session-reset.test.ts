@@ -208,22 +208,18 @@ test('resolveChannelTargetKind infers real channel kinds from channel ids', () =
   expect(resolveChannelTargetKind('491234567890@s.whatsapp.net')).toBe(
     'whatsapp',
   );
-  expect(
-    resolveChannelTargetKind('telegram:-1001234567890:topic:42'),
-  ).toBe('telegram');
+  expect(resolveChannelTargetKind('telegram:-1001234567890:topic:42')).toBe(
+    'telegram',
+  );
   expect(resolveChannelTargetKind('peer@example.com')).toBe('email');
   expect(resolveChannelTargetKind('imessage:peer@example.com')).toBe(
     'imessage',
   );
-  expect(resolveChannelTargetKind('voice:CA1234567890abcdef')).toBe(
-    'voice',
-  );
+  expect(resolveChannelTargetKind('voice:CA1234567890abcdef')).toBe('voice');
   expect(resolveChannelTargetKind('tui')).toBe('tui');
   expect(resolveChannelTargetKind('web')).toBe('web');
   expect(resolveChannelTargetKind('cli')).toBe('cli');
-  expect(
-    resolveChannelTargetKind('not-a-known-channel-kind'),
-  ).toBeUndefined();
+  expect(resolveChannelTargetKind('not-a-known-channel-kind')).toBeUndefined();
   expect(resolveChannelTargetKind(undefined)).toBeUndefined();
 });
 
@@ -697,91 +693,21 @@ test('resetSessionIfExpired recomputes expiry when a cached evaluation is stale'
   );
 });
 
-test(
-  'automatic reset runs the memory flush, then resets whatever it saved',
-  async () => {
-    runPreCompactionMemoryFlushMock.mockResolvedValue(undefined);
-    const { dbModule, memoryService, runtimeConfigModule, dbPath } =
-      await initSessionTestContext();
-    const sessionId = 'gateway-auto-reset';
+test('automatic reset runs the memory flush, then resets whatever it saved', async () => {
+  runPreCompactionMemoryFlushMock.mockResolvedValue(undefined);
+  const { dbModule, memoryService, runtimeConfigModule, dbPath } =
+    await initSessionTestContext();
+  const sessionId = 'gateway-auto-reset';
 
-    runtimeConfigModule.updateRuntimeConfig((draft) => {
-      draft.sessionReset.defaultPolicy = {
-        mode: 'idle',
-        atHour: 4,
-        idleMinutes: 1,
-      };
-      draft.sessionCompaction.preCompactionMemoryFlush.enabled = true;
-    });
+  runtimeConfigModule.updateRuntimeConfig((draft) => {
+    draft.sessionReset.defaultPolicy = {
+      mode: 'idle',
+      atHour: 4,
+      idleMinutes: 1,
+    };
+    draft.sessionCompaction.preCompactionMemoryFlush.enabled = true;
+  });
 
-    dbModule.getOrCreateSession(sessionId, null, 'tui');
-    memoryService.storeMessage({
-      sessionId,
-      userId: 'user-1',
-      username: 'user',
-      role: 'user',
-      content: 'old context',
-    });
-    dbModule.updateSessionSummary(sessionId, 'summary');
-    updateLastActive(
-      dbPath,
-      sessionId,
-      formatSqliteUtc(new Date(Date.now() - 2 * 60 * 60 * 1000)),
-    );
-
-    const { handleGatewayCommand } = await import(
-      '../src/gateway/gateway-service.ts'
-    );
-    const result = await handleGatewayCommand({
-      sessionId,
-      guildId: null,
-      channelId: 'tui',
-      args: ['help'],
-    });
-
-    expect(runPreCompactionMemoryFlushMock).toHaveBeenCalledTimes(1);
-    expect(runPreCompactionMemoryFlushMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sessionId,
-        channelId: 'tui',
-        sessionSummary: 'summary',
-        olderMessages: expect.any(Array),
-        trigger: 'session_reset',
-      }),
-    );
-
-    const session = dbModule.getSessionById(result.sessionId || sessionId);
-    expect(session?.reset_count).toBe(1);
-    expect(session?.message_count).toBe(0);
-
-    // The reset is audited on the session that ended.
-    const { flushAuditTrail } = await import('../src/audit/audit-trail.ts');
-    await flushAuditTrail();
-    expect(
-      dbModule
-        .getRecentStructuredAuditForSession(sessionId)
-        .filter((row) => row.event_type === 'session.reset')
-        .map((row) => JSON.parse(row.payload)),
-    ).toEqual([
-      {
-        type: 'session.reset',
-        executingAgentId: 'main',
-        reason: 'idle',
-        newSessionId: result.sessionId,
-        resetCount: 1,
-      },
-    ]);
-  },
-);
-
-// Only a reset by expiry is a `session.reset`; these rotate the session too.
-test.each([
-  ['/new', [['new']]],
-  ['/clear', [['clear']]],
-  ['/reset', [['reset'], ['reset', 'yes']]],
-])('%s rotates the session without recording a session.reset', async (_label, commands) => {
-  const { dbModule, memoryService } = await initSessionTestContext();
-  const sessionId = 'gateway-manual-rotation';
   dbModule.getOrCreateSession(sessionId, null, 'tui');
   memoryService.storeMessage({
     sessionId,
@@ -790,25 +716,95 @@ test.each([
     role: 'user',
     content: 'old context',
   });
+  dbModule.updateSessionSummary(sessionId, 'summary');
+  updateLastActive(
+    dbPath,
+    sessionId,
+    formatSqliteUtc(new Date(Date.now() - 2 * 60 * 60 * 1000)),
+  );
 
   const { handleGatewayCommand } = await import(
     '../src/gateway/gateway-service.ts'
   );
-  for (const args of commands) {
-    await handleGatewayCommand({
-      sessionId,
-      guildId: null,
-      channelId: 'tui',
-      args,
-    });
-  }
+  const result = await handleGatewayCommand({
+    sessionId,
+    guildId: null,
+    channelId: 'tui',
+    args: ['help'],
+  });
 
-  expect(dbModule.getSessionById(sessionId)?.is_current).toBe(0);
+  expect(runPreCompactionMemoryFlushMock).toHaveBeenCalledTimes(1);
+  expect(runPreCompactionMemoryFlushMock).toHaveBeenCalledWith(
+    expect.objectContaining({
+      sessionId,
+      channelId: 'tui',
+      sessionSummary: 'summary',
+      olderMessages: expect.any(Array),
+      trigger: 'session_reset',
+    }),
+  );
+
+  const session = dbModule.getSessionById(result.sessionId || sessionId);
+  expect(session?.reset_count).toBe(1);
+  expect(session?.message_count).toBe(0);
+
+  // The reset is audited on the session that ended.
   const { flushAuditTrail } = await import('../src/audit/audit-trail.ts');
   await flushAuditTrail();
   expect(
     dbModule
-      .getStructuredAuditAfterId(0, 1_000)
-      .filter((row) => row.event_type === 'session.reset'),
-  ).toEqual([]);
+      .getRecentStructuredAuditForSession(sessionId)
+      .filter((row) => row.event_type === 'session.reset')
+      .map((row) => JSON.parse(row.payload)),
+  ).toEqual([
+    {
+      type: 'session.reset',
+      executingAgentId: 'main',
+      reason: 'idle',
+      newSessionId: result.sessionId,
+      resetCount: 1,
+    },
+  ]);
 });
+
+// Only a reset by expiry is a `session.reset`; these rotate the session too.
+test.each([
+  ['/new', [['new']]],
+  ['/clear', [['clear']]],
+  ['/reset', [['reset'], ['reset', 'yes']]],
+])(
+  '%s rotates the session without recording a session.reset',
+  async (_label, commands) => {
+    const { dbModule, memoryService } = await initSessionTestContext();
+    const sessionId = 'gateway-manual-rotation';
+    dbModule.getOrCreateSession(sessionId, null, 'tui');
+    memoryService.storeMessage({
+      sessionId,
+      userId: 'user-1',
+      username: 'user',
+      role: 'user',
+      content: 'old context',
+    });
+
+    const { handleGatewayCommand } = await import(
+      '../src/gateway/gateway-service.ts'
+    );
+    for (const args of commands) {
+      await handleGatewayCommand({
+        sessionId,
+        guildId: null,
+        channelId: 'tui',
+        args,
+      });
+    }
+
+    expect(dbModule.getSessionById(sessionId)?.is_current).toBe(0);
+    const { flushAuditTrail } = await import('../src/audit/audit-trail.ts');
+    await flushAuditTrail();
+    expect(
+      dbModule
+        .getStructuredAuditAfterId(0, 1_000)
+        .filter((row) => row.event_type === 'session.reset'),
+    ).toEqual([]);
+  },
+);

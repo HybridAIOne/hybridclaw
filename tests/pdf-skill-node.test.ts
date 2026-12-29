@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { PDFDocument, degrees } from 'pdf-lib';
+import { degrees, PDFDocument } from 'pdf-lib';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { openPdfDocument } from '../skills/pdf/scripts/_pdf_runtime.mjs';

@@ -105,7 +105,10 @@ test('langfuse vendors official references with MIT attribution', () => {
   expect(notice).toContain('github.com/langfuse/skills');
   expect(notice).toContain('MIT License');
   // HybridClaw banner redirects the CLI/credential path to the gateway helper.
-  const cli = fs.readFileSync(path.join(skillDir, 'references', 'cli.md'), 'utf-8');
+  const cli = fs.readFileSync(
+    path.join(skillDir, 'references', 'cli.md'),
+    'utf-8',
+  );
   expect(cli).toContain('HybridClaw note');
   expect(cli).toContain('langfuse.cjs');
 });
@@ -119,7 +122,13 @@ test('langfuse helper enforces the 100 page-size cap and forwards cursor', () =>
   expect(tracePage.status).not.toBe(0);
   expect(tracePage.stderr).toContain('pass meta.cursor with --cursor');
 
-  const cursored = build(['list-observations', '--limit', '100', '--cursor', 'abc']);
+  const cursored = build([
+    'list-observations',
+    '--limit',
+    '100',
+    '--cursor',
+    'abc',
+  ]);
   expect(cursored.status).toBe(0);
   expect(JSON.parse(cursored.stdout).httpRequest.url).toBe(
     '<env:LANGFUSE_HOST>/api/public/observations?limit=100&cursor=abc',
@@ -150,7 +159,13 @@ test('langfuse helper runs when copied as a standalone skill package', () => {
     fs.cpSync(skillDir, packaged, { recursive: true });
     const result = spawnSync(
       'node',
-      [path.join(packaged, 'langfuse.cjs'), '--format', 'json', 'plan', 'show recent traces'],
+      [
+        path.join(packaged, 'langfuse.cjs'),
+        '--format',
+        'json',
+        'plan',
+        'show recent traces',
+      ],
       { encoding: 'utf-8' },
     );
 
@@ -211,7 +226,9 @@ test('langfuse helper builds gateway-backed reads with placeholder auth and host
       requiresConfiguredSecrets: ['LANGFUSE_BASIC_AUTH'],
       callPolicy: expect.stringContaining('CJS helper as the API wrapper'),
       requestShape: expect.stringContaining('Do not handcraft'),
-      unauthorizedPolicy: expect.stringContaining('stop after the first failure'),
+      unauthorizedPolicy: expect.stringContaining(
+        'stop after the first failure',
+      ),
     },
   });
   expect(tracesPayload.httpRequest).not.toHaveProperty('bearerSecretName');
@@ -219,15 +236,29 @@ test('langfuse helper builds gateway-backed reads with placeholder auth and host
   expect(traces.stdout).not.toContain('Bearer');
 
   const tracesUrl = new URL(
-    tracesPayload.httpRequest.url.replace('<env:LANGFUSE_HOST>', 'https://example.com'),
+    tracesPayload.httpRequest.url.replace(
+      '<env:LANGFUSE_HOST>',
+      'https://example.com',
+    ),
   );
   expect(tracesUrl.pathname).toBe('/api/public/v2/observations');
-  expect(tracesUrl.searchParams.get('fields')).toBe('core,basic,io,trace_context');
+  expect(tracesUrl.searchParams.get('fields')).toBe(
+    'core,basic,io,trace_context',
+  );
   expect(tracesUrl.searchParams.get('limit')).toBe('50');
-  expect(tracesUrl.searchParams.get('fromStartTime')).toBe('2026-09-01T00:00:00Z');
-  expect(tracesUrl.searchParams.get('toStartTime')).toBe('2026-09-02T00:00:00Z');
+  expect(tracesUrl.searchParams.get('fromStartTime')).toBe(
+    '2026-09-01T00:00:00Z',
+  );
+  expect(tracesUrl.searchParams.get('toStartTime')).toBe(
+    '2026-09-02T00:00:00Z',
+  );
   expect(JSON.parse(tracesUrl.searchParams.get('filter') || '[]')).toEqual([
-    { type: 'boolean', column: 'isRootObservation', operator: '=', value: true },
+    {
+      type: 'boolean',
+      column: 'isRootObservation',
+      operator: '=',
+      value: true,
+    },
     { type: 'string', column: 'userId', operator: '=', value: 'alice' },
     {
       type: 'stringOptions',
@@ -272,7 +303,11 @@ test('langfuse helper gets a trace through v2 observations', () => {
 });
 
 test('langfuse helper forwards metrics query and rejects invalid JSON', () => {
-  const ok = build(['metrics', '--query', '{"view":"traces","metrics":[{"measure":"count","aggregation":"count"}]}']);
+  const ok = build([
+    'metrics',
+    '--query',
+    '{"view":"traces","metrics":[{"measure":"count","aggregation":"count"}]}',
+  ]);
   expect(ok.status).toBe(0);
   expect(JSON.parse(ok.stdout).httpRequest.url).toBe(
     '<env:LANGFUSE_HOST>/api/public/metrics?query=%7B%22view%22%3A%22traces%22%2C%22metrics%22%3A%5B%7B%22measure%22%3A%22count%22%2C%22aggregation%22%3A%22count%22%7D%5D%7D',
@@ -284,7 +319,15 @@ test('langfuse helper forwards metrics query and rejects invalid JSON', () => {
 });
 
 test('langfuse helper guards writes behind an operator grant', () => {
-  const denied = build(['create-score', '--trace-id', 't1', '--name', 'quality', '--value', '0.8']);
+  const denied = build([
+    'create-score',
+    '--trace-id',
+    't1',
+    '--name',
+    'quality',
+    '--value',
+    '0.8',
+  ]);
   expect(denied.status).not.toBe(0);
   expect(denied.stderr).toContain('--operator-grant');
 
@@ -365,11 +408,31 @@ test('langfuse helper rejects unknown operations and stray flags', () => {
 
 test('langfuse plan classifier routes representative prompts', () => {
   const cases = [
-    { prompt: 'Average eval score this week', operation: 'list-scores', tier: 'green' },
-    { prompt: 'Record a quality score on this trace', operation: 'create-score', tier: 'amber' },
-    { prompt: 'Publish a new version of the summarizer prompt', operation: 'create-prompt', tier: 'amber' },
-    { prompt: 'Show daily trace volume metrics', operation: 'metrics', tier: 'green' },
-    { prompt: 'List the conversation sessions', operation: 'list-sessions', tier: 'green' },
+    {
+      prompt: 'Average eval score this week',
+      operation: 'list-scores',
+      tier: 'green',
+    },
+    {
+      prompt: 'Record a quality score on this trace',
+      operation: 'create-score',
+      tier: 'amber',
+    },
+    {
+      prompt: 'Publish a new version of the summarizer prompt',
+      operation: 'create-prompt',
+      tier: 'amber',
+    },
+    {
+      prompt: 'Show daily trace volume metrics',
+      operation: 'metrics',
+      tier: 'green',
+    },
+    {
+      prompt: 'List the conversation sessions',
+      operation: 'list-sessions',
+      tier: 'green',
+    },
   ];
 
   for (const testCase of cases) {
@@ -450,7 +513,9 @@ test('langfuse eval suite covers 10 UsageTotals scenarios', () => {
   ) as Array<{ costMeasurement?: { system?: string } }>;
 
   expect(scenarios).toHaveLength(10);
-  expect(scenarios.every((s) => s.costMeasurement?.system === 'UsageTotals')).toBe(true);
+  expect(
+    scenarios.every((s) => s.costMeasurement?.system === 'UsageTotals'),
+  ).toBe(true);
 
   const result = runHelper(['--format', 'json', 'eval-scenarios']);
   expect(result.status).toBe(0);

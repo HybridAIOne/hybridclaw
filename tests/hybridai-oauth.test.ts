@@ -70,7 +70,13 @@ function stubPlatform(options?: {
   withRegistration?: boolean;
   withDeviceFlow?: boolean;
   /** Token endpoint answers for device polls, in order; last one repeats. */
-  devicePolls?: Array<'authorization_pending' | 'slow_down' | 'access_denied' | 'expired_token' | 'ok'>;
+  devicePolls?: Array<
+    | 'authorization_pending'
+    | 'slow_down'
+    | 'access_denied'
+    | 'expired_token'
+    | 'ok'
+  >;
   deviceInterval?: number;
   refreshError?: { status: number; error: string };
   expiresIn?: number;
@@ -199,7 +205,9 @@ test('sign-in registers a loopback client, exchanges the code with PKCE and stor
   expect(authorization.redirectUri).toMatch(
     /^http:\/\/127\.0\.0\.1:\d+\/oauth\/callback$/,
   );
-  const registration = requests.find((r) => r.url === `${ISSUER}/oauth/register`);
+  const registration = requests.find(
+    (r) => r.url === `${ISSUER}/oauth/register`,
+  );
   expect(registration?.body).toMatchObject({
     client_name: 'HybridClaw',
     redirect_uris: [authorization.redirectUri],
@@ -235,9 +243,7 @@ test('sign-in registers a loopback client, exchanges the code with PKCE and stor
     name: 'Max',
   });
 
-  const tokenRequest = requests.find(
-    (r) => r.url === `${ISSUER}/oauth/token`,
-  );
+  const tokenRequest = requests.find((r) => r.url === `${ISSUER}/oauth/token`);
   const params = tokenRequest?.body as URLSearchParams;
   expect(params.get('grant_type')).toBe('authorization_code');
   expect(params.get('client_id')).toBe('hac_test');
@@ -276,7 +282,9 @@ test('a pasted redirect URL completes the flow and a wrong state is rejected', a
 
   const second = await oauth.startHybridAIAuthorization({ baseUrl: ISSUER });
   const state = new URL(second.authorizationUrl).searchParams.get('state');
-  second.submitRedirect(`${second.redirectUri}?code=pasted-code&state=${state}`);
+  second.submitRedirect(
+    `${second.redirectUri}?code=pasted-code&state=${state}`,
+  );
   await expect(second.waitForCode).resolves.toBe('pasted-code');
 
   const third = await oauth.startHybridAIAuthorization({ baseUrl: ISSUER });
@@ -385,7 +393,9 @@ test('ensureFreshHybridAIAccessToken leaves a fresh token alone and rotates one 
 
 test('ensureFreshHybridAIAccessToken signs out on invalid_grant and keeps everything on transient errors', async () => {
   const homeDir = makeTempHome();
-  stubPlatform({ refreshError: { status: 503, error: 'temporarily_unavailable' } });
+  stubPlatform({
+    refreshError: { status: 503, error: 'temporarily_unavailable' },
+  });
   const { oauth, secrets } = await importFresh(homeDir);
   await signIn(oauth);
   expireSoon();
@@ -513,7 +523,10 @@ test('device flow registers a device-capable client, polls through pending and s
     (r) => r.url === `${ISSUER}/oauth/register`,
   );
   expect(registration?.body).toMatchObject({
-    grant_types: ['refresh_token', 'urn:ietf:params:oauth:grant-type:device_code'],
+    grant_types: [
+      'refresh_token',
+      'urn:ietf:params:oauth:grant-type:device_code',
+    ],
     token_endpoint_auth_method: 'none',
   });
   const deviceRequest = requests.find(

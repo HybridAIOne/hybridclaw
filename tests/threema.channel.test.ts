@@ -33,7 +33,9 @@ test('normalizes Threema phone and email targets', () => {
 
 test('rejects invalid Threema targets', () => {
   expect(normalizeThreemaChannelId('threema:not-a-target')).toBeUndefined();
-  expect(normalizeThreemaChannelId('threema:phone:not-a-phone')).toBeUndefined();
+  expect(
+    normalizeThreemaChannelId('threema:phone:not-a-phone'),
+  ).toBeUndefined();
 });
 
 test('sends Basic-mode Threema requests as form data', async () => {

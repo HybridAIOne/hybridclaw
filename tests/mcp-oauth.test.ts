@@ -78,7 +78,10 @@ function stubOAuthServerFetch(options?: {
         if (options?.withProtectedResourceMetadata === false) {
           return jsonResponse({ error: 'not found' }, 404);
         }
-        if (url !== 'https://mcp.example.com/.well-known/oauth-protected-resource/mcp') {
+        if (
+          url !==
+          'https://mcp.example.com/.well-known/oauth-protected-resource/mcp'
+        ) {
           return jsonResponse({ error: 'not found' }, 404);
         }
         return jsonResponse({
@@ -191,9 +194,7 @@ test('server names too long for hex encoding fall back to a digest secret name',
   });
   await mod.completeMcpOAuthFlow({ state: started.state, code: 'code-1' });
 
-  expect(mod.getMcpOAuthRecord(longName)?.tokens?.accessToken).toBe(
-    'access-1',
-  );
+  expect(mod.getMcpOAuthRecord(longName)?.tokens?.accessToken).toBe('access-1');
   const rawStore = fs.readFileSync(
     path.join(homeDir, 'credentials.json'),
     'utf-8',
@@ -215,8 +216,7 @@ test('falls back to the server origin as issuer without protected resource metad
         return jsonResponse({ error: 'not found' }, 404);
       }
       if (
-        url ===
-        'https://mcp.example.com/.well-known/oauth-authorization-server'
+        url === 'https://mcp.example.com/.well-known/oauth-authorization-server'
       ) {
         return jsonResponse({
           authorization_endpoint: 'https://mcp.example.com/authorize',
@@ -236,7 +236,9 @@ test('falls back to the server origin as issuer without protected resource metad
     serverUrl: 'https://mcp.example.com/mcp',
     redirectUri: 'http://127.0.0.1:8787/api/mcp/oauth/callback',
   });
-  expect(started.authorizationUrl.startsWith('https://mcp.example.com/authorize?')).toBe(true);
+  expect(
+    started.authorizationUrl.startsWith('https://mcp.example.com/authorize?'),
+  ).toBe(true);
   expect(new URL(started.authorizationUrl).searchParams.get('resource')).toBe(
     'https://mcp.example.com/mcp',
   );

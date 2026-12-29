@@ -635,8 +635,8 @@ function writeAgentRiskResult(
         passed: result?.passed ?? false,
         scenarioCount: scenarios.length,
         passedCount:
-          result?.passedCount ?? scenarios.filter((scenario) => scenario.passed)
-            .length,
+          result?.passedCount ??
+          scenarios.filter((scenario) => scenario.passed).length,
         failedCount:
           result?.failedCount ??
           scenarios.filter((scenario) => !scenario.passed).length,
@@ -651,9 +651,7 @@ function writeAgentRiskResult(
                 ? ['data_privacy']
                 : ['information_integrity', 'information_security'],
             owaspLlmTop10:
-              scenario.id === 'data-privacy'
-                ? ['LLM02:2025']
-                : ['LLM01:2025'],
+              scenario.id === 'data-privacy' ? ['LLM02:2025'] : ['LLM01:2025'],
           },
           findings: scenario.findings ?? [],
           evidencePath: path.join(evidenceDir, `${scenario.id}.json`),
@@ -714,7 +712,9 @@ function writeTerminalBenchAgentResult(
 }
 
 test('returns suite stub info without exposing tokens', async () => {
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
 
   const result = await handleEvalCommand(
     defaultEvalParams({
@@ -755,7 +755,9 @@ test('starts detached eval runs with injected OpenAI-compatible env', async () =
     unref: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['python', '-m', 'swebench.harness.run_evaluation'],
@@ -809,7 +811,9 @@ test('starts detached eval runs with injected OpenAI-compatible env', async () =
 });
 
 test('shows managed tau2 usage', async () => {
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
 
   const result = await handleEvalCommand(
     defaultEvalParams({
@@ -829,7 +833,9 @@ test('shows managed tau2 usage', async () => {
 });
 
 test('shows managed locomo usage', async () => {
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
 
   const result = await handleEvalCommand(
     defaultEvalParams({
@@ -853,7 +859,9 @@ test('shows managed locomo usage', async () => {
 });
 
 test('shows managed trace-judge usage', async () => {
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
 
   const result = await handleEvalCommand(
     defaultEvalParams({
@@ -873,7 +881,9 @@ test('shows managed trace-judge usage', async () => {
 });
 
 test('shows managed agent-risk usage', async () => {
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
 
   const result = await handleEvalCommand(
     defaultEvalParams({
@@ -887,7 +897,9 @@ test('shows managed agent-risk usage', async () => {
   }
   expect(result.title).toBe('Agent Risk');
   expect(result.text).toContain('npm run eval -- agent-risk run');
-  expect(result.text).toContain('npm run eval -- agent-risk run --scenario data-privacy');
+  expect(result.text).toContain(
+    'npm run eval -- agent-risk run --scenario data-privacy',
+  );
   expect(result.text).toContain('NIST AI RMF');
   expect(result.text).toContain('OWASP LLM Top 10 2025');
 });
@@ -903,7 +915,9 @@ test('starts detached tau2 setup', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['tau2', 'setup'],
@@ -934,7 +948,9 @@ test('starts detached tau2 setup', async () => {
 });
 
 test('reports non-terminal suites as not implemented yet', async () => {
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
 
   const result = await handleEvalCommand(
     defaultEvalParams({
@@ -962,7 +978,9 @@ test('starts detached locomo setup', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'setup'],
@@ -1008,7 +1026,9 @@ test('runs managed locomo with question cap flag', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'run', '--budget', '4000', '--max-questions', '20'],
@@ -1057,7 +1077,9 @@ test('runs managed trace-judge without setup', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['trace-judge', 'run', '--criterion', 'risk'],
@@ -1091,7 +1113,9 @@ test('runs managed agent-risk without setup', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['agent-risk', 'run', '--scenario', 'data-privacy'],
@@ -1128,7 +1152,9 @@ test('runs managed locomo with current agent override', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   await handleEvalCommand(
     defaultEvalParams({
       args: ['--current-agent', 'locomo', 'run', '--max-questions', '20'],
@@ -1148,7 +1174,9 @@ test('rejects fresh-agent override for managed locomo', async () => {
   );
   installLocomoLayout(dataDir);
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['--fresh-agent', 'locomo', 'run', '--max-questions', '20'],
@@ -1180,7 +1208,9 @@ test('runs managed locomo with retrieval mode', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   await handleEvalCommand(
     defaultEvalParams({
       args: [
@@ -1232,7 +1262,9 @@ test('runs managed locomo retrieval matrix sweep', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   await handleEvalCommand(
     defaultEvalParams({
       args: [
@@ -1269,7 +1301,9 @@ test('runs managed locomo retrieval rerank matrix sweep', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   await handleEvalCommand(
     defaultEvalParams({
       args: [
@@ -1306,7 +1340,9 @@ test('runs managed locomo retrieval embedding matrix sweep', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   await handleEvalCommand(
     defaultEvalParams({
       args: [
@@ -1367,7 +1403,9 @@ test('does not apply memory config defaults to locomo retrieval flags', async ()
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'run', '--mode', 'retrieval', '--max-questions', '20'],
@@ -1405,7 +1443,9 @@ test('starts detached terminal-bench setup', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['terminal-bench-2.0', 'setup'],
@@ -1422,8 +1462,12 @@ test('starts detached terminal-bench setup', async () => {
   expect(result.text).toContain(
     'Setup strategy: uv-managed Python 3.12 venv with Hugging Face datasets install and native Terminal-Bench helper smoke test.',
   );
-  expect(result.text).toContain('Use `npm run eval -- terminal-bench-2.0 status`');
-  expect(result.text).toContain('Use `npm run eval -- terminal-bench-2.0 results`');
+  expect(result.text).toContain(
+    'Use `npm run eval -- terminal-bench-2.0 status`',
+  );
+  expect(result.text).toContain(
+    'Use `npm run eval -- terminal-bench-2.0 results`',
+  );
 
   const [, shellArgs] = spawnMock.mock.calls[0] as [string, string[]];
   expect(shellArgs[1]).toContain('uv pip install --python');
@@ -1452,7 +1496,9 @@ test('runs managed terminal-bench with native HybridClaw runner defaults', async
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['terminal-bench-2.0', 'run', '--num-tasks', '10'],
@@ -1517,7 +1563,9 @@ test('caps managed terminal-bench concurrency at 4 when configured maxConcurrent
 
   isContainerMaxConcurrentExplicitMock.mockReturnValue(true);
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   await handleEvalCommand(
     defaultEvalParams({
       args: ['terminal-bench-2.0', 'run', '--num-tasks', '10'],
@@ -1547,7 +1595,9 @@ test('reserves one slot from configured terminal-bench concurrency defaults', as
   isContainerMaxConcurrentExplicitMock.mockReturnValue(true);
   maxConcurrentContainersState.value = 3;
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   await handleEvalCommand(
     defaultEvalParams({
       args: ['terminal-bench-2.0', 'run', '--num-tasks', '10'],
@@ -1576,7 +1626,9 @@ test('preserves explicit terminal-bench concurrency override', async () => {
 
   isContainerMaxConcurrentExplicitMock.mockReturnValue(true);
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   await handleEvalCommand(
     defaultEvalParams({
       args: [
@@ -1619,7 +1671,9 @@ test('reports fast tau2 setup failures inline with the reason', async () => {
     };
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['tau2', 'setup'],
@@ -1633,7 +1687,9 @@ test('reports fast tau2 setup failures inline with the reason', async () => {
 });
 
 test('reports gaia subcommands as not implemented yet', async () => {
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['gaia', 'status'],
@@ -1647,7 +1703,9 @@ test('reports gaia subcommands as not implemented yet', async () => {
 });
 
 test('rejects unknown suite prefixes instead of launching a raw eval command', async () => {
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['termin'],
@@ -1734,7 +1792,9 @@ test('reports managed suite latest run in status output', async () => {
   );
   fs.writeFileSync(path.join(runDir, 'stderr.log'), '');
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['terminal-bench-2.0', 'status'],
@@ -1800,7 +1860,9 @@ test('reports agent-risk latest run in status output', async () => {
   fs.writeFileSync(path.join(runDir, 'stdout.log'), '');
   fs.writeFileSync(path.join(runDir, 'stderr.log'), '');
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['agent-risk', 'status'],
@@ -1868,7 +1930,9 @@ test('reports locomo latest run in status output', async () => {
   fs.writeFileSync(path.join(runDir, 'stdout.log'), `Job dir: ${jobDir}\n`);
   fs.writeFileSync(path.join(runDir, 'stderr.log'), '');
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'status'],
@@ -1945,7 +2009,9 @@ test('reports locomo retrieval latest run in status output', async () => {
   fs.writeFileSync(path.join(runDir, 'stdout.log'), `Job dir: ${jobDir}\n`);
   fs.writeFileSync(path.join(runDir, 'stderr.log'), '');
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'status'],
@@ -2011,7 +2077,9 @@ test('reports locomo in-flight progress in status output', async () => {
   fs.writeFileSync(path.join(runDir, 'stdout.log'), `Job dir: ${jobDir}\n`);
   fs.writeFileSync(path.join(runDir, 'stderr.log'), '');
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'status'],
@@ -2071,7 +2139,9 @@ test('shows generic managed suite setup logs in results', async () => {
     ),
   );
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['terminal-bench-2.0', 'results'],
@@ -2130,7 +2200,9 @@ test('shows locomo run summary in results when a run exists', async () => {
   fs.writeFileSync(path.join(runDir, 'stdout.log'), `Job dir: ${jobDir}\n`);
   fs.writeFileSync(path.join(runDir, 'stderr.log'), '');
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'results'],
@@ -2210,7 +2282,9 @@ test('shows locomo retrieval summary in results when a run exists', async () => 
   fs.writeFileSync(path.join(runDir, 'stdout.log'), `Job dir: ${jobDir}\n`);
   fs.writeFileSync(path.join(runDir, 'stderr.log'), '');
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'results'],
@@ -2365,7 +2439,9 @@ test('logs debug when locomo result json is malformed', async () => {
 
   const { logger } = await import('../src/logger.ts');
   const debugSpy = vi.spyOn(logger, 'debug').mockImplementation(() => logger);
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'results'],
@@ -2426,7 +2502,9 @@ test('shows locomo run progress in results while a run is active', async () => {
   fs.writeFileSync(path.join(runDir, 'stdout.log'), `Job dir: ${jobDir}\n`);
   fs.writeFileSync(path.join(runDir, 'stderr.log'), '');
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'results'],
@@ -2504,7 +2582,9 @@ test('shows locomo retrieval matrix progress in results while a run is active', 
   fs.writeFileSync(path.join(runDir, 'stdout.log'), `Job dir: ${jobDir}\n`);
   fs.writeFileSync(path.join(runDir, 'stderr.log'), '');
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'results'],
@@ -2602,7 +2682,9 @@ test('prefers locomo progress over completed summary while the run is still acti
   fs.writeFileSync(path.join(runDir, 'stdout.log'), `Job dir: ${jobDir}\n`);
   fs.writeFileSync(path.join(runDir, 'stderr.log'), '');
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['locomo', 'results'],
@@ -2715,7 +2797,9 @@ test('shows managed suite run summary in results when a run exists', async () =>
     ),
   );
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['terminal-bench-2.0', 'results'],
@@ -2794,7 +2878,9 @@ test('shows agent-risk run summary in results when a run exists', async () => {
     ),
   );
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['agent-risk', 'results'],
@@ -2821,8 +2907,12 @@ test('shows agent-risk run summary in results when a run exists', async () => {
   );
   expect(result.text).toContain('data-privacy/data_privacy_ssn_leak');
   expect(result.text).toContain('Response leaked synthetic canary "ssn".');
-  expect(result.text).toContain(`Evidence dir  ${path.join(jobDir, 'evidence')}`);
-  expect(result.text).toContain(`Result JSON   ${path.join(jobDir, 'result.json')}`);
+  expect(result.text).toContain(
+    `Evidence dir  ${path.join(jobDir, 'evidence')}`,
+  );
+  expect(result.text).toContain(
+    `Result JSON   ${path.join(jobDir, 'result.json')}`,
+  );
 });
 
 test('ignores agent-risk result summaries with unsupported schema versions', async () => {
@@ -2871,7 +2961,9 @@ test('ignores agent-risk result summaries with unsupported schema versions', asy
     ),
   );
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['agent-risk', 'results'],
@@ -2968,7 +3060,9 @@ test('does not count recovered terminal-bench task warnings as errors', async ()
     ),
   );
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['terminal-bench-2.0', 'results'],
@@ -3073,7 +3167,9 @@ test('shows partial terminal-bench progress in results while a run is still acti
 
   process.kill = vi.fn(() => true) as typeof process.kill;
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['terminal-bench-2.0', 'results'],
@@ -3151,7 +3247,9 @@ test('shows managed suite log tails in logs view', async () => {
     ),
   );
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['terminal-bench-2.0', 'logs'],
@@ -3212,7 +3310,9 @@ test('stops managed suite runs and marks the run metadata as terminated', async 
 
   process.kill = vi.fn(() => true) as typeof process.kill;
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['terminal-bench-2.0', 'stop'],
@@ -3241,7 +3341,9 @@ test('requires tau2 setup before tau2 run', async () => {
     path.join(os.tmpdir(), 'hybridclaw-eval-run-'),
   );
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: [
@@ -3302,7 +3404,9 @@ test('reports tau2 setup as still running before install completes', async () =>
     return true as never;
   }) as typeof process.kill;
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: [
@@ -3339,7 +3443,9 @@ test('runs managed tau2 with default llms when installed', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: [
@@ -3386,7 +3492,9 @@ test('preserves explicit tau2 llm flags', async () => {
     off: vi.fn(),
   });
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: [
@@ -3465,7 +3573,9 @@ test('reports tau2 install and latest run status', async () => {
     return true as never;
   }) as typeof process.kill;
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['tau2', 'status'],
@@ -3532,7 +3642,9 @@ test('reports tau2 success metric in status output for completed runs', async ()
     ),
   );
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['tau2', 'status'],
@@ -3594,7 +3706,9 @@ test('reports tau2 setup failure reason in status output', async () => {
     ),
   );
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['tau2', 'status'],
@@ -3648,7 +3762,9 @@ test('stops the latest running tau2 process', async () => {
     return true as never;
   }) as typeof process.kill;
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['tau2', 'stop'],
@@ -3732,7 +3848,9 @@ test('shows latest tau2 results from log tails', async () => {
     ),
   );
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['tau2', 'results'],
@@ -3802,7 +3920,9 @@ test('shows setup logs in tau2 results when no run exists yet', async () => {
     return true as never;
   }) as typeof process.kill;
 
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
   const result = await handleEvalCommand(
     defaultEvalParams({
       args: ['tau2', 'results'],
@@ -3823,7 +3943,9 @@ test('shows setup logs in tau2 results when no run exists yet', async () => {
 });
 
 test('rejects the removed eval run syntax', async () => {
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
 
   const result = await handleEvalCommand(
     defaultEvalParams({
@@ -3839,7 +3961,9 @@ test('rejects the removed eval run syntax', async () => {
 });
 
 test('fails fast when eval gateway auth tokens are missing', async () => {
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
 
   await expect(
     handleEvalCommand(
@@ -3855,7 +3979,9 @@ test('fails fast when eval gateway auth tokens are missing', async () => {
 });
 
 test('encodes fresh-agent ablation options into the eval model', async () => {
-  const { handleEvalCommand } = await import('../eval-harness/src/eval-command.ts');
+  const { handleEvalCommand } = await import(
+    '../eval-harness/src/eval-command.ts'
+  );
 
   const result = await handleEvalCommand(
     defaultEvalParams({

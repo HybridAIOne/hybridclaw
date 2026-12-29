@@ -53,9 +53,9 @@ test('failed proactive messages leave the queue but stay visible until pruned', 
 
   expect(getQueuedProactiveMessageCount()).toBe(1);
   expect(getFailedProactiveMessageCount()).toBe(1);
-  expect(listQueuedProactiveMessages().map((item) => item.channel_id)).toEqual(
-    ['tui'],
-  );
+  expect(listQueuedProactiveMessages().map((item) => item.channel_id)).toEqual([
+    'tui',
+  ]);
   expect(listFailedProactiveMessages()).toHaveLength(1);
   expect(listFailedProactiveMessages()[0]).toMatchObject({
     id: webItem.id,

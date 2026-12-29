@@ -235,8 +235,12 @@ test('config sync preserves database-only agent settings across registry reloads
   vi.resetModules();
 
   const { initDatabase } = await import('../src/memory/db.ts');
-  const { getAgentById, getStoredAgentConfig, initAgentRegistry, upsertRegisteredAgent } =
-    await import('../src/agents/agent-registry.ts');
+  const {
+    getAgentById,
+    getStoredAgentConfig,
+    initAgentRegistry,
+    upsertRegisteredAgent,
+  } = await import('../src/agents/agent-registry.ts');
 
   const configuredList = [
     { id: 'main', name: 'Main Agent' },
@@ -376,9 +380,7 @@ test('agent tool allowlists persist and narrow the effective toolset', async () 
   const { getAgentById, initAgentRegistry, resolveAgentConfig } = await import(
     '../src/agents/agent-registry.ts'
   );
-  const { mergeAllowedToolNames } = await import(
-    '../src/agent/tool-policy.ts'
-  );
+  const { mergeAllowedToolNames } = await import('../src/agent/tool-policy.ts');
 
   initDatabase({ quiet: true });
   const list = [
@@ -402,12 +404,15 @@ test('agent tool allowlists persist and narrow the effective toolset', async () 
 
   // No configured allowlist leaves the caller's request untouched.
   expect(mergeAllowedToolNames({ agentId: 'main' })).toBeUndefined();
-  expect(mergeAllowedToolNames({ agentId: 'main', explicit: ['bash'] })).toEqual(
-    ['bash'],
-  );
+  expect(
+    mergeAllowedToolNames({ agentId: 'main', explicit: ['bash'] }),
+  ).toEqual(['bash']);
 
   // A configured allowlist applies on its own and intersects with the caller's.
-  expect(mergeAllowedToolNames({ agentId: 'reader' })).toEqual(['read', 'grep']);
+  expect(mergeAllowedToolNames({ agentId: 'reader' })).toEqual([
+    'read',
+    'grep',
+  ]);
   expect(
     mergeAllowedToolNames({ agentId: 'reader', explicit: ['grep', 'bash'] }),
   ).toEqual(['grep']);
@@ -419,9 +424,9 @@ test('agent tool allowlists persist and narrow the effective toolset', async () 
   ).toEqual(['sentry__search_errors']);
 
   // An empty allowlist means no tools, never "every tool".
-  expect(mergeAllowedToolNames({ agentId: 'mute', explicit: ['read'] })).toEqual(
-    [],
-  );
+  expect(
+    mergeAllowedToolNames({ agentId: 'mute', explicit: ['read'] }),
+  ).toEqual([]);
 });
 
 test('agent owner, role, and CV persist through runtime config and registry', async () => {
@@ -698,11 +703,8 @@ test('agent registry resolves org-chart helpers from persisted agents', async ()
   const { updateRuntimeConfig } = await import(
     '../src/config/runtime-config.ts'
   );
-  const {
-    initAgentRegistry,
-    peersOfAgent,
-    resolveAgentEscalationTarget,
-  } = await import('../src/agents/agent-registry.ts');
+  const { initAgentRegistry, peersOfAgent, resolveAgentEscalationTarget } =
+    await import('../src/agents/agent-registry.ts');
 
   const agents = [
     {

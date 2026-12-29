@@ -89,13 +89,17 @@ describe('skill resolution integration', () => {
     expect(names).toContain('current-time');
   });
 
-  it('ranks the bundled UI workflow ahead of slides for a React app', async ({ onTestFinished }) => {
+  it('ranks the bundled UI workflow ahead of slides for a React app', async ({
+    onTestFinished,
+  }) => {
     const { runSkillsList, setEligibleSkillsCatalog } = await import(
       '../container/src/tools/skills-list.js'
     );
     onTestFinished(() => setEligibleSkillsCatalog(undefined));
     setEligibleSkillsCatalog([
-      ...skillsMod.loadSkills('main').filter((skill) => skill.name === 'ui-smells'),
+      ...skillsMod
+        .loadSkills('main')
+        .filter((skill) => skill.name === 'ui-smells'),
       {
         name: 'web-slides',
         description: 'Present web app screenshots in a slide deck.',
@@ -788,54 +792,56 @@ Solo body.
       ],
       loaded: [],
     },
-  ])('loadSkills applies workspace skill policy with $name', async ({
-    rules,
-    loaded,
-  }) => {
-    const extraDir = path.join(tmpDir, 'policy-skills');
-    writeSkill(
-      extraDir,
-      'sap',
-      `---
+  ])(
+    'loadSkills applies workspace skill policy with $name',
+    async ({ rules, loaded }) => {
+      const extraDir = path.join(tmpDir, 'policy-skills');
+      writeSkill(
+        extraDir,
+        'sap',
+        `---
 name: sap
 description: SAP skill
 ---
 
 SAP body.
 `,
-    );
-    writeSkill(
-      extraDir,
-      'ga4',
-      `---
+      );
+      writeSkill(
+        extraDir,
+        'ga4',
+        `---
 name: ga4
 description: GA4 skill
 ---
 
 GA4 body.
 `,
-    );
+      );
 
-    configMod.ensureRuntimeConfigFile();
-    configMod.updateRuntimeConfig((draft) => {
-      draft.skills.extraDirs = [extraDir];
-      draft.skills.disabled = [];
-    });
+      configMod.ensureRuntimeConfigFile();
+      configMod.updateRuntimeConfig((draft) => {
+        draft.skills.extraDirs = [extraDir];
+        draft.skills.disabled = [];
+      });
 
-    const { agentWorkspaceDir } = await import('../src/infra/ipc.js');
-    const policyDir = path.join(agentWorkspaceDir('main'), '.hybridclaw');
-    fs.mkdirSync(policyDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(policyDir, 'policy.yaml'),
-      ['skill:', '  rules:', ...rules].join('\n'),
-      'utf-8',
-    );
+      const { agentWorkspaceDir } = await import('../src/infra/ipc.js');
+      const policyDir = path.join(agentWorkspaceDir('main'), '.hybridclaw');
+      fs.mkdirSync(policyDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(policyDir, 'policy.yaml'),
+        ['skill:', '  rules:', ...rules].join('\n'),
+        'utf-8',
+      );
 
-    const skillNames = skillsMod.loadSkills('main').map((skill) => skill.name);
-    expect(skillNames.filter((name) => ['sap', 'ga4'].includes(name))).toEqual(
-      loaded,
-    );
-  });
+      const skillNames = skillsMod
+        .loadSkills('main')
+        .map((skill) => skill.name);
+      expect(
+        skillNames.filter((name) => ['sap', 'ga4'].includes(name)),
+      ).toEqual(loaded);
+    },
+  );
 
   it('sorts discovered skills by category and then by name', () => {
     const extraDir = path.join(tmpDir, 'extra-categories');

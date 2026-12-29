@@ -9,8 +9,12 @@ import {
   getAvailablePort,
   waitForHealth,
 } from './helpers/docker-test-setup.js';
+import {
+  createHostedLaunchForm,
+  HOSTED_TEST_AUDIENCE,
+  HOSTED_TEST_ISSUER,
+} from './helpers/hosted-launch.js';
 import { startScriptedModelServer } from './helpers/scripted-model-server.js';
-import { createHostedLaunchForm, HOSTED_TEST_AUDIENCE, HOSTED_TEST_ISSUER } from './helpers/hosted-launch.js';
 import { cleanupTrackedTempDirs } from './test-utils.js';
 
 // Full-binary e2e: a real gateway (host sandbox, isolated data dir, broken
@@ -329,7 +333,9 @@ describe.skipIf(!RUN)('distill plugin on a real gateway', () => {
     );
     const plugins = await api(gw, web, 'GET', '/plugins');
     expect(
-      plugins.json.plugins.find((plugin: { id: string }) => plugin.id === 'distill'),
+      plugins.json.plugins.find(
+        (plugin: { id: string }) => plugin.id === 'distill',
+      ),
     ).toMatchObject({ source: 'bundled', status: 'loaded' });
     expect((await api(gw, reader, 'GET', '/distill')).status).toBe(200);
     expect((await api(gw, readerSession, 'GET', '/distill')).status).toBe(200);
@@ -370,7 +376,8 @@ describe.skipIf(!RUN)('distill plugin on a real gateway', () => {
       },
       body: JSON.stringify({
         sessionId: 'e2e-distill-skill',
-        content: 'Use the human-distill skill: show the status of coworker nova.',
+        content:
+          'Use the human-distill skill: show the status of coworker nova.',
       }),
       signal: AbortSignal.timeout(90_000),
     });
@@ -389,19 +396,33 @@ describe.skipIf(!RUN)('distill plugin on a real gateway', () => {
 
   test('scoped tokens and sessions get exactly the distill actions they hold', async () => {
     const subject = { alias: 'mira', displayName: 'Mira', realPerson: false };
-    expect((await api(gw, reader, 'POST', '/distill/subjects', subject)).status).toBe(403);
     expect(
-      (await api(gw, readerSession, 'POST', '/distill/subjects', subject)).status,
+      (await api(gw, reader, 'POST', '/distill/subjects', subject)).status,
+    ).toBe(403);
+    expect(
+      (await api(gw, readerSession, 'POST', '/distill/subjects', subject))
+        .status,
     ).toBe(403);
     expect((await api(gw, overview, 'GET', '/distill')).status).toBe(403);
-    expect((await api(gw, writer, 'POST', '/distill/subjects', subject)).status).toBe(201);
+    expect(
+      (await api(gw, writer, 'POST', '/distill/subjects', subject)).status,
+    ).toBe(201);
 
     const register = { alias: 'nova' };
-    expect((await api(gw, reader, 'POST', '/distill/register', register)).status).toBe(403);
     expect(
-      (await api(gw, readerSession, 'POST', '/distill/register', register)).status,
+      (await api(gw, reader, 'POST', '/distill/register', register)).status,
     ).toBe(403);
-    const registered = await api(gw, writer, 'POST', '/distill/register', register);
+    expect(
+      (await api(gw, readerSession, 'POST', '/distill/register', register))
+        .status,
+    ).toBe(403);
+    const registered = await api(
+      gw,
+      writer,
+      'POST',
+      '/distill/register',
+      register,
+    );
     expect(registered.status).toBe(201);
     expect(registered.json.subject).toMatchObject({ registeredAgent: true });
 
@@ -447,7 +468,8 @@ describe.skipIf(!RUN)('distill plugin on a real gateway', () => {
         for (const caller of [reader, readerSession]) {
           reads.add((await api(gw, caller, 'GET', '/distill')).status);
           writes.add(
-            (await api(gw, caller, 'POST', '/distill/subjects', subject)).status,
+            (await api(gw, caller, 'POST', '/distill/subjects', subject))
+              .status,
           );
         }
         outsiders.add((await api(gw, overview, 'GET', '/distill')).status);
@@ -460,77 +482,86 @@ describe.skipIf(!RUN)('distill plugin on a real gateway', () => {
     reloading = false;
     await poll;
     expect([...reads].sort()).toEqual(expect.arrayContaining([200]));
-    expect([...reads].filter((status) => status !== 200 && status !== 404)).toEqual([]);
-    expect([...writes].filter((status) => status !== 403 && status !== 404)).toEqual([]);
-    expect([...outsiders].filter((status) => status !== 403 && status !== 404)).toEqual([]);
+    expect(
+      [...reads].filter((status) => status !== 200 && status !== 404),
+    ).toEqual([]);
+    expect(
+      [...writes].filter((status) => status !== 403 && status !== 404),
+    ).toEqual([]);
+    expect(
+      [...outsiders].filter((status) => status !== 403 && status !== 404),
+    ).toEqual([]);
     expect((await api(gw, reader, 'GET', '/distill')).status).toBe(200);
   }, 120_000);
 });
 
 // Upgrading from 0.39.1, where distill was core: the subjects stay in the
 // agent workspace, but nothing serves them until the plugin is installed.
-describe.skipIf(!RUN)('upgrading with distill data and no distill plugin', () => {
-  const web: Caller = { token: WEB_API_TOKEN };
-  let gw: GatewayHarness;
+describe.skipIf(!RUN)(
+  'upgrading with distill data and no distill plugin',
+  () => {
+    const web: Caller = { token: WEB_API_TOKEN };
+    let gw: GatewayHarness;
 
-  beforeAll(async () => {
-    gw = await startGateway();
-    // Write a subject through the plugin, then uninstall it again: the data
-    // dir now holds distill data with the plugin not installed.
-    const source = path.join(gw.root, 'memo.md');
-    fs.writeFileSync(source, '# Memo\n\nShip small, ship often.\n');
-    runCli(gw, ['plugin', 'install', 'distill']);
-    runCli(gw, [
-      'coworker',
-      'distill',
-      '--alias',
-      'maya',
-      '--name',
-      'Maya',
-      '--fictional',
-      '--source',
-      source,
-      '--holdout',
-      '0',
-    ]);
-    runCli(gw, ['plugin', 'uninstall', 'distill']);
-  }, 120_000);
+    beforeAll(async () => {
+      gw = await startGateway();
+      // Write a subject through the plugin, then uninstall it again: the data
+      // dir now holds distill data with the plugin not installed.
+      const source = path.join(gw.root, 'memo.md');
+      fs.writeFileSync(source, '# Memo\n\nShip small, ship often.\n');
+      runCli(gw, ['plugin', 'install', 'distill']);
+      runCli(gw, [
+        'coworker',
+        'distill',
+        '--alias',
+        'maya',
+        '--name',
+        'Maya',
+        '--fictional',
+        '--source',
+        source,
+        '--holdout',
+        '0',
+      ]);
+      runCli(gw, ['plugin', 'uninstall', 'distill']);
+    }, 120_000);
 
-  afterAll(async () => {
-    await gw?.stop();
-    cleanupTrackedTempDirs(tempDirs);
-  });
+    afterAll(async () => {
+      await gw?.stop();
+      cleanupTrackedTempDirs(tempDirs);
+    });
 
-  test('the CLI names the plugin to install instead of printing generic usage', () => {
-    for (const args of [
-      ['coworker', 'status', '--alias', 'maya'],
-      ['help', 'coworker'],
-    ]) {
-      let failure: { status?: number; stdout?: string; stderr?: string } = {};
-      try {
-        runCli(gw, args);
-      } catch (error) {
-        failure = error as typeof failure;
+    test('the CLI names the plugin to install instead of printing generic usage', () => {
+      for (const args of [
+        ['coworker', 'status', '--alias', 'maya'],
+        ['help', 'coworker'],
+      ]) {
+        let failure: { status?: number; stdout?: string; stderr?: string } = {};
+        try {
+          runCli(gw, args);
+        } catch (error) {
+          failure = error as typeof failure;
+        }
+        expect(failure.status).toBe(1);
+        expect(failure.stdout).toBe('');
+        expect(failure.stderr).toContain('hybridclaw plugin install distill');
       }
-      expect(failure.status).toBe(1);
-      expect(failure.stdout).toBe('');
-      expect(failure.stderr).toContain('hybridclaw plugin install distill');
-    }
-  });
+    });
 
-  test('installing the plugin serves the existing subjects without a restart', async () => {
-    expect((await api(gw, web, 'GET', '/distill')).status).toBe(404);
-    await gatewayCommand(gw, ['plugin', 'install', 'distill']);
-    const listed = await api(gw, web, 'GET', '/distill');
-    expect(listed.status).toBe(200);
-    expect(listed.json.subjects).toEqual([
-      expect.objectContaining({ alias: 'maya', corpusDocuments: 1 }),
-    ]);
-    expect(runCli(gw, ['coworker', 'status', '--alias', 'maya'])).toContain(
-      'Corpus: 1 documents',
-    );
-  });
-});
+    test('installing the plugin serves the existing subjects without a restart', async () => {
+      expect((await api(gw, web, 'GET', '/distill')).status).toBe(404);
+      await gatewayCommand(gw, ['plugin', 'install', 'distill']);
+      const listed = await api(gw, web, 'GET', '/distill');
+      expect(listed.status).toBe(200);
+      expect(listed.json.subjects).toEqual([
+        expect.objectContaining({ alias: 'maya', corpusDocuments: 1 }),
+      ]);
+      expect(runCli(gw, ['coworker', 'status', '--alias', 'maya'])).toContain(
+        'Corpus: 1 documents',
+      );
+    });
+  },
+);
 
 describe.skipIf(!RUN)('upgrading with a home copy of distill installed', () => {
   let gw: GatewayHarness;

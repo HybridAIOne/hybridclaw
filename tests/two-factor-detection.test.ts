@@ -1,6 +1,5 @@
-import { expect, test } from 'vitest';
-
 import { detectTwoFactorChallenge } from '@hybridclaw/shared/two-factor-detection';
+import { expect, test } from 'vitest';
 
 const TEL = 'input[type="tel"]';
 const NUMERIC = 'input[inputmode="numeric"]';

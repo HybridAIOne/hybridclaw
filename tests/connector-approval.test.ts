@@ -1,8 +1,8 @@
-import path from 'node:path';
 import { createHmac } from 'node:crypto';
+import path from 'node:path';
+import { parseConnectorApproval } from '@hybridclaw/shared/connector-approval';
 import { expect, test, vi } from 'vitest';
 import { TrustedAgentApprovalRuntime } from '../container/src/approval-policy.js';
-import { parseConnectorApproval } from '@hybridclaw/shared/connector-approval';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
 const makeDir = useTempDir('connector-approval-');
@@ -105,9 +105,8 @@ test('only a current human-owned request can receive the host proof, and upstrea
   vi.doMock('../src/auth/hybridai-auth.js', () => ({
     getHybridAIApiKey: () => 'model-api-key',
   }));
-  const { setPendingApproval, clearPendingApproval, getPendingApproval } = await import(
-    '../src/gateway/pending-approvals.js'
-  );
+  const { setPendingApproval, clearPendingApproval, getPendingApproval } =
+    await import('../src/gateway/pending-approvals.js');
   const { forwardConnectorDecision, connectorDecisionRequest } = await import(
     '../src/gateway/connector-approval.js'
   );
@@ -158,8 +157,16 @@ test('only a current human-owned request can receive the host proof, and upstrea
       .digest('hex'),
   );
   expect(request.body).not.toContain('host-only-test-token');
-  await expect(forwardConnectorDecision(answer, 'web-test', 'test-user')).rejects.toThrow('no longer pending');
-  await setPendingApproval('web-test', {approvalId:`cc-${id}`,prompt:'Approve the note update.',createdAt:Date.now(),expiresAt:Date.now()+60_000,userId:'test-user'});
+  await expect(
+    forwardConnectorDecision(answer, 'web-test', 'test-user'),
+  ).rejects.toThrow('no longer pending');
+  await setPendingApproval('web-test', {
+    approvalId: `cc-${id}`,
+    prompt: 'Approve the note update.',
+    createdAt: Date.now(),
+    expiresAt: Date.now() + 60_000,
+    userId: 'test-user',
+  });
   call.mockResolvedValue(new Response('{}', { status: 401 }));
   await expect(
     forwardConnectorDecision(answer, 'web-test', 'test-user'),

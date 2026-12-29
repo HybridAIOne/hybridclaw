@@ -1,6 +1,5 @@
-import { expect, test, vi } from 'vitest';
-
 import { normalizeEmailDraft } from '@hybridclaw/shared/email-draft';
+import { expect, test, vi } from 'vitest';
 import {
   DRAFT_EMAIL_TOOL_DEFINITION,
   runDraftEmailTool,
@@ -32,7 +31,10 @@ const draft = {
   source: 'Gmail, me@example.com, thread 42',
 };
 
-function call(args: unknown, extra: Partial<ToolExecution> = {}): ToolExecution {
+function call(
+  args: unknown,
+  extra: Partial<ToolExecution> = {},
+): ToolExecution {
   return {
     name: 'draft_email',
     arguments: JSON.stringify(args),
@@ -170,7 +172,11 @@ test('a reply a check stored hands its draft to the phone', async () => {
   db.initDatabase({ quiet: true });
   db.getOrCreateSession('web:check', null, 'web');
   const id = db.storeMessage('web:check', 'assistant', null, 'assistant', 'x');
-  db.setMessageEmailDraft(id, { ...draft, reply: 'Franziska wrote.', proactive: true });
+  db.setMessageEmailDraft(id, {
+    ...draft,
+    reply: 'Franziska wrote.',
+    proactive: true,
+  });
   expect(db.getSessionAssistantMessage('web:check', id)?.emailDraft).toEqual({
     ...draft,
     reply: 'Franziska wrote.',

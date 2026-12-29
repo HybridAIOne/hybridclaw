@@ -69,22 +69,18 @@ describe('discord delivery', () => {
       }),
     ).toBe('*Memory: No relevant memories recalled*');
     expect(
-      delivery.buildResponseText(
-        'Hello',
-        ['search'],
-        {
-          semanticRecallAttempted: true,
-          summaryIncluded: false,
-          recalledMemories: [
-            {
-              ref: '[mem:1]',
-              memoryId: 4,
-              content: 'User prefers concise changelog entries.',
-              confidence: 0.9,
-            },
-          ],
-        },
-      ),
+      delivery.buildResponseText('Hello', ['search'], {
+        semanticRecallAttempted: true,
+        summaryIncluded: false,
+        recalledMemories: [
+          {
+            ref: '[mem:1]',
+            memoryId: 4,
+            content: 'User prefers concise changelog entries.',
+            confidence: 0.9,
+          },
+        ],
+      }),
     ).toBe(
       'Hello\n\n*Memory: Recalled 1 memory*\n[mem:1]: User prefers concise changelog entries. (90%)\n*Tools: `search`*',
     );

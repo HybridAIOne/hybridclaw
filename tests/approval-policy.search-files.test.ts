@@ -60,7 +60,9 @@ describe('recursive search with explicit file operands', () => {
   test('an initial grep against a missing absolute file can report no such file', () => {
     const dir = fs.realpathSync(makeTempDir());
     expect(
-      evaluate(`grep -rn 'adapt_delta\\|window' ${dir}/arguments.py | head; python3 - <<'EOF'\nprint('metadata')\nEOF`),
+      evaluate(
+        `grep -rn 'adapt_delta\\|window' ${dir}/arguments.py | head; python3 - <<'EOF'\nprint('metadata')\nEOF`,
+      ),
     ).toMatchObject({ pinned: false, decision: 'approved_fullauto' });
   });
 
@@ -70,7 +72,9 @@ describe('recursive search with explicit file operands', () => {
     fs.writeFileSync(path.join(dir, 'two.py'), 'TODO\n');
     fs.mkdirSync(path.join(dir, 'subdirectory'));
     expect(
-      evaluate(`grep -rn TODO ${dir}/*.py | head; grep -n TODO ${dir}/one.py 2>/dev/null | head`),
+      evaluate(
+        `grep -rn TODO ${dir}/*.py | head; grep -n TODO ${dir}/one.py 2>/dev/null | head`,
+      ),
     ).toMatchObject({ pinned: false, decision: 'auto' });
   });
 
@@ -110,7 +114,9 @@ describe('recursive search with explicit file operands', () => {
     fs.symlinkSync(pkg, path.join(dir, 'site-packages', 'alias'));
     const command = `grep -rn parameter ${pkg}/ | grep -v pyc | head`;
     expect(evaluate(command)).toMatchObject({
-      actionKey: 'bash:grep-file-search', decision: 'denied', pinned: true,
+      actionKey: 'bash:grep-file-search',
+      decision: 'denied',
+      pinned: true,
     });
     for (const result of [
       evaluate(command, 'ask'),
@@ -122,9 +128,12 @@ describe('recursive search with explicit file operands', () => {
   });
 
   test('pip config diagnostics can retry while standalone credential reads stay pinned', () => {
-    const command = 'pip config list 2>/dev/null; cat /etc/pip.conf 2>/dev/null; curl -sI https://pypi.org/simple/example/ | head -3';
+    const command =
+      'pip config list 2>/dev/null; cat /etc/pip.conf 2>/dev/null; curl -sI https://pypi.org/simple/example/ | head -3';
     expect(evaluate(command)).toMatchObject({
-      actionKey: 'bash:pip-config-diagnostic', decision: 'denied', pinned: true,
+      actionKey: 'bash:pip-config-diagnostic',
+      decision: 'denied',
+      pinned: true,
     });
     for (const result of [
       evaluate(command, 'ask'),
@@ -148,19 +157,22 @@ describe('recursive search with explicit file operands', () => {
     'grep -rn TODO DIR/arguments.py | (head; mkdir DIR/arguments.py)',
     'grep -rn TODO DIR/arguments.py | head & mkdir DIR/arguments.py',
     'grep -rn "$QUERY" DIR/arguments.py | head',
-  ])('ambiguous and sensitive grep searches still require approval: %s', (template) => {
-    const dir = fs.realpathSync(makeTempDir());
-    fs.writeFileSync(path.join(dir, 'one.py'), 'TODO\n');
-    fs.writeFileSync(path.join(dir, 'one.txt'), 'TODO\n');
-    fs.mkdirSync(path.join(dir, 'directory.PY'));
-    fs.symlinkSync(dir, path.join(dir, 'alias'));
-    fs.symlinkSync(path.join(dir, 'missing'), path.join(dir, 'broken.py'));
-    fs.symlinkSync(path.join(dir, '.env'), path.join(dir, 'secret.txt'));
-    expect(evaluate(template.replaceAll('DIR', dir))).toMatchObject({
-      pinned: true,
-      decision: 'required',
-    });
-  });
+  ])(
+    'ambiguous and sensitive grep searches still require approval: %s',
+    (template) => {
+      const dir = fs.realpathSync(makeTempDir());
+      fs.writeFileSync(path.join(dir, 'one.py'), 'TODO\n');
+      fs.writeFileSync(path.join(dir, 'one.txt'), 'TODO\n');
+      fs.mkdirSync(path.join(dir, 'directory.PY'));
+      fs.symlinkSync(dir, path.join(dir, 'alias'));
+      fs.symlinkSync(path.join(dir, 'missing'), path.join(dir, 'broken.py'));
+      fs.symlinkSync(path.join(dir, '.env'), path.join(dir, 'secret.txt'));
+      expect(evaluate(template.replaceAll('DIR', dir))).toMatchObject({
+        pinned: true,
+        decision: 'required',
+      });
+    },
+  );
 
   test('a later recursive search of a missing file must retry in full-auto', () => {
     const dir = fs.realpathSync(makeTempDir());

@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
 import fs from 'node:fs';
-import path from 'node:path';
+import { createRequire } from 'node:module';
 import os from 'node:os';
+import path from 'node:path';
 
 import { expect, test } from 'vitest';
 
@@ -138,7 +138,9 @@ test('Miro helper builds OAuth authorize and token capture requests without raw 
     'https://miro.com/oauth/authorize?',
   );
   expect(authorizePayload.authorizationUrl).toContain('response_type=code');
-  expect(authorizePayload.authorizationUrl).toContain('client_id=miro-client-id');
+  expect(authorizePayload.authorizationUrl).toContain(
+    'client_id=miro-client-id',
+  );
   expect(authorizePayload.authorizationUrl).toContain('scope=boards%3Aread');
   expect(authorizePayload.authorizationUrl).toContain('state=state-123');
 

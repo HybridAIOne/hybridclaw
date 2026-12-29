@@ -388,19 +388,25 @@ test('host auxiliary caller strips the HybridAI display prefix from request mode
 
   const { callAuxiliaryModel } = await import('../src/providers/auxiliary.js');
   const { captureRoutingTrace } = await import('../src/usage/routing-trace.js');
-  const {result, trace} = await captureRoutingTrace(() => callAuxiliaryModel({
-    task: 'flush_memories',
-    agentId: 'main',
-    provider: 'hybridai',
+  const { result, trace } = await captureRoutingTrace(() =>
+    callAuxiliaryModel({
+      task: 'flush_memories',
+      agentId: 'main',
+      provider: 'hybridai',
+      model: 'hybridai/gpt-5-nano',
+      traceReason: 'routing-classifier',
+      allowFallback: false,
+      fallbackChatbotId: 'bot_123',
+      maxTokens: 2048,
+      temperature: 0.1,
+      messages: [{ role: 'user', content: 'Rewrite this memory.' }],
+    }),
+  );
+  expect(trace.attempts[0]).toMatchObject({
     model: 'hybridai/gpt-5-nano',
-    traceReason: 'routing-classifier',
-    allowFallback: false,
-    fallbackChatbotId: 'bot_123',
-    maxTokens: 2048,
-    temperature: 0.1,
-    messages: [{ role: 'user', content: 'Rewrite this memory.' }],
-  }));
-  expect(trace.attempts[0]).toMatchObject({ model: 'hybridai/gpt-5-nano', reason: 'routing-classifier', cacheReadTokens: 20 });
+    reason: 'routing-classifier',
+    cacheReadTokens: 20,
+  });
 
   expect(result).toEqual({
     provider: 'hybridai',

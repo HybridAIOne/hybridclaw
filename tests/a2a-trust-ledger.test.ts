@@ -455,12 +455,12 @@ describe('shared trusted peer ledger', () => {
       peerId: 'instance-b',
       publicKeyPem,
     });
-    expect(trust.getA2ATrustedA2APeerByPublicKeyPem(publicKeyPem)).toMatchObject(
-      {
-        peerId: 'instance-b',
-        senderAgentId: 'remote@team@inst-b',
-      },
-    );
+    expect(
+      trust.getA2ATrustedA2APeerByPublicKeyPem(publicKeyPem),
+    ).toMatchObject({
+      peerId: 'instance-b',
+      senderAgentId: 'remote@team@inst-b',
+    });
   });
 
   test('mirrors public-key TOFU trust into shared A2A peer records', async () => {
@@ -548,12 +548,16 @@ describe('shared trusted peer ledger', () => {
       },
     );
 
-    expect(trust.getA2ATrustedPublicKeyPeer('legacy-public-key')).toMatchObject({
-      peerId: 'legacy-public-key',
-      publicKeyFingerprint,
-      status: 'trusted',
-    });
-    expect(trust.getSharedTrustedPeer('a2a', 'legacy-public-key')).toMatchObject({
+    expect(trust.getA2ATrustedPublicKeyPeer('legacy-public-key')).toMatchObject(
+      {
+        peerId: 'legacy-public-key',
+        publicKeyFingerprint,
+        status: 'trusted',
+      },
+    );
+    expect(
+      trust.getSharedTrustedPeer('a2a', 'legacy-public-key'),
+    ).toMatchObject({
       transport: 'a2a',
       peerId: 'legacy-public-key',
       auditLineage: {

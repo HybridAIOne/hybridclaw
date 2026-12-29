@@ -27,7 +27,9 @@ process.stdout.write(JSON.stringify({ data: command === 'snapshot' ? {
   vi.stubEnv('HYBRIDCLAW_AGENT_WORKSPACE_ROOT', root);
   vi.stubEnv('AGENT_BROWSER_BIN', runner);
   vi.stubEnv('SNAPSHOT_FIXTURE', fixture);
-  const { executeBrowserTool } = await import('../container/src/browser-tools.js');
+  const { executeBrowserTool } = await import(
+    '../container/src/browser-tools.js'
+  );
   return JSON.parse(
     await executeBrowserTool(
       'browser_snapshot',
@@ -38,8 +40,10 @@ process.stdout.write(JSON.stringify({ data: command === 'snapshot' ? {
 }
 
 test('keeps a long form and its trailing submit control in the same snapshot', async () => {
-  const calendar = Array.from({ length: 160 }, (_, index) =>
-    `- gridcell "Date ${index}"\n  - checkbox "Date ${index}" [ref=date${index}]\n  - StaticText "Date ${index}"`,
+  const calendar = Array.from(
+    { length: 160 },
+    (_, index) =>
+      `- gridcell "Date ${index}"\n  - checkbox "Date ${index}" [ref=date${index}]\n  - StaticText "Date ${index}"`,
   ).join('\n');
   const submit = '- button "Search" [ref=e1]';
   const result = await snapshot(`${calendar}\n${submit}`);
@@ -49,7 +53,9 @@ test('keeps a long form and its trailing submit control in the same snapshot', a
 });
 
 test('keeps the snapshot bounded and announces when a large page is incomplete', async () => {
-  const text = '- link "Example" [ref=e1, url=https://example.com/]\n'.repeat(6000);
+  const text = '- link "Example" [ref=e1, url=https://example.com/]\n'.repeat(
+    6000,
+  );
   const result = await snapshot(text);
   expect(result.truncated).toBe(true);
   expect(result.snapshot.length).toBeLessThan(text.length);

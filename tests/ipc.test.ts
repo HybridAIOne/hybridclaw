@@ -1,12 +1,13 @@
-import { sessionDirectoryName } from '../src/utils/session-directory.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-
-import { decodeAuthenticatedInput, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
+import {
+  decodeAuthenticatedInput,
+  IPC_MAC_PURPOSES,
+} from '@hybridclaw/shared/ipc-input-auth';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { sessionDirectoryName } from '../src/utils/session-directory.js';
 
 import { mockIpcWatcher } from './helpers/ipc-watcher.js';
 

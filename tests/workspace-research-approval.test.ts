@@ -4,7 +4,11 @@ import { expect, test, vi } from 'vitest';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
 const makeTempDir = useTempDir('hybridclaw-research-approval-');
-useCleanMocks({ restoreAllMocks: true, resetModules: true, unstubAllEnvs: true });
+useCleanMocks({
+  restoreAllMocks: true,
+  resetModules: true,
+  unstubAllEnvs: true,
+});
 
 test.each(['auto', 'full'] as const)(
   'scoped research reads skip protected files while shell and explicit reads remain gated (%s)',
@@ -12,7 +16,10 @@ test.each(['auto', 'full'] as const)(
     const root = makeTempDir();
     const workspace = path.join(root, 'workspace');
     fs.mkdirSync(path.join(workspace, 'memory'), { recursive: true });
-    fs.writeFileSync(path.join(workspace, 'memory', 'notes.md'), 'conference plan');
+    fs.writeFileSync(
+      path.join(workspace, 'memory', 'notes.md'),
+      'conference plan',
+    );
     const protectedPath = path.join(workspace, 'memory', '.env.local');
     fs.writeFileSync(protectedPath, 'TOKEN=conference-test-key');
     vi.stubEnv('HYBRIDCLAW_AGENT_WORKSPACE_ROOT', workspace);

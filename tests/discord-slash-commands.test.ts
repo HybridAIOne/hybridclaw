@@ -40,46 +40,46 @@ test.each([
     description: `${'a'.repeat(96)}🦞${'b'.repeat(10)}`,
     expected: `${'a'.repeat(96)}🦞...`,
   },
-])('long descriptions are shortened at every Discord option depth', ({
-  description,
-  expected,
-}) => {
-  const definitions: commandRegistry.CanonicalSlashCommandDefinition[] = [
-    {
-      name: 'example',
-      description,
-      options: [{ kind: 'string', name: 'query', description }],
-    },
-    {
-      name: 'group',
-      description,
-      options: [
-        {
-          kind: 'subcommand',
-          name: 'nested',
-          description,
-          options: [{ kind: 'string', name: 'query', description }],
-        },
-      ],
-    },
-    { name: 'boundary', description: 'b'.repeat(100) },
-  ];
-  vi.spyOn(
-    commandRegistry,
-    'buildCanonicalSlashCommandDefinitions',
-  ).mockReturnValue(definitions);
+])(
+  'long descriptions are shortened at every Discord option depth',
+  ({ description, expected }) => {
+    const definitions: commandRegistry.CanonicalSlashCommandDefinition[] = [
+      {
+        name: 'example',
+        description,
+        options: [{ kind: 'string', name: 'query', description }],
+      },
+      {
+        name: 'group',
+        description,
+        options: [
+          {
+            kind: 'subcommand',
+            name: 'nested',
+            description,
+            options: [{ kind: 'string', name: 'query', description }],
+          },
+        ],
+      },
+      { name: 'boundary', description: 'b'.repeat(100) },
+    ];
+    vi.spyOn(
+      commandRegistry,
+      'buildCanonicalSlashCommandDefinitions',
+    ).mockReturnValue(definitions);
 
-  const [command, group, boundary] = buildSlashCommandDefinitions([]);
-  expect(command.description).toBe(expected);
-  expect(command.options?.[0].description).toBe(expected);
-  const nested = group.options?.[0];
-  expect(nested?.description).toBe(expected);
-  expect(nested && 'options' in nested && nested.options?.[0].description).toBe(
-    expected,
-  );
-  expect(boundary.description).toBe('b'.repeat(100));
-  expect(definitions[0].description).toBe(description);
-});
+    const [command, group, boundary] = buildSlashCommandDefinitions([]);
+    expect(command.description).toBe(expected);
+    expect(command.options?.[0].description).toBe(expected);
+    const nested = group.options?.[0];
+    expect(nested?.description).toBe(expected);
+    expect(
+      nested && 'options' in nested && nested.options?.[0].description,
+    ).toBe(expected);
+    expect(boundary.description).toBe('b'.repeat(100));
+    expect(definitions[0].description).toBe(description);
+  },
+);
 
 function makeInteraction(params: {
   commandName: string;

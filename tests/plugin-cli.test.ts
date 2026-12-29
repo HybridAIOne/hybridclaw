@@ -100,28 +100,26 @@ test.each([
   },
   {
     name: 'a notice when stderr was truncated',
-    lines: [
-      'process.stderr.write("x".repeat(40000), () => process.exit(1));',
-    ],
+    lines: ['process.stderr.write("x".repeat(40000), () => process.exit(1));'],
     message: '[Test stderr truncated]',
   },
-])('runBoundedCli reports a non-zero exit with $name', async ({
-  lines,
-  message,
-}) => {
-  const cwd = makeTempDir();
-  const { runBoundedCli } = await loadPluginCli();
+])(
+  'runBoundedCli reports a non-zero exit with $name',
+  async ({ lines, message }) => {
+    const cwd = makeTempDir();
+    const { runBoundedCli } = await loadPluginCli();
 
-  const result = await runBoundedCli({
-    command: process.execPath,
-    args: [writeScript(cwd, lines)],
-    label: 'Test',
-  });
+    const result = await runBoundedCli({
+      command: process.execPath,
+      args: [writeScript(cwd, lines)],
+      label: 'Test',
+    });
 
-  expect(result.ok).toBe(false);
-  if (result.ok) throw new Error('Expected the CLI run to fail');
-  expect(result.error.message).toContain(message);
-});
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error('Expected the CLI run to fail');
+    expect(result.error.message).toContain(message);
+  },
+);
 
 test('runBoundedCli reports a spawn failure without throwing', async () => {
   const { runBoundedCli } = await loadPluginCli();

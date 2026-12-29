@@ -2,12 +2,10 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-
-import { afterEach, expect, test, vi } from 'vitest';
-
 import { AGENT_LIFECYCLE } from '@hybridclaw/contracts/agent-io';
 import { generateIpcAuthSecret } from '@hybridclaw/shared/ipc-input-auth';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
+import { afterEach, expect, test, vi } from 'vitest';
 import type {
   ChatMessage,
   ContainerInput,
@@ -152,7 +150,8 @@ async function startAgent(
   const stopAgent = async () => {
     child.kill('SIGTERM');
     await vi.waitFor(
-      () => expect(stderr).toContain(`${AGENT_LIFECYCLE.shutdownPrefix} (SIGTERM)`),
+      () =>
+        expect(stderr).toContain(`${AGENT_LIFECYCLE.shutdownPrefix} (SIGTERM)`),
       { timeout: 5_000 },
     );
   };
@@ -174,12 +173,18 @@ test('stdin → signed turn → shutdown → unread signed turn', async () => {
   vi.stubEnv('HYBRIDCLAW_DATA_DIR', makeTempDir());
   const ipc = await import('../src/infra/ipc.js');
   const ipcAuthSecret = generateIpcAuthSecret();
-  const agent = await startAgent((messages) => ({
-    role: 'assistant',
-    content: `answer to ${messages.at(-1)?.content}`,
-  }), [[]], ipc.getSessionPaths(sessionId, 'main').ipcPath);
+  const agent = await startAgent(
+    (messages) => ({
+      role: 'assistant',
+      content: `answer to ${messages.at(-1)?.content}`,
+    }),
+    [[]],
+    ipc.getSessionPaths(sessionId, 'main').ipcPath,
+  );
   const followUp = (id: string) =>
-    ipc.writeInput(sessionId, agent.request(id, id), { authSecret: ipcAuthSecret });
+    ipc.writeInput(sessionId, agent.request(id, id), {
+      authSecret: ipcAuthSecret,
+    });
   agent.child.stdin?.write(
     `${JSON.stringify({ ...agent.request('request-1', 'first'), ipcAuthSecret })}\n`,
   );
@@ -213,9 +218,17 @@ test('stdin → signed turn → shutdown → unread signed turn', async () => {
   expect(ipc.withdrawUnreadInput(sessionId)).toBe(true);
   expect(ipc.withdrawUnreadInput(sessionId)).toBe(false);
   const { ready, requestStart, shutdownPrefix } = AGENT_LIFECYCLE;
-  expect(agent.stderr().split('\n').filter(line =>
-    line === ready || line === requestStart || line.startsWith(shutdownPrefix),
-  )).toEqual([ready, requestStart, requestStart, `${shutdownPrefix} (SIGTERM)`]);
+  expect(
+    agent
+      .stderr()
+      .split('\n')
+      .filter(
+        (line) =>
+          line === ready ||
+          line === requestStart ||
+          line.startsWith(shutdownPrefix),
+      ),
+  ).toEqual([ready, requestStart, requestStart, `${shutdownPrefix} (SIGTERM)`]);
 }, 30_000);
 
 const toolCall = (name: string, args: Record<string, unknown>) => ({
@@ -240,50 +253,59 @@ test.each([
   // An empty completion makes the loop call the model again.
   { work: 'model call', message: { role: 'assistant', content: '' } },
   { work: 'reply', message: { role: 'assistant', content: 'late answer' } },
-])('a stopped turn keeps its one interrupted reply and starts no $work', async ({
-  message,
-}) => {
-  let releaseModelCall!: () => void;
-  const modelCallReleased = new Promise<void>((resolve) => {
-    releaseModelCall = resolve;
-  });
-  const agent = await startAgent(async (messages) => {
-    if (messages.some((entry) => entry.role === 'tool')) {
-      return { role: 'assistant', content: 'done' };
+])(
+  'a stopped turn keeps its one interrupted reply and starts no $work',
+  async ({ message }) => {
+    let releaseModelCall!: () => void;
+    const modelCallReleased = new Promise<void>((resolve) => {
+      releaseModelCall = resolve;
+    });
+    const agent = await startAgent(async (messages) => {
+      if (messages.some((entry) => entry.role === 'tool')) {
+        return { role: 'assistant', content: 'done' };
+      }
+      await modelCallReleased;
+      return message;
+    });
+    agent.child.stdin?.write(
+      `${JSON.stringify(agent.request('request-1', 'go'))}\n`,
+    );
+    await vi.waitFor(() => expect(agent.modelCalls).toHaveLength(1), {
+      timeout: 10_000,
+    });
+
+    await agent.stopAgent();
+    // The one reply, in the stopped request's own reply file.
+    await expect(agent.takeReply('request-1')).resolves.toMatchObject({
+      status: 'error',
+      error: expect.stringContaining('received SIGTERM'),
+      tokenUsage: {
+        modelCalls: 1,
+        apiUsageAvailable: false,
+        apiTotalTokens: 0,
+      },
+    });
+    // The stopped turn's model call returns while the gateway already writes
+    // the next request for the replacement agent.
+    releaseModelCall();
+    fs.writeFileSync(
+      agent.ipcFile('input.json'),
+      JSON.stringify(agent.request('request-2', 'meant for the replacement')),
+    );
+    const writtenAt = Date.now();
+
+    expect((await agent.exited) - writtenAt).toBeGreaterThan(500);
+    expect(agent.modelCalls).toHaveLength(1);
+    expect(fs.readdirSync(agent.ipc)).toEqual(['input.json']);
+    for (const trace of [
+      'after-stop.txt',
+      '.hybridclaw/pending-approvals.json',
+    ]) {
+      expect(fs.existsSync(path.join(agent.dir, trace))).toBe(false);
     }
-    await modelCallReleased;
-    return message;
-  });
-  agent.child.stdin?.write(
-    `${JSON.stringify(agent.request('request-1', 'go'))}\n`,
-  );
-  await vi.waitFor(() => expect(agent.modelCalls).toHaveLength(1), {
-    timeout: 10_000,
-  });
-
-  await agent.stopAgent();
-  // The one reply, in the stopped request's own reply file.
-  await expect(agent.takeReply('request-1')).resolves.toMatchObject({
-    status: 'error',
-    error: expect.stringContaining('received SIGTERM'),
-    tokenUsage: { modelCalls: 1, apiUsageAvailable: false, apiTotalTokens: 0 },
-  });
-  // The stopped turn's model call returns while the gateway already writes
-  // the next request for the replacement agent.
-  releaseModelCall();
-  fs.writeFileSync(
-    agent.ipcFile('input.json'),
-    JSON.stringify(agent.request('request-2', 'meant for the replacement')),
-  );
-  const writtenAt = Date.now();
-
-  expect((await agent.exited) - writtenAt).toBeGreaterThan(500);
-  expect(agent.modelCalls).toHaveLength(1);
-  expect(fs.readdirSync(agent.ipc)).toEqual(['input.json']);
-  for (const trace of ['after-stop.txt', '.hybridclaw/pending-approvals.json']) {
-    expect(fs.existsSync(path.join(agent.dir, trace))).toBe(false);
-  }
-}, 30_000);
+  },
+  30_000,
+);
 
 test('a stop during the implicit approval delay cancels the tool', async () => {
   // Two servers the MCP SDK kills 4s into their teardown each keep the agent
@@ -346,13 +368,20 @@ test.each(['SIGINT', 'SIGTERM'] as const)(
     const pid = Number(fs.readFileSync(pidFile, 'utf8'));
     agent.child.kill(signal);
     await vi.waitFor(
-      () => expect(agent.stderr()).toContain(`${AGENT_LIFECYCLE.shutdownPrefix} (${signal})`),
+      () =>
+        expect(agent.stderr()).toContain(
+          `${AGENT_LIFECYCLE.shutdownPrefix} (${signal})`,
+        ),
       { timeout: 5_000 },
     );
     await expect(agent.takeReply('shell-request')).resolves.toMatchObject({
       status: 'error',
       error: expect.stringContaining(`received ${signal}`),
-      tokenUsage: { modelCalls: 1, apiUsageAvailable: true, apiTotalTokens: 132 },
+      tokenUsage: {
+        modelCalls: 1,
+        apiUsageAvailable: true,
+        apiTotalTokens: 132,
+      },
     });
     await agent.exited;
     await expectProcessStopped(pid);

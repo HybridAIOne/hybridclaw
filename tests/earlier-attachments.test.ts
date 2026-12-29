@@ -150,22 +150,25 @@ test.each([
     '/uploaded-media-cache/../../../../etc/hosts',
   ],
   ['a file media cleanup already removed', '/uploaded-media-cache/gone.png'],
-])('reports %s as no longer available, without the path', async (_label, storedPath) => {
-  const { storeUpload, prompt } = await setupStore();
-  storeUpload([mediaItem(storedPath, 'photo.png')]);
+])(
+  'reports %s as no longer available, without the path',
+  async (_label, storedPath) => {
+    const { storeUpload, prompt } = await setupStore();
+    storeUpload([mediaItem(storedPath, 'photo.png')]);
 
-  const text = await prompt();
+    const text = await prompt();
 
-  expect(entries(text)).toEqual([
-    {
-      filename: 'photo.png',
-      mime: 'image/png',
-      size: 3,
-      status: 'no longer available',
-    },
-  ]);
-  expect(text).not.toContain(storedPath);
-});
+    expect(entries(text)).toEqual([
+      {
+        filename: 'photo.png',
+        mime: 'image/png',
+        size: 3,
+        status: 'no longer available',
+      },
+    ]);
+    expect(text).not.toContain(storedPath);
+  },
+);
 
 test('keeps a user-chosen filename on one JSON line', async () => {
   const { storeUpload, writeCached, prompt } = await setupStore();

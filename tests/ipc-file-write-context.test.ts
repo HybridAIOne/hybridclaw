@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, vi } from 'vitest';
 import { encodeFileWriteGuardContext } from '@hybridclaw/shared/file-write-guard';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
+import { expect, test, vi } from 'vitest';
 import { beginFileWriteReviewContext } from '../src/infra/file-write-review-context.js';
 import { isContainerOutput } from '../src/infra/ipc-output-validation.js';
 import { mockIpcWatcher } from './helpers/ipc-watcher.js';

@@ -1,12 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, test, vi } from 'vitest';
-
 import {
   DYNAMIC_CONTEXT_MESSAGE_PREFIX,
   isDynamicContextMessageText,
 } from '@hybridclaw/shared/dynamic-context';
+import { expect, test, vi } from 'vitest';
 import { buildDynamicContextMessage } from '../src/agent/conversation.js';
 import { readDynamicContextMessage } from '../src/gateway/gateway-service.js';
 
@@ -22,8 +21,9 @@ test('dynamic context builder and detectors share one stable contract', () => {
 });
 
 test('does not identify generic context-tagged user text as generated context', () => {
-  expect(isDynamicContextMessageText('<context>user-provided text</context>'))
-    .toBe(false);
+  expect(
+    isDynamicContextMessageText('<context>user-provided text</context>'),
+  ).toBe(false);
   expect(
     isDynamicContextMessageText(
       '<context>\nDate (UTC): 2026-07-20\nmissing closing tag',

@@ -1,6 +1,8 @@
 import { expect, test, vi } from 'vitest';
 import { useCleanMocks } from './test-utils.js';
+
 useCleanMocks({ restoreAllMocks: true });
+
 import {
   earliestExecutionDeadline,
   normalizePositiveTimeoutMs,

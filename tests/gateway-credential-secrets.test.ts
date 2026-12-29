@@ -104,17 +104,29 @@ async function call(
 }
 
 const HTTP_SINKS: Array<[string, (name: string) => Record<string, unknown>]> = [
-  ['a header placeholder', (name) => ({
-    headers: { Authorization: `Bearer <secret:${name}>` },
-  })],
-  ['a JSON body placeholder', (name) => ({ json: { key: `<secret:${name}>` } })],
+  [
+    'a header placeholder',
+    (name) => ({
+      headers: { Authorization: `Bearer <secret:${name}>` },
+    }),
+  ],
+  [
+    'a JSON body placeholder',
+    (name) => ({ json: { key: `<secret:${name}>` } }),
+  ],
   ['bearerSecretName', (name) => ({ bearerSecretName: name })],
-  ['bearerSecretRef', (name) => ({
-    bearerSecretRef: { source: 'store', id: name },
-  })],
-  ['secretHeaders', (name) => ({
-    secretHeaders: [{ name: 'X-Api-Key', secretName: name, prefix: 'none' }],
-  })],
+  [
+    'bearerSecretRef',
+    (name) => ({
+      bearerSecretRef: { source: 'store', id: name },
+    }),
+  ],
+  [
+    'secretHeaders',
+    (name) => ({
+      secretHeaders: [{ name: 'X-Api-Key', secretName: name, prefix: 'none' }],
+    }),
+  ],
 ];
 
 describe('gateway credentials in stored-secret sinks', () => {
@@ -122,20 +134,25 @@ describe('gateway credentials in stored-secret sinks', () => {
     GATEWAY_CREDENTIALS.flatMap((name) =>
       HTTP_SINKS.map(([sink, build]) => [name, sink, build] as const),
     ),
-  )('the HTTP proxy refuses %s via %s and sends nothing', async (name, _sink, build) => {
-    const { fetchMock, handleApiHttpRequest } = await loadGateway();
+  )(
+    'the HTTP proxy refuses %s via %s and sends nothing',
+    async (name, _sink, build) => {
+      const { fetchMock, handleApiHttpRequest } = await loadGateway();
 
-    const failure = await call(handleApiHttpRequest, {
-      url: URL,
-      method: 'POST',
-      sessionId: SESSION_ID,
-      ...build(name),
-    }).catch((caught: unknown) => caught);
+      const failure = await call(handleApiHttpRequest, {
+        url: URL,
+        method: 'POST',
+        sessionId: SESSION_ID,
+        ...build(name),
+      }).catch((caught: unknown) => caught);
 
-    expect(failure).toMatchObject({ statusCode: 403 });
-    expect(String((failure as Error).message)).not.toContain(CREDENTIAL_VALUE);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+      expect(failure).toMatchObject({ statusCode: 403 });
+      expect(String((failure as Error).message)).not.toContain(
+        CREDENTIAL_VALUE,
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 
   test('the HTTP proxy still resolves an ordinary stored secret', async () => {
     const { fetchMock, handleApiHttpRequest } = await loadGateway();
@@ -151,22 +168,17 @@ describe('gateway credentials in stored-secret sinks', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  test.each(GATEWAY_CREDENTIALS)(
-    'DOM injection refuses %s',
-    async (name) => {
-      const { handleApiSecretInject } = await loadGateway();
+  test.each(GATEWAY_CREDENTIALS)('DOM injection refuses %s', async (name) => {
+    const { handleApiSecretInject } = await loadGateway();
 
-      const failure = await call(handleApiSecretInject, {
-        secretName: name,
-        sessionId: SESSION_ID,
-        host: 'example.com',
-        selector: '#password',
-      }).catch((caught: unknown) => caught);
+    const failure = await call(handleApiSecretInject, {
+      secretName: name,
+      sessionId: SESSION_ID,
+      host: 'example.com',
+      selector: '#password',
+    }).catch((caught: unknown) => caught);
 
-      expect(failure).toMatchObject({ statusCode: 403 });
-      expect(String((failure as Error).message)).not.toContain(
-        CREDENTIAL_VALUE,
-      );
-    },
-  );
+    expect(failure).toMatchObject({ statusCode: 403 });
+    expect(String((failure as Error).message)).not.toContain(CREDENTIAL_VALUE);
+  });
 });

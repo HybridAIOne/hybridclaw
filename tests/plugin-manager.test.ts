@@ -846,12 +846,7 @@ test('plugin manager auto-discovers plugins from project directories without con
 test('plugin manager ignores manifestless directories during automatic discovery', async () => {
   const homeDir = makeTempDir('hybridclaw-plugin-home-');
   const cwd = makeTempDir('hybridclaw-plugin-project-');
-  const stalePluginDir = path.join(
-    cwd,
-    '.hybridclaw',
-    'plugins',
-    'whatsapp',
-  );
+  const stalePluginDir = path.join(cwd, '.hybridclaw', 'plugins', 'whatsapp');
   fs.mkdirSync(path.join(stalePluginDir, 'dist'), { recursive: true });
   fs.mkdirSync(path.join(stalePluginDir, 'node_modules'), { recursive: true });
   const logger = {
@@ -1870,13 +1865,11 @@ test('plugin manager survives unexpected gateway_start phase crashes', async () 
   vi.spyOn(
     manager as unknown as { dispatchHook: (name: string) => Promise<void> },
     'dispatchHook',
-  ).mockImplementation(
-    async (name: string) => {
-      if (name === 'gateway_start') {
-        throw new Error('gateway start exploded');
-      }
-    },
-  );
+  ).mockImplementation(async (name: string) => {
+    if (name === 'gateway_start') {
+      throw new Error('gateway start exploded');
+    }
+  });
 
   await expect(manager.ensureInitialized()).resolves.toBeUndefined();
 
@@ -2592,7 +2585,14 @@ test('routing policy follows the current runtime configuration without exposing 
     getRuntimeConfig: () => config,
   });
   expect(manager.getRoutingConfig().enabled).toBe(config.routing.enabled);
-  config = { ...config, routing: { ...config.routing, enabled: true, tiers: [{ name: 'test', models: ['local/test'] }] } };
+  config = {
+    ...config,
+    routing: {
+      ...config.routing,
+      enabled: true,
+      tiers: [{ name: 'test', models: ['local/test'] }],
+    },
+  };
   const policy = manager.getRoutingConfig();
   expect(policy.enabled).toBe(true);
   policy.tiers[0].models.push('local/other');

@@ -202,9 +202,9 @@ test('agent create registers an existing managed workspace', async () => {
     name: 'Ben Example',
   });
   expect(path.resolve(agentWorkspaceDir('ben'))).toBe(workspacePath);
-  expect(fs.readFileSync(path.join(workspacePath, 'IDENTITY.md'), 'utf-8')).toBe(
-    '# Ben\n',
-  );
+  expect(
+    fs.readFileSync(path.join(workspacePath, 'IDENTITY.md'), 'utf-8'),
+  ).toBe('# Ben\n');
   expect(logSpy).toHaveBeenCalledWith('Created agent ben.');
   expect(logSpy).toHaveBeenCalledWith(`Workspace: ${workspacePath}`);
 });

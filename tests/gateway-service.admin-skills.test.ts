@@ -262,9 +262,9 @@ test('skill package file admin APIs reject traversal and symlink escapes', async
       throw new Error(`Expected ${unsafePath} to be rejected.`);
     } catch (error) {
       expect(error).toBeInstanceOf(GatewayRequestError);
-      expect((error as InstanceType<typeof GatewayRequestError>).statusCode).toBe(
-        400,
-      );
+      expect(
+        (error as InstanceType<typeof GatewayRequestError>).statusCode,
+      ).toBe(400);
     }
   }
 });

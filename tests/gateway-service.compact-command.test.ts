@@ -9,14 +9,17 @@ const { setupHome } = setupGatewayTest({
 
 test('compact answers with the error of a compaction that rejects', async () => {
   setupHome();
-  vi.doMock('../src/session/session-maintenance.js', async (importOriginal) => ({
-    ...(await importOriginal<
-      typeof import('../src/session/session-maintenance.js')
-    >()),
-    compactSessionNow: vi.fn(async () => {
-      throw new Error('Provider API error 502');
+  vi.doMock(
+    '../src/session/session-maintenance.js',
+    async (importOriginal) => ({
+      ...(await importOriginal<
+        typeof import('../src/session/session-maintenance.js')
+      >()),
+      compactSessionNow: vi.fn(async () => {
+        throw new Error('Provider API error 502');
+      }),
     }),
-  }));
+  );
 
   const { initDatabase } = await import('../src/memory/db.ts');
   const { handleGatewayCommand } = await import(

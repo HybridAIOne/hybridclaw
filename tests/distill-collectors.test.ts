@@ -16,8 +16,9 @@ type DistillModules = {
 
 async function loadDistill(): Promise<DistillModules> {
   vi.resetModules();
-  vi.doMock('@hybridaione/hybridclaw/plugin-sdk', () =>
-    import('../src/plugins/plugin-sdk.ts'),
+  vi.doMock(
+    '@hybridaione/hybridclaw/plugin-sdk',
+    () => import('../src/plugins/plugin-sdk.ts'),
   );
   return {
     collectors: await import('../plugins/distill/src/collectors.js'),

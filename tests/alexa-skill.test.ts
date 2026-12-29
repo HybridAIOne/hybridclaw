@@ -362,8 +362,7 @@ test('Alexa auth helper verifies browser cookies against requested marketplace f
     .mockImplementation(async (url) => {
       const href = String(url);
       if (
-        href ===
-        'https://alexa.amazon.de/api/devices-v2/device?cached=false'
+        href === 'https://alexa.amazon.de/api/devices-v2/device?cached=false'
       ) {
         return new Response(
           JSON.stringify({
@@ -380,14 +379,12 @@ test('Alexa auth helper verifies browser cookies against requested marketplace f
         );
       }
       if (
-        href ===
-        'https://layla.amazon.com/api/devices-v2/device?cached=true'
+        href === 'https://layla.amazon.com/api/devices-v2/device?cached=true'
       ) {
         return new Response('', { status: 500 });
       }
       if (
-        href ===
-        'https://pitangui.amazon.com/api/devices-v2/device?cached=true'
+        href === 'https://pitangui.amazon.com/api/devices-v2/device?cached=true'
       ) {
         return new Response('', { status: 500 });
       }
@@ -424,9 +421,7 @@ test('Alexa auth helper exchanges refresh tokens on auth domain and verifies loc
               tokens: {
                 cookies: {
                   '.amazon.com': [{ Name: 'session-id', Value: 'abc123' }],
-                  '.alexa.amazon.com': [
-                    { Name: 'csrf', Value: 'csrf-token' },
-                  ],
+                  '.alexa.amazon.com': [{ Name: 'csrf', Value: 'csrf-token' }],
                 },
               },
             },
@@ -435,8 +430,7 @@ test('Alexa auth helper exchanges refresh tokens on auth domain and verifies loc
         );
       }
       if (
-        href ===
-        'https://alexa.amazon.de/api/devices-v2/device?cached=false'
+        href === 'https://alexa.amazon.de/api/devices-v2/device?cached=false'
       ) {
         return new Response(
           JSON.stringify({
@@ -1149,7 +1143,9 @@ test('Alexa helper plans exact song playback with artist and title flags', () =>
     ]),
   );
   expect(payload.approvedCommand).not.toContain('--query');
-  const sequence = JSON.parse(payload.httpRequestTemplate.bodyJson.sequenceJson);
+  const sequence = JSON.parse(
+    payload.httpRequestTemplate.bodyJson.sequenceJson,
+  );
   expect(sequence.startNode.nodesToExecute[0].operationPayload).toMatchObject({
     musicProviderId: 'APPLE_MUSIC',
     searchPhrase: 'Junge Römer von Falco',
@@ -1324,7 +1320,9 @@ test('Alexa helper plans guarded Echo music playback from resolved device ids', 
     }),
     secretHeaders: communityWriteSecretHeaders,
   });
-  const sequence = JSON.parse(payload.httpRequestTemplate.bodyJson.sequenceJson);
+  const sequence = JSON.parse(
+    payload.httpRequestTemplate.bodyJson.sequenceJson,
+  );
   expect(sequence.startNode).toMatchObject({
     '@type': 'com.amazon.alexa.behaviors.model.ParallelNode',
   });
@@ -1397,7 +1395,9 @@ test('Alexa helper plans red-gated Echo voice commands as a guarded fallback', (
     url: 'https://alexa.amazon.de/api/behaviors/preview',
     secretHeaders: communityWriteSecretHeaders,
   });
-  const sequence = JSON.parse(payload.httpRequestTemplate.bodyJson.sequenceJson);
+  const sequence = JSON.parse(
+    payload.httpRequestTemplate.bodyJson.sequenceJson,
+  );
   expect(sequence.startNode).toMatchObject({
     type: 'Alexa.TextCommand',
     operationPayload: {

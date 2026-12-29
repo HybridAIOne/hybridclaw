@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from 'vitest';
 import {
   encodeSteerNote,
   steerInboxDirName,
 } from '@hybridclaw/shared/steer-inbox';
+import { expect, test } from 'vitest';
 import { SteerInbox } from '../src/infra/steer-inbox.js';
 import { useContainerAgentHarness } from './helpers/container-agent.js';
 

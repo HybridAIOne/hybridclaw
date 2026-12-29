@@ -245,9 +245,7 @@ test('observability ingest repairs unsafe unicode before posting events', async 
       }
       if (url.endsWith('/api/v1/agent-observability/events:batch')) {
         ingestedBody =
-          typeof init?.body === 'string'
-            ? init.body
-            : String(init?.body ?? '');
+          typeof init?.body === 'string' ? init.body : String(init?.body ?? '');
         return new Response(
           JSON.stringify({
             status: 'ok',
@@ -649,7 +647,9 @@ test.each(['current', 'legacy', 'other-node'] as const)(
           }
         ).id,
     );
-    const { resolveLocalInstanceId } = await import('../src/identity/agent-id.ts');
+    const { resolveLocalInstanceId } = await import(
+      '../src/identity/agent-id.ts'
+    );
     const cursorSuffixes = {
       current: resolveLocalInstanceId(),
       legacy: 'bot-observability|agent_main',
@@ -664,7 +664,9 @@ test.each(['current', 'legacy', 'other-node'] as const)(
     startObservabilityIngest();
     await vi.waitFor(() => {
       expect(sentRunIds).toEqual(
-        cursorKind === 'current' ? ['run-new'] : ['run-already-sent', 'run-new'],
+        cursorKind === 'current'
+          ? ['run-new']
+          : ['run-already-sent', 'run-new'],
       );
     });
     stopObservabilityIngest();
@@ -850,7 +852,10 @@ test('observability ingest skips an event the server keeps failing to ingest', a
         }
         ingestedRunIds.push(...runIds);
         return new Response(
-          JSON.stringify({ status: 'accepted', inserted_events: runIds.length }),
+          JSON.stringify({
+            status: 'accepted',
+            inserted_events: runIds.length,
+          }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       },

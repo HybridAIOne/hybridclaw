@@ -132,9 +132,9 @@ test('lists daily memory notes as read-only admin agent markdown files', async (
       sizeBytes: null,
     },
   ]);
-  expect(
-    mainAgent?.markdownFiles.map((file) => file.name),
-  ).not.toContain('memory/scratch.md');
+  expect(mainAgent?.markdownFiles.map((file) => file.name)).not.toContain(
+    'memory/scratch.md',
+  );
 
   const loaded = getGatewayAdminAgentMarkdownFile(
     'main',
@@ -494,9 +494,9 @@ test('archives agents without deleting their admin record and omits them from se
   expect(
     getGatewayAdminAgents().agents.find((agent) => agent.id === 'test-agent'),
   ).toMatchObject({ archived: true });
-  expect((await getGatewayAgentList()).agents.map((agent) => agent.id)).not.toContain(
-    'test-agent',
-  );
+  expect(
+    (await getGatewayAgentList()).agents.map((agent) => agent.id),
+  ).not.toContain('test-agent');
   expect(
     getGatewayAdminJobsContext().agents.map((agent) => agent.id),
   ).not.toContain('test-agent');
@@ -506,9 +506,9 @@ test('archives agents without deleting their admin record and omits them from se
 
   const restored = updateGatewayAdminAgent('test-agent', { archived: false });
   expect(restored.agent.archived).toBe(false);
-  expect((await getGatewayAgentList()).agents.map((agent) => agent.id)).toContain(
-    'test-agent',
-  );
+  expect(
+    (await getGatewayAgentList()).agents.map((agent) => agent.id),
+  ).toContain('test-agent');
 });
 
 test('the agent selector lists a child agent unless someone is assigned to it', async () => {

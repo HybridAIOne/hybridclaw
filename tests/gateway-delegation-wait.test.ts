@@ -95,7 +95,10 @@ test('a waiting delegate call from an unknown session is refused', async () => {
     effect: { action: 'delegate', prompt: 'Scan the logs.' },
   });
 
-  expect(outcome).toEqual({ error: 'Unknown delegating session.', status: 404 });
+  expect(outcome).toEqual({
+    error: 'Unknown delegating session.',
+    status: 404,
+  });
   expect(runAgentMock).not.toHaveBeenCalled();
 });
 

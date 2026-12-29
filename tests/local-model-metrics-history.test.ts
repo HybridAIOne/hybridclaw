@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { LocalModelMetricsHistory } from '../src/inference/local-model-metrics-history.js';
 import type { LocalModelMetrics } from '../src/inference/local-model-metrics.js';
+import { LocalModelMetricsHistory } from '../src/inference/local-model-metrics-history.js';
 
 const sample = (): LocalModelMetrics => ({
-  sampledAt: Date.now(), cpuPercent: 25, memoryUsedBytes: 100, memoryTotalBytes: 200,
-  gpuPercent: 50, tokensPerSecond: 10, generatedTokens: 100, runtimeId: 'a'.repeat(32),
+  sampledAt: Date.now(),
+  cpuPercent: 25,
+  memoryUsedBytes: 100,
+  memoryTotalBytes: 200,
+  gpuPercent: 50,
+  tokensPerSecond: 10,
+  generatedTokens: 100,
+  runtimeId: 'a'.repeat(32),
 });
 let history: LocalModelMetricsHistory;
 let collect: ReturnType<typeof vi.fn<() => Promise<LocalModelMetrics>>>;
@@ -14,7 +20,10 @@ beforeEach(() => {
   collect = vi.fn(async () => sample());
   history = new LocalModelMetricsHistory(collect);
 });
-afterEach(async () => { await history.close(); vi.useRealTimers(); });
+afterEach(async () => {
+  await history.close();
+  vi.useRealTimers();
+});
 
 test('starts immediately and retains one-second samples without any page requests', async () => {
   history.start();
@@ -25,7 +34,11 @@ test('starts immediately and retains one-second samples without any page request
   expect(samples).toHaveLength(60);
   expect(samples[0].sampledAt).toBe(106_000);
   expect(samples.at(-1)?.sampledAt).toBe(165_000);
-  expect(samples.slice(1).every((entry, i) => entry.sampledAt - samples[i].sampledAt === 1000)).toBe(true);
+  expect(
+    samples
+      .slice(1)
+      .every((entry, i) => entry.sampledAt - samples[i].sampledAt === 1000),
+  ).toBe(true);
   expect(history.snapshot()).toEqual(samples);
   samples[0].cpuPercent = 0;
   samples.pop();
@@ -35,7 +48,12 @@ test('starts immediately and retains one-second samples without any page request
 
 test('does not overlap a slow probe and resumes on the next tick', async () => {
   let finish!: (value: LocalModelMetrics) => void;
-  collect.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  collect.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
   history.start();
   await vi.advanceTimersByTimeAsync(5000);
   expect(collect).toHaveBeenCalledOnce();
@@ -52,10 +70,14 @@ test('keeps failed probes as gaps, recovers, and never exposes raw errors', asyn
   collect.mockRejectedValue(new Error('private-runtime-payload'));
   await vi.advanceTimersByTimeAsync(4000);
   expect(history.snapshot()).toHaveLength(1);
-  expect(JSON.stringify(history.snapshot())).not.toContain('private-runtime-payload');
+  expect(JSON.stringify(history.snapshot())).not.toContain(
+    'private-runtime-payload',
+  );
   collect.mockImplementation(async () => sample());
   await vi.advanceTimersByTimeAsync(1000);
-  expect(history.snapshot().map((entry) => entry.sampledAt)).toEqual([100_000, 105_000]);
+  expect(history.snapshot().map((entry) => entry.sampledAt)).toEqual([
+    100_000, 105_000,
+  ]);
   collect.mockRejectedValue(new Error('private-runtime-payload'));
   await vi.advanceTimersByTimeAsync(60_000);
   expect(history.snapshot()).toEqual([]);
@@ -76,7 +98,12 @@ test('drops stale samples after a forward clock jump and resets on a backward ju
 
 test('shutdown stops the timer, drains an in-flight probe and prevents late writes or restarts', async () => {
   let finish!: (value: LocalModelMetrics) => void;
-  collect.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  collect.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
   history.start();
   const closing = history.close();
   await vi.advanceTimersByTimeAsync(5000);

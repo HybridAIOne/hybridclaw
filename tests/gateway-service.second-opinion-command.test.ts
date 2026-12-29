@@ -1,6 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { cleanupGatewayRuntime, setupGatewayTest } from './helpers/gateway-test-setup.js';
+import {
+  cleanupGatewayRuntime,
+  setupGatewayTest,
+} from './helpers/gateway-test-setup.js';
 
 const { setupHome } = setupGatewayTest({
   tempHomePrefix: 'hybridclaw-gateway-second-opinion-',
@@ -206,107 +209,115 @@ test('second-opinion verdict parser validates typed critique output', async () =
   );
 });
 
-test.each([false, true])('second-opinion validates the previous answer and attributes Teams usage (%s)', async (teams) => {
-  setupHome();
-  mockModelCatalog(['openai-codex/gpt-5.5']);
+test.each([false, true])(
+  'second-opinion validates the previous answer and attributes Teams usage (%s)',
+  async (teams) => {
+    setupHome();
+    mockModelCatalog(['openai-codex/gpt-5.5']);
 
-  const callAuxiliaryModelMock = vi.fn(async () => ({
-    provider: 'openai-codex' as const,
-    model: 'openai-codex/gpt-5.5',
-    content: JSON.stringify({
-      verdict: 'The draft missed one caveat.',
-      revised_answer: 'Use the migration plan, but verify backups first.',
-      material_disagreements: ['Backup validation was missing.'],
-      missing_caveats: ['Run a restore smoke test before deleting old data.'],
-      confidence: 'high',
-    }),
-    usage: { inputTokens: 10, outputTokens: 20, totalTokens: 30, costUsd: 0 },
-  }));
-  vi.doMock('../src/providers/auxiliary.js', () => ({
-    callAuxiliaryModel: callAuxiliaryModelMock,
-  }));
+    const callAuxiliaryModelMock = vi.fn(async () => ({
+      provider: 'openai-codex' as const,
+      model: 'openai-codex/gpt-5.5',
+      content: JSON.stringify({
+        verdict: 'The draft missed one caveat.',
+        revised_answer: 'Use the migration plan, but verify backups first.',
+        material_disagreements: ['Backup validation was missing.'],
+        missing_caveats: ['Run a restore smoke test before deleting old data.'],
+        confidence: 'high',
+      }),
+      usage: { inputTokens: 10, outputTokens: 20, totalTokens: 30, costUsd: 0 },
+    }));
+    vi.doMock('../src/providers/auxiliary.js', () => ({
+      callAuxiliaryModel: callAuxiliaryModelMock,
+    }));
 
-  const { memoryService, handleGatewayCommand } = await loadGatewayFixture();
-  const session = seedSession(memoryService, 'session-second-opinion', [
-    {
-      role: 'user',
-      content: 'How should we migrate the database?',
-    },
-    {
-      role: 'assistant',
-      content: 'Move rows into the new table and delete the old one.',
-    },
-  ]);
+    const { memoryService, handleGatewayCommand } = await loadGatewayFixture();
+    const session = seedSession(memoryService, 'session-second-opinion', [
+      {
+        role: 'user',
+        content: 'How should we migrate the database?',
+      },
+      {
+        role: 'assistant',
+        content: 'Move rows into the new table and delete the old one.',
+      },
+    ]);
 
-  const { observeChannelUser, listChannelUsers } = await import(
-    '../src/memory/channel-users.ts'
-  );
-  const { flushTokenUsageBuffer } = await import(
-    '../src/usage/token-usage-buffer.ts'
-  );
-  for (const userId of ['user-a', 'user-b']) {
-    observeChannelUser({
-      channelKind: 'msteams',
-      tenantId: 'tenant-a',
-      userId,
-      isMessage: false,
+    const { observeChannelUser, listChannelUsers } = await import(
+      '../src/memory/channel-users.ts'
+    );
+    const { flushTokenUsageBuffer } = await import(
+      '../src/usage/token-usage-buffer.ts'
+    );
+    for (const userId of ['user-a', 'user-b']) {
+      observeChannelUser({
+        channelKind: 'msteams',
+        tenantId: 'tenant-a',
+        userId,
+        isMessage: false,
+      });
+    }
+
+    const result = await handleGatewayCommand({
+      sessionId: session.id,
+      guildId: null,
+      channelId: teams ? '19:group-a' : 'web',
+      userId: 'user-a',
+      msteamsTenantId: teams ? 'tenant-a' : undefined,
+      args: ['second-opinion', 'validate'],
     });
-  }
 
-  const result = await handleGatewayCommand({
-    sessionId: session.id,
-    guildId: null,
-    channelId: teams ? '19:group-a' : 'web',
-    userId: 'user-a',
-    msteamsTenantId: teams ? 'tenant-a' : undefined,
-    args: ['second-opinion', 'validate'],
-  });
+    expect(result.kind).toBe('info');
+    if (result.kind !== 'info') throw new Error('Expected info result.');
+    expect(result.title).toBe('Second Opinion');
+    expect(result.text).toContain('verify backups first');
+    expect(result.text).toContain('Reviewer model: openai-codex/gpt-5.5');
+    expect(result.text).toContain('Backup validation was missing.');
 
-  expect(result.kind).toBe('info');
-  if (result.kind !== 'info') throw new Error('Expected info result.');
-  expect(result.title).toBe('Second Opinion');
-  expect(result.text).toContain('verify backups first');
-  expect(result.text).toContain('Reviewer model: openai-codex/gpt-5.5');
-  expect(result.text).toContain('Backup validation was missing.');
+    expect(callAuxiliaryModelMock).toHaveBeenCalledTimes(1);
+    const call = callAuxiliaryModelMock.mock.calls[0]?.[0];
+    expect(call?.task).toBe('second_opinion');
+    expect(call?.tools).toEqual([]);
+    expect(call?.provider).toBe('openai-codex');
+    expect(call?.model).toBe('openai-codex/gpt-5.5');
+    expect(call?.allowFallback).toBe(false);
+    expect(call?.temperature).toBe(0);
+    const payload = JSON.parse(String(call?.messages?.[1]?.content));
+    expect(payload.mode).toBe('validate');
+    expect(payload.original_question).toBe(
+      'How should we migrate the database?',
+    );
+    expect(payload.active_assistant_draft).toContain('delete the old one');
 
-  expect(callAuxiliaryModelMock).toHaveBeenCalledTimes(1);
-  const call = callAuxiliaryModelMock.mock.calls[0]?.[0];
-  expect(call?.task).toBe('second_opinion');
-  expect(call?.tools).toEqual([]);
-  expect(call?.provider).toBe('openai-codex');
-  expect(call?.model).toBe('openai-codex/gpt-5.5');
-  expect(call?.allowFallback).toBe(false);
-  expect(call?.temperature).toBe(0);
-  const payload = JSON.parse(String(call?.messages?.[1]?.content));
-  expect(payload.mode).toBe('validate');
-  expect(payload.original_question).toBe('How should we migrate the database?');
-  expect(payload.active_assistant_draft).toContain('delete the old one');
-
-  await flushAudit();
-  const { getRecentStructuredAuditForSession } = await import(
-    '../src/memory/db.ts'
-  );
-  const completed = getRecentStructuredAuditForSession(session.id, 10).find(
-    (entry) => entry.event_type === 'second_opinion.completed',
-  );
-  expect(JSON.parse(completed?.payload || '{}')).toMatchObject({
-    materialDisagreements: 1,
-    questionTruncated: false,
-    synthesisOutcome: 'accepted',
-    modelMetadataCheck: {
-      requestedMaxOutputTokens: 1200,
-      estimatedInputTokens: expect.any(Number),
-      estimatedTotalTokens: expect.any(Number),
-    },
-    usage: { totalTokens: 30 },
-  });
-  await flushTokenUsageBuffer();
-  const users = new Map(
-    listChannelUsers('msteams', 'tenant-a').map((user) => [user.userId, user]),
-  );
-  expect(users.get('user-a')?.totalTokens).toBe(teams ? 30 : 0);
-  expect(users.get('user-b')?.totalTokens).toBe(0);
-});
+    await flushAudit();
+    const { getRecentStructuredAuditForSession } = await import(
+      '../src/memory/db.ts'
+    );
+    const completed = getRecentStructuredAuditForSession(session.id, 10).find(
+      (entry) => entry.event_type === 'second_opinion.completed',
+    );
+    expect(JSON.parse(completed?.payload || '{}')).toMatchObject({
+      materialDisagreements: 1,
+      questionTruncated: false,
+      synthesisOutcome: 'accepted',
+      modelMetadataCheck: {
+        requestedMaxOutputTokens: 1200,
+        estimatedInputTokens: expect.any(Number),
+        estimatedTotalTokens: expect.any(Number),
+      },
+      usage: { totalTokens: 30 },
+    });
+    await flushTokenUsageBuffer();
+    const users = new Map(
+      listChannelUsers('msteams', 'tenant-a').map((user) => [
+        user.userId,
+        user,
+      ]),
+    );
+    expect(users.get('user-a')?.totalTokens).toBe(teams ? 30 : 0);
+    expect(users.get('user-b')?.totalTokens).toBe(0);
+  },
+);
 
 test('second-opinion defaults to the provider-specific strongest available model', async () => {
   setupHome();
@@ -1060,63 +1071,74 @@ test('second-opinion parser keeps confidential placeholders JSON-safe before reh
   ).toThrow();
 });
 
-test.each(['openai-codex/gpt-5.5', 'studio/example-model'])('second-opinion blocks critical confidential payloads for remote target %s', async model => {
-  setupHome();
-  mockModelCatalog({ 'openai-codex': ['openai-codex/gpt-5.5'], llamacpp: ['studio/example-model'] });
+test.each(['openai-codex/gpt-5.5', 'studio/example-model'])(
+  'second-opinion blocks critical confidential payloads for remote target %s',
+  async (model) => {
+    setupHome();
+    mockModelCatalog({
+      'openai-codex': ['openai-codex/gpt-5.5'],
+      llamacpp: ['studio/example-model'],
+    });
 
-  const callAuxiliaryModelMock = vi.fn();
-  vi.doMock('../src/providers/auxiliary.js', () => ({
-    callAuxiliaryModel: callAuxiliaryModelMock,
-  }));
+    const callAuxiliaryModelMock = vi.fn();
+    vi.doMock('../src/providers/auxiliary.js', () => ({
+      callAuxiliaryModel: callAuxiliaryModelMock,
+    }));
 
-  const { updateRuntimeConfig } = await import(
-    '../src/config/runtime-config.ts'
-  );
-  const { parseConfidentialYaml } = await import(
-    '../src/security/confidential-rules.ts'
-  );
-  const { setConfidentialRuleSetForTesting } = await import(
-    '../src/security/confidential-runtime.ts'
-  );
-  updateRuntimeConfig((draft) => {
-    draft.security.confidentialRedactionEnabled = true;
-    draft.local.endpoints = [{
-      name: 'studio', type: 'llamacpp', enabled: true, zone: 'cloud',
-      baseUrl: 'https://example.com/v1',
-    }];
-  });
-  setConfidentialRuleSetForTesting(
-    parseConfidentialYaml(
-      'projects:\n  - name: Project Falcon\n    sensitivity: critical\n',
-    ),
-  );
+    const { updateRuntimeConfig } = await import(
+      '../src/config/runtime-config.ts'
+    );
+    const { parseConfidentialYaml } = await import(
+      '../src/security/confidential-rules.ts'
+    );
+    const { setConfidentialRuleSetForTesting } = await import(
+      '../src/security/confidential-runtime.ts'
+    );
+    updateRuntimeConfig((draft) => {
+      draft.security.confidentialRedactionEnabled = true;
+      draft.local.endpoints = [
+        {
+          name: 'studio',
+          type: 'llamacpp',
+          enabled: true,
+          zone: 'cloud',
+          baseUrl: 'https://example.com/v1',
+        },
+      ];
+    });
+    setConfidentialRuleSetForTesting(
+      parseConfidentialYaml(
+        'projects:\n  - name: Project Falcon\n    sensitivity: critical\n',
+      ),
+    );
 
-  const { memoryService, handleGatewayCommand } = await loadGatewayFixture();
-  const session = seedSession(memoryService, 'session-second-opinion-block', [
-    { role: 'user', content: 'What should we do for Project Falcon?' },
-    { role: 'assistant', content: 'Project Falcon should not leave local.' },
-  ]);
+    const { memoryService, handleGatewayCommand } = await loadGatewayFixture();
+    const session = seedSession(memoryService, 'session-second-opinion-block', [
+      { role: 'user', content: 'What should we do for Project Falcon?' },
+      { role: 'assistant', content: 'Project Falcon should not leave local.' },
+    ]);
 
-  const result = await handleGatewayCommand({
-    sessionId: session.id,
-    guildId: null,
-    channelId: 'web',
-    args: ['second-opinion', 'validate', model],
-  });
+    const result = await handleGatewayCommand({
+      sessionId: session.id,
+      guildId: null,
+      channelId: 'web',
+      args: ['second-opinion', 'validate', model],
+    });
 
-  expect(result.kind).toBe('error');
-  expect(result.text).toContain('critical confidential policy');
-  expect(callAuxiliaryModelMock).not.toHaveBeenCalled();
+    expect(result.kind).toBe('error');
+    expect(result.text).toContain('critical confidential policy');
+    expect(callAuxiliaryModelMock).not.toHaveBeenCalled();
 
-  await flushAudit();
-  const { getRecentStructuredAuditForSession } = await import(
-    '../src/memory/db.ts'
-  );
-  const blocked = getRecentStructuredAuditForSession(session.id, 10).find(
-    (entry) => entry.event_type === 'second_opinion.blocked',
-  );
-  expect(JSON.parse(blocked?.payload || '{}')).toMatchObject({
-    reason: 'critical_confidential_match',
-    confidentialSeverity: 'critical',
-  });
-});
+    await flushAudit();
+    const { getRecentStructuredAuditForSession } = await import(
+      '../src/memory/db.ts'
+    );
+    const blocked = getRecentStructuredAuditForSession(session.id, 10).find(
+      (entry) => entry.event_type === 'second_opinion.blocked',
+    );
+    expect(JSON.parse(blocked?.payload || '{}')).toMatchObject({
+      reason: 'critical_confidential_match',
+      confidentialSeverity: 'critical',
+    });
+  },
+);

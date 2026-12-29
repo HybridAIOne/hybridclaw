@@ -1,10 +1,10 @@
-import http from 'node:http';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
-import { steerInboxDirName } from '@hybridclaw/shared/steer-inbox';
-import { SteerInbox } from '../src/infra/steer-inbox.js';
 import { decodeFileWriteGuardContext } from '@hybridclaw/shared/file-write-guard';
+import { steerInboxDirName } from '@hybridclaw/shared/steer-inbox';
 import { afterEach, expect, test } from 'vitest';
+import { SteerInbox } from '../src/infra/steer-inbox.js';
 import { useContainerAgentHarness } from './helpers/container-agent.js';
 
 const runAgent = useContainerAgentHarness();

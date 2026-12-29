@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
 import { parseMcpToolBehaviorConfig } from '@hybridclaw/shared/mcp-server-config';
+import { expect, test } from 'vitest';
 import { parseMcpServerConfig } from '../src/mcp/server-config.js';
 
 test('preserves trusted scheduling declarations without enabling trust by default', () => {

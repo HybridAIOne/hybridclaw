@@ -35,9 +35,9 @@ test('registers, resolves, and unregisters a channel transport', () => {
   expect(registered).toBe(registration);
   expect(hasChannelTransport('whatsapp')).toBe(true);
   expect(getChannelTransport('whatsapp')).toBe(registered);
-  expect(() =>
-    registerChannelTransport(fakeWhatsAppRegistration()),
-  ).toThrow('already registered');
+  expect(() => registerChannelTransport(fakeWhatsAppRegistration())).toThrow(
+    'already registered',
+  );
 
   unregisterChannelTransport('whatsapp');
   expect(hasChannelTransport('whatsapp')).toBe(false);
@@ -47,7 +47,11 @@ test.each([
   { kind: 'telegram', error: 'Unknown channel transport kind "telegram"' },
   { kind: 'constructor', error: 'Unknown channel transport kind' },
   { kind: 'line', error: 'hybridclaw plugin reinstall line' },
-  { kind: 'whatsapp', error: 'hybridclaw plugin reinstall https://github.com/HybridAIOne/hybridclaw-whatsapp/' },
+  {
+    kind: 'whatsapp',
+    error:
+      'hybridclaw plugin reinstall https://github.com/HybridAIOne/hybridclaw-whatsapp/',
+  },
 ])('rejects $kind registrations loudly', ({ kind, error }) => {
   expect(() =>
     registerChannelTransport({ kind, create: vi.fn() } as never),
@@ -58,7 +62,9 @@ test.each([
 test('rejects a registration that skips required hooks', () => {
   expect(() =>
     registerChannelTransport({
-      kind: 'whatsapp', create: vi.fn(), matchesTarget: () => false,
+      kind: 'whatsapp',
+      create: vi.fn(),
+      matchesTarget: () => false,
     } as never),
   ).toThrow(
     'Channel transport "whatsapp" is missing normalizeTarget, getAuthStatus, resetAuth.',
@@ -87,17 +93,16 @@ test.each([
     hooks: { getAuthStatus: undefined },
     missing: 'matchesTarget, normalizeTarget, getAuthStatus, resetAuth',
   },
-])(
-  'a WhatsApp registration with $name is refused',
-  ({ hooks, missing }) => {
-    expect(() =>
-      registerChannelTransport({
-        kind: 'whatsapp', create: vi.fn(), ...hooks,
-      } as never),
-    ).toThrow(`Channel transport "whatsapp" is missing ${missing}.`);
-    expect(hasChannelTransport('whatsapp')).toBe(false);
-  },
-);
+])('a WhatsApp registration with $name is refused', ({ hooks, missing }) => {
+  expect(() =>
+    registerChannelTransport({
+      kind: 'whatsapp',
+      create: vi.fn(),
+      ...hooks,
+    } as never),
+  ).toThrow(`Channel transport "whatsapp" is missing ${missing}.`);
+  expect(hasChannelTransport('whatsapp')).toBe(false);
+});
 
 test('resolving an unknown kind throws instead of returning nothing', () => {
   expect(() => getChannelTransport('telegram')).toThrow(
@@ -115,20 +120,17 @@ test('channel plugin catalog reports transport availability generically', () => 
   expect(getChannelPluginCatalogEntry('whatsapp')).toEqual({
     channel: 'whatsapp',
     pluginId: 'whatsapp',
-    installSource:
-      getChannelPluginCatalogEntry('whatsapp')?.installSource,
+    installSource: getChannelPluginCatalogEntry('whatsapp')?.installSource,
   });
   expect(getChannelPluginCatalogEntryByPluginId('whatsapp')).toEqual({
     channel: 'whatsapp',
     pluginId: 'whatsapp',
-    installSource:
-      getChannelPluginCatalogEntry('whatsapp')?.installSource,
+    installSource: getChannelPluginCatalogEntry('whatsapp')?.installSource,
   });
   expect(getChannelPluginStatuses()).toContainEqual({
     channel: 'whatsapp',
     pluginId: 'whatsapp',
-    installSource:
-      getChannelPluginCatalogEntry('whatsapp')?.installSource,
+    installSource: getChannelPluginCatalogEntry('whatsapp')?.installSource,
     transportAvailable: false,
     loadFailed: false,
   });
@@ -231,7 +233,11 @@ test('plugin registration rollback removes a transport from a failed plugin', as
   expect(hasChannelTransport('whatsapp')).toBe(false);
   expect(manager.getLoadedPlugins()).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ id: 'broken-channel', status: 'failed', error: expect.stringContaining('registration failed') }),
+      expect.objectContaining({
+        id: 'broken-channel',
+        status: 'failed',
+        error: expect.stringContaining('registration failed'),
+      }),
     ]),
   );
   await manager.shutdown();
@@ -248,7 +254,10 @@ test('plugin manager shutdown unregisters its channel transports', async () => {
     getRuntimeConfig: () => config,
   });
 
-  manager.registerChannelTransport('whatsapp-plugin', fakeWhatsAppRegistration());
+  manager.registerChannelTransport(
+    'whatsapp-plugin',
+    fakeWhatsAppRegistration(),
+  );
   expect(hasChannelTransport('whatsapp')).toBe(true);
 
   await manager.shutdown();

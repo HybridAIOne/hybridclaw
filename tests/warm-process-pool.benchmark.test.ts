@@ -73,10 +73,7 @@ function makeFakeChildProcess(
   queueMicrotask(() => {
     advanceClock(runtimeStartupDelayMs);
     readyForInput = true;
-    proc.stderr.emit(
-      'data',
-      Buffer.from(`${AGENT_LIFECYCLE.ready}\n`),
-    );
+    proc.stderr.emit('data', Buffer.from(`${AGENT_LIFECYCLE.ready}\n`));
     maybeStartRequest();
   });
   return proc;

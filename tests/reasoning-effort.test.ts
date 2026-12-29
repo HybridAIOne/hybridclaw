@@ -1,8 +1,8 @@
-import { describe, expect, test } from 'vitest';
 import {
   isReasoningEffort,
   normalizeReasoningEfforts,
 } from '@hybridclaw/shared/reasoning-effort';
+import { describe, expect, test } from 'vitest';
 
 describe('reasoning effort support', () => {
   test('accepts only values supported by the gateway boundary', () => {

@@ -1,27 +1,27 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import path from 'node:path';
 import { Readable } from 'node:stream';
-import { readWorkspaceTemplate } from '../src/workspace-templates.js';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  listSystemFiles,
-  readSystemFile,
-  readSystemMarkdown,
-  updateSystemMarkdown,
-  MAX_MARKDOWN_BYTES,
-  handleSystemFilesRoute,
-} from '../src/gateway/system-files.js';
 import {
   DEVICE_TOKEN_ACTIONS,
   OWNER_DEVICE_TOKEN_ACTIONS,
 } from '../src/gateway/device-grants.js';
 import {
-  resolveAdminRbacAction,
-  isAdminActionAllowed,
+  handleSystemFilesRoute,
+  listSystemFiles,
+  MAX_MARKDOWN_BYTES,
+  readSystemFile,
+  readSystemMarkdown,
+  updateSystemMarkdown,
+} from '../src/gateway/system-files.js';
+import {
   ADMIN_RBAC_ROLE_ACTIONS,
+  isAdminActionAllowed,
+  resolveAdminRbacAction,
 } from '../src/security/admin-rbac.js';
-import { useTempDir, useCleanMocks } from './test-utils.js';
+import { readWorkspaceTemplate } from '../src/workspace-templates.js';
+import { useCleanMocks, useTempDir } from './test-utils.js';
 
 const homes = vi.hoisted(() => new Map<string, string>());
 vi.mock('../src/agents/agent-registry.js', () => ({

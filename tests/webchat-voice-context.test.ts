@@ -67,7 +67,12 @@ test('compression auxiliary summarizes the previous summary and recent voice or 
     turn('assistant', '__MESSAGE_SEND_HANDLED__', 'assistant'),
     turn('user', ' '),
   ]);
-  const history = await loadWebchatVoiceHistory('chat', 'hy', 'caller', 'caller-operator');
+  const history = await loadWebchatVoiceHistory(
+    'chat',
+    'hy',
+    'caller',
+    'caller-operator',
+  );
   expect(history).toEqual([
     {
       role: 'user',
@@ -97,7 +102,9 @@ test('compression auxiliary summarizes the previous summary and recent voice or 
 });
 
 test('a new chat does not call the auxiliary model', async () => {
-  expect(await loadWebchatVoiceHistory('new', 'hy', 'caller', null)).toEqual([]);
+  expect(await loadWebchatVoiceHistory('new', 'hy', 'caller', null)).toEqual(
+    [],
+  );
   expect(mocks.history).not.toHaveBeenCalled();
   expect(mocks.summarize).not.toHaveBeenCalled();
 });
@@ -116,9 +123,9 @@ test.each([
   { agent_id: 'hy', channel_id: 'discord' },
 ])('another agent or channel cannot be summarized: %j', async (session) => {
   mocks.session.mockReturnValue(session);
-  await expect(loadWebchatVoiceHistory('chat', 'hy', 'caller', 'caller-operator')).rejects.toThrow(
-    'Voice conversation not found',
-  );
+  await expect(
+    loadWebchatVoiceHistory('chat', 'hy', 'caller', 'caller-operator'),
+  ).rejects.toThrow('Voice conversation not found');
   expect(mocks.history).not.toHaveBeenCalled();
   expect(mocks.summarize).not.toHaveBeenCalled();
 });
@@ -207,7 +214,10 @@ test.each(['failure', 'empty'])(
     await expect(
       loadWebchatVoiceHistory('chat', 'hy', 'caller', 'caller-operator'),
     ).resolves.toEqual([
-      { role: 'user', text: expect.stringContaining('We are planning tomorrow.') },
+      {
+        role: 'user',
+        text: expect.stringContaining('We are planning tomorrow.'),
+      },
       { role: 'user', text: 'Earlier chat' },
       { role: 'assistant', text: 'Earlier reply' },
     ]);

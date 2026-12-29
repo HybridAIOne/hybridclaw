@@ -1,8 +1,7 @@
-import { sessionDirectoryName } from '../src/utils/session-directory.js';
 import fs from 'node:fs';
 import path from 'node:path';
-
 import { afterAll, afterEach, describe, expect, test, vi } from 'vitest';
+import { sessionDirectoryName } from '../src/utils/session-directory.js';
 
 const runtimeHome = vi.hoisted(() => {
   const originalDataDir = process.env.HYBRIDCLAW_DATA_DIR;
@@ -32,7 +31,6 @@ const runtimeHome = vi.hoisted(() => {
   return { homeDir, originalDataDir, originalHome };
 });
 
-import { buildDefaultEvalProfile } from '../src/evals/eval-profile.js';
 import {
   type HybridaiSkillFixture,
   handleHybridaiSkillsCommand,
@@ -42,6 +40,7 @@ import {
   syncHybridaiSkillsFixturesWithDocs,
   writeHybridaiSkillsFixtures,
 } from '../eval-harness/src/hybridai-skills-command.js';
+import { buildDefaultEvalProfile } from '../src/evals/eval-profile.js';
 import { resolveInstallPath } from '../src/infra/install-root.js';
 import { useTempDir } from './test-utils.ts';
 
@@ -72,8 +71,7 @@ function writeAuditWire(
   sessionId: string,
   events: Array<Record<string, unknown>>,
 ): string {
-  const safeSessionDir =
-    sessionDirectoryName(sessionId);
+  const safeSessionDir = sessionDirectoryName(sessionId);
   const target = path.join(dataDir, 'audit', safeSessionDir, 'wire.jsonl');
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const lines = [

@@ -1,6 +1,5 @@
-import { describe, expect, test } from 'vitest';
-
 import { getProviderContextError } from '@hybridclaw/shared/provider-context';
+import { describe, expect, test } from 'vitest';
 import { resolveRuntimeProviderContext } from '../container/src/providers/provider-ids.js';
 
 describe('provider context validation', () => {
@@ -38,9 +37,9 @@ describe('provider context validation', () => {
         toolName: 'compression',
       }),
     ).toBe('compression is not configured: missing API key context.');
-    expect(
-      resolveRuntimeProviderContext(undefined, 'openai/gpt-5.6-sol'),
-    ).toBe('openai');
+    expect(resolveRuntimeProviderContext(undefined, 'openai/gpt-5.6-sol')).toBe(
+      'openai',
+    );
   });
 
   test('requires an API key for Hugging Face contexts', () => {

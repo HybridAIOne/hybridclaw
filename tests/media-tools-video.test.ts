@@ -73,7 +73,9 @@ describe('video_generate runner', () => {
     const videoBytes = Buffer.from('fake-mp4');
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ id: 'video_123', status: 'queued' }))
+      .mockResolvedValueOnce(
+        jsonResponse({ id: 'video_123', status: 'queued' }),
+      )
       .mockResolvedValueOnce(
         jsonResponse({ id: 'video_123', status: 'completed' }),
       )

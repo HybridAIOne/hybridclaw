@@ -124,24 +124,47 @@ test('a web chat reads another web chat of the same agent', async () => {
 });
 
 test.each([
-  ['a Discord peer, another Discord chat', DISCORD_PEER, DISCORD_CHANNEL, DISCORD_CHAT],
+  [
+    'a Discord peer, another Discord chat',
+    DISCORD_PEER,
+    DISCORD_CHANNEL,
+    DISCORD_CHAT,
+  ],
   ['a Discord peer, a web chat', DISCORD_PEER, DISCORD_CHANNEL, WEB_CHAT],
   ['a phone, a Discord chat', WEB_CHAT, 'web', DISCORD_CHAT],
-])('%s: cannot read its audit', async (_label, requester, channelId, target) => {
-  const { audit, recordSecret } = await load();
-  await recordSecret(target);
-  const missing = await audit(requester, ['no-such-session'], channelId, PHONE_ACTIONS);
+])(
+  '%s: cannot read its audit',
+  async (_label, requester, channelId, target) => {
+    const { audit, recordSecret } = await load();
+    await recordSecret(target);
+    const missing = await audit(
+      requester,
+      ['no-such-session'],
+      channelId,
+      PHONE_ACTIONS,
+    );
 
-  for (const flags of [[], ['--last'], ['--turn', '1'], ['--run', `turn_${target}`]]) {
-    const result = await audit(requester, [target, ...flags], channelId, PHONE_ACTIONS);
+    for (const flags of [
+      [],
+      ['--last'],
+      ['--turn', '1'],
+      ['--run', `turn_${target}`],
+    ]) {
+      const result = await audit(
+        requester,
+        [target, ...flags],
+        channelId,
+        PHONE_ACTIONS,
+      );
 
-    expect(result.text).not.toContain(`secret_tool_${target}`);
-    expect(result.text).not.toContain(`turn_${target}`);
-    // The same answer as for a session that does not exist.
-    expect(result.kind).toBe(missing.kind);
-    expect(result.text).toBe(missing.text.replace('no-such-session', target));
-  }
-});
+      expect(result.text).not.toContain(`secret_tool_${target}`);
+      expect(result.text).not.toContain(`turn_${target}`);
+      // The same answer as for a session that does not exist.
+      expect(result.kind).toBe(missing.kind);
+      expect(result.text).toBe(missing.text.replace('no-such-session', target));
+    }
+  },
+);
 
 test('the local operator reads any session', async () => {
   const { audit, recordSecret } = await load();

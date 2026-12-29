@@ -83,7 +83,10 @@ function sendConnect(port: number, authority: string): Promise<string> {
   });
 }
 
-function sendProxyHttpRequest(port: number, target: string): Promise<{
+function sendProxyHttpRequest(
+  port: number,
+  target: string,
+): Promise<{
   body: string;
   statusCode: number;
 }> {
@@ -101,9 +104,7 @@ function sendProxyHttpRequest(port: number, target: string): Promise<{
         res.on('data', (chunk) => {
           body += chunk;
         });
-        res.on('end', () =>
-          resolve({ body, statusCode: res.statusCode || 0 }),
-        );
+        res.on('end', () => resolve({ body, statusCode: res.statusCode || 0 }));
       },
     );
     req.on('error', reject);
@@ -126,8 +127,7 @@ afterEach(() => {
   if (ORIGINAL_ALLOW_PRIVATE_NETWORK === undefined) {
     delete process.env.BROWSER_ALLOW_PRIVATE_NETWORK;
   } else {
-    process.env.BROWSER_ALLOW_PRIVATE_NETWORK =
-      ORIGINAL_ALLOW_PRIVATE_NETWORK;
+    process.env.BROWSER_ALLOW_PRIVATE_NETWORK = ORIGINAL_ALLOW_PRIVATE_NETWORK;
   }
   if (tempRoot) {
     fs.rmSync(tempRoot, { recursive: true, force: true });

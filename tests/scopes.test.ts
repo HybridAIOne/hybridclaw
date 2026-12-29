@@ -5,7 +5,9 @@ import { Readable } from 'node:stream';
 import { expect, test, vi } from 'vitest';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
-const { setupHome } = setupGatewayTest({ tempHomePrefix: 'hybridclaw-scopes-' });
+const { setupHome } = setupGatewayTest({
+  tempHomePrefix: 'hybridclaw-scopes-',
+});
 
 function request(method: string, body?: unknown): IncomingMessage {
   const req = Readable.from(
@@ -84,9 +86,9 @@ test('scopes are created, listed, renamed, changed and deleted per agent', async
   const scopeDir = path.join(agentWorkspaceDir('main'), 'scopes', id);
   fs.mkdirSync(path.join(scopeDir, 'memory'), { recursive: true });
   fs.writeFileSync(path.join(scopeDir, 'MEMORY.md'), '- A note.\n');
-  expect(
-    (await call('DELETE', `/api/scopes/${id}?agentId=main`)).body,
-  ).toEqual({ deleted: true });
+  expect((await call('DELETE', `/api/scopes/${id}?agentId=main`)).body).toEqual(
+    { deleted: true },
+  );
   expect(fs.existsSync(scopeDir)).toBe(false);
   expect((await call('GET', '/api/scopes?agentId=main')).body.scopes).toEqual(
     [],
@@ -159,8 +161,9 @@ test('scopes go with chatting: phone tokens manage them, the agent runtime canno
 test('a new chat takes its first scope for good; unknown scopes are refused', async () => {
   const { db, call } = await setup();
   const { bindRequestedScope } = await import('../src/scopes/scope-session.js');
-  const work = (await call('POST', '/api/scopes', { agentId: 'main', name: 'Work' }))
-    .body.id as string;
+  const work = (
+    await call('POST', '/api/scopes', { agentId: 'main', name: 'Work' })
+  ).body.id as string;
   const family = (
     await call('POST', '/api/scopes', { agentId: 'main', name: 'Family' })
   ).body.id as string;
@@ -196,14 +199,17 @@ test('a new chat takes its first scope for good; unknown scopes are refused', as
 
   // The main chat is never scoped.
   expect(bind('main-0123456789abcdef-hy', work)).toBeNull();
-  expect(db.getSessionById('main-0123456789abcdef-hy')?.scope ?? null).toBeNull();
+  expect(
+    db.getSessionById('main-0123456789abcdef-hy')?.scope ?? null,
+  ).toBeNull();
 });
 
 test('reset and branch keep the chat in its scope', async () => {
   const { db, call } = await setup();
   const { bindRequestedScope } = await import('../src/scopes/scope-session.js');
-  const work = (await call('POST', '/api/scopes', { agentId: 'main', name: 'Work' }))
-    .body.id as string;
+  const work = (
+    await call('POST', '/api/scopes', { agentId: 'main', name: 'Work' })
+  ).body.id as string;
   bindRequestedScope({
     sessionId: 'ios-side',
     guildId: null,
@@ -211,7 +217,13 @@ test('reset and branch keep the chat in its scope', async () => {
     agentId: 'main',
     requestedScope: work,
   });
-  const messageId = db.storeMessage('ios-side', 'user_a', 'user_a', 'user', 'First');
+  const messageId = db.storeMessage(
+    'ios-side',
+    'user_a',
+    'user_a',
+    'user',
+    'First',
+  );
   db.storeMessage('ios-side', 'assistant', null, 'assistant', 'Reply');
 
   const branch = db.forkSessionBranch({
@@ -265,8 +277,9 @@ test("a scope's worker acts only for its scope's chats", async () => {
   const { deriveScopeRuntimeToken, deriveAgentRuntimeToken } = await import(
     '../src/security/agent-runtime-token.js'
   );
-  const work = (await call('POST', '/api/scopes', { agentId: 'main', name: 'Work' }))
-    .body.id as string;
+  const work = (
+    await call('POST', '/api/scopes', { agentId: 'main', name: 'Work' })
+  ).body.id as string;
   bindRequestedScope({
     sessionId: 'ios-work',
     guildId: null,
@@ -282,7 +295,10 @@ test("a scope's worker acts only for its scope's chats", async () => {
     scopeId: work,
   });
   expect(
-    matchScopeRuntimeToken(deriveAgentRuntimeToken('gateway-secret'), 'gateway-secret'),
+    matchScopeRuntimeToken(
+      deriveAgentRuntimeToken('gateway-secret'),
+      'gateway-secret',
+    ),
   ).toBeNull();
 
   const scope = { agentId: 'main', scopeId: work };
@@ -321,8 +337,9 @@ test("a scoped chat sees only its scope's chats; the main chat sees all", async 
   const { canSeeSession, listManageableScheduledTasks } = await import(
     '../src/gateway/scheduled-task-access.js'
   );
-  const work = (await call('POST', '/api/scopes', { agentId: 'main', name: 'Work' }))
-    .body.id as string;
+  const work = (
+    await call('POST', '/api/scopes', { agentId: 'main', name: 'Work' })
+  ).body.id as string;
   for (const sessionId of ['ios-work-a', 'ios-work-b']) {
     bindRequestedScope({
       sessionId,

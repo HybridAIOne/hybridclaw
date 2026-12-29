@@ -13,11 +13,13 @@ test.each(['nebius', 'openrouter', 'hybridai'] as const)(
         {
           role: 'assistant',
           content: null,
-          tool_calls: [{
-            id: 'read-notes',
-            type: 'function',
-            function: { name: 'read', arguments: '{"path":"notes.txt"}' },
-          }],
+          tool_calls: [
+            {
+              id: 'read-notes',
+              type: 'function',
+              function: { name: 'read', arguments: '{"path":"notes.txt"}' },
+            },
+          ],
         },
         {
           role: 'assistant',
@@ -47,16 +49,25 @@ test('rejects partial final text without replaying an earlier write', async () =
       {
         role: 'assistant',
         content: null,
-        tool_calls: [{
-          id: 'write-draft',
-          type: 'function',
-          function: {
-            name: 'write',
-            arguments: JSON.stringify({ path: 'draft.txt', contents: 'Saved draft.' }),
+        tool_calls: [
+          {
+            id: 'write-draft',
+            type: 'function',
+            function: {
+              name: 'write',
+              arguments: JSON.stringify({
+                path: 'draft.txt',
+                contents: 'Saved draft.',
+              }),
+            },
           },
-        }],
+        ],
       },
-      { role: 'assistant', content: 'I have started the', finish_reason: 'length' },
+      {
+        role: 'assistant',
+        content: 'I have started the',
+        finish_reason: 'length',
+      },
     ],
     { provider: 'nebius', model: 'nebius/example-model', isLocal: false },
   );
@@ -65,7 +76,9 @@ test('rejects partial final text without replaying an earlier write', async () =
   expect(output.result).toBeNull();
   expect(output.error).toContain('output-token limit');
   expect(requests).toHaveLength(2);
-  expect(fs.readFileSync(path.join(dir, 'draft.txt'), 'utf8')).toBe('Saved draft.');
+  expect(fs.readFileSync(path.join(dir, 'draft.txt'), 'utf8')).toBe(
+    'Saved draft.',
+  );
   expect(output.toolExecutions).toEqual([
     expect.objectContaining({ name: 'write', isError: false }),
   ]);
@@ -77,11 +90,13 @@ test('keeps valid remote tool calls and complete final answers working', async (
       {
         role: 'assistant',
         content: null,
-        tool_calls: [{
-          id: 'read-notes',
-          type: 'function',
-          function: { name: 'read', arguments: '{"path":"notes.txt"}' },
-        }],
+        tool_calls: [
+          {
+            id: 'read-notes',
+            type: 'function',
+            function: { name: 'read', arguments: '{"path":"notes.txt"}' },
+          },
+        ],
       },
       { role: 'assistant', content: 'Notes read successfully.' },
     ],
@@ -92,5 +107,8 @@ test('keeps valid remote tool calls and complete final answers working', async (
   expect(output.status).toBe('success');
   expect(output.result).toBe('Notes read successfully.');
   expect(requests).toHaveLength(2);
-  expect(output.toolExecutions?.[0]).toMatchObject({ name: 'read', isError: false });
+  expect(output.toolExecutions?.[0]).toMatchObject({
+    name: 'read',
+    isError: false,
+  });
 });

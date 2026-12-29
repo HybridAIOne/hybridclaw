@@ -20,7 +20,9 @@ async function load() {
   const { handleGatewayCommand } = await import(
     '../src/gateway/gateway-service.ts'
   );
-  const { chatSafeJson } = await import('../src/gateway/gateway-command-results.ts');
+  const { chatSafeJson } = await import(
+    '../src/gateway/gateway-command-results.ts'
+  );
   initDatabase({ quiet: true });
 
   const run = async (
@@ -43,7 +45,12 @@ async function load() {
     try {
       json = JSON.parse(result.text);
     } catch {}
-    return { kind: result.kind, title: result.title ?? '', text: result.text, json };
+    return {
+      kind: result.kind,
+      title: result.title ?? '',
+      text: result.text,
+      json,
+    };
   };
 
   /** A run of task `prompt` as the scheduler stores it: its prompt, then its reply. */
@@ -150,7 +157,10 @@ test('results are the replies of this task only, newest last', async () => {
   storeRun(APP_CHAT, PROMPT, '[{"title":"Answer Ben"}]\nsecond line');
 
   const all = await run(APP_CHAT, ['results', String(taskId), '--json']);
-  const results = all.json.results as Array<{ text: string; created_at: string }>;
+  const results = all.json.results as Array<{
+    text: string;
+    created_at: string;
+  }>;
   expect(results.map((entry) => entry.text)).toEqual([
     '[]',
     '[{"title":"Answer Ben"}]\nsecond line',
@@ -216,9 +226,9 @@ test('a task stays with its chat when the chat gets a new session', async () => 
 
   for (const sessionId of [APP_CHAT, fresh.id]) {
     const listed = await run(sessionId, ['list', '--json']);
-    expect((listed.json.tasks as Array<{ id: number }>).map((t) => t.id)).toEqual(
-      [taskId],
-    );
+    expect(
+      (listed.json.tasks as Array<{ id: number }>).map((t) => t.id),
+    ).toEqual([taskId]);
     const results = await run(sessionId, ['results', String(taskId), '--json']);
     expect(
       (results.json.results as Array<{ text: string }>).map((r) => r.text),
@@ -270,7 +280,11 @@ test('a web chat of the same agent may manage the task', async () => {
   const { run } = await load();
   const taskId = await created(run);
 
-  const toggled = await run('other-web-chat', ['toggle', String(taskId), '--json']);
+  const toggled = await run('other-web-chat', [
+    'toggle',
+    String(taskId),
+    '--json',
+  ]);
 
   expect(toggled.json).toMatchObject({ task: { id: taskId, enabled: false } });
 });
@@ -295,7 +309,12 @@ test('an invalid limit is refused for a task the chat owns', async () => {
   const { run } = await load();
   const taskId = await created(run);
 
-  const answer = await run(APP_CHAT, ['results', String(taskId), '--limit', '500']);
+  const answer = await run(APP_CHAT, [
+    'results',
+    String(taskId),
+    '--limit',
+    '500',
+  ]);
 
   expect(answer.title).toBe('Invalid Limit');
 });

@@ -33,9 +33,12 @@ test.each([
   ['..-_.', ''],
   ['a.b', 'a.b'],
   [`${'-_.'.repeat(20_000)}x${'._-'.repeat(20_000)}`, 'x'],
-])('sanitizeFilenameSegment trims edge punctuation from %#', (value, expected) => {
-  expect(sanitizeFilenameSegment(value)).toBe(expected);
-});
+])(
+  'sanitizeFilenameSegment trims edge punctuation from %#',
+  (value, expected) => {
+    expect(sanitizeFilenameSegment(value)).toBe(expected);
+  },
+);
 
 test.each([
   ['clipboard image', 'image/png', 'clipboard-image.png'],

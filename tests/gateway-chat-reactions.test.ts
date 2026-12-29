@@ -79,7 +79,9 @@ test('main-model emoji text remains a reply and does not create a reaction', asy
   const result = await turn('Thanks');
   expect(result.result).toBe('😊');
   expect(result).not.toHaveProperty('reaction');
-  expect(getGatewayHistory(String(result.sessionId)).history[0]?.reaction).toBeUndefined();
+  expect(
+    getGatewayHistory(String(result.sessionId)).history[0]?.reaction,
+  ).toBeUndefined();
   expect(sentToModel(0)).not.toContain('## Reactions');
 });
 
@@ -89,24 +91,48 @@ test('the bound phone persists or removes Hy’s quick reaction without rating a
   const result = await turn('I got the job!');
   const sessionId = String(result.sessionId);
   const store = await import('../src/gateway/web-notification-store.js');
-  const { handleChatReactionRoute } = await import('../src/gateway/chat-reactions.js');
+  const { handleChatReactionRoute } = await import(
+    '../src/gateway/chat-reactions.js'
+  );
   const phone = store.notificationOperatorId('apiToken:phone');
   store.bindWebNotificationSession(sessionId, phone);
   const react = async (operator: string, body: Record<string, unknown>) => {
     const res = fakeResponse();
-    await handleChatReactionRoute(post({ sessionId, messageId: result.userMessageId, role: 'user', ...body }),
-      res as unknown as ServerResponse, operator);
+    await handleChatReactionRoute(
+      post({
+        sessionId,
+        messageId: result.userMessageId,
+        role: 'user',
+        ...body,
+      }),
+      res as unknown as ServerResponse,
+      operator,
+    );
     return res.statusCode;
   };
   expect(await react(phone, { emoji: '👍' })).toBe(200);
-  expect(db.getConversationHistory(sessionId, 10).find(message => message.id === result.userMessageId)?.reaction).toBe('👍');
-  expect(db.getResponseRatingsForMessages({ sessionId, messageIds: [Number(result.assistantMessageId)], operatorUserId: 'user_a' }).size).toBe(0);
+  expect(
+    db
+      .getConversationHistory(sessionId, 10)
+      .find((message) => message.id === result.userMessageId)?.reaction,
+  ).toBe('👍');
+  expect(
+    db.getResponseRatingsForMessages({
+      sessionId,
+      messageIds: [Number(result.assistantMessageId)],
+      operatorUserId: 'user_a',
+    }).size,
+  ).toBe(0);
   expect(await react('other', { emoji: '❤️' })).toBe(404);
   expect(await react(phone, { role: 'system', emoji: '❤️' })).toBe(400);
   expect(await react(phone, { role: 'assistant', emoji: '❤️' })).toBe(404);
   expect(await react(phone, { emoji: 'none' })).toBe(400);
   expect(await react(phone, { emoji: null })).toBe(200);
-  expect(db.getConversationHistory(sessionId, 10).find(message => message.id === result.userMessageId)?.reaction).toBeNull();
+  expect(
+    db
+      .getConversationHistory(sessionId, 10)
+      .find((message) => message.id === result.userMessageId)?.reaction,
+  ).toBeNull();
 });
 
 test('the user’s reaction reaches the agent with their next message, once', async () => {
@@ -177,7 +203,11 @@ test('all emoji are ordinary reactions and leave explicit ratings untouched', as
       phone,
     );
     expect(res.statusCode).toBe(200);
-    expect(db.getConversationHistory(sessionId, 10).find(message => message.id === messageId)?.reaction).toBe(emoji);
+    expect(
+      db
+        .getConversationHistory(sessionId, 10)
+        .find((message) => message.id === messageId)?.reaction,
+    ).toBe(emoji);
     return db
       .getResponseRatingsForMessages({
         sessionId,

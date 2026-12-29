@@ -1,19 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, test, vi } from 'vitest';
 import {
   describeApprovalAction,
   grantApprovalTrust,
   parseApprovalTrustStore,
   revokeApprovalTrust,
 } from '@hybridclaw/shared/approval-rules';
+import { describe, expect, test, vi } from 'vitest';
 import { TrustedAgentApprovalRuntime } from '../container/src/approval-policy.js';
 import { buildPendingApproval } from '../container/src/tool-approval.js';
-import { parseApprovalProgress } from '../src/infra/approval-progress.js';
 import {
   listApprovalRules,
   revokeApprovalRule,
 } from '../src/gateway/approval-rules-command.js';
+import { parseApprovalProgress } from '../src/infra/approval-progress.js';
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
 const makeTempDir = useTempDir('hybridclaw-approval-rules-');
@@ -51,7 +51,11 @@ describe('describeApprovalAction', () => {
     ['bash:install-deps', 'install_packages', undefined],
     ['bash:network:api.example.com', 'web_requests', 'api.example.com'],
     ['network:api.example.com:GET', 'web_requests', 'api.example.com'],
-    ['network:api.example.com:443:POST:/v1', 'send_to_websites', 'api.example.com:443'],
+    [
+      'network:api.example.com:443:POST:/v1',
+      'send_to_websites',
+      'api.example.com:443',
+    ],
     ['network:web-search', 'web_search', undefined],
     ['message:send:pat@example.com', 'send_messages', 'pat@example.com'],
     ['message:send:current', 'send_messages', undefined],
@@ -185,9 +189,9 @@ describe('always allow', () => {
     runtime.handleApprovalResponse([
       { role: 'user', content: `yes ${fencing.requestId} for agent` },
     ]);
-    expect(listApprovalRules(workspace).map((rule) => rule.actionKey)).toEqual(
-      [fencing.actionKey],
-    );
+    expect(listApprovalRules(workspace).map((rule) => rule.actionKey)).toEqual([
+      fencing.actionKey,
+    ]);
   });
 });
 
@@ -227,8 +231,9 @@ describe('/approvals rules', () => {
 
     const listed = JSON.parse((await run('--json')).text);
     expect(listed.version).toBe(1);
-    expect(listed.rules.map((rule: { category: string }) => rule.category))
-      .toEqual(['delete_files', 'web_requests']);
+    expect(
+      listed.rules.map((rule: { category: string }) => rule.category),
+    ).toEqual(['delete_files', 'web_requests']);
 
     const revoked = JSON.parse((await run('revoke', '1', '--json')).text);
     expect(revoked.revoked).toBe(true);

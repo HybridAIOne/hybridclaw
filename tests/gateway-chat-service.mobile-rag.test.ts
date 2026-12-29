@@ -49,9 +49,15 @@ test('turns from the phone never ask for RAG, and their session keeps it off', a
     sessionId: 'web:phone',
     client: 'mobile',
   });
-  const desk = await handleGatewayMessage({ ...request, sessionId: 'web:desk' });
+  const desk = await handleGatewayMessage({
+    ...request,
+    sessionId: 'web:desk',
+  });
   // A later run in the phone's chat, such as a goal or a delegation result.
-  await handleGatewayMessage({ ...request, sessionId: String(phone.sessionId) });
+  await handleGatewayMessage({
+    ...request,
+    sessionId: String(phone.sessionId),
+  });
 
   expect(runAgentMock.mock.calls[0]?.[0].enableRag).toBe(false);
   expect(runAgentMock.mock.calls[1]?.[0].enableRag).toBe(true);

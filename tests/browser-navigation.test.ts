@@ -1,6 +1,5 @@
-import { expect, test, vi } from 'vitest';
-
 import { assertBrowserNavigationUrl } from '@hybridclaw/shared/browser-navigation';
+import { expect, test, vi } from 'vitest';
 
 // Deterministic resolver: `.invalid` fails like ENOTFOUND, `empty.test` answers
 // nothing, `internal.test` answers a private address, the rest are public.
@@ -66,23 +65,26 @@ test.each([
   'http://internal.test/',
   'http://[2002:7f00:1::1]/',
   'http://[ff02::1]/',
-])('browser navigation guard blocks loopback or private host %s', async (url) => {
-  await expect(assertBrowserNavigationUrl(url)).rejects.toThrow(
-    /SSRF guard: private or loopback host/u,
-  );
-});
+])(
+  'browser navigation guard blocks loopback or private host %s',
+  async (url) => {
+    await expect(assertBrowserNavigationUrl(url)).rejects.toThrow(
+      /SSRF guard: private or loopback host/u,
+    );
+  },
+);
 
-test.each([
-  'http://unresolvable.invalid/',
-  'http://empty.test/',
-])('browser navigation guard blocks %s when DNS gives no answer', async (url) => {
-  await expect(assertBrowserNavigationUrl(url)).rejects.toThrow(
-    /SSRF guard: DNS lookup failed/u,
-  );
-  await expect(
-    assertBrowserNavigationUrl(url, { allowPrivateNetwork: true }),
-  ).resolves.toEqual(new URL(url));
-});
+test.each(['http://unresolvable.invalid/', 'http://empty.test/'])(
+  'browser navigation guard blocks %s when DNS gives no answer',
+  async (url) => {
+    await expect(assertBrowserNavigationUrl(url)).rejects.toThrow(
+      /SSRF guard: DNS lookup failed/u,
+    );
+    await expect(
+      assertBrowserNavigationUrl(url, { allowPrivateNetwork: true }),
+    ).resolves.toEqual(new URL(url));
+  },
+);
 
 test('browser navigation guard accepts public IPv6 literals', async () => {
   await expect(

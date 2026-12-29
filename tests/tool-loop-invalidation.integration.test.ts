@@ -35,8 +35,9 @@ test('alternating batches of four globs stop on the third pass and stay stopped'
     batches.map((patterns, batch) => ({
       role: 'assistant',
       content: null,
-      tool_calls: patterns.flatMap((pattern, i) =>
-        call(`glob-${batch}-${i}`, 'glob', { pattern }).tool_calls,
+      tool_calls: patterns.flatMap(
+        (pattern, i) =>
+          call(`glob-${batch}-${i}`, 'glob', { pattern }).tool_calls,
       ),
     })),
     {},
@@ -61,8 +62,9 @@ test('a refused read stays blocked in the draft batch and the next request', asy
       {
         role: 'assistant',
         content: null,
-        tool_calls: Array.from({ length: 5 }, (_, i) =>
-          read(`read-${i}`).tool_calls[0],
+        tool_calls: Array.from(
+          { length: 5 },
+          (_, i) => read(`read-${i}`).tool_calls[0],
         ),
       },
       read('retry'),
@@ -71,7 +73,12 @@ test('a refused read stays blocked in the draft batch and the next request', asy
     { 'record.txt': 'sample' },
   );
   expect(run.output.toolExecutions?.map((entry) => entry.blocked)).toEqual([
-    false, false, false, true, true, true,
+    false,
+    false,
+    false,
+    true,
+    true,
+    true,
   ]);
 });
 
@@ -88,7 +95,10 @@ test('a partial write reopens a blocked search and reveals the new file', async 
     { approvalMode: 'full' },
   );
   const executions = run.output.toolExecutions;
-  expect(executions?.[2]).toMatchObject({ blocked: true, errorCode: 'ABORTED' });
+  expect(executions?.[2]).toMatchObject({
+    blocked: true,
+    errorCode: 'ABORTED',
+  });
   expect(executions?.[3]).toMatchObject({
     blocked: false,
     isError: true,

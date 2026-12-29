@@ -188,8 +188,9 @@ describe('gateway admin API tokens', () => {
     expect(create({ agentIds: ['main'], actions: ['*'] })).toThrow(
       /Not allowed: \*/,
     );
-    expect(create({ claims: { agentIds: 'main', actions: ['chat.send'] } }))
-      .toThrow(/must be an array/);
+    expect(
+      create({ claims: { agentIds: 'main', actions: ['chat.send'] } }),
+    ).toThrow(/must be an array/);
     expect(create({ claims: { agentIds: ['main', ' '] } })).toThrow(
       /non-empty agent ids/,
     );

@@ -52,7 +52,8 @@ beforeAll(async () => {
   updateSessionSummary = dbMod.updateSessionSummary;
   forkSessionBranch = dbMod.forkSessionBranch;
   getSessionById = dbMod.getSessionById;
-  upsertRegisteredAgent = (await import('../src/agents/agent-registry.js')).upsertRegisteredAgent;
+  upsertRegisteredAgent = (await import('../src/agents/agent-registry.js'))
+    .upsertRegisteredAgent;
   schemaVersion = dbMod.DATABASE_SCHEMA_VERSION;
 
   initDatabase({ quiet: true, dbPath });
@@ -160,10 +161,12 @@ describe('database session integration', () => {
     upsertRegisteredAgent({ id: 'rag-unset-agent' });
 
     expect(
-      getOrCreateSession('sess-rag-off', null, 'openai', 'rag-off-agent').enable_rag,
+      getOrCreateSession('sess-rag-off', null, 'openai', 'rag-off-agent')
+        .enable_rag,
     ).toBe(0);
     expect(
-      getOrCreateSession('sess-rag-on', null, 'openai', 'rag-on-agent').enable_rag,
+      getOrCreateSession('sess-rag-on', null, 'openai', 'rag-on-agent')
+        .enable_rag,
     ).toBe(1);
     // No agent-level value -> the hybridai.enableRag default (off).
     expect(

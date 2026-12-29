@@ -108,8 +108,9 @@ test.skipIf(!baseUrl || !model)(
     expect(imageCounts[0]).toBe(4);
     expect(imageCounts.slice(firstRequests).some((n) => n > 0)).toBe(true);
     expect(
-      [...(run.output.toolHistory || []), ...(followup.toolHistory || [])].some((message) =>
-        message.visualAttachments?.some((ref) => ref.pages.includes(7)),
+      [...(run.output.toolHistory || []), ...(followup.toolHistory || [])].some(
+        (message) =>
+          message.visualAttachments?.some((ref) => ref.pages.includes(7)),
       ),
     ).toBe(true);
     for (const word of ['red', 'circle', 'blue', 'square', 'green', 'triangle'])

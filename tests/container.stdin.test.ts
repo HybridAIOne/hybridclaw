@@ -1,7 +1,6 @@
 import { PassThrough } from 'node:stream';
-import { expect, test, vi } from 'vitest';
-
 import { encodeWarmWorkerFrame } from '@hybridclaw/shared/warm-worker-frame';
+import { expect, test, vi } from 'vitest';
 import { createLineReader, readFirstInput } from '../container/src/stdin.js';
 
 const SERVERS = {
@@ -39,9 +38,7 @@ test('a warm frame and the first request may share one chunk', async () => {
     throw new Error('connect failed');
   });
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-  stream.write(
-    `${encodeWarmWorkerFrame(SERVERS)}${JSON.stringify(REQUEST)}\n`,
-  );
+  stream.write(`${encodeWarmWorkerFrame(SERVERS)}${JSON.stringify(REQUEST)}\n`);
 
   await expect(
     readFirstInput(createLineReader(stream), connectMcp),

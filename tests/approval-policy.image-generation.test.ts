@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { expect, test } from 'vitest';
 import type { ApprovalMode } from '@hybridclaw/contracts/approval-mode';
+import { expect, test } from 'vitest';
 import { TrustedAgentApprovalRuntime } from '../container/src/approval-policy.js';
 import { useTempDir } from './test-utils.js';
 
@@ -34,7 +34,10 @@ test.each(['ask', 'auto', 'full'] as const)(
   (mode) => {
     const runtime = createRuntime(mode);
     for (const toolName of ['image_generate', 'hybridai__image_generate']) {
-      for (const args of [{ prompt: 'A lighthouse at dusk' }, { action: 'list' }]) {
+      for (const args of [
+        { prompt: 'A lighthouse at dusk' },
+        { action: 'list' },
+      ]) {
         const evaluation = runtime.evaluateToolCall({
           toolName,
           argsJson: JSON.stringify(args),

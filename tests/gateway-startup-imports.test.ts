@@ -148,7 +148,8 @@ function collectStartupPackages(entry: string): {
       if (specifier.startsWith('node:')) continue;
       if (!specifier.startsWith('.')) {
         const name = packageName(specifier);
-        if (!importers.has(name)) importers.set(name, path.relative(ROOT, file));
+        if (!importers.has(name))
+          importers.set(name, path.relative(ROOT, file));
         continue;
       }
       const resolved = resolveLocal(file, specifier);

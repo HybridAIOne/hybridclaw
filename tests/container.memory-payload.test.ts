@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { useCleanMocks, useTempDir } from './test-utils.js';
+
 const temporary = useTempDir('memory-text-');
 useCleanMocks({
   unstubAllEnvs: true,

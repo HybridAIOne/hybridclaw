@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest';
 import type { ModelCallUsage } from '@hybridclaw/contracts/token-usage';
 import { createTokenUsageStats } from '@hybridclaw/shared/token-usage';
+import { expect, test } from 'vitest';
 import {
   recordRoutingLatency,
   recordWorkerRoutingLatency,

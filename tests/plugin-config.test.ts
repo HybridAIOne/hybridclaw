@@ -146,11 +146,7 @@ describe('setPluginEnabled', () => {
 
 describe('writePluginConfigValue', () => {
   test.each([
-    [
-      'extra',
-      '1',
-      'Plugin `demo-plugin` does not declare config key `extra`.',
-    ],
+    ['extra', '1', 'Plugin `demo-plugin` does not declare config key `extra`.'],
     [
       'auth',
       '{"token":"t","extra":1}',
@@ -187,8 +183,11 @@ describe('writePluginConfigValue', () => {
   });
 
   test('an undeclared key saved earlier blocks neither writes nor its removal', async () => {
-    const { saveRuntimeConfig, unsetPluginConfigValue, writePluginConfigValue } =
-      await importWithSchema(demoPluginConfig({ stale: true }), DEMO_SCHEMA);
+    const {
+      saveRuntimeConfig,
+      unsetPluginConfigValue,
+      writePluginConfigValue,
+    } = await importWithSchema(demoPluginConfig({ stale: true }), DEMO_SCHEMA);
 
     await expect(
       writePluginConfigValue('demo-plugin', 'apiKey', 'k'),
@@ -228,18 +227,23 @@ describe('bare plugin entries', () => {
   test.each([
     ['bundled', [{ id: 'demo-plugin', enabled: true, config: {} }]],
     ['home', []],
-  ] as const)('re-enabling a %s plugin keeps its entry only when discovery needs it', async (source, expected) => {
-    const config = {
-      plugins: { list: [{ id: 'demo-plugin', enabled: false, config: {} }] },
-    } as RuntimeConfig;
-    const { saveRuntimeConfig, setPluginEnabled } = await importWithDiscovery(
-      config,
-      source,
-    );
+  ] as const)(
+    're-enabling a %s plugin keeps its entry only when discovery needs it',
+    async (source, expected) => {
+      const config = {
+        plugins: { list: [{ id: 'demo-plugin', enabled: false, config: {} }] },
+      } as RuntimeConfig;
+      const { saveRuntimeConfig, setPluginEnabled } = await importWithDiscovery(
+        config,
+        source,
+      );
 
-    await setPluginEnabled('demo-plugin', true);
-    expect(saveRuntimeConfig.mock.calls[0]?.[0].plugins.list).toEqual(expected);
-  });
+      await setPluginEnabled('demo-plugin', true);
+      expect(saveRuntimeConfig.mock.calls[0]?.[0].plugins.list).toEqual(
+        expected,
+      );
+    },
+  );
 
   test('unsetting the last key of a bundled plugin keeps the entry that installs it', async () => {
     const { saveRuntimeConfig, unsetPluginConfigValue } =

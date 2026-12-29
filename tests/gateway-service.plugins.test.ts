@@ -1,7 +1,6 @@
-import { getChannelPluginCatalogEntry } from '../src/channels/channel-plugin-catalog.js';
 import { Readable } from 'node:stream';
-
 import { expect, test, vi } from 'vitest';
+import { getChannelPluginCatalogEntry } from '../src/channels/channel-plugin-catalog.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
 const {
@@ -1179,8 +1178,7 @@ test('handleGatewayCommand installs a registered on-demand plugin when enabling 
   installPluginMock.mockResolvedValueOnce({
     pluginId: 'whatsapp',
     pluginDir: '/tmp/.hybridclaw/plugins/whatsapp',
-    source:
-      getChannelPluginCatalogEntry('whatsapp')?.installSource,
+    source: getChannelPluginCatalogEntry('whatsapp')?.installSource,
     alreadyInstalled: false,
     dependenciesInstalled: true,
     dependencySummary: {
@@ -1245,8 +1243,7 @@ test('handleTextChannelApprovalCommand approves install-on-demand plugin enable 
     .mockResolvedValueOnce({
       pluginId: 'whatsapp',
       pluginDir: '/tmp/.hybridclaw/plugins/whatsapp',
-      source:
-        getChannelPluginCatalogEntry('whatsapp')?.installSource,
+      source: getChannelPluginCatalogEntry('whatsapp')?.installSource,
       alreadyInstalled: false,
       dependenciesInstalled: true,
       dependencySummary: {
@@ -1390,7 +1387,9 @@ test('handleGatewayCommand plugin install notifies channel availability listener
   const listener = vi.fn(async () => {});
   setChannelPluginAvailabilityListener(listener);
   reloadPluginManagerMock.mockImplementationOnce(async () => {
-    const { fakeWhatsAppRegistration } = await import('./helpers/fake-channel-transport.js');
+    const { fakeWhatsAppRegistration } = await import(
+      './helpers/fake-channel-transport.js'
+    );
     registerChannelTransport(fakeWhatsAppRegistration());
     return pluginManagerMock;
   });

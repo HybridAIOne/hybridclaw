@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import {
   array,
   boolean,
@@ -12,6 +11,7 @@ import {
   unchecked,
   union,
 } from '@hybridclaw/contracts/schema';
+import { describe, expect, it } from 'vitest';
 
 describe('contract schema checks', () => {
   it.each<[string, Schema<unknown>, unknown[], unknown[]]>([

@@ -64,10 +64,16 @@ test('history budget subtracts prompt overhead but keeps a floor', async () => {
     await import('../src/session/context-budget.js');
 
   expect(
-    resolveHistoryBudgetTokens({ model: 'gpt-5', promptOverheadTokens: 10_000 }),
+    resolveHistoryBudgetTokens({
+      model: 'gpt-5',
+      promptOverheadTokens: 10_000,
+    }),
   ).toBe(60_000);
   expect(
-    resolveHistoryBudgetTokens({ model: 'gpt-5', promptOverheadTokens: 90_000 }),
+    resolveHistoryBudgetTokens({
+      model: 'gpt-5',
+      promptOverheadTokens: 90_000,
+    }),
   ).toBe(MIN_HISTORY_BUDGET_TOKENS);
   expect(
     resolveHistoryBudgetTokens({

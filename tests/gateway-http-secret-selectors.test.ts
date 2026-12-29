@@ -190,16 +190,16 @@ describe('http_request secret selectors', () => {
       },
       selectors: ['json', 'otcAkSk.accessKeyId', 'otcAkSk.secretAccessKey'],
     },
-  ])('reports the selector for a secret in $position', async ({
-    request,
-    selectors,
-  }) => {
-    const { send, fetchMock, recordAuditEvent } = await loadProxy();
+  ])(
+    'reports the selector for a secret in $position',
+    async ({ request, selectors }) => {
+      const { send, fetchMock, recordAuditEvent } = await loadProxy();
 
-    expect(await send(request)).toBe(200);
-    expect(fetchMock).toHaveBeenCalledOnce();
-    expect(resolvedSelectors(recordAuditEvent)).toEqual(selectors);
-  });
+      expect(await send(request)).toBe(200);
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(resolvedSelectors(recordAuditEvent)).toEqual(selectors);
+    },
+  );
 
   test('json placeholders resolve at every depth and keep the body shape', async () => {
     const { send, fetchMock, recordAuditEvent } = await loadProxy();
@@ -247,7 +247,11 @@ describe('http_request secret selectors', () => {
   });
 
   test.each([
-    { rule: 'allow selector json', policy: allowApiKeyFor('json'), status: 200 },
+    {
+      rule: 'allow selector json',
+      policy: allowApiKeyFor('json'),
+      status: 200,
+    },
     {
       rule: 'allow selector json.auth.apiKey',
       policy: allowApiKeyFor('json.auth.apiKey'),
@@ -270,21 +274,21 @@ describe('http_request secret selectors', () => {
       },
       status: 403,
     },
-  ])('a rule to $rule answers a nested json secret with $status', async ({
-    policy,
-    status,
-  }) => {
-    const { send, fetchMock } = await loadProxy(policy);
+  ])(
+    'a rule to $rule answers a nested json secret with $status',
+    async ({ policy, status }) => {
+      const { send, fetchMock } = await loadProxy(policy);
 
-    expect(
-      await send({
-        url: API_URL,
-        method: 'POST',
-        json: { auth: { apiKey: '<secret:API_KEY>' } },
-      }),
-    ).toBe(status);
-    expect(fetchMock).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
-  });
+      expect(
+        await send({
+          url: API_URL,
+          method: 'POST',
+          json: { auth: { apiKey: '<secret:API_KEY>' } },
+        }),
+      ).toBe(status);
+      expect(fetchMock).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    },
+  );
 
   test('Homematic secret rules admit its json auth requests under a deny default', async () => {
     const hcuUrl = ['--hcu-url', 'https://hcu.example.com'];

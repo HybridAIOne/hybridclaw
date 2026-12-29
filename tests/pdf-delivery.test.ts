@@ -1,15 +1,15 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PDFDocument } from 'pdf-lib';
-import { describe, expect, test, vi } from 'vitest';
+import { readPdfPages } from '@hybridclaw/shared/pdf-reader';
+import { validateToolHistory } from '@hybridclaw/shared/tool-history';
 import {
   loadVisualSnapshot,
   saveVisualSnapshot,
   validateVisualAttachments,
 } from '@hybridclaw/shared/visual-snapshots';
-import { readPdfPages } from '@hybridclaw/shared/pdf-reader';
-import { validateToolHistory } from '@hybridclaw/shared/tool-history';
+import { PDFDocument } from 'pdf-lib';
+import { describe, expect, test, vi } from 'vitest';
 import type { ChatMessage } from '../container/src/types.js';
 import { injectPdfContextMessages } from '../src/media/pdf-context.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';

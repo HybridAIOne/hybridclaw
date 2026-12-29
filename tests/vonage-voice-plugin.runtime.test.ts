@@ -53,9 +53,13 @@ test('each call keeps the default agent that was live when it was answered', asy
     },
   );
 
-  await runtime.handleAnswer(webhookCtx({ uuid: 'call-1', from: '+15550001111' }));
+  await runtime.handleAnswer(
+    webhookCtx({ uuid: 'call-1', from: '+15550001111' }),
+  );
   agents.defaultAgentId = 'support';
-  await runtime.handleAnswer(webhookCtx({ uuid: 'call-2', from: '+15550001111' }));
+  await runtime.handleAnswer(
+    webhookCtx({ uuid: 'call-2', from: '+15550001111' }),
+  );
   for (const uuid of ['call-1', 'call-2']) {
     await runtime.handleInput(
       webhookCtx({ uuid, speech: { results: [{ text: 'Hi' }] } }),

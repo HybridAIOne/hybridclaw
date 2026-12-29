@@ -64,14 +64,17 @@ test.each([
   'managed-cloud',
   'browser-use-cloud',
   'mac-cua',
-])('fails for an unregistered %s provider instead of falling back to local', (provider) => {
-  expect(() => createBrowserProvider(browserConfig({ provider }))).toThrow(
-    new RegExp(
-      `Browser provider "${provider}" is not available.*hybridclaw plugin install ${provider}`,
-      'u',
-    ),
-  );
-});
+])(
+  'fails for an unregistered %s provider instead of falling back to local',
+  (provider) => {
+    expect(() => createBrowserProvider(browserConfig({ provider }))).toThrow(
+      new RegExp(
+        `Browser provider "${provider}" is not available.*hybridclaw plugin install ${provider}`,
+        'u',
+      ),
+    );
+  },
+);
 
 test('builds a plugin-registered provider with the gateway host', () => {
   let received: BrowserProviderHost | undefined;

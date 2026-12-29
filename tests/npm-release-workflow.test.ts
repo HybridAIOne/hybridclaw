@@ -56,26 +56,30 @@ function runStep(step: Step, env: Record<string, string> = {}) {
   const callsFile = path.join(dir, 'calls');
   const outputFile = path.join(dir, 'output');
   fs.writeFileSync(outputFile, '');
-  const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', `source "$MOCK_SHELL"\n${step.run}`], {
-    cwd: dir,
-    encoding: 'utf8',
-    timeout: 10_000,
-    env: {
-      PATH: process.env.PATH,
-      MOCK_SHELL: shellEnv,
-      CALLS: callsFile,
-      COUNTER: path.join(dir, 'counter'),
-      GITHUB_OUTPUT: outputFile,
-      PACKAGE: '@example/release',
-      VERSION: '1.2.0',
-      TARBALL: '/tmp/release artifact.tgz',
-      PUBLISH_OUTPUT: '+ @example/release@1.2.0',
-      PUBLISH_STATUS: '0',
-      VIEW_ERROR: 'E404',
-      MISSING_VIEWS: '0',
-      ...env,
+  const result = spawnSync(
+    'bash',
+    ['-e', '-o', 'pipefail', '-c', `source "$MOCK_SHELL"\n${step.run}`],
+    {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 10_000,
+      env: {
+        PATH: process.env.PATH,
+        MOCK_SHELL: shellEnv,
+        CALLS: callsFile,
+        COUNTER: path.join(dir, 'counter'),
+        GITHUB_OUTPUT: outputFile,
+        PACKAGE: '@example/release',
+        VERSION: '1.2.0',
+        TARBALL: '/tmp/release artifact.tgz',
+        PUBLISH_OUTPUT: '+ @example/release@1.2.0',
+        PUBLISH_STATUS: '0',
+        VIEW_ERROR: 'E404',
+        MISSING_VIEWS: '0',
+        ...env,
+      },
     },
-  });
+  );
   if (!fs.existsSync(callsFile)) {
     throw new Error(result.error?.message || result.stderr || result.stdout);
   }
@@ -109,23 +113,34 @@ describe('npm release workflow', () => {
     (version) => {
       const result = runStep(publish, { VERSION: version, MISSING_VIEWS: '2' });
       expect(result.status).toBe(0);
-      expect(result.calls.filter((call) => call.startsWith('publish '))).toEqual([
+      expect(
+        result.calls.filter((call) => call.startsWith('publish ')),
+      ).toEqual([
         `publish /tmp/release artifact.tgz --ignore-scripts --access public --tag ${version.includes('-') ? 'next' : 'latest'} --provenance`,
       ]);
-      expect(result.calls.filter((call) => call.startsWith('view '))).toHaveLength(3);
-      expect(result.calls.filter((call) => call === 'sleep 30')).toHaveLength(2);
+      expect(
+        result.calls.filter((call) => call.startsWith('view ')),
+      ).toHaveLength(3);
+      expect(result.calls.filter((call) => call === 'sleep 30')).toHaveLength(
+        2,
+      );
     },
   );
 
   it('waits for an already staged version without uploading again', () => {
     const result = runStep(publish, {
       PUBLISH_STATUS: '1',
-      PUBLISH_OUTPUT: 'npm error E409 Cannot publish over previously staged version "1.2.0".',
+      PUBLISH_OUTPUT:
+        'npm error E409 Cannot publish over previously staged version "1.2.0".',
       MISSING_VIEWS: '1',
     });
     expect(result.status).toBe(0);
-    expect(result.calls.filter((call) => call.startsWith('publish '))).toHaveLength(1);
-    expect(result.calls.filter((call) => call.startsWith('view '))).toHaveLength(2);
+    expect(
+      result.calls.filter((call) => call.startsWith('publish ')),
+    ).toHaveLength(1);
+    expect(
+      result.calls.filter((call) => call.startsWith('view ')),
+    ).toHaveLength(2);
   });
 
   it.each([
@@ -133,7 +148,10 @@ describe('npm release workflow', () => {
     'npm error E409 unrelated conflict',
     'npm error E409 Cannot publish over previously staged version "1.1.0".',
   ])('fails immediately on other publish errors: %s', (error) => {
-    const result = runStep(publish, { PUBLISH_STATUS: '7', PUBLISH_OUTPUT: error });
+    const result = runStep(publish, {
+      PUBLISH_STATUS: '7',
+      PUBLISH_OUTPUT: error,
+    });
     expect(result.status).toBe(7);
     expect(result.calls).toHaveLength(1);
   });
@@ -147,7 +165,9 @@ describe('npm release workflow', () => {
   it('bounds the wait for a version that never becomes available', () => {
     const result = runStep(publish, { MISSING_VIEWS: '999' });
     expect(result.status).toBe(1);
-    expect(result.calls.filter((call) => call.startsWith('view '))).toHaveLength(60);
+    expect(
+      result.calls.filter((call) => call.startsWith('view ')),
+    ).toHaveLength(60);
     expect(result.calls.filter((call) => call === 'sleep 30')).toHaveLength(59);
     expect(result.stdout).toContain('::error::');
   });

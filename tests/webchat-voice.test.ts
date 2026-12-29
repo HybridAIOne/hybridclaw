@@ -92,8 +92,12 @@ const handleGatewayMessage = vi.fn(async (_request: unknown) => ({
 
 const persistVoiceTranscript = vi.fn();
 const recordAuditEvent = vi.fn();
-const loadVoiceHistory = vi.fn(async () => [] as Array<{ role: 'user' | 'assistant'; text: string }>);
-const consultInstructions = vi.fn((timeZone?: string) => `Clock context for ${timeZone ?? 'unknown timezone'}`);
+const loadVoiceHistory = vi.fn(
+  async () => [] as Array<{ role: 'user' | 'assistant'; text: string }>,
+);
+const consultInstructions = vi.fn(
+  (timeZone?: string) => `Clock context for ${timeZone ?? 'unknown timezone'}`,
+);
 
 const bindRequestedScope = vi.fn(
   (_params: Record<string, unknown>) =>
@@ -118,7 +122,8 @@ function mockVoiceContext() {
     makeAuditRunId: () => 'voice-run',
   }));
   vi.doMock('../src/gateway/webchat-voice-context.js', () => ({
-    loadWebchatVoiceHistory: loadVoiceHistory, voiceConsultInstructions: consultInstructions,
+    loadWebchatVoiceHistory: loadVoiceHistory,
+    voiceConsultInstructions: consultInstructions,
   }));
 }
 
@@ -131,7 +136,8 @@ const callContext = {
   })),
   readUserTimezone: vi.fn((_agentId: string) => 'Europe/Berlin'),
   formatCurrentTime: vi.fn(
-    (_timezone?: string) => 'Thursday, October 8th, 2026 — 21:30 (Europe/Berlin)',
+    (_timezone?: string) =>
+      'Thursday, October 8th, 2026 — 21:30 (Europe/Berlin)',
   ),
 };
 
@@ -267,7 +273,9 @@ test('start frame opens a PCM16 web realtime session and acks with ready', async
   expect(String(session.instructions)).toContain('web console');
 
   const [ready] = browser.sentOfType('ready');
-  expect(String(ready.sessionId)).toMatch(/^agent:main:channel:web:chat:dm:peer:/);
+  expect(String(ready.sessionId)).toMatch(
+    /^agent:main:channel:web:chat:dm:peer:/,
+  );
 });
 
 test('a language in the start frame pins speech and transcription', async () => {
@@ -298,7 +306,9 @@ test('an unsupported language leaves the voice unpinned', async () => {
   const audio = session.audio as {
     input: { transcription: Record<string, unknown> };
   };
-  expect(String(session.instructions)).not.toContain('for the entire conversation');
+  expect(String(session.instructions)).not.toContain(
+    'for the entire conversation',
+  );
   expect(audio.input.transcription.language).toBeUndefined();
 });
 
@@ -395,26 +405,29 @@ test('a call that begins a side chat gives it the frame scope', async () => {
 test.each([
   ['an unknown scope', 'unknown_scope', 'bind'],
   ['a deleted scope', 'scope_deleted', 'deleted'],
-])('a call into %s is refused before anything runs', async (_label, errorCode, check) => {
-  const refusal = { errorCode, error: 'No such scope.' };
-  if (check === 'bind') bindRequestedScope.mockReturnValue(refusal);
-  else deletedScopeError.mockReturnValue(refusal);
-  const { browser, realtime } = await createConnection();
+])(
+  'a call into %s is refused before anything runs',
+  async (_label, errorCode, check) => {
+    const refusal = { errorCode, error: 'No such scope.' };
+    if (check === 'bind') bindRequestedScope.mockReturnValue(refusal);
+    else deletedScopeError.mockReturnValue(refusal);
+    const { browser, realtime } = await createConnection();
 
-  await browser.clientFrame({
-    type: 'start',
-    sessionId: 'ios-0123456789abcdef',
-    agentId: 'main',
-    scope: 's_0123456789ab',
-  });
+    await browser.clientFrame({
+      type: 'start',
+      sessionId: 'ios-0123456789abcdef',
+      agentId: 'main',
+      scope: 's_0123456789ab',
+    });
 
-  expect(browser.sentOfType('error')).toEqual([
-    { type: 'error', message: 'No such scope.', errorCode },
-  ]);
-  expect(browser.closeCode).toBe(1008);
-  expect(loadVoiceHistory).not.toHaveBeenCalled();
-  expect(realtime.url).toBe('');
-});
+    expect(browser.sentOfType('error')).toEqual([
+      { type: 'error', message: 'No such scope.', errorCode },
+    ]);
+    expect(browser.closeCode).toBe(1008);
+    expect(loadVoiceHistory).not.toHaveBeenCalled();
+    expect(realtime.url).toBe('');
+  },
+);
 
 test('an unknown client is not passed on to consults', async () => {
   const { browser, realtime } = await createConnection();
@@ -435,7 +448,9 @@ test('an unknown client is not passed on to consults', async () => {
 
 function sentInstructions(realtime: FakeRealtimeSocket): string {
   const [sessionUpdate] = realtime.sentOfType('session.update');
-  return String((sessionUpdate.session as Record<string, unknown>).instructions);
+  return String(
+    (sessionUpdate.session as Record<string, unknown>).instructions,
+  );
 }
 
 test('the voice picks up knowing its name, the user and the time', async () => {
@@ -472,16 +487,19 @@ test('a call goes ahead when the context cannot be read', async () => {
 test.each([
   ['an unknown session id', 'agent:main:channel:web:chat:dm:peer:unknown1'],
   ['no session id', undefined],
-])('starting with %s gives no preloaded messages', async (_label, sessionId) => {
-  const { browser, realtime } = await createConnection();
+])(
+  'starting with %s gives no preloaded messages',
+  async (_label, sessionId) => {
+    const { browser, realtime } = await createConnection();
 
-  await browser.clientFrame({ type: 'start', sessionId });
-  realtime.open();
+    await browser.clientFrame({ type: 'start', sessionId });
+    realtime.open();
 
-  expect(sentInstructions(realtime)).not.toContain('earlier_chat');
-  expect(realtime.sentOfType('conversation.item.create')).toEqual([]);
-  expect(loadVoiceHistory).toHaveBeenCalledTimes(1);
-});
+    expect(sentInstructions(realtime)).not.toContain('earlier_chat');
+    expect(realtime.sentOfType('conversation.item.create')).toEqual([]);
+    expect(loadVoiceHistory).toHaveBeenCalledTimes(1);
+  },
+);
 
 test('audio flows both ways and barge-in clears browser playback', async () => {
   const { browser, realtime } = await createConnection();
@@ -641,26 +659,29 @@ test.each([
       realtime.close(),
     ended: { endedBy: 'upstream', code: 1011 },
   },
-])('an answered call reports once how it ended: $end', async ({ act, ended }) => {
-  const { browser, realtime } = await createConnection();
-  await browser.clientFrame({ type: 'start' });
-  realtime.open();
+])(
+  'an answered call reports once how it ended: $end',
+  async ({ act, ended }) => {
+    const { browser, realtime } = await createConnection();
+    await browser.clientFrame({ type: 'start' });
+    realtime.open();
 
-  await act(browser, realtime);
+    await act(browser, realtime);
 
-  expect(recordAuditEvent).toHaveBeenCalledTimes(1);
-  expect(recordAuditEvent).toHaveBeenCalledWith({
-    sessionId: expect.stringMatching(/^agent:main:channel:web:/),
-    runId: 'voice-run',
-    event: expect.objectContaining({
-      type: 'voice.call_ended',
-      surface: 'web',
-      answered: true,
-      durationMs: expect.any(Number),
-      ...ended,
-    }),
-  });
-});
+    expect(recordAuditEvent).toHaveBeenCalledTimes(1);
+    expect(recordAuditEvent).toHaveBeenCalledWith({
+      sessionId: expect.stringMatching(/^agent:main:channel:web:/),
+      runId: 'voice-run',
+      event: expect.objectContaining({
+        type: 'voice.call_ended',
+        surface: 'web',
+        answered: true,
+        durationMs: expect.any(Number),
+        ...ended,
+      }),
+    });
+  },
+);
 
 test('a call that fails before it is answered reports the gateway reason', async () => {
   loadVoiceHistory.mockRejectedValue(new Error('history unavailable'));
@@ -984,6 +1005,10 @@ test('a callId that is not the caller’s ringing call leaves an ordinary call',
 
 test('a call Hy placed opens with its own first sentence when it has one', async () => {
   const { placedCallOpening } = await loadWebchatVoiceModule();
-  expect(placedCallOpening({ opening: 'Good morning!', reason: 'Wake up' })).toBe('Good morning!');
-  expect(placedCallOpening({ opening: null, reason: 'Wake up!' })).toBe("Hi, it's Hy. Wake up!");
+  expect(
+    placedCallOpening({ opening: 'Good morning!', reason: 'Wake up' }),
+  ).toBe('Good morning!');
+  expect(placedCallOpening({ opening: null, reason: 'Wake up!' })).toBe(
+    "Hi, it's Hy. Wake up!",
+  );
 });

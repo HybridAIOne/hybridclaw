@@ -1,9 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, expect, test, vi } from 'vitest';
-import { encodeAuthenticatedInput, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
+import {
+  encodeAuthenticatedInput,
+  IPC_MAC_PURPOSES,
+} from '@hybridclaw/shared/ipc-input-auth';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
 import { IPC_RECONCILE_INTERVAL_MS } from '@hybridclaw/shared/ipc-wakeup';
+import { afterEach, expect, test, vi } from 'vitest';
 import { mockIpcWatcher } from './helpers/ipc-watcher.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
@@ -31,7 +34,11 @@ async function reader(direction: 'input' | 'output' | 'health') {
     input: {
       wait: () => worker.waitForInput(10_000),
       name: 'input.json',
-      payload: encodeAuthenticatedInput('test-key', JSON.stringify(input), IPC_MAC_PURPOSES.input),
+      payload: encodeAuthenticatedInput(
+        'test-key',
+        JSON.stringify(input),
+        IPC_MAC_PURPOSES.input,
+      ),
       expected: input,
     },
     output: {
@@ -123,7 +130,10 @@ test.each(['input', 'output'] as const)(
     vi.useFakeTimers();
     const watcher = mockIpcWatcher();
     const ipc = await reader(direction);
-    const checks = vi.spyOn(fs, direction === 'input' ? 'existsSync' : 'openSync');
+    const checks = vi.spyOn(
+      fs,
+      direction === 'input' ? 'existsSync' : 'openSync',
+    );
     const waiting = ipc.wait();
     await vi.advanceTimersByTimeAsync(9_500);
     expect(checks).toHaveBeenCalledTimes(direction === 'input' ? 20 : 10);

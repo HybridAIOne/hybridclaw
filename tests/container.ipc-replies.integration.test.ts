@@ -2,13 +2,13 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-
-import { afterEach, expect, test } from 'vitest';
-
 import {
   encodeAuthenticatedInput,
-  generateIpcAuthSecret, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
+  generateIpcAuthSecret,
+  IPC_MAC_PURPOSES,
+} from '@hybridclaw/shared/ipc-input-auth';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
+import { afterEach, expect, test } from 'vitest';
 import type {
   ChatMessage,
   ContainerInput,
@@ -192,7 +192,10 @@ test('an interrupted request’s SIGTERM reply lands in that request’s reply f
     error: expect.stringContaining('received SIGTERM'),
     sideEffects: {
       delegations: [
-        expect.objectContaining({ action: 'delegate', prompt: 'research the topic' }),
+        expect.objectContaining({
+          action: 'delegate',
+          prompt: 'research the topic',
+        }),
       ],
     },
   });

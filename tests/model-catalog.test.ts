@@ -298,9 +298,9 @@ test('available model catalog merges the current default model with discovered l
     catalog.getModelCatalogMetadata('lmstudio/qwen/qwen3.5-9b')
       .pricingUsdPerToken,
   ).toEqual({ input: null, output: null, cacheRead: null, cacheWrite: null });
-  expect(
-    catalog.getModelCatalogMetadata('lmstudio/qwen/qwen3.5-9b').zone,
-  ).toBe('local');
+  expect(catalog.getModelCatalogMetadata('lmstudio/qwen/qwen3.5-9b').zone).toBe(
+    'local',
+  );
   expect(catalog.getAvailableModelList('hybridai')).toContain(
     'hybridai/gpt-6-luna',
   );
@@ -1507,10 +1507,28 @@ test('prices direct JEV input and free output without guessing future model rate
   try {
     writeRuntimeConfig(homeDir);
     const { catalog } = await importFreshCatalog(homeDir);
-    expect(catalog.getModelCatalogMetadata('jev/jev-latest').pricingUsdPerToken).toEqual({ input: 0.042 / 1_000_000, output: 0, cacheRead: null, cacheWrite: null });
-    expect(catalog.getModelCatalogMetadata('jev/jev-1.13.0').pricingUsdPerToken).toEqual({ input: 0.042 / 1_000_000, output: 0, cacheRead: null, cacheWrite: null });
-    expect(catalog.getModelCatalogMetadata('jev/jev-future').pricingUsdPerToken).toEqual({ input: null, output: null, cacheRead: null, cacheWrite: null });
-  } finally { fs.rmSync(homeDir, { recursive: true, force: true }); }
+    expect(
+      catalog.getModelCatalogMetadata('jev/jev-latest').pricingUsdPerToken,
+    ).toEqual({
+      input: 0.042 / 1_000_000,
+      output: 0,
+      cacheRead: null,
+      cacheWrite: null,
+    });
+    expect(
+      catalog.getModelCatalogMetadata('jev/jev-1.13.0').pricingUsdPerToken,
+    ).toEqual({
+      input: 0.042 / 1_000_000,
+      output: 0,
+      cacheRead: null,
+      cacheWrite: null,
+    });
+    expect(
+      catalog.getModelCatalogMetadata('jev/jev-future').pricingUsdPerToken,
+    ).toEqual({ input: null, output: null, cacheRead: null, cacheWrite: null });
+  } finally {
+    fs.rmSync(homeDir, { recursive: true, force: true });
+  }
 });
 
 test('Mistral 5 direct metadata uses EU prices only for the regional service', async () => {
@@ -1528,8 +1546,13 @@ test('Mistral 5 direct metadata uses EU prices only for the regional service', a
     expect(meta.zone).toBe('eu-provider');
     expect(meta.pricingUsdPerToken.input).toBeCloseTo(rate * 0.1155e-6, 14);
     expect(meta.pricingUsdPerToken.output).toBeCloseTo(rate * 0.33e-6, 14);
-    expect(meta.pricingUsdPerToken.cacheRead).toBeCloseTo(rate * 0.01375e-6, 14);
-    expect(catalog.getSupportedModelReasoningEfforts('mistral', model)).toEqual(['low', 'high', 'xhigh']);
+    expect(meta.pricingUsdPerToken.cacheRead).toBeCloseTo(
+      rate * 0.01375e-6,
+      14,
+    );
+    expect(catalog.getSupportedModelReasoningEfforts('mistral', model)).toEqual(
+      ['low', 'high', 'xhigh'],
+    );
   }
   writeRuntimeConfig(home, (config) => {
     config.mistral.baseUrl = 'https://example.com/v1';

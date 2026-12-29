@@ -366,49 +366,56 @@ describe('runtime config revisions integration', () => {
     ['classifier', 'classifiers/nda/weights.json'],
     ['team', 'agents/team-structure.json'],
     ['template', 'templates/judge.json'],
-  ] as const)('restores %s runtime asset revisions', async (assetType, relativePath) => {
-    const revisionsMod = await import(
-      '../src/config/runtime-config-revisions.js'
-    );
-    const assetPath = path.join(tmpDir, relativePath);
-    fs.mkdirSync(path.dirname(assetPath), { recursive: true });
-    fs.writeFileSync(assetPath, `${assetType}: first\n`, 'utf-8');
+  ] as const)(
+    'restores %s runtime asset revisions',
+    async (assetType, relativePath) => {
+      const revisionsMod = await import(
+        '../src/config/runtime-config-revisions.js'
+      );
+      const assetPath = path.join(tmpDir, relativePath);
+      fs.mkdirSync(path.dirname(assetPath), { recursive: true });
+      fs.writeFileSync(assetPath, `${assetType}: first\n`, 'utf-8');
 
-    configMod.syncRuntimeAssetRevisionState(assetType, assetPath, {
-      actor: 'asset-test',
-      route: `test.${assetType}.seed`,
-      source: 'internal',
-    });
-
-    fs.writeFileSync(assetPath, `${assetType}: second\n`, 'utf-8');
-    configMod.syncRuntimeAssetRevisionState(assetType, assetPath, {
-      actor: 'asset-test',
-      route: `test.${assetType}.update`,
-      source: 'internal',
-    });
-
-    const revisions = configMod.listRuntimeAssetRevisions(assetType, assetPath);
-    expect(revisions).toHaveLength(1);
-    expect(revisions[0]).toMatchObject({
-      assetType,
-      route: `test.${assetType}.update`,
-    });
-
-    const restoredContent = configMod.restoreRuntimeAssetRevision(
-      assetType,
-      assetPath,
-      revisions[0].id,
-      {
+      configMod.syncRuntimeAssetRevisionState(assetType, assetPath, {
         actor: 'asset-test',
-        route: `test.${assetType}.rollback`,
+        route: `test.${assetType}.seed`,
         source: 'internal',
-      },
-    );
+      });
 
-    expect(restoredContent).toBe(`${assetType}: first\n`);
-    expect(fs.readFileSync(assetPath, 'utf-8')).toBe(`${assetType}: first\n`);
-    expect(
-      revisionsMod.getRuntimeAssetRevisionState(assetType, assetPath)?.content,
-    ).toBe(`${assetType}: first\n`);
-  });
+      fs.writeFileSync(assetPath, `${assetType}: second\n`, 'utf-8');
+      configMod.syncRuntimeAssetRevisionState(assetType, assetPath, {
+        actor: 'asset-test',
+        route: `test.${assetType}.update`,
+        source: 'internal',
+      });
+
+      const revisions = configMod.listRuntimeAssetRevisions(
+        assetType,
+        assetPath,
+      );
+      expect(revisions).toHaveLength(1);
+      expect(revisions[0]).toMatchObject({
+        assetType,
+        route: `test.${assetType}.update`,
+      });
+
+      const restoredContent = configMod.restoreRuntimeAssetRevision(
+        assetType,
+        assetPath,
+        revisions[0].id,
+        {
+          actor: 'asset-test',
+          route: `test.${assetType}.rollback`,
+          source: 'internal',
+        },
+      );
+
+      expect(restoredContent).toBe(`${assetType}: first\n`);
+      expect(fs.readFileSync(assetPath, 'utf-8')).toBe(`${assetType}: first\n`);
+      expect(
+        revisionsMod.getRuntimeAssetRevisionState(assetType, assetPath)
+          ?.content,
+      ).toBe(`${assetType}: first\n`);
+    },
+  );
 });

@@ -170,20 +170,27 @@ describe('plugin skills', () => {
   test.each([
     { order: ['demo-plugin', 'aaa-plugin'], winner: 'demo-plugin' },
     { order: ['aaa-plugin', 'demo-plugin'], winner: 'aaa-plugin' },
-  ])('the plugin listed first in plugins.list wins a skill-name tie ($order)', async ({
-    order,
-    winner,
-  }) => {
-    const { root, skill } = await setup(
-      order.map((id) => ({ id, enabled: true })),
-    );
-    const other = writeHomePlugin(root, 'aaa-plugin');
-    writeSkill(path.join(other, 'skills', 'demo-skill'), 'demo-skill');
+  ])(
+    'the plugin listed first in plugins.list wins a skill-name tie ($order)',
+    async ({ order, winner }) => {
+      const { root, skill } = await setup(
+        order.map((id) => ({ id, enabled: true })),
+      );
+      const other = writeHomePlugin(root, 'aaa-plugin');
+      writeSkill(path.join(other, 'skills', 'demo-skill'), 'demo-skill');
 
-    expect(skill('demo-skill')?.baseDir).toBe(
-      path.join(root, '.hybridclaw', 'plugins', winner, 'skills', 'demo-skill'),
-    );
-  });
+      expect(skill('demo-skill')?.baseDir).toBe(
+        path.join(
+          root,
+          '.hybridclaw',
+          'plugins',
+          winner,
+          'skills',
+          'demo-skill',
+        ),
+      );
+    },
+  );
 
   test('a mirrored agent-workspace copy does not shadow the plugin skill', async () => {
     const { runtime, pluginDir, skill } = await setup([]);
@@ -229,16 +236,16 @@ describe('plugin skills', () => {
     { list: [{ id: 'media-tools', enabled: true }], expected: true },
     { list: [], expected: false },
     { list: [{ id: 'media-tools', enabled: false }], expected: false },
-  ])('bundled media-tools skills follow the plugin ($list)', async ({
-    list,
-    expected,
-  }) => {
-    const { sources } = await setup(list);
-    const catalog = sources();
+  ])(
+    'bundled media-tools skills follow the plugin ($list)',
+    async ({ list, expected }) => {
+      const { sources } = await setup(list);
+      const catalog = sources();
 
-    for (const name of MEDIA_TOOLS_SKILLS) {
-      expect(catalog.has(name)).toBe(expected);
-      if (expected) expect(catalog.get(name)).toBe('plugin');
-    }
-  });
+      for (const name of MEDIA_TOOLS_SKILLS) {
+        expect(catalog.has(name)).toBe(expected);
+        if (expected) expect(catalog.get(name)).toBe('plugin');
+      }
+    },
+  );
 });

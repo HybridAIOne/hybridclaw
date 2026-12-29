@@ -2,19 +2,19 @@ import {
   createLocalJWKSet,
   exportJWK,
   generateKeyPair,
-  SignJWT,
   type JWK,
   type KeyLike,
+  SignJWT,
 } from 'jose';
 import { describe, expect, test } from 'vitest';
 import type { RuntimeConfig } from '../src/config/runtime-config.js';
+import { getRuntimeConfig } from '../src/config/runtime-config.js';
 import {
   MSTeamsTabTokenError,
   resolveMSTeamsTabConfig,
   TEAMS_TAB_SCOPE,
   validateMSTeamsTabIdToken,
 } from '../src/gateway/msteams-tab.js';
-import { getRuntimeConfig } from '../src/config/runtime-config.js';
 
 const TENANT_ID = '11111111-1111-4111-8111-111111111111';
 const SSO_APP_ID = '22222222-2222-4222-8222-222222222222';

@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
+
 const temp = useTempDir();
 const mocks = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('../src/agent/proactive-policy.js', () => ({

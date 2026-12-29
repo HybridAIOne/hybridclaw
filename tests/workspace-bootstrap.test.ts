@@ -96,11 +96,12 @@ describe('workspace bootstrap lifecycle', () => {
     expect(agents).toContain('## Every Session');
     fs.writeFileSync(agentsPath, `${agents}\nCustom workspace instruction.\n`);
 
-
     const second = workspace.ensureBootstrapFiles('agent-test');
     expect(second.workspaceInitialized).toBe(false);
     expect(second.workspacePath).toBe(initial.workspacePath);
-    expect(fs.readFileSync(agentsPath, 'utf8')).toBe(`${agents}\nCustom workspace instruction.\n`);
+    expect(fs.readFileSync(agentsPath, 'utf8')).toBe(
+      `${agents}\nCustom workspace instruction.\n`,
+    );
   });
 
   test('does not recreate BOOTSTRAP.md after onboarding deletes it', async () => {
@@ -275,14 +276,14 @@ describe('workspace bootstrap lifecycle', () => {
     expect(bootstrapMarkdown).toContain('You are not running an intake form');
     expect(bootstrapMarkdown).toContain('Write an actual message');
     expect(bootstrapMarkdown).toContain('genuine greeting');
-    expect(bootstrapMarkdown).toContain(
-      'not a setup wizard',
-    );
+    expect(bootstrapMarkdown).toContain('not a setup wizard');
     expect(bootstrapMarkdown).toContain('one question per line');
     expect(bootstrapMarkdown).toContain('Two or three questions');
     expect(bootstrapMarkdown).toContain("what they'd like to call YOU");
     expect(bootstrapMarkdown).toContain("don't have a fixed name yet");
-    expect(bootstrapMarkdown).toContain('including the name they chose for you');
+    expect(bootstrapMarkdown).toContain(
+      'including the name they chose for you',
+    );
     expect(bootstrapMarkdown).toContain('a good email for you');
     expect(bootstrapMarkdown).toContain('home automation');
     expect(bootstrapMarkdown).toContain("what they're working on right now");
@@ -400,12 +401,19 @@ describe('workspace bootstrap lifecycle', () => {
     const ipc = await import('../src/infra/ipc.js');
     workspace.ensureBootstrapFiles('agent-test');
     const workspaceDir = ipc.agentWorkspaceDir('agent-test');
-    const dailyPath = path.join(workspaceDir, 'memory', `${currentLocalDateStamp()}.md`);
+    const dailyPath = path.join(
+      workspaceDir,
+      'memory',
+      `${currentLocalDateStamp()}.md`,
+    );
     fs.mkdirSync(path.dirname(dailyPath), { recursive: true });
     const valid = 'Beginning\n' + '界'.repeat(23_970) + '\nNewest entry.';
     fs.writeFileSync(dailyPath, valid);
     expect(workspace.loadDailyMemoryFile('agent-test')?.content).toBe(valid);
-    fs.writeFileSync(dailyPath, 'Beginning\n' + 'x'.repeat(100_000) + '\nNewest entry.');
+    fs.writeFileSync(
+      dailyPath,
+      'Beginning\n' + 'x'.repeat(100_000) + '\nNewest entry.',
+    );
     const content = workspace.loadDailyMemoryFile('agent-test')?.content;
     expect(content).toContain('Beginning');
     expect(content).toContain('Newest entry.');
@@ -495,15 +503,25 @@ describe('workspace bootstrap lifecycle', () => {
       const date = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
       return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     };
-    fs.writeFileSync(path.join(memoryDir, `${stampDaysAgo(1)}.md`), 'Beginning\n' + 'x'.repeat(100_000) + '\nNewest entry.');
-    fs.writeFileSync(path.join(memoryDir, `${stampDaysAgo(2)}.md`), '- two days ago\n');
+    fs.writeFileSync(
+      path.join(memoryDir, `${stampDaysAgo(1)}.md`),
+      'Beginning\n' + 'x'.repeat(100_000) + '\nNewest entry.',
+    );
+    fs.writeFileSync(
+      path.join(memoryDir, `${stampDaysAgo(2)}.md`),
+      '- two days ago\n',
+    );
     const files = workspace.loadRecentDailyMemoryFiles('agent-test', { now });
-    expect(files.map((file) => file.name)).toEqual([`memory/${stampDaysAgo(1)}.md`]);
+    expect(files.map((file) => file.name)).toEqual([
+      `memory/${stampDaysAgo(1)}.md`,
+    ]);
     const content = files[0]?.content || '';
     expect(content).toContain('Beginning');
     expect(content).toContain('Newest entry.');
     expect(content).toContain('[truncated middle]');
-    expect(content.length).toBeLessThanOrEqual(workspace.DAILY_MEMORY_HISTORY_MAX_CHARS);
+    expect(content.length).toBeLessThanOrEqual(
+      workspace.DAILY_MEMORY_HISTORY_MAX_CHARS,
+    );
   });
 
   test('omits the default HEARTBEAT.md from bootstrap context', async () => {

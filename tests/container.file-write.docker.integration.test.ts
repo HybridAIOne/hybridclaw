@@ -57,8 +57,22 @@ describe.skipIf(process.env.HYBRIDCLAW_TEST_DOCKER !== '1')(
       ).toMatchObject({ isError: true });
       expect(fs.readFileSync(file, 'utf8')).toBe(original);
       const revision = createHash('sha256').update(original).digest('hex');
-      expect(await write({ path: 'report.txt', contents: 'revision checked', overwrite: true, expected_sha256: revision })).toMatchObject({ isError: false });
-      expect(await write({ path: 'report.txt', contents: 'stale replacement', overwrite: true, expected_sha256: revision })).toMatchObject({ isError: true });
+      expect(
+        await write({
+          path: 'report.txt',
+          contents: 'revision checked',
+          overwrite: true,
+          expected_sha256: revision,
+        }),
+      ).toMatchObject({ isError: false });
+      expect(
+        await write({
+          path: 'report.txt',
+          contents: 'stale replacement',
+          overwrite: true,
+          expected_sha256: revision,
+        }),
+      ).toMatchObject({ isError: true });
       expect(fs.readFileSync(file, 'utf8')).toBe('revision checked');
       fs.writeFileSync(file, original);
       const prefix = original.slice(0, -1);

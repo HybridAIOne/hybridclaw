@@ -144,12 +144,8 @@ test('buildConversationContext appends dynamic context after unchanged history',
     expect(systemPrompt).not.toContain('Date (UTC):');
     expect(systemPrompt).not.toContain('Current Date & Time:');
     expect(systemPrompt).not.toContain('Stable per-turn note.');
-    expect(systemPrompt).not.toContain(
-      'Chat Recall',
-    );
-    expect(systemPrompt).not.toContain(
-      'External retrieval result.',
-    );
+    expect(systemPrompt).not.toContain('Chat Recall');
+    expect(systemPrompt).not.toContain('External retrieval result.');
     expect(context.messages.at(-1)).toEqual(
       buildDynamicContextMessage({
         agentId,
@@ -159,9 +155,7 @@ test('buildConversationContext appends dynamic context after unchanged history',
       }),
     );
     const dynamicContextMessage = context.messages.at(-1);
-    expect(dynamicContextMessage?.content).toContain(
-      'Date (UTC): 2026-05-13',
-    );
+    expect(dynamicContextMessage?.content).toContain('Date (UTC): 2026-05-13');
     expect(dynamicContextMessage?.content).toContain(
       'Current Date & Time: Wednesday, May 13th, 2026',
     );
@@ -182,19 +176,23 @@ test('buildConversationContext appends dynamic context after unchanged history',
       role: 'user',
       content: 'Hello',
     });
-
   } finally {
     vi.useRealTimers();
   }
 });
 
- test('dynamic context names the user daily note across the UTC date boundary', async () => {
-   await createWorkspaceWithBootstrapFiles('timezone-agent');
-   const { buildDynamicContextMessage } = await import('../src/agent/conversation.js');
-   const message = buildDynamicContextMessage({ agentId: 'timezone-agent', now: new Date('2026-05-12T23:30:00Z') });
-   expect(message.content).toContain('Date (UTC): 2026-05-12');
-   expect(message.content).toContain('Daily note: memory/2026-05-13.md');
- });
+test('dynamic context names the user daily note across the UTC date boundary', async () => {
+  await createWorkspaceWithBootstrapFiles('timezone-agent');
+  const { buildDynamicContextMessage } = await import(
+    '../src/agent/conversation.js'
+  );
+  const message = buildDynamicContextMessage({
+    agentId: 'timezone-agent',
+    now: new Date('2026-05-12T23:30:00Z'),
+  });
+  expect(message.content).toContain('Date (UTC): 2026-05-12');
+  expect(message.content).toContain('Daily note: memory/2026-05-13.md');
+});
 
 test('the current-time skill points at a line the dynamic context renders', async () => {
   await createWorkspaceWithBootstrapFiles('current-time-agent');

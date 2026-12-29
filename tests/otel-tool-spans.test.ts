@@ -1,5 +1,8 @@
 import { context, trace } from '@opentelemetry/api';
-import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace';
 import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -75,9 +78,13 @@ test('recordCompletedSpan is a no-op without a registered provider', async () =>
   await provider.shutdown();
   trace.disable();
   expect(() =>
-    recordCompletedSpan('hybridclaw.tool.execute', {}, {
-      startTime: Date.now() - 1,
-      endTime: Date.now(),
-    }),
+    recordCompletedSpan(
+      'hybridclaw.tool.execute',
+      {},
+      {
+        startTime: Date.now() - 1,
+        endTime: Date.now(),
+      },
+    ),
   ).not.toThrow();
 });

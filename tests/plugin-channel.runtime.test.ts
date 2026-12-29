@@ -3,6 +3,7 @@ import {
   registerChannelTransport,
   unregisterChannelTransport,
 } from '../src/channels/channel-transport.js';
+import { sendPluginChannelProactive } from '../src/channels/plugin-channel/proactive.js';
 import {
   createPluginChannelPairingSession,
   initPluginChannel,
@@ -10,7 +11,6 @@ import {
   sendPluginChannelText,
   shutdownPluginChannel,
 } from '../src/channels/plugin-channel/runtime.js';
-import { sendPluginChannelProactive } from '../src/channels/plugin-channel/proactive.js';
 import {
   createFakeTransportInstance,
   fakeWhatsAppRegistration,
@@ -28,23 +28,23 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-test.each([
-  'whatsapp',
-  'line',
-] as const)('reports the install command when the %s plugin is missing', async (kind) => {
-  await expect(initPluginChannel(kind, vi.fn())).rejects.toThrow(
-    'transport plugin is not installed. Install it with: hybridclaw plugin install',
-  );
-  await expect(sendPluginChannelText(kind, 'chat', 'hello')).rejects.toThrow(
-    'hybridclaw plugin install',
-  );
-  await expect(
-    sendPluginChannelProactive(kind, 'chat', 'hello', 'test'),
-  ).resolves.toEqual({
-    status: 'failed',
-    reason: 'transport plugin is not installed',
-  });
-});
+test.each(['whatsapp', 'line'] as const)(
+  'reports the install command when the %s plugin is missing',
+  async (kind) => {
+    await expect(initPluginChannel(kind, vi.fn())).rejects.toThrow(
+      'transport plugin is not installed. Install it with: hybridclaw plugin install',
+    );
+    await expect(sendPluginChannelText(kind, 'chat', 'hello')).rejects.toThrow(
+      'hybridclaw plugin install',
+    );
+    await expect(
+      sendPluginChannelProactive(kind, 'chat', 'hello', 'test'),
+    ).resolves.toEqual({
+      status: 'failed',
+      reason: 'transport plugin is not installed',
+    });
+  },
+);
 
 test('an unknown kind throws instead of reaching another channel', async () => {
   await expect(
@@ -116,46 +116,53 @@ test.each([
       throw new Error('plugin bug');
     },
   },
-  { name: 'rejects', fail: async () => Promise.reject(new Error('plugin bug')) },
-])('a plugin whose status hook $name never hides another channel', async ({
-  fail,
-}) => {
-  const { getPluginChannelGatewayStatuses } = await import(
-    '../src/channels/plugin-channel/status.js'
-  );
-  registerChannelTransport({
-    kind: 'whatsapp',
-    create: () => createFakeTransportInstance(),
-    matchesTarget: () => false,
-    normalizeTarget: () => null,
-    getAuthStatus: async () => ({ linked: true, jid: '15550100200@s.whatsapp.net' }),
-    resetAuth: async () => '/tmp/unused',
-  });
-  registerChannelTransport({
-    kind: 'line',
-    create: () => createFakeTransportInstance(),
-    matchesTarget: () => false,
-    normalizeTarget: () => null,
-    getAuthStatus: fail as never,
-    resetAuth: async () => '/tmp/unused',
-    getPairingState: () => {
-      throw new Error('plugin bug');
-    },
-  });
+  {
+    name: 'rejects',
+    fail: async () => Promise.reject(new Error('plugin bug')),
+  },
+])(
+  'a plugin whose status hook $name never hides another channel',
+  async ({ fail }) => {
+    const { getPluginChannelGatewayStatuses } = await import(
+      '../src/channels/plugin-channel/status.js'
+    );
+    registerChannelTransport({
+      kind: 'whatsapp',
+      create: () => createFakeTransportInstance(),
+      matchesTarget: () => false,
+      normalizeTarget: () => null,
+      getAuthStatus: async () => ({
+        linked: true,
+        jid: '15550100200@s.whatsapp.net',
+      }),
+      resetAuth: async () => '/tmp/unused',
+    });
+    registerChannelTransport({
+      kind: 'line',
+      create: () => createFakeTransportInstance(),
+      matchesTarget: () => false,
+      normalizeTarget: () => null,
+      getAuthStatus: fail as never,
+      resetAuth: async () => '/tmp/unused',
+      getPairingState: () => {
+        throw new Error('plugin bug');
+      },
+    });
 
-  const statuses = await getPluginChannelGatewayStatuses({
-    whatsapp: { dmPolicy: 'pairing', groupPolicy: 'disabled' },
-    line: { enabled: true },
-  } as never);
-  expect(statuses.whatsapp).toMatchObject({
-    linked: true,
-    jid: '15550100200@s.whatsapp.net',
-  });
-  expect(statuses.line).toEqual({
-    enabled: true,
-    linked: false,
-    pairingQrText: null,
-    pairingUpdatedAt: null,
-    pairingError: null,
-  });
-});
+    const statuses = await getPluginChannelGatewayStatuses({
+      whatsapp: { dmPolicy: 'pairing', groupPolicy: 'disabled' },
+      line: { enabled: true },
+    } as never);
+    expect(statuses.whatsapp).toMatchObject({
+      linked: true,
+      jid: '15550100200@s.whatsapp.net',
+    });
+    expect(statuses.line).toEqual({
+      enabled: true,
+      linked: false,
+      pairingQrText: null,
+      pairingUpdatedAt: null,
+      pairingError: null,
+    });
+  },
+);

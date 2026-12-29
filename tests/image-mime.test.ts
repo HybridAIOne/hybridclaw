@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
 import { sniffImageMimeType } from '@hybridclaw/shared/image-mime';
+import { expect, test } from 'vitest';
 
 test.each([
   ['89504e470d0a1a0a0000000d', 'image/png'],

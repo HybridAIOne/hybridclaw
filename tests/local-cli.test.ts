@@ -43,16 +43,24 @@ async function importFreshCli(
     ensurePluginManagerInitialized: async () => {
       const transports = await import('../src/channels/channel-transport.ts');
       if (!transports.hasChannelTransport('whatsapp')) {
-        const { fakeWhatsAppRegistration, createFakeTransportInstance } = await import('./helpers/fake-channel-transport.js');
-        const authDir = path.join(homeDir, '.hybridclaw', 'credentials', 'whatsapp');
+        const { fakeWhatsAppRegistration, createFakeTransportInstance } =
+          await import('./helpers/fake-channel-transport.js');
+        const authDir = path.join(
+          homeDir,
+          '.hybridclaw',
+          'credentials',
+          'whatsapp',
+        );
         transports.registerChannelTransport({
-          ...fakeWhatsAppRegistration(createFakeTransportInstance({
-            createPairingSession: async () => ({
-              start: async () => {},
-              stop: async () => {},
-              waitForConnection: async () => ({ id: 'test@s.whatsapp.net' }),
+          ...fakeWhatsAppRegistration(
+            createFakeTransportInstance({
+              createPairingSession: async () => ({
+                start: async () => {},
+                stop: async () => {},
+                waitForConnection: async () => ({ id: 'test@s.whatsapp.net' }),
+              }),
             }),
-          })),
+          ),
           resetAuth: async () => {
             fs.rmSync(path.join(authDir, 'creds.json'), { force: true });
             return authDir;
@@ -336,12 +344,7 @@ test('env set, show, and unset manage plaintext runtime env values', async () =>
   const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
   const runtimeEnv = await import('../src/config/runtime-env.ts');
 
-  await cli.main([
-    'env',
-    'set',
-    'FRONIUS_LOCAL_HOST',
-    'http://192.168.178.40',
-  ]);
+  await cli.main(['env', 'set', 'FRONIUS_LOCAL_HOST', 'http://192.168.178.40']);
 
   expect(runtimeEnv.readStoredRuntimeEnvValue('FRONIUS_LOCAL_HOST')).toBe(
     'http://192.168.178.40',
@@ -956,7 +959,9 @@ test('channels email setup --agent gives that agent its own mailbox beside the c
     '../src/security/runtime-secrets.ts'
   );
   expect(readStoredRuntimeSecret('EMAIL_PASSWORD')).toBe('team-password');
-  expect(readStoredRuntimeSecret('EMAIL_PASSWORD_SALES')).toBe('sales-password');
+  expect(readStoredRuntimeSecret('EMAIL_PASSWORD_SALES')).toBe(
+    'sales-password',
+  );
   const { resolveEmailSenderAddress } = await import(
     '../src/channels/email/sender-address.ts'
   );
@@ -1266,7 +1271,9 @@ test('channels whatsapp setup configures self-chat-only mode by default', async 
   const { WHATSAPP_SELF_CHAT_ADVISORY } = await import(
     '../src/channels/whatsapp/self-chat.js'
   );
-  expect(warnSpy).toHaveBeenCalledWith(`Warning: ${WHATSAPP_SELF_CHAT_ADVISORY}`);
+  expect(warnSpy).toHaveBeenCalledWith(
+    `Warning: ${WHATSAPP_SELF_CHAT_ADVISORY}`,
+  );
   expect(logSpy).toHaveBeenCalledWith('Ack reaction: 👀');
   expect(logSpy).not.toHaveBeenCalledWith('Next:');
 });
@@ -1355,7 +1362,9 @@ test('channels whatsapp setup normalizes allowlisted DM numbers', async () => {
   const { WHATSAPP_SELF_CHAT_ADVISORY } = await import(
     '../src/channels/whatsapp/self-chat.js'
   );
-  expect(warnSpy).not.toHaveBeenCalledWith(`Warning: ${WHATSAPP_SELF_CHAT_ADVISORY}`);
+  expect(warnSpy).not.toHaveBeenCalledWith(
+    `Warning: ${WHATSAPP_SELF_CHAT_ADVISORY}`,
+  );
 });
 
 test('channels whatsapp setup preserves an existing custom ack reaction', async () => {

@@ -26,12 +26,13 @@ describe('resolveAuthTarget', () => {
     expect(resolveAuthTarget(name)).toBe(name);
   });
 
-  it.each(
-    Object.entries(PROVIDER_ALIASES),
-  )('resolves model-provider alias %s like %s', (alias, provider) => {
-    expect(resolveAuthTarget(alias)).not.toBeNull();
-    expect(resolveAuthTarget(alias)).toBe(resolveAuthTarget(provider));
-  });
+  it.each(Object.entries(PROVIDER_ALIASES))(
+    'resolves model-provider alias %s like %s',
+    (alias, provider) => {
+      expect(resolveAuthTarget(alias)).not.toBeNull();
+      expect(resolveAuthTarget(alias)).toBe(resolveAuthTarget(provider));
+    },
+  );
 
   it.each([
     ['hybrid', 'hybridai'],
@@ -60,30 +61,31 @@ describe('resolveAuthTarget', () => {
     expect(resolveAuthTarget(name)).toBe(target);
   });
 
-  it.each([
-    '',
-    undefined,
-    'nonsense',
-    'gemini/gemini-2.5-pro',
-  ])('returns null for %j', (name) => {
-    expect(resolveAuthTarget(name)).toBeNull();
-  });
+  it.each(['', undefined, 'nonsense', 'gemini/gemini-2.5-pro'])(
+    'returns null for %j',
+    (name) => {
+      expect(resolveAuthTarget(name)).toBeNull();
+    },
+  );
 
   it('fails at load when two targets claim one name', async () => {
     vi.resetModules();
-    vi.doMock('../src/providers/provider-aliases.ts', async (importOriginal) => {
-      const actual =
-        await importOriginal<
-          typeof import('../src/providers/provider-aliases.js')
-        >();
-      return {
-        ...actual,
-        getProviderAliasesFor: (id: 'gemini') =>
-          id === 'gemini'
-            ? ['google', ...actual.getProviderAliasesFor(id)]
-            : actual.getProviderAliasesFor(id),
-      };
-    });
+    vi.doMock(
+      '../src/providers/provider-aliases.ts',
+      async (importOriginal) => {
+        const actual =
+          await importOriginal<
+            typeof import('../src/providers/provider-aliases.js')
+          >();
+        return {
+          ...actual,
+          getProviderAliasesFor: (id: 'gemini') =>
+            id === 'gemini'
+              ? ['google', ...actual.getProviderAliasesFor(id)]
+              : actual.getProviderAliasesFor(id),
+        };
+      },
+    );
 
     await expect(import('../src/auth/auth-targets.ts')).rejects.toThrow(
       '"google" is claimed by both',
@@ -178,15 +180,15 @@ describe('gateway auth status <name>', () => {
     expect(result).toMatchObject({ kind: 'info', title });
   });
 
-  it.each([
-    'claude',
-    'nonsense',
-  ])('answers %s with the usage line', async (name) => {
-    const result = await authStatus(name);
+  it.each(['claude', 'nonsense'])(
+    'answers %s with the usage line',
+    async (name) => {
+      const result = await authStatus(name);
 
-    expect(result).toMatchObject({ kind: 'error', title: 'Usage' });
-    expect(result.text).toContain(
-      `auth status <${AUTH_STATUS_TARGETS.join('|')}>`,
-    );
-  });
+      expect(result).toMatchObject({ kind: 'error', title: 'Usage' });
+      expect(result.text).toContain(
+        `auth status <${AUTH_STATUS_TARGETS.join('|')}>`,
+      );
+    },
+  );
 });

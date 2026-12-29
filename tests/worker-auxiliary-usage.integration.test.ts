@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { afterEach, expect, test, vi } from 'vitest';
 import { readTurnCheckpoint } from '@hybridclaw/shared/turn-checkpoint';
+import { afterEach, expect, test, vi } from 'vitest';
 import type { ChatMessage, ContainerInput } from '../container/src/types.js';
 import { recoverWorkerOutput } from '../src/infra/worker-recovery.js';
 import { useContainerAgentHarness } from './helpers/container-agent.js';
@@ -266,7 +266,9 @@ test('a revision-only preservation review retains helper usage and protects the 
   expect(output.status, output.error).toBe('success');
   expect(worker.counts).toEqual({ primary: 3, helpers: 1 });
   expect(output.tokenUsage?.apiTotalTokens).toBe(708);
-  expect(output.tokenUsage?.modelUsage?.filter((call) => call.task)).toMatchObject([
+  expect(
+    output.tokenUsage?.modelUsage?.filter((call) => call.task),
+  ).toMatchObject([
     {
       task: 'file_preservation_review',
       status: 'success',
@@ -296,7 +298,11 @@ test('a host-interpreted denial counts resumed inference', async () => {
           },
         ],
       },
-      { role: 'assistant', content: 'Stopped.', usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } },
+      {
+        role: 'assistant',
+        content: 'Stopped.',
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      },
     ],
     { messages: [{ role: 'user', content: 'Run the prepared sample.' }] },
     { 'sample.sh': 'printf sample > executed.txt\n' },

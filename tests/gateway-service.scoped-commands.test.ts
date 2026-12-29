@@ -95,9 +95,9 @@ test('a scoped caller runs what its admin role allows', async () => {
   expect((await run(['env', 'list'], secretManager)).kind).toBe('error');
   expect((await run(['env', 'list'], owner)).kind).not.toBe('error');
   expect((await run(['config'], viewer)).kind).not.toBe('error');
-  expect((await run(['config', 'set', 'voice.enabled', 'true'], viewer)).kind).toBe(
-    'error',
-  );
+  expect(
+    (await run(['config', 'set', 'voice.enabled', 'true'], viewer)).kind,
+  ).toBe('error');
   // A wildcard claim is the local operator's equal.
   expect((await run(['env', 'list'], ['*'])).kind).not.toBe('error');
 });

@@ -108,32 +108,40 @@ browser:
 });
 
 test.each([
-  { name: 'the named skill', context: { skillName: 'login' }, decision: 'allow' },
-  { name: 'another skill', context: { skillName: 'scraper' }, decision: 'deny' },
+  {
+    name: 'the named skill',
+    context: { skillName: 'login' },
+    decision: 'allow',
+  },
+  {
+    name: 'another skill',
+    context: { skillName: 'scraper' },
+    decision: 'deny',
+  },
   {
     name: 'another agent',
     context: { skillName: 'login', agentId: 'research' },
     decision: 'deny',
   },
-])('an allow rule scoped to a skill and agent decides $decision for $name', ({
-  context,
-  decision,
-}) => {
-  const rule = {
-    action: 'allow',
-    comment: 'login flow only',
-    when: {
-      predicate: 'browser_stealth_allowed',
-      host: 'example.com',
-      skillName: ['login'],
-      agentId: 'main',
-    },
-  };
+])(
+  'an allow rule scoped to a skill and agent decides $decision for $name',
+  ({ context, decision }) => {
+    const rule = {
+      action: 'allow',
+      comment: 'login flow only',
+      when: {
+        predicate: 'browser_stealth_allowed',
+        host: 'example.com',
+        skillName: ['login'],
+        agentId: 'main',
+      },
+    };
 
-  expect(decide([rule], { agentId: 'main', ...context }).decision).toBe(
-    decision,
-  );
-});
+    expect(decide([rule], { agentId: 'main', ...context }).decision).toBe(
+      decision,
+    );
+  },
+);
 
 test.each([
   {
@@ -162,20 +170,20 @@ test.each([
   },
   { name: 'a string when', when: 'always', problem: '"always"' },
   { name: 'an empty any list', when: { any: [] }, problem: 'when.any' },
-])('a stealth rule with $name denies every host and says why', ({
-  when,
-  problem,
-}) => {
-  const evaluation = decide([{ action: 'allow', when }, allowEveryHost], {
-    skillName: 'scraper',
-  });
+])(
+  'a stealth rule with $name denies every host and says why',
+  ({ when, problem }) => {
+    const evaluation = decide([{ action: 'allow', when }, allowEveryHost], {
+      skillName: 'scraper',
+    });
 
-  expect(evaluation.decision).toBe('deny');
-  expect(evaluation.matchedRule?.description).toMatch(
-    /^Unreadable browser stealth rule #1\b/,
-  );
-  expect(evaluation.matchedRule?.description).toContain(problem);
-});
+    expect(evaluation.decision).toBe('deny');
+    expect(evaluation.matchedRule?.description).toMatch(
+      /^Unreadable browser stealth rule #1\b/,
+    );
+    expect(evaluation.matchedRule?.description).toContain(problem);
+  },
+);
 
 test('a stealth rule with an unknown action denies only the hosts it names', () => {
   const rules = [

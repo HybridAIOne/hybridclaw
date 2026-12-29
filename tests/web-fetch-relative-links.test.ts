@@ -4,7 +4,10 @@ import { useCleanMocks } from './test-utils.js';
 useCleanMocks({ unstubAllGlobals: true, resetModules: true });
 
 const pageUrl = 'https://93.184.216.34/library/chapter/index.html';
-const paragraph = 'A detailed reference with links to related material and author information. '.repeat(10);
+const paragraph =
+  'A detailed reference with links to related material and author information. '.repeat(
+    10,
+  );
 function page(href: string) {
   return `<html><head><title>Reference</title></head><body><article><h1>Reference</h1><p>${paragraph}<a href="${href}">Related material</a></p><p>${paragraph}</p></article></body></html>`;
 }
@@ -31,25 +34,40 @@ test.each([
 });
 
 test('fallback extraction resolves links without parsing a large document', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => response(page('../authors/profile') + `<!--${'x'.repeat(1_000_001)}-->`)));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      response(page('../authors/profile') + `<!--${'x'.repeat(1_000_001)}-->`),
+    ),
+  );
   const { webFetch } = await import('../container/src/web-fetch.js');
   const result = await webFetch({ url: pageUrl });
-  expect(result.text).toContain('[Related material](https://93.184.216.34/library/authors/profile)');
+  expect(result.text).toContain(
+    '[Related material](https://93.184.216.34/library/authors/profile)',
+  );
 });
 
 test('relative links use the final URL after a redirect', async () => {
-  const fetch = vi.fn()
-    .mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: pageUrl } }))
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      new Response(null, { status: 302, headers: { Location: pageUrl } }),
+    )
     .mockResolvedValueOnce(response(page('../authors/profile')));
   vi.stubGlobal('fetch', fetch);
   const { webFetch } = await import('../container/src/web-fetch.js');
   const result = await webFetch({ url: 'https://93.184.216.34/old' });
-  expect(result.text).toContain('[Related material](https://93.184.216.34/library/authors/profile)');
+  expect(result.text).toContain(
+    '[Related material](https://93.184.216.34/library/authors/profile)',
+  );
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 test('a malformed link does not discard the rest of an article', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => response(page('http://['))));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => response(page('http://['))),
+  );
   const { webFetch } = await import('../container/src/web-fetch.js');
   const result = await webFetch({ url: pageUrl });
   expect(result.text).toContain('Related material');
@@ -57,7 +75,10 @@ test('a malformed link does not discard the rest of an article', async () => {
 });
 
 test('text extraction retains labels without markdown destinations', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => response(page('../authors/profile'))));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => response(page('../authors/profile'))),
+  );
   const { webFetch } = await import('../container/src/web-fetch.js');
   const result = await webFetch({ url: pageUrl, extractMode: 'text' });
   expect(result.text).toContain('Related material');
@@ -65,8 +86,17 @@ test('text extraction retains labels without markdown destinations', async () =>
 });
 
 test('fallback extraction decodes URL entities exactly once', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => response(page('/reference?q=&amp;amp;') + `<!--${'x'.repeat(1_000_001)}-->`)));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      response(
+        page('/reference?q=&amp;amp;') + `<!--${'x'.repeat(1_000_001)}-->`,
+      ),
+    ),
+  );
   const { webFetch } = await import('../container/src/web-fetch.js');
   const result = await webFetch({ url: pageUrl });
-  expect(result.text).toContain('[Related material](https://93.184.216.34/reference?q=&amp;)');
+  expect(result.text).toContain(
+    '[Related material](https://93.184.216.34/reference?q=&amp;)',
+  );
 });

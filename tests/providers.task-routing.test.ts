@@ -188,9 +188,7 @@ test('fails closed when routing enables an explicitly disabled tier router', asy
       defaultStart: 'economy',
       tiers: [{ name: 'economy', models: ['gpt-4.1-mini'] }],
     };
-    config.plugins.list = [
-      { id: 'tier-router', enabled: false, config: {} },
-    ];
+    config.plugins.list = [{ id: 'tier-router', enabled: false, config: {} }];
   });
 
   await importFreshTaskRouting(homeDir);
@@ -216,8 +214,7 @@ test('resolves configured auxiliary task through named local endpoint', async ()
       },
     ];
     config.auxiliaryModels.compression.provider = 'vllm';
-    config.auxiliaryModels.compression.model =
-      'haigpu2/google/gemma-3-27b-it';
+    config.auxiliaryModels.compression.model = 'haigpu2/google/gemma-3-27b-it';
     config.auxiliaryModels.compression.maxTokens = 222;
   });
   const taskRouting = await importFreshTaskRouting(homeDir);
@@ -275,7 +272,10 @@ test('preserves an explicit disabled auxiliary task policy', async () => {
   expect(taskRouting.isAuxiliaryTaskDisabled('session_title')).toBe(true);
   await expect(
     taskRouting.resolveTaskModelPolicy('session_title'),
-  ).resolves.toMatchObject({ model: '', error: expect.stringMatching(/disabled/i) });
+  ).resolves.toMatchObject({
+    model: '',
+    error: expect.stringMatching(/disabled/i),
+  });
 });
 
 test.each(WORKER_TASK_MODEL_KEYS)(
@@ -846,7 +846,10 @@ test('returns a deferred policy error when no discovered vision fallback is avai
 
   const taskRouting = await importFreshTaskRouting(homeDir);
   const discovery = await import('../src/providers/hybridai-discovery.js');
-  vi.spyOn(discovery, 'getDiscoveredHybridAIModelVisionCapability').mockReturnValue(false);
+  vi.spyOn(
+    discovery,
+    'getDiscoveredHybridAIModelVisionCapability',
+  ).mockReturnValue(false);
   const policy = await taskRouting.resolveTaskModelPolicy('vision', {
     agentId: 'main',
     sessionModel: 'text-only-test-model',
@@ -881,12 +884,14 @@ test('normalizes max token values consistently', async () => {
 });
 
 test('routing classification is independent of the disabled Skills Hub task', async () => {
- const homeDir=makeTempHome();
- writeRuntimeConfig(homeDir, config=>{config.auxiliaryModels.skills_hub.provider='disabled';});
- const {isAuxiliaryTaskDisabled}=await importFreshTaskRouting(homeDir);
- expect(isAuxiliaryTaskDisabled('skills_hub')).toBe(true);
- expect(isAuxiliaryTaskDisabled('routing_classifier')).toBe(false);
- fs.rmSync(homeDir,{recursive:true,force:true});
+  const homeDir = makeTempHome();
+  writeRuntimeConfig(homeDir, (config) => {
+    config.auxiliaryModels.skills_hub.provider = 'disabled';
+  });
+  const { isAuxiliaryTaskDisabled } = await importFreshTaskRouting(homeDir);
+  expect(isAuxiliaryTaskDisabled('skills_hub')).toBe(true);
+  expect(isAuxiliaryTaskDisabled('routing_classifier')).toBe(false);
+  fs.rmSync(homeDir, { recursive: true, force: true });
 });
 
 test.each([

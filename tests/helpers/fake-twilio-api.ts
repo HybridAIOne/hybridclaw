@@ -38,7 +38,9 @@ export interface FakeTwilioApi {
 async function readForm(req: IncomingMessage): Promise<Record<string, string>> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(Buffer.from(chunk));
-  return Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString()));
+  return Object.fromEntries(
+    new URLSearchParams(Buffer.concat(chunks).toString()),
+  );
 }
 
 export async function startFakeTwilioApi(opts: {
@@ -50,8 +52,9 @@ export async function startFakeTwilioApi(opts: {
   const calls: FakeTwilioCall[] = [];
   let sequence = 0;
   const server = createServer(async (req, res) => {
-    const match =
-      /^\/2010-04-01\/Accounts\/([^/]+)\/Calls\.json$/.exec(req.url || '');
+    const match = /^\/2010-04-01\/Accounts\/([^/]+)\/Calls\.json$/.exec(
+      req.url || '',
+    );
     if (req.method !== 'POST' || !match) {
       res.writeHead(404).end();
       return;

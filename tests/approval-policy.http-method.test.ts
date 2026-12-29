@@ -24,7 +24,13 @@ function evaluate(command: string) {
             methods: ['POST'],
             paths: ['/api/items'],
           },
-          { action: 'deny', host: '*', port: '*', methods: ['*'], paths: ['/**'] },
+          {
+            action: 'deny',
+            host: '*',
+            port: '*',
+            methods: ['*'],
+            paths: ['/**'],
+          },
         ],
       },
     }),
@@ -56,7 +62,9 @@ test.each([
   '-F item=value',
   '--form item=value',
 ])('allows the configured POST through curl %s', (flags) => {
-  expect(evaluate(`curl -s ${flags} https://example.com/api/items`)).toMatchObject({
+  expect(
+    evaluate(`curl -s ${flags} https://example.com/api/items`),
+  ).toMatchObject({
     tier: 'green',
     decision: 'auto',
   });

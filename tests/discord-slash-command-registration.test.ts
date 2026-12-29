@@ -123,28 +123,28 @@ test('does not clean up any guild commands if all global registrations fail', as
   );
 });
 
-test.each([
-  'fetch',
-  'delete',
-] as const)('a guild cleanup %s failure does not stop cleanup in other guilds', async (operation) => {
-  const { client, guilds } = makeClient([makeGuild(), makeGuild('guild-2')]);
-  const error = new Error('Missing Permissions');
-  guilds[0].commands[operation].mockRejectedValue(error);
+test.each(['fetch', 'delete'] as const)(
+  'a guild cleanup %s failure does not stop cleanup in other guilds',
+  async (operation) => {
+    const { client, guilds } = makeClient([makeGuild(), makeGuild('guild-2')]);
+    const error = new Error('Missing Permissions');
+    guilds[0].commands[operation].mockRejectedValue(error);
 
-  await expect(
-    registerSlashCommands(client, definitions),
-  ).resolves.toBeUndefined();
+    await expect(
+      registerSlashCommands(client, definitions),
+    ).resolves.toBeUndefined();
 
-  expect(loggerMocks.warn).toHaveBeenCalledWith(
-    { guildId: 'guild-1', err: error },
-    'Failed to clean up Discord guild slash commands',
-  );
-  expect(guilds[1].commands.delete.mock.calls).toEqual([
-    ['guild-2-status'],
-    ['guild-2-sessions'],
-    ['guild-2-audit'],
-  ]);
-});
+    expect(loggerMocks.warn).toHaveBeenCalledWith(
+      { guildId: 'guild-1', err: error },
+      'Failed to clean up Discord guild slash commands',
+    );
+    expect(guilds[1].commands.delete.mock.calls).toEqual([
+      ['guild-2-status'],
+      ['guild-2-sessions'],
+      ['guild-2-audit'],
+    ]);
+  },
+);
 
 test('does not register or delete commands without an application', async () => {
   const { client, create, guilds } = makeClient();

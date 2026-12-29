@@ -26,9 +26,15 @@ describe('payment cards for the browser', () => {
     expect(card?.host).toBe('shop.example');
     expect(JSON.stringify(card)).not.toContain('4242');
     const secrets = card?.secrets ?? ({} as Record<string, string>);
-    expect(resolveBrowserPaymentCardSecret(secrets.number, 'shop.example', NOW)).toBe('4242424242424242');
-    expect(resolveBrowserPaymentCardSecret(secrets.expiry, 'shop.example', NOW)).toBe('04/28');
-    expect(resolveBrowserPaymentCardSecret(secrets.expiry_year, 'shop.example', NOW)).toBe('2028');
+    expect(
+      resolveBrowserPaymentCardSecret(secrets.number, 'shop.example', NOW),
+    ).toBe('4242424242424242');
+    expect(
+      resolveBrowserPaymentCardSecret(secrets.expiry, 'shop.example', NOW),
+    ).toBe('04/28');
+    expect(
+      resolveBrowserPaymentCardSecret(secrets.expiry_year, 'shop.example', NOW),
+    ).toBe('2028');
     // Neither a subdomain nor another site gets it.
     expect(findBrowserPaymentCard('pay.shop.example', NOW)).toBeNull();
     expect(() =>
@@ -38,7 +44,8 @@ describe('payment cards for the browser', () => {
 
   test('forgets a card after ten minutes and when a new one replaces it', () => {
     saveBrowserPaymentCard(CARD, NOW);
-    const first = findBrowserPaymentCard('shop.example', NOW)?.secrets.number ?? '';
+    const first =
+      findBrowserPaymentCard('shop.example', NOW)?.secrets.number ?? '';
     saveBrowserPaymentCard({ ...CARD, cvc: '456' }, NOW);
 
     expect(() =>

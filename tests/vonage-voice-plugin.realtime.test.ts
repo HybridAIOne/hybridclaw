@@ -92,7 +92,8 @@ afterEach(() => {
 
 test('realtime connect NCCO points the call at the stream websocket', () => {
   const ncco = buildRealtimeConnectNcco({
-    websocketUri: 'wss://voice.example.com/api/plugin-webhooks/vonage-voice/stream?token=abc',
+    websocketUri:
+      'wss://voice.example.com/api/plugin-webhooks/vonage-voice/stream?token=abc',
     callUuid: 'call-1',
   }) as Array<Record<string, unknown>>;
 
@@ -181,10 +182,11 @@ test('missing and expired tokens are rejected before accept', async () => {
 
 test('a failed session start closes the accepted socket', async () => {
   const { api } = createApi();
-  (api.createRealtimeVoiceSession as ReturnType<typeof vi.fn>)
-    .mockImplementation(() => {
-      throw new Error('Realtime voice requires an OpenAI API key.');
-    });
+  (
+    api.createRealtimeVoiceSession as ReturnType<typeof vi.fn>
+  ).mockImplementation(() => {
+    throw new Error('Realtime voice requires an OpenAI API key.');
+  });
   const streams = createVonageRealtimeStreams(api, CONFIG);
   const token = streams.mintStreamToken(CALL);
 

@@ -9,9 +9,9 @@ async function importFreshDiscovery() {
     getHybridAIApiKey: vi.fn(() => 'hai-discovery-test'),
   }));
   vi.doMock('../src/config/config.js', async () => {
-    const actual = await vi.importActual<typeof import('../src/config/config.js')>(
-      '../src/config/config.js',
-    );
+    const actual = await vi.importActual<
+      typeof import('../src/config/config.js')
+    >('../src/config/config.js');
     return {
       ...actual,
       HYBRIDAI_BASE_URL: 'https://hybridai.one',

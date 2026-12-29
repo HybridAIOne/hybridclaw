@@ -40,27 +40,30 @@ async function loadWithFailingChmod(initialMode: number) {
   return { ensureBrowserProfileHostDir, warn, dir };
 }
 
-describe.runIf(process.platform !== 'win32')('ensureBrowserProfileHostDir', () => {
-  test('warns once when the profile dir cannot be made owner-only', async () => {
-    const { ensureBrowserProfileHostDir, warn, dir } =
-      await loadWithFailingChmod(0o755);
+describe.runIf(process.platform !== 'win32')(
+  'ensureBrowserProfileHostDir',
+  () => {
+    test('warns once when the profile dir cannot be made owner-only', async () => {
+      const { ensureBrowserProfileHostDir, warn, dir } =
+        await loadWithFailingChmod(0o755);
 
-    expect(ensureBrowserProfileHostDir()).toBe(dir);
-    ensureBrowserProfileHostDir();
+      expect(ensureBrowserProfileHostDir()).toBe(dir);
+      ensureBrowserProfileHostDir();
 
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ dir }),
-      expect.any(String),
-    );
-  });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ dir }),
+        expect.any(String),
+      );
+    });
 
-  test('stays quiet when chmod fails on a dir that is already owner-only', async () => {
-    const { ensureBrowserProfileHostDir, warn } =
-      await loadWithFailingChmod(0o700);
+    test('stays quiet when chmod fails on a dir that is already owner-only', async () => {
+      const { ensureBrowserProfileHostDir, warn } =
+        await loadWithFailingChmod(0o700);
 
-    ensureBrowserProfileHostDir();
+      ensureBrowserProfileHostDir();
 
-    expect(warn).not.toHaveBeenCalled();
-  });
-});
+      expect(warn).not.toHaveBeenCalled();
+    });
+  },
+);

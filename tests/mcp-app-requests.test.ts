@@ -1,10 +1,9 @@
+import { buildMcpServerNamespaces } from '@hybridclaw/shared/mcp-tool-namespaces';
 import { afterEach, expect, test, vi } from 'vitest';
-
 import {
   parseMcpAppRequest,
   runMcpAppRequest,
 } from '../src/mcp/app-requests.js';
-import { buildMcpServerNamespaces } from '@hybridclaw/shared/mcp-tool-namespaces';
 import type { McpServerConfig } from '../src/types/models.js';
 import {
   FORECAST_VIEW_HTML,
@@ -17,9 +16,7 @@ import {
 const disabledTools = vi.hoisted(() => ({ names: [] as string[] }));
 
 vi.mock('../src/config/runtime-config.js', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('../src/config/runtime-config.js')
-  >()),
+  ...(await importOriginal<typeof import('../src/config/runtime-config.js')>()),
   getRuntimeDisabledToolNames: () => new Set(disabledTools.names),
 }));
 
@@ -160,18 +157,16 @@ test("the operator's declaration decides what counts as read-only", async () => 
   ).resolves.toEqual(REFUSED);
 });
 
-test.each([
-  'local',
-  'off',
-  'unknown',
-  'constructor',
-])('the %s server is not one a view can reach', async (name) => {
-  const { servers: configured } = await servers();
+test.each(['local', 'off', 'unknown', 'constructor'])(
+  'the %s server is not one a view can reach',
+  async (name) => {
+    const { servers: configured } = await servers();
 
-  await expect(
-    runMcpAppRequest(call('show_forecast', name), configured),
-  ).rejects.toMatchObject({ statusCode: 404 });
-});
+    await expect(
+      runMcpAppRequest(call('show_forecast', name), configured),
+    ).rejects.toMatchObject({ statusCode: 404 });
+  },
+);
 
 test('the operator can take a tool away from views as from the agent', async () => {
   const { servers: configured, server } = await servers();
@@ -429,8 +424,14 @@ test('a server that cannot be reached is a failed request, not a crash', async (
 
 test.each([
   ['no body', null],
-  ['no server', { resourceUri: FORECAST_VIEW_URI, method: 'tools/call', params: {} }],
-  ['a view that is not a ui:// resource', { ...call('x'), resourceUri: 'https://evil.example' }],
+  [
+    'no server',
+    { resourceUri: FORECAST_VIEW_URI, method: 'tools/call', params: {} },
+  ],
+  [
+    'a view that is not a ui:// resource',
+    { ...call('x'), resourceUri: 'https://evil.example' },
+  ],
   ['another method', { ...call('x'), method: 'tools/list' }],
   ['params that are not an object', { ...call('x'), params: [] }],
 ])('rejects a request with %s', (_label, body) => {

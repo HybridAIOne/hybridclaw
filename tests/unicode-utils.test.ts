@@ -1,10 +1,9 @@
-import { describe, expect, test } from 'vitest';
-
 import {
   repairUnicodeForJson,
   replaceUnpairedSurrogates,
   replaceUnsafeJsonStorageChars,
 } from '@hybridclaw/shared/unicode-utils';
+import { describe, expect, test } from 'vitest';
 
 // The previous character-by-character implementation, kept as the reference
 // the built-in fast paths must match.
@@ -102,8 +101,8 @@ describe('unicode repair', () => {
   });
 
   test('repairs keys and nested values', () => {
-    expect(
-      repairUnicodeForJson({ 'k\u0000': ['v\ud83d', { n: 1 }] }),
-    ).toEqual({ 'k�': ['v�', { n: 1 }] });
+    expect(repairUnicodeForJson({ 'k\u0000': ['v\ud83d', { n: 1 }] })).toEqual({
+      'k�': ['v�', { n: 1 }],
+    });
   });
 });

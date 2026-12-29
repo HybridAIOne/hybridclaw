@@ -97,31 +97,29 @@ test.each([
     continued: 0,
     auditType: 'goal.completed',
   },
-])('judges a goal-continuation turn and records a $status goal', async ({
-  verdict,
-  status,
-  continued,
-  auditType,
-}) => {
-  judgeGoalCompletionMock.mockResolvedValue(verdict);
+])(
+  'judges a goal-continuation turn and records a $status goal',
+  async ({ verdict, status, continued, auditType }) => {
+    judgeGoalCompletionMock.mockResolvedValue(verdict);
 
-  const { result, goal, runContinuation, sessionId, auditTypes } =
-    await runTurnWithActiveGoal('goal-continuation');
+    const { result, goal, runContinuation, sessionId, auditTypes } =
+      await runTurnWithActiveGoal('goal-continuation');
 
-  expect(result.status).toBe('success');
-  expect(judgeGoalCompletionMock).toHaveBeenCalledOnce();
-  expect(judgeGoalCompletionMock).toHaveBeenCalledWith(
-    expect.objectContaining({
-      sessionId,
-      agentId: 'main',
-      goalText: 'ship the patch',
-      assistantResponse: 'Patch drafted.',
-    }),
-  );
-  expect(goal).toMatchObject({ status, turnsUsed: 1 });
-  expect(runContinuation).toHaveBeenCalledTimes(continued);
-  expect(auditTypes).toContain(auditType);
-});
+    expect(result.status).toBe('success');
+    expect(judgeGoalCompletionMock).toHaveBeenCalledOnce();
+    expect(judgeGoalCompletionMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId,
+        agentId: 'main',
+        goalText: 'ship the patch',
+        assistantResponse: 'Patch drafted.',
+      }),
+    );
+    expect(goal).toMatchObject({ status, turnsUsed: 1 });
+    expect(runContinuation).toHaveBeenCalledTimes(continued);
+    expect(auditTypes).toContain(auditType);
+  },
+);
 
 test('a user turn preempts the active goal without judging it', async () => {
   const { result, goal, runContinuation, auditTypes } =

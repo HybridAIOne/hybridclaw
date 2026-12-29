@@ -5,8 +5,8 @@ import Database from 'better-sqlite3';
 import { expect, test, vi } from 'vitest';
 
 import {
-  DEFAULT_GATEWAY_AUXILIARY_PRELUDE,
   callAuxiliaryModelMock,
+  DEFAULT_GATEWAY_AUXILIARY_PRELUDE,
 } from './helpers/gateway-auxiliary-mock.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
@@ -104,11 +104,8 @@ test('ensureGatewayBootstrapAutostart stores BOOTSTRAP opener once per agent wor
     toolExecutions: [],
   });
 
-  const {
-    getRecentStructuredAuditForSession,
-    initDatabase,
-    listMemoryValues,
-  } = await import('../src/memory/db.ts');
+  const { getRecentStructuredAuditForSession, initDatabase, listMemoryValues } =
+    await import('../src/memory/db.ts');
   const {
     ensureGatewayBootstrapAutostart,
     getGatewayBootstrapAutostartState,
@@ -149,9 +146,7 @@ test('ensureGatewayBootstrapAutostart stores BOOTSTRAP opener once per agent wor
   expect(systemPrompt).toContain('You are not running an intake form');
   expect(systemPrompt).toContain('Write an actual message');
   expect(systemPrompt).toContain('genuine greeting');
-  expect(systemPrompt).toContain(
-    'not a setup wizard',
-  );
+  expect(systemPrompt).toContain('not a setup wizard');
   expect(systemPrompt).toContain('one question per line');
   expect(systemPrompt).toContain('Two or three questions');
   expect(systemPrompt).toContain("what they'd like to call YOU");
@@ -227,9 +222,7 @@ test('ensureGatewayBootstrapAutostart stores BOOTSTRAP opener once per agent wor
   const assistantMessageEvent = auditRows.find(
     (row) => row.event_type === 'onboarding.assistant_message',
   );
-  const turnEndEvent = auditRows.find(
-    (row) => row.event_type === 'turn.end',
-  );
+  const turnEndEvent = auditRows.find((row) => row.event_type === 'turn.end');
   expect(quickMessageEvent).toBeTruthy();
   expect(assistantMessageEvent).toBeTruthy();
   expect(turnEndEvent).toBeTruthy();
@@ -282,9 +275,7 @@ test('ensureGatewayBootstrapAutostart stores BOOTSTRAP opener once per agent wor
   expect(
     getGatewayBootstrapAutostartState({ sessionId: secondSessionId }),
   ).toEqual({ status: 'completed', fileName: 'BOOTSTRAP.md' });
-  expect(
-    listMemoryValues('gateway.bootstrap_autostart.workspace.v1'),
-  ).toEqual([
+  expect(listMemoryValues('gateway.bootstrap_autostart.workspace.v1')).toEqual([
     expect.objectContaining({
       value: expect.objectContaining({
         status: 'completed',
@@ -414,11 +405,7 @@ test('cleanupGatewayNoUserChatSessions preserves bootstrap autostart before its 
     markAuxiliaryStarted = resolve;
   });
   let resolveAuxiliary:
-    | ((value: {
-        provider: string;
-        model: string;
-        content: string;
-      }) => void)
+    | ((value: { provider: string; model: string; content: string }) => void)
     | undefined;
   callAuxiliaryModelMock.mockImplementationOnce(() => {
     markAuxiliaryStarted?.();
@@ -434,10 +421,8 @@ test('cleanupGatewayNoUserChatSessions preserves bootstrap autostart before its 
   });
 
   const { initDatabase, getSessionById } = await import('../src/memory/db.ts');
-  const {
-    cleanupGatewayNoUserChatSessions,
-    ensureGatewayBootstrapAutostart,
-  } = await import('../src/gateway/gateway-service.ts');
+  const { cleanupGatewayNoUserChatSessions, ensureGatewayBootstrapAutostart } =
+    await import('../src/gateway/gateway-service.ts');
 
   initDatabase({ quiet: true });
 
@@ -541,15 +526,13 @@ test('ensureGatewayBootstrapAutostart records terminal hatching audit when a pos
     transport: 'email',
     contentLength: expect.any(Number),
   });
-  expect(JSON.parse(String(completeEvents[0]?.payload || '{}'))).toMatchObject(
-    {
-      type: 'onboarding.complete',
-      workspaceAgentId: 'main',
-      source: 'gateway.bootstrap',
-      bootstrapFile: 'BOOTSTRAP.md',
-      gatewayRule: 'message_send',
-    },
-  );
+  expect(JSON.parse(String(completeEvents[0]?.payload || '{}'))).toMatchObject({
+    type: 'onboarding.complete',
+    workspaceAgentId: 'main',
+    source: 'gateway.bootstrap',
+    bootstrapFile: 'BOOTSTRAP.md',
+    gatewayRule: 'message_send',
+  });
   expect(mailEvents[0]?.seq ?? 0).toBeLessThan(completeEvents[0]?.seq ?? 0);
 });
 
@@ -563,11 +546,8 @@ test('ensureGatewayBootstrapAutostart records later onboarding turns as continue
     toolExecutions: [],
   });
 
-  const {
-    getRecentStructuredAuditForSession,
-    getSessionById,
-    initDatabase,
-  } = await import('../src/memory/db.ts');
+  const { getRecentStructuredAuditForSession, getSessionById, initDatabase } =
+    await import('../src/memory/db.ts');
   const { ensureGatewayBootstrapAutostart } = await import(
     '../src/gateway/gateway-service.ts'
   );
@@ -634,11 +614,8 @@ test('ensureGatewayBootstrapAutostart audits onboarding abort when bootstrap is 
     '../src/agents/agent-registry.ts'
   );
   const { agentWorkspaceDir } = await import('../src/infra/ipc.ts');
-  const {
-    getRecentStructuredAuditForSession,
-    getSessionById,
-    initDatabase,
-  } = await import('../src/memory/db.ts');
+  const { getRecentStructuredAuditForSession, getSessionById, initDatabase } =
+    await import('../src/memory/db.ts');
   const { ensureGatewayBootstrapAutostart } = await import(
     '../src/gateway/gateway-service.ts'
   );
@@ -1111,7 +1088,9 @@ test('ensureGatewayBootstrapAutostart can hatch a selected agent in an existing 
   const { upsertRegisteredAgent } = await import(
     '../src/agents/agent-registry.ts'
   );
-  const { initDatabase, storeMessage, getOrCreateSession } = await import('../src/memory/db.ts');
+  const { initDatabase, storeMessage, getOrCreateSession } = await import(
+    '../src/memory/db.ts'
+  );
   const { ensureGatewayBootstrapAutostart, getGatewayHistory } = await import(
     '../src/gateway/gateway-service.ts'
   );

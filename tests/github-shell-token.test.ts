@@ -15,9 +15,10 @@ vi.mock('../src/logger.js', () => ({ logger: { warn: vi.fn() } }));
 
 useCleanMocks({ unstubAllGlobals: true, resetModules: true });
 
-async function shellEnv(
-  scope?: { agentId: string; scopeId: string },
-): Promise<Record<string, string>> {
+async function shellEnv(scope?: {
+  agentId: string;
+  scopeId: string;
+}): Promise<Record<string, string>> {
   const { handleApiShellEnv } = await import(
     '../src/gateway/gateway-shell-env.js'
   );
@@ -29,9 +30,21 @@ async function shellEnv(
 
 test.each([
   { scope: undefined, connectors: [], token: true },
-  { scope: { agentId: 'main', scopeId: 'work' }, connectors: ['github'], token: true },
-  { scope: { agentId: 'main', scopeId: 'work' }, connectors: ['google'], token: false },
-  { scope: { agentId: 'main', scopeId: 'gone' }, connectors: null, token: false },
+  {
+    scope: { agentId: 'main', scopeId: 'work' },
+    connectors: ['github'],
+    token: true,
+  },
+  {
+    scope: { agentId: 'main', scopeId: 'work' },
+    connectors: ['google'],
+    token: false,
+  },
+  {
+    scope: { agentId: 'main', scopeId: 'gone' },
+    connectors: null,
+    token: false,
+  },
 ])(
   'shell env carries the connected GitHub token only where the scope allows it ($connectors)',
   async ({ scope, connectors, token }) => {
@@ -60,12 +73,21 @@ test.each([
 
 test.each([
   ['unreachable', () => Promise.reject(new Error('connect ECONNREFUSED'))],
-  ['not connected', async () => Response.json({ error: 'not_connected' }, { status: 404 })],
-  ['reconnect required', async () => Response.json({ error: 'reconnect_required' }, { status: 401 })],
+  [
+    'not connected',
+    async () => Response.json({ error: 'not_connected' }, { status: 404 }),
+  ],
+  [
+    'reconnect required',
+    async () => Response.json({ error: 'reconnect_required' }, { status: 401 }),
+  ],
   [
     'returning a malformed token',
     async () =>
-      Response.json({ username: 'x-access-token', password: 'gh\nhost=evil.example' }),
+      Response.json({
+        username: 'x-access-token',
+        password: 'gh\nhost=evil.example',
+      }),
   ],
 ])(
   'a platform that is %s leaves shell env intact and is not asked again on every command',

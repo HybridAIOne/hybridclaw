@@ -54,7 +54,9 @@ describe.sequential('container draft_transfer tool', () => {
       },
     ]);
     expect(
-      JSON.parse(fs.readFileSync(path.join(workspaceRoot, parsed.path), 'utf-8')),
+      JSON.parse(
+        fs.readFileSync(path.join(workspaceRoot, parsed.path), 'utf-8'),
+      ),
     ).toEqual({
       name: 'Müller Gärten GmbH',
       iban: 'DE89370400440532013000',
@@ -76,9 +78,7 @@ describe.sequential('container draft_transfer tool', () => {
     const typo = await call({ name: 'A', iban: 'DE89370400440532013001' });
     expect(typo.isError).toBe(true);
     expect(typo.output).toContain('not a valid IBAN');
-    expect(
-      (await call({ iban: 'DE89370400440532013000' })).isError,
-    ).toBe(true);
+    expect((await call({ iban: 'DE89370400440532013000' })).isError).toBe(true);
     expect(
       (
         await call({

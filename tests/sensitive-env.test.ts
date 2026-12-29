@@ -1,9 +1,8 @@
-import { expect, test, vi } from 'vitest';
-
 import {
   buildSanitizedEnv,
   isSensitiveEnvName,
 } from '@hybridclaw/shared/sensitive-env';
+import { expect, test, vi } from 'vitest';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
 const makeTempDir = useTempDir('hybridclaw-sensitive-env-');
@@ -48,14 +47,12 @@ test.each([
   expect(isSensitiveEnvName(name)).toBe(true);
 });
 
-test.each([
-  'PATH',
-  'HOME',
-  'KEYCHAIN_PATH',
-  'TOKENIZERS_PARALLELISM',
-])('isSensitiveEnvName keeps %s', (name) => {
-  expect(isSensitiveEnvName(name)).toBe(false);
-});
+test.each(['PATH', 'HOME', 'KEYCHAIN_PATH', 'TOKENIZERS_PARALLELISM'])(
+  'isSensitiveEnvName keeps %s',
+  (name) => {
+    expect(isSensitiveEnvName(name)).toBe(false);
+  },
+);
 
 test('buildSanitizedEnv strips caller-supplied credential names', () => {
   expect(

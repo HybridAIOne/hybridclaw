@@ -6,11 +6,11 @@ import {
   buildSessionIdFromActivity,
   extractActorIdentity,
 } from '../src/channels/msteams/inbound.js';
-import { closeDatabase, initDatabase } from '../src/memory/database.js';
 import {
   listChannelUsers,
   observeChannelUser,
 } from '../src/memory/channel-users.js';
+import { closeDatabase, initDatabase } from '../src/memory/database.js';
 
 const getAgentById = vi.hoisted(() =>
   vi.fn((id: string) => (id === 'sales' ? { id, archived: false } : null)),
@@ -20,6 +20,7 @@ vi.mock('../src/config/config.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/config/config.js')>()),
   MSTEAMS_TENANT_ID: '72F988BF-86F1-41AF-91AB-2D7CD011DB47',
 }));
+
 import { resolveMSTeamsUserAgent } from '../src/channels/msteams/user-routing.js';
 import {
   getAdminMSTeamsUsers,
@@ -89,9 +90,9 @@ test('the Entra object ID is the routing key, the stored identity, and the sessi
     `agent:main:channel:msteams:chat:dm:peer:${ENTRA_ID}`,
   );
 
-  expect(updateAdminMSTeamsUser({ userId: ENTRA_ID, agentId: 'sales' })).toEqual(
-    { status: 200 },
-  );
+  expect(
+    updateAdminMSTeamsUser({ userId: ENTRA_ID, agentId: 'sales' }),
+  ).toEqual({ status: 200 });
   const agentId = resolveMSTeamsUserAgent(TENANT, actor.userId);
   expect(agentId).toBe('sales');
   expect(buildSessionIdFromActivity(activity as never, agentId)).toBe(

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { injectPdfContextMessages } from '../src/media/pdf-context.js';
 import { useContainerAgentHarness } from './helpers/container-agent.js';
 import { writeVisualPdfFixture } from './helpers/pdf-visual-fixture.js';
+
 const runAgent = useContainerAgentHarness();
 const read = (id: string, args: Record<string, string>) => ({
   role: 'assistant',
@@ -40,9 +41,7 @@ test('real worker delivers preview, searched PDF page and image pixels through m
   );
   expect(run.output.status).toBe('success');
   const result = await run.followup({
-    messages: [
-      { role: 'user', content: 'Describe the sequence of symbols.' },
-    ],
+    messages: [{ role: 'user', content: 'Describe the sequence of symbols.' }],
   });
   expect(result.status).toBe('success');
   expect(result.result).toBe('Figure inspected.');

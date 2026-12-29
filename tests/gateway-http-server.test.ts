@@ -17,7 +17,10 @@ import {
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
 const routingEvaluatorMock = vi.hoisted(() => vi.fn());
-vi.mock('../src/gateway/routing-evaluator.js', () => ({ evaluateConfiguredRouting: routingEvaluatorMock, isJevAvailable: () => false }));
+vi.mock('../src/gateway/routing-evaluator.js', () => ({
+  evaluateConfiguredRouting: routingEvaluatorMock,
+  isJevAvailable: () => false,
+}));
 
 const DEFAULT_WEB_SESSION_ID = 'agent:main:channel:web:chat:dm:peer:default';
 const WEB_SESSION_ID_RE = /^agent:[^:]+:channel:web:chat:dm:peer:[a-f0-9]{16}$/;
@@ -438,7 +441,9 @@ function listUploadedMediaFiles(dataDir: string): string[] {
 }
 
 function hostedSessionSigningKey(secret: string): string {
-  return createHmac('sha256', secret).update('hybridclaw:hosted-web-session:v1').digest('hex');
+  return createHmac('sha256', secret)
+    .update('hybridclaw:hosted-web-session:v1')
+    .digest('hex');
 }
 
 const HOSTED_LAUNCH_AUDIENCE = 'https://console.example.com';
@@ -448,8 +453,14 @@ function makeHostedLaunchRequest(token?: string, next?: string) {
   if (token) form.set('token', token);
   if (next) form.set('next', next);
   return makeRequest({
-    url: '/auth/callback', method: 'POST', body: form.toString(), noAuth: true,
-    headers: { origin: 'https://hybridai.one', 'content-type': 'application/x-www-form-urlencoded' },
+    url: '/auth/callback',
+    method: 'POST',
+    body: form.toString(),
+    noAuth: true,
+    headers: {
+      origin: 'https://hybridai.one',
+      'content-type': 'application/x-www-form-urlencoded',
+    },
   });
 }
 
@@ -504,7 +515,10 @@ function readZipEntryBuffer(
   });
 }
 
-async function readZipEntry(buffer: Buffer, entryName: string): Promise<string> {
+async function readZipEntry(
+  buffer: Buffer,
+  entryName: string,
+): Promise<string> {
   return (await readZipEntryBuffer(buffer, entryName)).toString('utf8');
 }
 
@@ -754,8 +768,7 @@ async function importFreshHealth(options?: {
     }) => ({
       agentId:
         params?.agentId?.trim() || params?.session?.agent_id?.trim() || 'main',
-      model:
-        params?.model?.trim() || params?.session?.model?.trim() || 'gpt-5',
+      model: params?.model?.trim() || params?.session?.model?.trim() || 'gpt-5',
       chatbotId:
         params?.chatbotId?.trim() ||
         params?.session?.chatbot_id?.trim() ||
@@ -1069,8 +1082,7 @@ async function importFreshHealth(options?: {
     if (!publication) return null;
     const revoked = {
       ...publication,
-      revoked_at:
-        publication.revoked_at ?? '2026-07-03T00:02:00.000Z',
+      revoked_at: publication.revoked_at ?? '2026-07-03T00:02:00.000Z',
     };
     publications.set(id, revoked);
     return revoked;
@@ -1087,8 +1099,8 @@ async function importFreshHealth(options?: {
     }
     return count;
   });
-  const getPublicationPolicyTtlMs = vi.fn((policy: TestPublicationPolicy) =>
-    (policy.ttlSeconds ?? 3600) * 1000,
+  const getPublicationPolicyTtlMs = vi.fn(
+    (policy: TestPublicationPolicy) => (policy.ttlSeconds ?? 3600) * 1000,
   );
   const getGatewayAdminOverview = vi.fn(async () => ({
     status: { status: 'ok', sessions: 2, version: '0.7.1', uptime: 60 },
@@ -1435,9 +1447,7 @@ async function importFreshHealth(options?: {
     peers: [],
     pairingRequests: [],
   }));
-  const saveGatewayAdminA2ALocalMode = vi.fn(() =>
-    getGatewayAdminA2ATrust(),
-  );
+  const saveGatewayAdminA2ALocalMode = vi.fn(() => getGatewayAdminA2ATrust());
   const saveGatewayAdminA2AE2EERequired = vi.fn(() =>
     getGatewayAdminA2ATrust(),
   );
@@ -1453,15 +1463,9 @@ async function importFreshHealth(options?: {
     agents: [],
     skills: [],
   }));
-  const upsertGatewayAdminA2ATrustPeer = vi.fn(() =>
-    getGatewayAdminA2ATrust(),
-  );
-  const revokeGatewayAdminA2ATrustPeer = vi.fn(() =>
-    getGatewayAdminA2ATrust(),
-  );
-  const deleteGatewayAdminA2ATrustPeer = vi.fn(() =>
-    getGatewayAdminA2ATrust(),
-  );
+  const upsertGatewayAdminA2ATrustPeer = vi.fn(() => getGatewayAdminA2ATrust());
+  const revokeGatewayAdminA2ATrustPeer = vi.fn(() => getGatewayAdminA2ATrust());
+  const deleteGatewayAdminA2ATrustPeer = vi.fn(() => getGatewayAdminA2ATrust());
   const startGatewayAdminA2APairing = vi.fn(async () => ({
     ...getGatewayAdminA2ATrust(),
     proposal: {
@@ -2450,14 +2454,31 @@ async function importFreshHealth(options?: {
     }),
   );
 
-  const localModelStatus = vi.fn(async () => ({ supported: true, running: false }));
-  const localModelActivity = vi.fn(async () => ({ running: false, connected: false, installation: null, installationError: null, metricsHistory: [], job: null }));
+  const localModelStatus = vi.fn(async () => ({
+    supported: true,
+    running: false,
+  }));
+  const localModelActivity = vi.fn(async () => ({
+    running: false,
+    connected: false,
+    installation: null,
+    installationError: null,
+    metricsHistory: [],
+    job: null,
+  }));
   const localModelCommand = vi.fn();
   const startLocalModelMetrics = vi.fn();
   const closeLocalModels = vi.fn(async () => {});
-  const getLocalContextSettings = vi.fn(() => ({ instance: { mode: 'starred', starred: ['read'] }, agents: [], disabled: [] }));
+  const getLocalContextSettings = vi.fn(() => ({
+    instance: { mode: 'starred', starred: ['read'] },
+    agents: [],
+    disabled: [],
+  }));
   const saveLocalContextSettings = vi.fn(() => getLocalContextSettings());
-  vi.doMock('../src/gateway/gateway-local-context-settings.js', () => ({ getLocalContextSettings, saveLocalContextSettings }));
+  vi.doMock('../src/gateway/gateway-local-context-settings.js', () => ({
+    getLocalContextSettings,
+    saveLocalContextSettings,
+  }));
 
   vi.doMock('../src/gateway/gateway-local-model-service.js', () => ({
     GatewayLocalModelService: class {
@@ -2512,8 +2533,7 @@ async function importFreshHealth(options?: {
       runtimeConfig.deployment.public_url = options.deploymentPublicUrl;
       runtimeConfig.deployment.tunnel.provider = 'manual';
     }
-    runtimeConfig.deployment.a2a_local_mode =
-      options?.a2aLocalMode === true;
+    runtimeConfig.deployment.a2a_local_mode = options?.a2aLocalMode === true;
     if (options?.msteamsTab) {
       runtimeConfig.msteams.appId = options.msteamsTab.appId ?? '';
       runtimeConfig.msteams.tenantId = options.msteamsTab.tenantId ?? '';
@@ -2550,8 +2570,7 @@ async function importFreshHealth(options?: {
   }));
   vi.doMock('../src/gateway/msteams-tab.js', () => {
     const TEAMS_TAB_SCOPE = 'access_as_user';
-    const TEAMS_DESKTOP_CLIENT_ID =
-      '1fec8e78-bce4-4aaf-ab1b-5451cc387264';
+    const TEAMS_DESKTOP_CLIENT_ID = '1fec8e78-bce4-4aaf-ab1b-5451cc387264';
     const TEAMS_WEB_CLIENT_ID = '5e3ce6c0-2b1f-4285-8d4b-75ee78787346';
     const TEAMS_APP_ENTITY_ID = 'hybridclaw-hub';
     const TEAMS_JS_SDK_URL =
@@ -2628,7 +2647,9 @@ async function importFreshHealth(options?: {
     getAdminMSTeamsUsers: vi.fn(() => ({ users: [], defaultAgentId: 'main' })),
     updateAdminMSTeamsUser: vi.fn(() => ({ status: 200 })),
   }));
-  vi.doMock('../src/work/work-store.js', () => ({ workForMessage: vi.fn(() => null) }));
+  vi.doMock('../src/work/work-store.js', () => ({
+    workForMessage: vi.fn(() => null),
+  }));
   vi.doMock('../src/memory/db.js', () => ({
     claimQueuedProactiveMessages,
     getDelegationJob,
@@ -2788,12 +2809,15 @@ async function importFreshHealth(options?: {
     revokePublicationsForApp,
     verifyPublicationToken,
   }));
-  vi.doMock('../src/gateway/gateway-admin-tokens.js', async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    createGatewayAdminToken,
-    getGatewayAdminTokens,
-    revokeGatewayAdminToken,
-  }));
+  vi.doMock(
+    '../src/gateway/gateway-admin-tokens.js',
+    async (importOriginal) => ({
+      ...(await importOriginal<object>()),
+      createGatewayAdminToken,
+      getGatewayAdminTokens,
+      revokeGatewayAdminToken,
+    }),
+  );
   vi.doMock('../src/gateway/gateway-admin-connectors.js', () => ({
     completeGatewayAdminConnectorOAuthCallback,
     getGatewayAdminConnectors,
@@ -2927,9 +2951,8 @@ async function importFreshHealth(options?: {
   const gatewayHttpServer = await import(
     '../src/gateway/gateway-http-server.js'
   );
-  flushGatewayAudit = (
-    await import('../src/audit/audit-trail.js')
-  ).flushAuditTrail;
+  flushGatewayAudit = (await import('../src/audit/audit-trail.js'))
+    .flushAuditTrail;
   const httpServer = gatewayHttpServer.startGatewayHttpServer();
   const handler = createServer.mock.calls[0]?.[0];
 
@@ -3219,7 +3242,10 @@ describe('gateway HTTP server', () => {
     expect(state.listenArgs).toEqual({ host: '127.0.0.1', port: 9090 });
     expect(state.getGatewayStatus).not.toHaveBeenCalled();
     expect(res.getHeader('Cache-Control')).toBe('no-store');
-    expect(JSON.parse(res.body)).toEqual({ status: 'ok', webAuthConfigured: true });
+    expect(JSON.parse(res.body)).toEqual({
+      status: 'ok',
+      webAuthConfigured: true,
+    });
   });
 
   test('issues a local web-session cookie for loopback console pages when WEB_API_TOKEN is unset', async () => {
@@ -3719,7 +3745,9 @@ describe('gateway HTTP server', () => {
       'allow-popups-to-escape-sandbox',
     );
     expect(liveRes.body).toContain('data-hybridclaw-live-app-bridge');
-    expect(liveRes.body).toContain(`var appId = ${JSON.stringify(liveApp.id)};`);
+    expect(liveRes.body).toContain(
+      `var appId = ${JSON.stringify(liveApp.id)};`,
+    );
     expect(liveRes.body).toContain('existing.callMcpTool = callTool');
     expect(liveRes.body).toContain('existing.setRefreshHandler');
     expect(liveRes.body).toContain('hybridclaw:live-app-refresh');
@@ -4271,9 +4299,7 @@ describe('gateway HTTP server', () => {
     expect(res.statusCode).toBe(200);
     expect(res.getHeader('Content-Type')).toBe('application/zip');
     const zipBuffer = Buffer.concat(res.chunks);
-    const manifest = JSON.parse(
-      await readZipEntry(zipBuffer, 'manifest.json'),
-    );
+    const manifest = JSON.parse(await readZipEntry(zipBuffer, 'manifest.json'));
     expect(manifest).toMatchObject({
       manifestVersion: '1.19',
       name: { short: 'Manifest App' },
@@ -4312,26 +4338,43 @@ describe('gateway HTTP server', () => {
     const state = await importFreshHealth({
       webApiToken: 'web-token',
       apiTokens: {
-        hck_teams_reader: { id: 'teams-reader', label: 'reader', claims: { actions: ['admin.channels.read'] } },
-        hck_chat_only: { id: 'chat-only', label: 'chat', claims: { actions: ['chat.send'] } },
+        hck_teams_reader: {
+          id: 'teams-reader',
+          label: 'reader',
+          claims: { actions: ['admin.channels.read'] },
+        },
+        hck_chat_only: {
+          id: 'chat-only',
+          label: 'chat',
+          claims: { actions: ['chat.send'] },
+        },
       },
     });
     const admin = await import('../src/gateway/msteams-users.js');
     for (const [method, token, expectedStatus] of [
-      ['GET', '', 401], ['GET', 'hck_chat_only', 403], ['PUT', 'hck_teams_reader', 403],
-      ['GET', 'hck_teams_reader', 200], ['PUT', 'web-token', 200],
+      ['GET', '', 401],
+      ['GET', 'hck_chat_only', 403],
+      ['PUT', 'hck_teams_reader', 403],
+      ['GET', 'hck_teams_reader', 200],
+      ['PUT', 'web-token', 200],
     ] as const) {
-      const req = makeRequest({ method, url: '/api/admin/msteams/users',
+      const req = makeRequest({
+        method,
+        url: '/api/admin/msteams/users',
         noAuth: !token,
         headers: token ? { authorization: `Bearer ${token}` } : {},
-        remoteAddress: '203.0.113.10', body: { userId: 'user-a', agentId: 'sales' },
+        remoteAddress: '203.0.113.10',
+        body: { userId: 'user-a', agentId: 'sales' },
       });
       const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
       expect(res.statusCode).toBe(expectedStatus);
     }
     expect(admin.updateAdminMSTeamsUser).toHaveBeenCalledTimes(1);
-    expect(admin.updateAdminMSTeamsUser).toHaveBeenCalledWith({ userId: 'user-a', agentId: 'sales' });
+    expect(admin.updateAdminMSTeamsUser).toHaveBeenCalledWith({
+      userId: 'user-a',
+      agentId: 'sales',
+    });
     expect(admin.getAdminMSTeamsUsers).toHaveBeenCalledTimes(2);
   });
 
@@ -4341,14 +4384,26 @@ describe('gateway HTTP server', () => {
       dataDir,
       webApiToken: 'web-token',
       apiTokens: {
-        hck_phone: { id: 'phone', label: 'Device: phone', claims: { actions: ['chat.send'] } },
-        hck_agents_only: { id: 'agents', label: 'agents', claims: { actions: ['agents.read'] } },
+        hck_phone: {
+          id: 'phone',
+          label: 'Device: phone',
+          claims: { actions: ['chat.send'] },
+        },
+        hck_agents_only: {
+          id: 'agents',
+          label: 'agents',
+          claims: { actions: ['agents.read'] },
+        },
       },
     });
     for (const [token, expectedStatus] of [
-      ['', 401], ['hck_agents_only', 403], ['hck_phone', 200],
+      ['', 401],
+      ['hck_agents_only', 403],
+      ['hck_phone', 200],
     ] as const) {
-      const req = makeRequest({ method: 'POST', url: '/api/media/upload',
+      const req = makeRequest({
+        method: 'POST',
+        url: '/api/media/upload',
         noAuth: !token,
         headers: {
           ...(token ? { authorization: `Bearer ${token}` } : {}),
@@ -4369,7 +4424,9 @@ describe('gateway HTTP server', () => {
           mimeType: 'image/jpeg',
         });
         // The phone names the upload in its next turn, as the answer gave it.
-        const chat = makeRequest({ method: 'POST', url: '/api/chat',
+        const chat = makeRequest({
+          method: 'POST',
+          url: '/api/chat',
           headers: { authorization: `Bearer ${token}` },
           remoteAddress: '203.0.113.10',
           body: { content: '', sessionId: 'phone-a', media: [media] },
@@ -4378,7 +4435,10 @@ describe('gateway HTTP server', () => {
         await waitForResponse(chatRes, (next) => next.headersSent);
         expect(chatRes.statusCode).toBe(200);
         expect(state.handleGatewayMessage).toHaveBeenCalledWith(
-          expect.objectContaining({ content: 'Attached file: photo.jpg', media: [media] }),
+          expect.objectContaining({
+            content: 'Attached file: photo.jpg',
+            media: [media],
+          }),
         );
       }
     }
@@ -4388,14 +4448,26 @@ describe('gateway HTTP server', () => {
     const state = await importFreshHealth({
       webApiToken: 'web-token',
       apiTokens: {
-        hck_phone: { id: 'phone', label: 'Device: phone', claims: { actions: ['chat.send'] } },
-        hck_agents_only: { id: 'agents', label: 'agents', claims: { actions: ['agents.read'] } },
+        hck_phone: {
+          id: 'phone',
+          label: 'Device: phone',
+          claims: { actions: ['chat.send'] },
+        },
+        hck_agents_only: {
+          id: 'agents',
+          label: 'agents',
+          claims: { actions: ['agents.read'] },
+        },
       },
     });
     for (const [token, expectedStatus] of [
-      ['', 401], ['hck_agents_only', 403], ['hck_phone', 404],
+      ['', 401],
+      ['hck_agents_only', 403],
+      ['hck_phone', 404],
     ] as const) {
-      const req = makeRequest({ method: 'GET', url: '/api/chat/message?sessionId=ios-a&id=7',
+      const req = makeRequest({
+        method: 'GET',
+        url: '/api/chat/message?sessionId=ios-a&id=7',
         noAuth: !token,
         headers: token ? { authorization: `Bearer ${token}` } : {},
         remoteAddress: '203.0.113.10',
@@ -4403,15 +4475,25 @@ describe('gateway HTTP server', () => {
       const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
       expect(res.statusCode).toBe(expectedStatus);
-      if (expectedStatus === 404) expect(JSON.parse(res.body)).toEqual({ error: 'Message not found.' });
+      if (expectedStatus === 404)
+        expect(JSON.parse(res.body)).toEqual({ error: 'Message not found.' });
     }
   });
 
   test('lets a token that reads artifacts tick a checklist item in the file', async () => {
     const dataDir = makeTempDataDir();
-    const listPath = path.join(dataDir, 'agents', 'main', 'workspace', 'lists', 'einkauf.md');
+    const listPath = path.join(
+      dataDir,
+      'agents',
+      'main',
+      'workspace',
+      'lists',
+      'einkauf.md',
+    );
     fs.mkdirSync(path.dirname(listPath), { recursive: true });
-    fs.writeFileSync(listPath, '- [ ] Moos\r\n- [ ] Kerzen\r\n', { mode: 0o640 });
+    fs.writeFileSync(listPath, '- [ ] Moos\r\n- [ ] Kerzen\r\n', {
+      mode: 0o640,
+    });
     const outsidePath = path.join(dataDir, 'uploaded-media-cache', 'list.md');
     fs.mkdirSync(path.dirname(outsidePath), { recursive: true });
     fs.writeFileSync(outsidePath, '- [ ] Moos\n');
@@ -4419,12 +4501,22 @@ describe('gateway HTTP server', () => {
       dataDir,
       webApiToken: 'web-token',
       apiTokens: {
-        hck_phone: { id: 'phone', label: 'Device: phone', claims: { actions: ['chat.send', 'artifacts.read'] } },
-        hck_chat_only: { id: 'chat', label: 'chat', claims: { actions: ['chat.send'] } },
+        hck_phone: {
+          id: 'phone',
+          label: 'Device: phone',
+          claims: { actions: ['chat.send', 'artifacts.read'] },
+        },
+        hck_chat_only: {
+          id: 'chat',
+          label: 'chat',
+          claims: { actions: ['chat.send'] },
+        },
       },
     });
     const tick = async (token: string, body: Record<string, unknown>) => {
-      const req = makeRequest({ method: 'POST', url: '/api/artifact/checklist',
+      const req = makeRequest({
+        method: 'POST',
+        url: '/api/artifact/checklist',
         noAuth: !token,
         headers: token ? { authorization: `Bearer ${token}` } : {},
         remoteAddress: '203.0.113.10',
@@ -4437,25 +4529,45 @@ describe('gateway HTTP server', () => {
     const body = { path: listPath, item: 1, title: 'Kerzen', done: true };
     expect((await tick('', body)).statusCode).toBe(401);
     expect((await tick('hck_chat_only', body)).statusCode).toBe(403);
-    expect((await tick('hck_phone', { ...body, path: outsidePath, item: 0, title: 'Moos' })).statusCode).toBe(404);
+    expect(
+      (
+        await tick('hck_phone', {
+          ...body,
+          path: outsidePath,
+          item: 0,
+          title: 'Moos',
+        })
+      ).statusCode,
+    ).toBe(404);
 
     const res = await tick('hck_phone', body);
     expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body)).toEqual({ content: '- [ ] Moos\r\n- [x] Kerzen\r\n' });
-    expect(fs.readFileSync(listPath, 'utf8')).toBe('- [ ] Moos\r\n- [x] Kerzen\r\n');
+    expect(JSON.parse(res.body)).toEqual({
+      content: '- [ ] Moos\r\n- [x] Kerzen\r\n',
+    });
+    expect(fs.readFileSync(listPath, 'utf8')).toBe(
+      '- [ ] Moos\r\n- [x] Kerzen\r\n',
+    );
     expect(fs.statSync(listPath).mode & 0o777).toBe(0o640);
 
     const stale = await tick('hck_phone', { ...body, title: 'Moos' });
     expect(stale.statusCode).toBe(409);
-    expect(JSON.parse(stale.body).content).toBe('- [ ] Moos\r\n- [x] Kerzen\r\n');
+    expect(JSON.parse(stale.body).content).toBe(
+      '- [ ] Moos\r\n- [x] Kerzen\r\n',
+    );
   });
 
   test('returns Teams user mapping validation errors and rejects unsupported methods', async () => {
     const state = await importFreshHealth({ webApiToken: 'web-token' });
     const admin = await import('../src/gateway/msteams-users.js');
-    vi.mocked(admin.updateAdminMSTeamsUser).mockReturnValue({ status: 400, error: 'Select an existing, active agent.' });
+    vi.mocked(admin.updateAdminMSTeamsUser).mockReturnValue({
+      status: 400,
+      error: 'Select an existing, active agent.',
+    });
     for (const method of ['PUT', 'POST']) {
-      const req = makeRequest({ method, url: '/api/admin/msteams/users',
+      const req = makeRequest({
+        method,
+        url: '/api/admin/msteams/users',
         headers: { authorization: 'Bearer web-token' },
         body: { userId: 'user-a', agentId: 'missing' },
       });
@@ -4600,7 +4712,10 @@ describe('gateway HTTP server', () => {
       url: `/api/apps/${allowedApp.id}/view`,
       method: 'POST',
       body: new URLSearchParams({ token: apiToken }).toString(),
-      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'http://127.0.0.1:9090' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'http://127.0.0.1:9090',
+      },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -4615,7 +4730,10 @@ describe('gateway HTTP server', () => {
       url: `/api/apps/${deniedApp.id}/view`,
       method: 'POST',
       body: new URLSearchParams({ token: apiToken }).toString(),
-      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'http://127.0.0.1:9090' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'http://127.0.0.1:9090',
+      },
       noAuth: true,
       remoteAddress: '203.0.113.10',
     });
@@ -5171,8 +5289,18 @@ describe('gateway HTTP server', () => {
       third: [...second, assistant('Step 2 done.'), user('Step 3')],
       fix: [system, user('Task: fix the bug.')],
       docs: [system, user('Task: write the docs.')],
-      greetA: [system, user('hi'), assistant('Hello!'), user('Clean up build/.')],
-      greetB: [system, user('hi'), assistant('Hey there.'), user('Write docs.')],
+      greetA: [
+        system,
+        user('hi'),
+        assistant('Hello!'),
+        user('Clean up build/.'),
+      ],
+      greetB: [
+        system,
+        user('hi'),
+        assistant('Hey there.'),
+        user('Write docs.'),
+      ],
     };
     const ids: Record<string, string> = {};
     for (const [name, messages] of Object.entries(conversations)) {
@@ -5609,8 +5737,7 @@ describe('gateway HTTP server', () => {
         artifacts_json: null,
         error: item.status === 'failed' ? 'gateway_restart' : null,
         created_at: '2026-07-08 12:34:56',
-        started_at:
-          item.status === 'queued' ? null : '2026-07-08 12:35:00',
+        started_at: item.status === 'queued' ? null : '2026-07-08 12:35:00',
         completed_at:
           item.status === 'queued' || item.status === 'in_progress'
             ? null
@@ -5647,9 +5774,7 @@ describe('gateway HTTP server', () => {
       expect(res.getHeader('x-hybridclaw-session-id')).toBe(
         'agent:main:channel:openai:chat:dm:peer:abc123',
       );
-      expect(res.getHeader('x-hybridclaw-delegation-status')).toBe(
-        item.status,
-      );
+      expect(res.getHeader('x-hybridclaw-delegation-status')).toBe(item.status);
     }
   });
 
@@ -6536,7 +6661,9 @@ describe('gateway HTTP server', () => {
       const aboutRes = state.handler(aboutReq);
 
       expect(aboutRes.statusCode).toBe(200);
-      expect(aboutRes.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
+      expect(aboutRes.getHeader('Content-Type')).toBe(
+        'text/html; charset=utf-8',
+      );
       expect(aboutRes.body).toContain('<h1>Docs</h1>');
     }
   });
@@ -6751,7 +6878,9 @@ describe('gateway HTTP server', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.getHeader('Content-Type')).toBe('text/html; charset=utf-8');
-    expect(res.getHeader('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+    expect(res.getHeader('Content-Security-Policy')).toContain(
+      "frame-ancestors 'none'",
+    );
     expect(res.body).toContain('<h1>Admin</h1>');
   });
 
@@ -6780,12 +6909,17 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        typ: 'launch',
+        aud: HOSTED_LAUNCH_AUDIENCE,
+        jti: 'launch-1',
         session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret,
+    });
     const req = makeHostedLaunchRequest(launchToken);
     const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
@@ -6804,7 +6938,10 @@ describe('gateway HTTP server', () => {
   });
 
   test('returns 401 from /auth/callback when the launch token is invalid', async () => {
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret: 'health-secret' });
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret: 'health-secret',
+    });
     const req = makeHostedLaunchRequest('bad-token');
     const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
@@ -6814,7 +6951,10 @@ describe('gateway HTTP server', () => {
   });
 
   test('returns 401 from /auth/callback when the launch form is missing a grant', async () => {
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret: 'health-secret' });
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret: 'health-secret',
+    });
     const req = makeHostedLaunchRequest();
     const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
@@ -6829,12 +6969,16 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        typ: 'launch',
+        aud: HOSTED_LAUNCH_AUDIENCE,
+        jti: 'launch-1',
         session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret,
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret,
       webApiToken: 'my-web-token',
     });
     const req = makeHostedLaunchRequest(launchToken);
@@ -6859,12 +7003,16 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        typ: 'launch',
+        aud: HOSTED_LAUNCH_AUDIENCE,
+        jti: 'launch-1',
         session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret,
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret,
       webApiToken: 'my-web-token',
     });
     const req = makeHostedLaunchRequest(launchToken);
@@ -6884,12 +7032,16 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        typ: 'launch',
+        aud: HOSTED_LAUNCH_AUDIENCE,
+        jti: 'launch-1',
         session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret,
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret,
       webApiToken: 'token-with-<script>-in-it',
     });
     const req = makeHostedLaunchRequest(launchToken);
@@ -6909,12 +7061,17 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        typ: 'launch',
+        aud: HOSTED_LAUNCH_AUDIENCE,
+        jti: 'launch-1',
         session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret,
+    });
     const req = makeHostedLaunchRequest(launchToken);
     const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
@@ -6929,12 +7086,17 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        typ: 'launch',
+        aud: HOSTED_LAUNCH_AUDIENCE,
+        jti: 'launch-1',
         session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret,
+    });
     const req = makeHostedLaunchRequest(launchToken, '/chat');
     const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
@@ -6949,12 +7111,16 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        typ: 'launch',
+        aud: HOSTED_LAUNCH_AUDIENCE,
+        jti: 'launch-1',
         session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret,
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret,
       webApiToken: 'my-web-token',
     });
     const req = makeHostedLaunchRequest(launchToken, '/dashboard');
@@ -6972,12 +7138,17 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        typ: 'launch',
+        aud: HOSTED_LAUNCH_AUDIENCE,
+        jti: 'launch-1',
         session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret,
+    });
     const req = makeHostedLaunchRequest(launchToken, '//evil.com');
     const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
@@ -6992,12 +7163,17 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        typ: 'launch',
+        aud: HOSTED_LAUNCH_AUDIENCE,
+        jti: 'launch-1',
         session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret,
+    });
     const req = makeHostedLaunchRequest(launchToken, 'https://evil.com/steal');
     const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
@@ -7012,12 +7188,17 @@ describe('gateway HTTP server', () => {
       {
         exp: Math.floor(Date.now() / 1000) + 60,
         sub: 'user-1',
-        typ: 'launch', aud: HOSTED_LAUNCH_AUDIENCE, jti: 'launch-1',
+        typ: 'launch',
+        aud: HOSTED_LAUNCH_AUDIENCE,
+        jti: 'launch-1',
         session_exp: Math.floor(Date.now() / 1000) + 3600,
       },
       authSecret,
     );
-    const state = await importFreshHealth({ deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE, authSecret, });
+    const state = await importFreshHealth({
+      deploymentPublicUrl: HOSTED_LAUNCH_AUDIENCE,
+      authSecret,
+    });
     const req = makeHostedLaunchRequest(launchToken, '/chat?tab=one#latest');
     const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
@@ -9133,8 +9314,7 @@ describe('gateway HTTP server', () => {
       url: '/api/admin/a2a/trust',
       body: JSON.stringify({
         peerId: 'peer-prod',
-        publicKeyFingerprint:
-          'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO_',
+        publicKeyFingerprint: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO_',
       }),
       headers: { 'content-type': 'application/json' },
     });
@@ -9144,8 +9324,7 @@ describe('gateway HTTP server', () => {
     expect(state.upsertGatewayAdminA2ATrustPeer).toHaveBeenCalledWith(
       {
         peerId: 'peer-prod',
-        publicKeyFingerprint:
-          'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO_',
+        publicKeyFingerprint: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO_',
       },
       'admin-console',
     );
@@ -9311,9 +9490,7 @@ describe('gateway HTTP server', () => {
         expect(init?.method).toBe('POST');
         expect(
           (init?.headers as Record<string, string> | undefined)?.Authorization,
-        ).toBe(
-          'Bearer hai-test-token',
-        );
+        ).toBe('Bearer hai-test-token');
         return {
           ok: true,
           status: 200,
@@ -11817,14 +11994,22 @@ describe('gateway HTTP server', () => {
 
   test('admin routing comparison rejects a missing public confirmation', async () => {
     const state = await importFreshHealth();
-    const res = state.handler(makeRequest({ method: 'POST', url: '/api/admin/routing/compare', body: { text: 'Sample', model: 'test-router' } }));
+    const res = state.handler(
+      makeRequest({
+        method: 'POST',
+        url: '/api/admin/routing/compare',
+        body: { text: 'Sample', model: 'test-router' },
+      }),
+    );
     await settle();
     expect(res.statusCode).toBe(400);
   });
 
   test('admin routing status exposes only credential availability', async () => {
     const state = await importFreshHealth();
-    const res = state.handler(makeRequest({ method: 'GET', url: '/api/admin/routing/status' }));
+    const res = state.handler(
+      makeRequest({ method: 'GET', url: '/api/admin/routing/status' }),
+    );
     await settle();
     expect(res).toMatchObject({ statusCode: 200, headersSent: true });
     expect(JSON.parse(res.body)).toEqual({ jevAvailable: false });
@@ -11832,22 +12017,44 @@ describe('gateway HTTP server', () => {
 
   test('admin routing playground validates disclosure before evaluation', async () => {
     const state = await importFreshHealth();
-    routingEvaluatorMock.mockResolvedValueOnce({ status: 'blocked', reason: 'public-approval-required' });
-    const req = makeRequest({ method: 'POST', url: '/api/admin/routing/evaluate', body: { text: 'A sample', publicSample: false } });
+    routingEvaluatorMock.mockResolvedValueOnce({
+      status: 'blocked',
+      reason: 'public-approval-required',
+    });
+    const req = makeRequest({
+      method: 'POST',
+      url: '/api/admin/routing/evaluate',
+      body: { text: 'A sample', publicSample: false },
+    });
     const res = state.handler(req);
     await settle();
     expect(res.statusCode).toBe(200);
-    expect(routingEvaluatorMock).toHaveBeenCalledWith({ text: 'A sample', playground: true, publicSample: false });
-    const invalid = state.handler(makeRequest({ method: 'POST', url: '/api/admin/routing/evaluate', body: { text: 'A sample' } }));
+    expect(routingEvaluatorMock).toHaveBeenCalledWith({
+      text: 'A sample',
+      playground: true,
+      publicSample: false,
+    });
+    const invalid = state.handler(
+      makeRequest({
+        method: 'POST',
+        url: '/api/admin/routing/evaluate',
+        body: { text: 'A sample' },
+      }),
+    );
     await settle();
     expect(invalid.statusCode).toBe(400);
   });
 
   test('routes a WhatsApp conversation to the current default or the selected agent', async () => {
     const state = await importFreshHealth({ webApiToken: 'test-web-token' });
-    const { getRuntimeConfig } = await import('../src/config/runtime-config.js');
+    const { getRuntimeConfig } = await import(
+      '../src/config/runtime-config.js'
+    );
     const runtime = getRuntimeConfig();
-    runtime.agents = { defaultAgentId: 'first', list: [{ id: 'first' }, { id: 'second' }] };
+    runtime.agents = {
+      defaultAgentId: 'first',
+      list: [{ id: 'first' }, { id: 'second' }],
+    };
     state.handleGatewayMessage.mockResolvedValue({
       status: 'success',
       result: 'Answer',
@@ -11876,10 +12083,24 @@ describe('gateway HTTP server', () => {
     runtime.agents.defaultAgentId = 'second';
     await send();
     await send('first');
-    expect(state.handleGatewayMessage.mock.calls.map(([turn]) => [turn.agentId, turn.sessionId])).toEqual([
-      ['first', 'agent:first:channel:whatsapp:chat:dm:peer:whatsapp-example-binding'],
-      ['second', 'agent:second:channel:whatsapp:chat:dm:peer:whatsapp-example-binding'],
-      ['first', 'agent:first:channel:whatsapp:chat:dm:peer:whatsapp-example-binding'],
+    expect(
+      state.handleGatewayMessage.mock.calls.map(([turn]) => [
+        turn.agentId,
+        turn.sessionId,
+      ]),
+    ).toEqual([
+      [
+        'first',
+        'agent:first:channel:whatsapp:chat:dm:peer:whatsapp-example-binding',
+      ],
+      [
+        'second',
+        'agent:second:channel:whatsapp:chat:dm:peer:whatsapp-example-binding',
+      ],
+      [
+        'first',
+        'agent:first:channel:whatsapp:chat:dm:peer:whatsapp-example-binding',
+      ],
     ]);
   });
 
@@ -12165,51 +12386,126 @@ describe('gateway HTTP server', () => {
     ).toBeUndefined();
   });
 
-  test.each([false, true])('dispatches inline escalation through normal chat (stream=%s)', async (stream) => {
-    const state = await importFreshHealth();
-    state.handleGatewayCommand.mockResolvedValueOnce({ kind: 'plain', text: 'Escalating', continueWithMessage: true });
-    (state.handleGatewayMessage as ReturnType<typeof vi.fn>).mockImplementationOnce(async (request: { onTextDelta?: (text: string) => void; onToolProgress?: (event: { toolName: string; phase: 'start' }) => void }) => {
-      request.onToolProgress?.({ toolName: 'test-tool', phase: 'start' });
-      request.onTextDelta?.('Photosynthesis answer');
-      return { status: 'success', result: 'Photosynthesis answer', toolsUsed: [] };
-    });
-    const req = makeRequest({ method: 'POST', url: '/api/chat', body: {
-      sessionId: 'session-inline-escalate', channelId: 'web', userId: 'user-web',
-      content: '/escalate Explain photosynthesis\nKeep it brief.', stream,
-    } });
-    const res = state.handler(req);
-    await settle();
-    if (stream) { expect(res.body).toContain('test-tool'); expect(res.body).toContain('Photosynthesis answer'); }
-    expect(state.handleGatewayCommand).toHaveBeenCalledWith(expect.objectContaining({ args: ['escalate', 'Explain photosynthesis\nKeep it brief.'] }));
-    expect(state.handleGatewayMessage).toHaveBeenCalledWith(expect.objectContaining({ content: 'Explain photosynthesis\nKeep it brief.' }));
-  });
+  test.each([false, true])(
+    'dispatches inline escalation through normal chat (stream=%s)',
+    async (stream) => {
+      const state = await importFreshHealth();
+      state.handleGatewayCommand.mockResolvedValueOnce({
+        kind: 'plain',
+        text: 'Escalating',
+        continueWithMessage: true,
+      });
+      (
+        state.handleGatewayMessage as ReturnType<typeof vi.fn>
+      ).mockImplementationOnce(
+        async (request: {
+          onTextDelta?: (text: string) => void;
+          onToolProgress?: (event: {
+            toolName: string;
+            phase: 'start';
+          }) => void;
+        }) => {
+          request.onToolProgress?.({ toolName: 'test-tool', phase: 'start' });
+          request.onTextDelta?.('Photosynthesis answer');
+          return {
+            status: 'success',
+            result: 'Photosynthesis answer',
+            toolsUsed: [],
+          };
+        },
+      );
+      const req = makeRequest({
+        method: 'POST',
+        url: '/api/chat',
+        body: {
+          sessionId: 'session-inline-escalate',
+          channelId: 'web',
+          userId: 'user-web',
+          content: '/escalate Explain photosynthesis\nKeep it brief.',
+          stream,
+        },
+      });
+      const res = state.handler(req);
+      await settle();
+      if (stream) {
+        expect(res.body).toContain('test-tool');
+        expect(res.body).toContain('Photosynthesis answer');
+      }
+      expect(state.handleGatewayCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          args: ['escalate', 'Explain photosynthesis\nKeep it brief.'],
+        }),
+      );
+      expect(state.handleGatewayMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: 'Explain photosynthesis\nKeep it brief.',
+        }),
+      );
+    },
+  );
 
-  test.each([false, true])('continues a command that hands over to the agent (stream=%s)', async (stream) => {
-    const state = await importFreshHealth();
-    state.handleGatewayCommand.mockResolvedValueOnce({
-      kind: 'plain', text: 'Reading the import.',
-      continueWith: { content: 'Import what ChatGPT knows about me.', instructions: 'Read imports/x.' },
-    });
-    state.handleGatewayMessage.mockResolvedValueOnce({ status: 'success', result: 'Got it.', toolsUsed: [], userMessageId: 0, assistantMessageId: 0, toolExecutions: [], artifacts: [] });
-    const req = makeRequest({ method: 'POST', url: '/api/chat', body: {
-      sessionId: 'session-import-review', channelId: 'web', userId: 'user-web',
-      content: '/import review chatgpt-20261008-120000', stream,
-    } });
-    const res = state.handler(req);
-    await settle();
-    expect(state.handleGatewayCommand).toHaveBeenCalledWith(expect.objectContaining({ args: ['import', 'review', 'chatgpt-20261008-120000'] }));
-    expect(state.handleGatewayMessage).toHaveBeenCalledWith(expect.objectContaining({
-      content: 'Import what ChatGPT knows about me.', instructions: 'Read imports/x.', media: [],
-    }));
-    expect(res.body).toContain('Got it.');
-    expect(res.body).not.toContain('Reading the import.');
-  });
+  test.each([false, true])(
+    'continues a command that hands over to the agent (stream=%s)',
+    async (stream) => {
+      const state = await importFreshHealth();
+      state.handleGatewayCommand.mockResolvedValueOnce({
+        kind: 'plain',
+        text: 'Reading the import.',
+        continueWith: {
+          content: 'Import what ChatGPT knows about me.',
+          instructions: 'Read imports/x.',
+        },
+      });
+      state.handleGatewayMessage.mockResolvedValueOnce({
+        status: 'success',
+        result: 'Got it.',
+        toolsUsed: [],
+        userMessageId: 0,
+        assistantMessageId: 0,
+        toolExecutions: [],
+        artifacts: [],
+      });
+      const req = makeRequest({
+        method: 'POST',
+        url: '/api/chat',
+        body: {
+          sessionId: 'session-import-review',
+          channelId: 'web',
+          userId: 'user-web',
+          content: '/import review chatgpt-20261008-120000',
+          stream,
+        },
+      });
+      const res = state.handler(req);
+      await settle();
+      expect(state.handleGatewayCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          args: ['import', 'review', 'chatgpt-20261008-120000'],
+        }),
+      );
+      expect(state.handleGatewayMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          content: 'Import what ChatGPT knows about me.',
+          instructions: 'Read imports/x.',
+          media: [],
+        }),
+      );
+      expect(res.body).toContain('Got it.');
+      expect(res.body).not.toContain('Reading the import.');
+    },
+  );
 
   test('guards secret commands inside inline escalation before queueing a turn', async () => {
     const state = await importFreshHealth();
-    const req = makeRequest({ method: 'POST', url: '/api/chat', body: {
-      sessionId: 'session-inline-escalate', content: '/escalate hybridclaw secret set API_TOKEN test-key', stream: true,
-    } });
+    const req = makeRequest({
+      method: 'POST',
+      url: '/api/chat',
+      body: {
+        sessionId: 'session-inline-escalate',
+        content: '/escalate hybridclaw secret set API_TOKEN test-key',
+        stream: true,
+      },
+    });
     const res = state.handler(req);
     await settle();
     expect(state.handleGatewayCommand).not.toHaveBeenCalled();
@@ -12219,10 +12515,19 @@ describe('gateway HTTP server', () => {
 
   test('does not dispatch inline escalation when routing refuses it', async () => {
     const state = await importFreshHealth();
-    state.handleGatewayCommand.mockResolvedValueOnce({ kind: 'plain', text: 'Model routing is disabled.' });
-    const req = makeRequest({ method: 'POST', url: '/api/chat', body: {
-      sessionId: 'session-inline-escalate', content: '/escalate Explain photosynthesis', stream: true,
-    } });
+    state.handleGatewayCommand.mockResolvedValueOnce({
+      kind: 'plain',
+      text: 'Model routing is disabled.',
+    });
+    const req = makeRequest({
+      method: 'POST',
+      url: '/api/chat',
+      body: {
+        sessionId: 'session-inline-escalate',
+        content: '/escalate Explain photosynthesis',
+        stream: true,
+      },
+    });
     const res = state.handler(req);
     await settle();
     expect(state.handleGatewayMessage).not.toHaveBeenCalled();
@@ -12506,26 +12811,64 @@ describe('gateway HTTP server', () => {
   });
 
   test('connector callbacks require the host credential and resume the owning chat', async () => {
-    const state = await importFreshHealth({webApiToken:'host-only-test-token',apiTokens:{hck_phone:{id:'phone',label:'Device: phone',claims:{actions:['chat.send']}}}});
+    const state = await importFreshHealth({
+      webApiToken: 'host-only-test-token',
+      apiTokens: {
+        hck_phone: {
+          id: 'phone',
+          label: 'Device: phone',
+          claims: { actions: ['chat.send'] },
+        },
+      },
+    });
     const pending = await import('../src/gateway/pending-approvals.js');
-    const approvalId='cc-0123456789abcdef';
-    await pending.setPendingApproval('web-test',{approvalId,prompt:'Approve the note update.',createdAt:Date.now(),expiresAt:Date.now()+60_000,userId:'test-user'});
-    const body={sessionId:'web-test',approvalId,decision:'approve'};
-    for (const token of ['hck_phone',DEFAULT_TEST_GATEWAY_API_TOKEN]) {
-      const req=makeRequest({method:'POST',url:'/api/connector-approvals/decision',headers:{authorization:`Bearer ${token}`},body});
+    const approvalId = 'cc-0123456789abcdef';
+    await pending.setPendingApproval('web-test', {
+      approvalId,
+      prompt: 'Approve the note update.',
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 60_000,
+      userId: 'test-user',
+    });
+    const body = { sessionId: 'web-test', approvalId, decision: 'approve' };
+    for (const token of ['hck_phone', DEFAULT_TEST_GATEWAY_API_TOKEN]) {
+      const req = makeRequest({
+        method: 'POST',
+        url: '/api/connector-approvals/decision',
+        headers: { authorization: `Bearer ${token}` },
+        body,
+      });
       const res = state.handler(req);
-      await waitForResponse(res,next=>next.writableEnded);
+      await waitForResponse(res, (next) => next.writableEnded);
       expect(res.statusCode).toBe(403);
     }
     expect(state.handleGatewayMessage).not.toHaveBeenCalled();
-    const req=makeRequest({method:'POST',url:'/api/connector-approvals/decision',headers:{authorization:'Bearer host-only-test-token'},body});
+    const req = makeRequest({
+      method: 'POST',
+      url: '/api/connector-approvals/decision',
+      headers: { authorization: 'Bearer host-only-test-token' },
+      body,
+    });
     const res = state.handler(req);
-    await waitForResponse(res,next=>next.writableEnded);
+    await waitForResponse(res, (next) => next.writableEnded);
     expect(res.statusCode).toBe(200);
-    expect(state.handleGatewayMessage).toHaveBeenCalledWith(expect.objectContaining({sessionId:'web-test',agentId:'main',userId:'test-user',approval:{approvalId,decision:'yes'},content:`yes ${approvalId}`}));
-    const replayReq=makeRequest({method:'POST',url:'/api/connector-approvals/decision',headers:{authorization:'Bearer host-only-test-token'},body});
+    expect(state.handleGatewayMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: 'web-test',
+        agentId: 'main',
+        userId: 'test-user',
+        approval: { approvalId, decision: 'yes' },
+        content: `yes ${approvalId}`,
+      }),
+    );
+    const replayReq = makeRequest({
+      method: 'POST',
+      url: '/api/connector-approvals/decision',
+      headers: { authorization: 'Bearer host-only-test-token' },
+      body,
+    });
     const replayRes = state.handler(replayReq);
-    await waitForResponse(replayRes,next=>next.writableEnded);
+    await waitForResponse(replayRes, (next) => next.writableEnded);
     expect(replayRes.statusCode).toBe(409);
     expect(state.handleGatewayMessage).toHaveBeenCalledTimes(1);
     const current = pending.getPendingApproval('web-test');
@@ -12734,21 +13077,33 @@ describe('gateway HTTP server', () => {
       userId: 'user-web',
     });
     const emailDraft = {
-      from: 'pat@example.com', to: ['lee@example.com'], subject: 'Friday',
-      body: 'See you then.', reply: 'Please review.',
+      from: 'pat@example.com',
+      to: ['lee@example.com'],
+      subject: 'Friday',
+      body: 'See you then.',
+      reply: 'Please review.',
     };
     const cost = { eur: 0, free: true, requests: 1 };
     const receipt = { version: 1 as const, items: [], more: 0 };
-    const { coordinateGatewayApproval } = await import('../src/gateway/approval-coordination.js');
-    (state.handleGatewayMessage as ReturnType<typeof vi.fn>).mockImplementation(coordinateGatewayApproval(async (_request, accept) => { accept(); return {
-      status: 'success',
-      assistantMessageId: 42,
-      emailDraft, cost, receipt,
-      result: 'Onboarding complete — BOOTSTRAP.md deleted.',
-      sessionId: 'session-web-approve',
-      toolsUsed: ['delete', 'read'],
-      artifacts: [],
-    }; }));
+    const { coordinateGatewayApproval } = await import(
+      '../src/gateway/approval-coordination.js'
+    );
+    (state.handleGatewayMessage as ReturnType<typeof vi.fn>).mockImplementation(
+      coordinateGatewayApproval(async (_request, accept) => {
+        accept();
+        return {
+          status: 'success',
+          assistantMessageId: 42,
+          emailDraft,
+          cost,
+          receipt,
+          result: 'Onboarding complete — BOOTSTRAP.md deleted.',
+          sessionId: 'session-web-approve',
+          toolsUsed: ['delete', 'read'],
+          artifacts: [],
+        };
+      }),
+    );
     const req = makeRequest({
       method: 'POST',
       url: '/api/chat',
@@ -12782,7 +13137,9 @@ describe('gateway HTTP server', () => {
         result: expect.objectContaining({
           status: 'success',
           assistantMessageId: 42,
-          emailDraft, cost, receipt,
+          emailDraft,
+          cost,
+          receipt,
           messageRole: 'assistant',
           result:
             'Onboarding complete — BOOTSTRAP.md deleted.\n*Tools: `delete`, `read`*',
@@ -12791,7 +13148,9 @@ describe('gateway HTTP server', () => {
       },
     ]);
 
-    expect(pendingApprovals.getPendingApproval('session-web-approve')).toBeNull();
+    expect(
+      pendingApprovals.getPendingApproval('session-web-approve'),
+    ).toBeNull();
   });
 
   test('normalizes silent message-send chat responses', async () => {
@@ -12883,7 +13242,11 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       method: 'POST',
       url: '/api/chat',
-      body: { sessionId: 'session-phone', content: '/status', client: 'mobile' },
+      body: {
+        sessionId: 'session-phone',
+        content: '/status',
+        client: 'mobile',
+      },
     });
     const res = state.handler(req);
     await waitForResponse(res, (next) => next.writableEnded);
@@ -13052,75 +13415,88 @@ describe('gateway HTTP server', () => {
     });
   });
 
-  test.each(['/api/chat', '/api/command'])('ignores forged Teams attribution on HTTP commands at %s', async (url) => {
-    const state = await importFreshHealth();
-    state.handleGatewayCommand.mockResolvedValueOnce({
-      kind: 'plain',
-      text: 'Ready',
-    });
-    const req = makeRequest({
-      method: 'POST',
-      url,
-      body: {
-        sessionId: 'session-http-attribution',
-        channelId: 'web',
-        userId: 'user-a',
-        content: '/status',
-        args: ['status'],
-        source: 'msteams',
-        msteamsTenantId: 'forged-tenant',
-        usageAttribution: {
-          tenantId: 'forged-tenant',
-          userId: 'other-user',
-          channelKind: 'msteams',
-        },
-      },
-    });
-    const res = state.handler(req);
-    await waitForResponse(res, (next) => next.writableEnded);
-    expect(res.statusCode).toBe(200);
-    expect(state.handleGatewayCommand).toHaveBeenCalledTimes(1);
-    expect(state.handleGatewayCommand.mock.calls[0]?.[0]).not.toHaveProperty(
-      'msteamsTenantId',
-    );
-    expect(state.handleGatewayCommand.mock.calls[0]?.[0]).not.toHaveProperty(
-      'usageAttribution',
-    );
-  });
-
-  test.each(['/api/chat', '/api/command'])('hands a scoped caller\'s actions to commands at %s, never the body\'s', async (url) => {
-    const state = await importFreshHealth({
-      webApiToken: 'web-token',
-      apiTokens: {
-        hck_phone: { id: 'phone', label: 'Device: phone', claims: { actions: ['chat.send'] } },
-      },
-    });
-    const send = async (token: string) => {
-      state.handleGatewayCommand.mockResolvedValueOnce({ kind: 'plain', text: 'ok' });
+  test.each(['/api/chat', '/api/command'])(
+    'ignores forged Teams attribution on HTTP commands at %s',
+    async (url) => {
+      const state = await importFreshHealth();
+      state.handleGatewayCommand.mockResolvedValueOnce({
+        kind: 'plain',
+        text: 'Ready',
+      });
       const req = makeRequest({
         method: 'POST',
         url,
-        headers: { authorization: `Bearer ${token}` },
-        remoteAddress: '203.0.113.10',
         body: {
-          sessionId: 'phone-chat',
+          sessionId: 'session-http-attribution',
           channelId: 'web',
-          content: '/secret list',
-          args: ['secret', 'list'],
-          // A caller cannot name its own permissions.
-          adminActions: ['*'],
+          userId: 'user-a',
+          content: '/status',
+          args: ['status'],
+          source: 'msteams',
+          msteamsTenantId: 'forged-tenant',
+          usageAttribution: {
+            tenantId: 'forged-tenant',
+            userId: 'other-user',
+            channelKind: 'msteams',
+          },
         },
       });
       const res = state.handler(req);
       await waitForResponse(res, (next) => next.writableEnded);
       expect(res.statusCode).toBe(200);
-      return state.handleGatewayCommand.mock.calls.at(-1)?.[0];
-    };
+      expect(state.handleGatewayCommand).toHaveBeenCalledTimes(1);
+      expect(state.handleGatewayCommand.mock.calls[0]?.[0]).not.toHaveProperty(
+        'msteamsTenantId',
+      );
+      expect(state.handleGatewayCommand.mock.calls[0]?.[0]).not.toHaveProperty(
+        'usageAttribution',
+      );
+    },
+  );
 
-    expect((await send('hck_phone'))?.adminActions).toEqual(['chat.send']);
-    // The master token is the local operator: no claims to check.
-    expect((await send('web-token'))?.adminActions).toBeUndefined();
-  });
+  test.each(['/api/chat', '/api/command'])(
+    "hands a scoped caller's actions to commands at %s, never the body's",
+    async (url) => {
+      const state = await importFreshHealth({
+        webApiToken: 'web-token',
+        apiTokens: {
+          hck_phone: {
+            id: 'phone',
+            label: 'Device: phone',
+            claims: { actions: ['chat.send'] },
+          },
+        },
+      });
+      const send = async (token: string) => {
+        state.handleGatewayCommand.mockResolvedValueOnce({
+          kind: 'plain',
+          text: 'ok',
+        });
+        const req = makeRequest({
+          method: 'POST',
+          url,
+          headers: { authorization: `Bearer ${token}` },
+          remoteAddress: '203.0.113.10',
+          body: {
+            sessionId: 'phone-chat',
+            channelId: 'web',
+            content: '/secret list',
+            args: ['secret', 'list'],
+            // A caller cannot name its own permissions.
+            adminActions: ['*'],
+          },
+        });
+        const res = state.handler(req);
+        await waitForResponse(res, (next) => next.writableEnded);
+        expect(res.statusCode).toBe(200);
+        return state.handleGatewayCommand.mock.calls.at(-1)?.[0];
+      };
+
+      expect((await send('hck_phone'))?.adminActions).toEqual(['chat.send']);
+      // The master token is the local operator: no claims to check.
+      expect((await send('web-token'))?.adminActions).toBeUndefined();
+    },
+  );
 
   test('rejects api command requests without an explicit session id', async () => {
     const state = await importFreshHealth();
@@ -13637,10 +14013,7 @@ describe('gateway HTTP server', () => {
       noAuth: true,
     });
     const unauthorizedRes = unauthorizedState.handler(unauthorizedReq);
-    await waitForResponse(
-      unauthorizedRes,
-      (next) => next.writableEnded,
-    );
+    await waitForResponse(unauthorizedRes, (next) => next.writableEnded);
     expect(unauthorizedRes.statusCode).toBe(401);
     expect(unauthorizedState.synthesizeWebchatSpeech).not.toHaveBeenCalled();
 
@@ -14007,53 +14380,56 @@ describe('gateway HTTP server', () => {
     });
   });
 
-  test.each([
-    '/api/message/action',
-    '/api/discord/action',
-  ])('%s dispatches a checked request with trimmed threading headers', async (url) => {
-    const state = await importFreshHealth();
-    const req = makeRequest({
-      method: 'POST',
-      url,
-      body: {
-        action: 'send',
-        channelId: '123',
-        content: 'hello',
-        inReplyTo: ' <msg-1@example.com> ',
-        references: [' <ref-1@example.com> ', '<ref-1@example.com>'],
-      },
-    });
-    const res = state.handler(req);
-    await settle();
+  test.each(['/api/message/action', '/api/discord/action'])(
+    '%s dispatches a checked request with trimmed threading headers',
+    async (url) => {
+      const state = await importFreshHealth();
+      const req = makeRequest({
+        method: 'POST',
+        url,
+        body: {
+          action: 'send',
+          channelId: '123',
+          content: 'hello',
+          inReplyTo: ' <msg-1@example.com> ',
+          references: [' <ref-1@example.com> ', '<ref-1@example.com>'],
+        },
+      });
+      const res = state.handler(req);
+      await settle();
 
-    expect(state.runMessageToolAction).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: 'send',
-        channelId: '123',
-        content: 'hello',
-        inReplyTo: '<msg-1@example.com>',
-        references: ['<ref-1@example.com>'],
-      }),
-    );
-    expect(res).toMatchObject({ statusCode: 200, headersSent: true });
-    expect(JSON.parse(res.body)).toEqual({ ok: true });
-  });
+      expect(state.runMessageToolAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'send',
+          channelId: '123',
+          content: 'hello',
+          inReplyTo: '<msg-1@example.com>',
+          references: ['<ref-1@example.com>'],
+        }),
+      );
+      expect(res).toMatchObject({ statusCode: 200, headersSent: true });
+      expect(JSON.parse(res.body)).toEqual({ ok: true });
+    },
+  );
 
-  test.each([
-    'sender@example.com',
-    '',
-    null,
-  ])('forwards from=%j on sends so plugin channels can refuse it', async (from) => {
-    const state = await importFreshHealth();
-    const body = { action: 'send', channelId: 'chat-1', content: 'hi', from };
-    const req = makeRequest({ method: 'POST', url: '/api/message/action', body });
-    state.handler(req);
-    await settle();
+  test.each(['sender@example.com', '', null])(
+    'forwards from=%j on sends so plugin channels can refuse it',
+    async (from) => {
+      const state = await importFreshHealth();
+      const body = { action: 'send', channelId: 'chat-1', content: 'hi', from };
+      const req = makeRequest({
+        method: 'POST',
+        url: '/api/message/action',
+        body,
+      });
+      state.handler(req);
+      await settle();
 
-    expect(state.runMessageToolAction).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'send', from }),
-    );
-  });
+      expect(state.runMessageToolAction).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'send', from }),
+      );
+    },
+  );
 
   test('forwards mailbox search filters for message reads', async () => {
     const state = await importFreshHealth();
@@ -14089,7 +14465,11 @@ describe('gateway HTTP server', () => {
     ['malformed cc', { action: 'send', cc: ['not-an-email'] }],
   ])('rejects a message action with %s', async (_label, body) => {
     const state = await importFreshHealth();
-    const req = makeRequest({ method: 'POST', url: '/api/message/action', body });
+    const req = makeRequest({
+      method: 'POST',
+      url: '/api/message/action',
+      body,
+    });
     const res = state.handler(req);
     await settle();
 
@@ -15716,7 +16096,10 @@ describe('gateway HTTP server', () => {
     const req = makeRequest({
       method: 'POST',
       url: '/api/http/request',
-      body: { url: 'https://bridge.example.com/status', allowSelfSignedTls: true },
+      body: {
+        url: 'https://bridge.example.com/status',
+        allowSelfSignedTls: true,
+      },
     });
     const res = state.handler(req);
     await settle();
@@ -16732,12 +17115,10 @@ describe('gateway HTTP server', () => {
     const visibleRes = state.handler(visibleReq);
     await settle();
 
-    expect(JSON.parse(hiddenRes.body).headers).not.toHaveProperty(
-      'set-cookie',
+    expect(JSON.parse(hiddenRes.body).headers).not.toHaveProperty('set-cookie');
+    expect(String(JSON.parse(visibleRes.body).headers['set-cookie'])).toContain(
+      'blink-oauth=abc',
     );
-    expect(
-      String(JSON.parse(visibleRes.body).headers['set-cookie']),
-    ).toContain('blink-oauth=abc');
   });
 
   test('preserves outbound http_request fetch failure causes in 502 responses', async () => {
@@ -16815,33 +17196,35 @@ describe('gateway HTTP server', () => {
       error:
         'HTTP request blocked by SSRF guard: private or loopback host ([::ffff:a9fe:a9fe]) is not allowlisted by workspace network policy for GET /latest/meta-data/ on port 80.',
     },
-  ])('classifies the http_request IPv6 literal in $url without a DNS lookup', async ({
-    url,
-    error,
-  }) => {
-    // A public answer proves the literal itself is judged, not a DNS failure.
-    const lookupMock = vi.fn(async () => [
-      { address: '93.184.216.34', family: 4 },
-    ]);
-    vi.doMock('node:dns/promises', () => ({ lookup: lookupMock }));
-    const state = await importFreshHealth({ gatewayApiToken: 'gateway-token' });
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
+  ])(
+    'classifies the http_request IPv6 literal in $url without a DNS lookup',
+    async ({ url, error }) => {
+      // A public answer proves the literal itself is judged, not a DNS failure.
+      const lookupMock = vi.fn(async () => [
+        { address: '93.184.216.34', family: 4 },
+      ]);
+      vi.doMock('node:dns/promises', () => ({ lookup: lookupMock }));
+      const state = await importFreshHealth({
+        gatewayApiToken: 'gateway-token',
+      });
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
 
-    const req = makeRequest({
-      method: 'POST',
-      url: '/api/http/request',
-      headers: { authorization: 'Bearer gateway-token' },
-      body: { url },
-    });
-    const res = state.handler(req);
-    await settle();
+      const req = makeRequest({
+        method: 'POST',
+        url: '/api/http/request',
+        headers: { authorization: 'Bearer gateway-token' },
+        body: { url },
+      });
+      const res = state.handler(req);
+      await settle();
 
-    expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body)).toEqual({ error });
-    expect(lookupMock).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+      expect(res.statusCode).toBe(400);
+      expect(JSON.parse(res.body)).toEqual({ error });
+      expect(lookupMock).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 
   test.each([
     { address: '::ffff:7f00:1', family: 6 },
@@ -16849,30 +17232,35 @@ describe('gateway HTTP server', () => {
     { address: '198.18.0.1', family: 4 },
     { address: '::ffff:c612:1', family: 6 },
     { address: '64:ff9b::c612:1', family: 6 },
-  ])('blocks http_request hosts whose DNS answer is $address', async (answer) => {
-    vi.doMock('node:dns/promises', () => ({
-      lookup: vi.fn(async () => [answer]),
-    }));
-    const state = await importFreshHealth({ gatewayApiToken: 'gateway-token' });
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
+  ])(
+    'blocks http_request hosts whose DNS answer is $address',
+    async (answer) => {
+      vi.doMock('node:dns/promises', () => ({
+        lookup: vi.fn(async () => [answer]),
+      }));
+      const state = await importFreshHealth({
+        gatewayApiToken: 'gateway-token',
+      });
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
 
-    const req = makeRequest({
-      method: 'POST',
-      url: '/api/http/request',
-      headers: { authorization: 'Bearer gateway-token' },
-      body: { url: 'https://internal.example.com/admin' },
-    });
-    const res = state.handler(req);
-    await settle();
+      const req = makeRequest({
+        method: 'POST',
+        url: '/api/http/request',
+        headers: { authorization: 'Bearer gateway-token' },
+        body: { url: 'https://internal.example.com/admin' },
+      });
+      const res = state.handler(req);
+      await settle();
 
-    expect(res.statusCode).toBe(400);
-    expect(JSON.parse(res.body)).toEqual({
-      error:
-        'HTTP request blocked by SSRF guard: private or loopback host (internal.example.com) is not allowlisted by workspace network policy for GET /admin on port 443.',
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+      expect(res.statusCode).toBe(400);
+      expect(JSON.parse(res.body)).toEqual({
+        error:
+          'HTTP request blocked by SSRF guard: private or loopback host (internal.example.com) is not allowlisted by workspace network policy for GET /admin on port 443.',
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 
   test('sends http_request to a public IPv6 literal without a DNS lookup', async () => {
     const lookupMock = vi.fn(async () => {
@@ -16906,50 +17294,50 @@ describe('gateway HTTP server', () => {
       protocol: 'https',
       options: { tlsCertificateSha256: 'a'.repeat(64) },
     },
-  ])('refuses a DNS answer that turns private after the SSRF check ($name dispatcher)', async ({
-    protocol,
-    options,
-  }) => {
-    const target = await startLoopbackHttpServer();
-    try {
-      // Rebinding: public for the URL check, loopback when fetch dials.
-      const lookupMock = vi
-        .fn()
-        .mockResolvedValueOnce([{ address: '93.184.216.34', family: 4 }])
-        .mockResolvedValue([{ address: '127.0.0.1', family: 4 }]);
-      vi.doMock('node:dns/promises', () => ({ lookup: lookupMock }));
-      const state = await importFreshHealth({
-        gatewayApiToken: 'gateway-token',
-      });
-      vi.stubGlobal('fetch', realFetch);
+  ])(
+    'refuses a DNS answer that turns private after the SSRF check ($name dispatcher)',
+    async ({ protocol, options }) => {
+      const target = await startLoopbackHttpServer();
+      try {
+        // Rebinding: public for the URL check, loopback when fetch dials.
+        const lookupMock = vi
+          .fn()
+          .mockResolvedValueOnce([{ address: '93.184.216.34', family: 4 }])
+          .mockResolvedValue([{ address: '127.0.0.1', family: 4 }]);
+        vi.doMock('node:dns/promises', () => ({ lookup: lookupMock }));
+        const state = await importFreshHealth({
+          gatewayApiToken: 'gateway-token',
+        });
+        vi.stubGlobal('fetch', realFetch);
 
-      const req = makeRequest({
-        method: 'POST',
-        url: '/api/http/request',
-        headers: { authorization: 'Bearer gateway-token' },
-        body: {
-          url: `${protocol}://rebind.example.com:${target.port}/admin`,
-          ...options,
-        },
-      });
-      const res = state.handler(req);
-      await waitForResponse(res, (next) => next.writableEnded);
+        const req = makeRequest({
+          method: 'POST',
+          url: '/api/http/request',
+          headers: { authorization: 'Bearer gateway-token' },
+          body: {
+            url: `${protocol}://rebind.example.com:${target.port}/admin`,
+            ...options,
+          },
+        });
+        const res = state.handler(req);
+        await waitForResponse(res, (next) => next.writableEnded);
 
-      expect(res.statusCode).toBe(400);
-      expect(JSON.parse(res.body)).toEqual({
-        error:
-          'HTTP request blocked by SSRF guard: rebind.example.com resolved to a private or loopback address at connect time.',
-      });
-      expect(lookupMock).toHaveBeenCalledTimes(2);
-      expect(target.connections()).toBe(0);
-      expect(state.loggerWarn).toHaveBeenCalledWith(
-        { host: 'rebind.example.com', addresses: ['127.0.0.1'] },
-        'DNS answer turned private between the SSRF check and connect; blocking request',
-      );
-    } finally {
-      await target.close();
-    }
-  });
+        expect(res.statusCode).toBe(400);
+        expect(JSON.parse(res.body)).toEqual({
+          error:
+            'HTTP request blocked by SSRF guard: rebind.example.com resolved to a private or loopback address at connect time.',
+        });
+        expect(lookupMock).toHaveBeenCalledTimes(2);
+        expect(target.connections()).toBe(0);
+        expect(state.loggerWarn).toHaveBeenCalledWith(
+          { host: 'rebind.example.com', addresses: ['127.0.0.1'] },
+          'DNS answer turned private between the SSRF check and connect; blocking request',
+        );
+      } finally {
+        await target.close();
+      }
+    },
+  );
 
   test('dials a policy-allowed private hostname without the connect-time guard', async () => {
     const target = await startLoopbackHttpServer();
@@ -17325,10 +17713,13 @@ describe('gateway HTTP server', () => {
     });
     const fetchMock = vi.fn(
       async () =>
-        new Response(JSON.stringify([{ success: { username: 'test-hue-key' } }]), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
+        new Response(
+          JSON.stringify([{ success: { username: 'test-hue-key' } }]),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
     );
     vi.stubGlobal('fetch', fetchMock);
 
@@ -17758,8 +18149,7 @@ describe('gateway HTTP server', () => {
 
     expect(res.statusCode).toBe(401);
     expect(JSON.parse(res.body)).toEqual({
-      error:
-        'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>`.',
+      error: 'Unauthorized. Set `Authorization: Bearer <WEB_API_TOKEN>`.',
     });
   });
 
@@ -18345,28 +18735,48 @@ describe('gateway HTTP server', () => {
   });
 });
 
-
-test.each<
-  { remoteAddress?: string; headers: Record<string, string> }
->([
+test.each<{ remoteAddress?: string; headers: Record<string, string> }>([
   { remoteAddress: '192.0.2.10', headers: { host: 'localhost:9090' } },
   { headers: { host: 'example.com' } },
   { headers: { host: 'localhost:9090', 'x-forwarded-for': '192.0.2.10' } },
-])('denies remote/forwarded local-model management before executing: %j', async (request) => {
-  const state = await importFreshHealth();
-  const req = makeRequest({ url: '/api/admin/local-models', method: 'POST', body: { action: 'start' }, ...request });
-  const res = state.handler(req);
-  await settle();
-  expect(res.statusCode).toBe(403);
-  expect(state.localModelCommand).not.toHaveBeenCalled();
-});
+])(
+  'denies remote/forwarded local-model management before executing: %j',
+  async (request) => {
+    const state = await importFreshHealth();
+    const req = makeRequest({
+      url: '/api/admin/local-models',
+      method: 'POST',
+      body: { action: 'start' },
+      ...request,
+    });
+    const res = state.handler(req);
+    await settle();
+    expect(res.statusCode).toBe(403);
+    expect(state.localModelCommand).not.toHaveBeenCalled();
+  },
+);
 
 test('requires authentication and dedicated permission for local-model mutations', async () => {
-  const state = await importFreshHealth({ apiTokens: {
-    'hck_test_local_read': { id: 'test-local', label: 'test-local', claims: { actions: ['admin.models.read', 'admin.models.write'] } },
-  } });
+  const state = await importFreshHealth({
+    apiTokens: {
+      hck_test_local_read: {
+        id: 'test-local',
+        label: 'test-local',
+        claims: { actions: ['admin.models.read', 'admin.models.write'] },
+      },
+    },
+  });
   for (const authorization of [undefined, 'Bearer hck_test_local_read']) {
-    const req = makeRequest({ url: '/api/admin/local-models', method: 'POST', noAuth: true, headers: { host: 'localhost:9090', ...(authorization ? { authorization } : {}) }, body: { action: 'start' } });
+    const req = makeRequest({
+      url: '/api/admin/local-models',
+      method: 'POST',
+      noAuth: true,
+      headers: {
+        host: 'localhost:9090',
+        ...(authorization ? { authorization } : {}),
+      },
+      body: { action: 'start' },
+    });
     const res = state.handler(req);
     await settle();
     expect([401, 403]).toContain(res.statusCode);
@@ -18376,54 +18786,107 @@ test('requires authentication and dedicated permission for local-model mutations
 
 test('routes authenticated loopback status and actions to local-model service', async () => {
   const state = await importFreshHealth();
-  const get = state.handler(makeRequest({ url: '/api/admin/local-models', headers: { host: 'localhost:9090' } }));
+  const get = state.handler(
+    makeRequest({
+      url: '/api/admin/local-models',
+      headers: { host: 'localhost:9090' },
+    }),
+  );
   await settle();
   expect(get).toMatchObject({ statusCode: 200, headersSent: true });
   expect(state.localModelStatus).toHaveBeenCalledOnce();
-  const post = state.handler(makeRequest({ url: '/api/admin/local-models', method: 'POST', headers: { host: 'localhost:9090' }, body: { action: 'setup', modelId: 'spark-x2.5-4b' } }));
+  const post = state.handler(
+    makeRequest({
+      url: '/api/admin/local-models',
+      method: 'POST',
+      headers: { host: 'localhost:9090' },
+      body: { action: 'setup', modelId: 'spark-x2.5-4b' },
+    }),
+  );
   await settle();
   expect(post.statusCode).toBe(202);
-  expect(state.localModelCommand).toHaveBeenCalledWith({ action: 'setup', modelId: 'spark-x2.5-4b' });
+  expect(state.localModelCommand).toHaveBeenCalledWith({
+    action: 'setup',
+    modelId: 'spark-x2.5-4b',
+  });
 });
 
-
-test.each(['tools', 'skills'])('authenticates local %s settings and requires config write permission', async (kind) => {
-  const state = await importFreshHealth({ apiTokens: { hck_test_context_read: { id: 'context-read', label: 'context-read', claims: { actions: ['admin.tools.read', 'admin.skills.read'] } } } });
-  for (const authorization of [undefined, 'Bearer hck_test_context_read']) {
-    const res = state.handler(makeRequest({ url: `/api/admin/${kind}/local-settings`, method: 'PUT', noAuth: true, headers: authorization ? { authorization } : {}, body: { agentId: null, mode: 'full', starred: [] } }));
+test.each(['tools', 'skills'])(
+  'authenticates local %s settings and requires config write permission',
+  async (kind) => {
+    const state = await importFreshHealth({
+      apiTokens: {
+        hck_test_context_read: {
+          id: 'context-read',
+          label: 'context-read',
+          claims: { actions: ['admin.tools.read', 'admin.skills.read'] },
+        },
+      },
+    });
+    for (const authorization of [undefined, 'Bearer hck_test_context_read']) {
+      const res = state.handler(
+        makeRequest({
+          url: `/api/admin/${kind}/local-settings`,
+          method: 'PUT',
+          noAuth: true,
+          headers: authorization ? { authorization } : {},
+          body: { agentId: null, mode: 'full', starred: [] },
+        }),
+      );
+      await settle();
+      expect([401, 403]).toContain(res.statusCode);
+      expect(state.saveLocalContextSettings).not.toHaveBeenCalled();
+    }
+    const read = state.handler(
+      makeRequest({ url: `/api/admin/${kind}/local-settings` }),
+    );
     await settle();
-    expect([401, 403]).toContain(res.statusCode);
-    expect(state.saveLocalContextSettings).not.toHaveBeenCalled();
-  }
-  const read = state.handler(makeRequest({ url: `/api/admin/${kind}/local-settings` }));
-  await settle();
-  expect(read).toMatchObject({ statusCode: 200, headersSent: true });
-  expect(state.getLocalContextSettings).toHaveBeenCalledWith(kind);
-  const body = { agentId: 'main', mode: 'starred', starred: [] };
-  const write = state.handler(makeRequest({ url: `/api/admin/${kind}/local-settings`, method: 'PUT', body }));
-  await settle();
-  expect(write).toMatchObject({ statusCode: 200, headersSent: true });
-  expect(state.saveLocalContextSettings).toHaveBeenCalledWith(kind, body);
-});
-
+    expect(read).toMatchObject({ statusCode: 200, headersSent: true });
+    expect(state.getLocalContextSettings).toHaveBeenCalledWith(kind);
+    const body = { agentId: 'main', mode: 'starred', starred: [] };
+    const write = state.handler(
+      makeRequest({
+        url: `/api/admin/${kind}/local-settings`,
+        method: 'PUT',
+        body,
+      }),
+    );
+    await settle();
+    expect(write).toMatchObject({ statusCode: 200, headersSent: true });
+    expect(state.saveLocalContextSettings).toHaveBeenCalledWith(kind, body);
+  },
+);
 
 test('protects local activity readings with the same loopback and admin boundary', async () => {
-  const state = await importFreshHealth({ apiTokens: {
-    'hck_test_metrics_read': { id: 'metrics-read', label: 'metrics-read', claims: { actions: ['admin.skills.read'] } },
-  } });
+  const state = await importFreshHealth({
+    apiTokens: {
+      hck_test_metrics_read: {
+        id: 'metrics-read',
+        label: 'metrics-read',
+        claims: { actions: ['admin.skills.read'] },
+      },
+    },
+  });
   for (const request of [
     { noAuth: true, headers: { host: 'localhost:9090' } },
-    { noAuth: true, headers: { host: 'localhost:9090', authorization: 'Bearer hck_test_metrics_read' } },
+    {
+      noAuth: true,
+      headers: {
+        host: 'localhost:9090',
+        authorization: 'Bearer hck_test_metrics_read',
+      },
+    },
     { remoteAddress: '192.0.2.10', headers: { host: 'localhost:9090' } },
     { headers: { host: 'localhost:9090', 'x-forwarded-for': '192.0.2.10' } },
   ]) {
-    const response = state.handler(makeRequest({ url: '/api/admin/local-models', ...request }));
+    const response = state.handler(
+      makeRequest({ url: '/api/admin/local-models', ...request }),
+    );
     await settle();
     expect([401, 403]).toContain(response.statusCode);
     expect(state.localModelStatus).not.toHaveBeenCalled();
   }
 });
-
 
 test('starts local model sampling with the HTTP server and closes it on shutdown', async () => {
   const state = await importFreshHealth();
@@ -18434,21 +18897,40 @@ test('starts local model sampling with the HTTP server and closes it on shutdown
 });
 
 test('routes lightweight activity without probing setup and enforces the same read boundary', async () => {
-  const state = await importFreshHealth({ apiTokens: {
-    'hck_test_activity_read': { id: 'activity', label: 'activity', claims: { actions: ['admin.skills.read'] } },
-  } });
-  const response = state.handler(makeRequest({ url: '/api/admin/local-models?view=activity', headers: { host: 'localhost:9090' } }));
+  const state = await importFreshHealth({
+    apiTokens: {
+      hck_test_activity_read: {
+        id: 'activity',
+        label: 'activity',
+        claims: { actions: ['admin.skills.read'] },
+      },
+    },
+  });
+  const response = state.handler(
+    makeRequest({
+      url: '/api/admin/local-models?view=activity',
+      headers: { host: 'localhost:9090' },
+    }),
+  );
   await settle();
   expect(response).toMatchObject({ statusCode: 200, headersSent: true });
   expect(state.localModelActivity).toHaveBeenCalledOnce();
   expect(state.localModelStatus).not.toHaveBeenCalled();
   for (const request of [
     { noAuth: true, headers: { host: 'localhost:9090' } },
-    { noAuth: true, headers: { host: 'localhost:9090', authorization: 'Bearer hck_test_activity_read' } },
+    {
+      noAuth: true,
+      headers: {
+        host: 'localhost:9090',
+        authorization: 'Bearer hck_test_activity_read',
+      },
+    },
     { remoteAddress: '192.0.2.10', headers: { host: 'localhost:9090' } },
     { headers: { host: 'localhost:9090', 'x-forwarded-for': '192.0.2.10' } },
   ]) {
-    const denied = state.handler(makeRequest({ url: '/api/admin/local-models?view=activity', ...request }));
+    const denied = state.handler(
+      makeRequest({ url: '/api/admin/local-models?view=activity', ...request }),
+    );
     await settle();
     expect([401, 403]).toContain(denied.statusCode);
   }

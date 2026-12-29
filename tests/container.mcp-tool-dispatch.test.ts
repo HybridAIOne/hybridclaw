@@ -75,8 +75,13 @@ describe.sequential('container MCP tool dispatch', () => {
       }),
     } as never);
 
-    expect(await executeToolWithMetadata('hybridai__todoist__add-tasks', '{}'))
-      .toEqual({ output: 'Approval required', isError: true, connectorApproval });
+    expect(
+      await executeToolWithMetadata('hybridai__todoist__add-tasks', '{}'),
+    ).toEqual({
+      output: 'Approval required',
+      isError: true,
+      connectorApproval,
+    });
   });
 
   test.each([

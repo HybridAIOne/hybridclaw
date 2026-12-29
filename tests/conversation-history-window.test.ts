@@ -44,7 +44,11 @@ test('buildConversationContext drops the oldest turns and says so in the dynamic
 
   // Newest-first, as storage returns it. Each turn is roughly 2,000 tokens,
   // well above the 8k-window budget once bootstrap overhead is subtracted.
-  const history = [...makeTurn(3, 4_000), ...makeTurn(2, 4_000), ...makeTurn(1, 4_000)];
+  const history = [
+    ...makeTurn(3, 4_000),
+    ...makeTurn(2, 4_000),
+    ...makeTurn(1, 4_000),
+  ];
 
   const context = buildConversationContext({
     agentId,
@@ -133,7 +137,9 @@ test('an earlier day note the history still shows is marked empty once it is no 
         runtimeInfo: { model: 'gpt-5-nano', workspacePath: '/workspace/x' },
       }).messages.at(-1)?.content,
     );
-  const today = /Daily note: memory\/(\S+)\.md/.exec(latestContextWith([]))?.[1];
+  const today = /Daily note: memory\/(\S+)\.md/.exec(
+    latestContextWith([]),
+  )?.[1];
   const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000)
     .toISOString()
     .slice(0, 10);
@@ -151,7 +157,9 @@ test('an earlier day note the history still shows is marked empty once it is no 
 
   fs.rmSync(notePath);
   const cleared = latestContextWith(history);
-  expect(cleared).toContain(`## Daily Memory (memory/${yesterday}.md)\n\n(empty)`);
+  expect(cleared).toContain(
+    `## Daily Memory (memory/${yesterday}.md)\n\n(empty)`,
+  );
 
   const [nextAnswer, nextQuestion] = makeTurn(2, 20);
   expect(

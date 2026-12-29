@@ -499,7 +499,13 @@ describe('harness evolution', () => {
     expect(outcome.status).toBe('fulfilled');
     const rollouts = JSON.parse(
       fs.readFileSync(
-        path.join(targetRoot, 'runs', 'fd-exhaustion', 'round-1', 'rollouts.json'),
+        path.join(
+          targetRoot,
+          'runs',
+          'fd-exhaustion',
+          'round-1',
+          'rollouts.json',
+        ),
         'utf-8',
       ),
     );

@@ -1,9 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
-import { expect, test, vi } from 'vitest';
-
 import { isDynamicContextMessageText } from '@hybridclaw/shared/dynamic-context';
+import { expect, test, vi } from 'vitest';
 import type { ChatMessage } from '../src/types/api.js';
 import type {
   ContainerOutput,

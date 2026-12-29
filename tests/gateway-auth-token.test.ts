@@ -26,8 +26,12 @@ const LAUNCH_AUDIENCE = 'https://console.example.com';
 
 function launchClaims(exp: number): Record<string, unknown> {
   return {
-    typ: 'launch', aud: LAUNCH_AUDIENCE, jti: 'grant-1',
-    sub: 'user-1', exp, session_exp: exp + 3600,
+    typ: 'launch',
+    aud: LAUNCH_AUDIENCE,
+    jti: 'grant-1',
+    sub: 'user-1',
+    exp,
+    session_exp: exp + 3600,
   };
 }
 
@@ -78,7 +82,9 @@ describe('gateway auth token helpers', () => {
     expect(verifyLaunchToken(token, LAUNCH_AUDIENCE)).toMatchObject({
       sub: 'user-1',
     });
-    expect(() => verifyLaunchToken(token, 'https://other.example.com')).toThrow();
+    expect(() =>
+      verifyLaunchToken(token, 'https://other.example.com'),
+    ).toThrow();
   });
 
   test('keeps device handoff passes and launch tokens apart', async () => {
@@ -97,11 +103,10 @@ describe('gateway auth token helpers', () => {
     });
     expect(() => verifyLaunchToken(pass, LAUNCH_AUDIENCE)).toThrow();
 
-    const launch = signAuthPayload(
-      launchClaims(exp),
-      'unit-secret',
-    );
-    expect(verifyLaunchToken(launch, LAUNCH_AUDIENCE)).toMatchObject({ sub: 'user-1' });
+    const launch = signAuthPayload(launchClaims(exp), 'unit-secret');
+    expect(verifyLaunchToken(launch, LAUNCH_AUDIENCE)).toMatchObject({
+      sub: 'user-1',
+    });
     expect(() => verifyDeviceHandoffToken(launch)).toThrow();
     for (const payload of [
       { exp, jti: 'pass-1', typ: 'device-handoff' },
@@ -159,7 +164,9 @@ describe('gateway auth token helpers', () => {
       expect.stringContaining(`${SESSION_COOKIE_NAME}=`),
     );
     expect(SESSION_COOKIE_NAME).toMatch(/^__Host-/);
-    expect(setCookieHeader).toEqual(expect.stringContaining('; HttpOnly; Secure;'));
+    expect(setCookieHeader).toEqual(
+      expect.stringContaining('; HttpOnly; Secure;'),
+    );
     expect(setCookieHeader).toEqual(expect.stringContaining('; Path=/;'));
     expect(setCookieHeader).not.toContain('Domain=');
     expect(setCookieHeader).toEqual(expect.stringContaining('Max-Age=86400'));
@@ -185,7 +192,12 @@ describe('gateway auth token helpers', () => {
 
   test('logout expires the cookie and revokes the hosted session across database reopen', async () => {
     process.env.HYBRIDCLAW_AUTH_SECRET = 'unit-secret';
-    const { hasSessionAuth, setSessionCookie, revokeHostedSessionCookie, trackHostedSessionTransport } = await import('../src/gateway/auth-token.ts');
+    const {
+      hasSessionAuth,
+      setSessionCookie,
+      revokeHostedSessionCookie,
+      trackHostedSessionTransport,
+    } = await import('../src/gateway/auth-token.ts');
     const { closeDatabase } = await import('../src/memory/database.ts');
     const response = makeResponse();
     setSessionCookie(response as never, { sub: 'user-1' });
@@ -196,10 +208,11 @@ describe('gateway auth token helpers', () => {
     trackHostedSessionTransport(request, { once: vi.fn(), destroy });
     const logout = makeResponse();
     expect(revokeHostedSessionCookie(request, logout as never)).toBe(true);
-    expect(logout.headers['Set-Cookie']).toEqual(expect.stringContaining('Max-Age=0'));
+    expect(logout.headers['Set-Cookie']).toEqual(
+      expect.stringContaining('Max-Age=0'),
+    );
     expect(destroy).toHaveBeenCalledOnce();
     closeDatabase();
     expect(hasSessionAuth(request)).toBe(false);
   });
-
 });

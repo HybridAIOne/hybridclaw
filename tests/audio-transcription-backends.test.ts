@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { expect, test, vi } from 'vitest';
+import { logger } from '../src/logger.js';
 import {
   resolveAudioTranscriptionModels,
   transcribeAudioWithFallback,
 } from '../src/media/audio-transcription-backends.js';
-import { logger } from '../src/logger.js';
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
 const ORIGINAL_PATH = process.env.PATH;
@@ -103,7 +103,6 @@ test('google provider fallback uses the current default Gemini model', async () 
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-
 test('hybridai transcribes through the OpenAI-compatible surface at /v1', async () => {
   process.env.HYBRIDAI_API_KEY = 'test-hybridai-key';
 
@@ -111,16 +110,20 @@ test('hybridai transcribes through the OpenAI-compatible surface at /v1', async 
   const audioPath = path.join(audioDir, 'voice-note.ogg');
   fs.writeFileSync(audioPath, 'audio-bytes', 'utf8');
 
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    expect(String(input)).toBe('https://hybridai.one/v1/audio/transcriptions');
-    expect(new Headers(init?.headers).get('authorization')).toBe(
-      'Bearer test-hybridai-key',
-    );
-    return new Response(JSON.stringify({ text: 'transcribed by hybridai' }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    });
-  });
+  const fetchMock = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe(
+        'https://hybridai.one/v1/audio/transcriptions',
+      );
+      expect(new Headers(init?.headers).get('authorization')).toBe(
+        'Bearer test-hybridai-key',
+      );
+      return new Response(JSON.stringify({ text: 'transcribed by hybridai' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
+  );
   vi.stubGlobal('fetch', fetchMock);
 
   const transcript = await transcribeAudioWithFallback({
@@ -159,9 +162,7 @@ test('does not warn when a later audio backend recovers the request', async () =
   const audioDir = makeTempDir('hybridclaw-audio-fallback-');
   const audioPath = path.join(audioDir, 'voice-note.ogg');
   fs.writeFileSync(audioPath, 'audio-bytes', 'utf8');
-  const warnSpy = vi
-    .spyOn(logger, 'warn')
-    .mockImplementation(() => undefined);
+  const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
   try {
     const transcript = await transcribeAudioWithFallback({
@@ -197,9 +198,7 @@ test('warns once only after every audio backend fails', async () => {
   const audioDir = makeTempDir('hybridclaw-audio-failure-');
   const audioPath = path.join(audioDir, 'voice-note.ogg');
   fs.writeFileSync(audioPath, 'audio-bytes', 'utf8');
-  const warnSpy = vi
-    .spyOn(logger, 'warn')
-    .mockImplementation(() => undefined);
+  const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
   try {
     await expect(

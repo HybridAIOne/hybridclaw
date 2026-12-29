@@ -74,15 +74,11 @@ function runProbe(
       JSON.stringify({ type: 'module', engines: { node: range } }),
     );
   }
-  return spawnSync(
-    process.execPath,
-    [...loader, path.join(root, entry)],
-    {
-      encoding: 'utf8',
-      env: { ...process.env, NODE_NO_WARNINGS: '1' },
-      timeout: 15_000,
-    },
-  );
+  return spawnSync(process.execPath, [...loader, path.join(root, entry)], {
+    encoding: 'utf8',
+    env: { ...process.env, NODE_NO_WARNINGS: '1' },
+    timeout: 15_000,
+  });
 }
 
 const [major, minor, patch] = process.versions.node.split('.').map(Number);

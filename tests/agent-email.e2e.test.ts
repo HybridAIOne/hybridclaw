@@ -191,7 +191,9 @@ async function setupMailbox() {
 test('a declared JSON file travels with the reply, without the private working files', async () => {
   await setupMailbox();
   const { agentWorkspaceDir } = await import('../src/infra/ipc.js');
-  const { startEmailIntegration } = await import('../src/channels/email/gateway.js');
+  const { startEmailIntegration } = await import(
+    '../src/channels/email/gateway.js'
+  );
   const { shutdownEmail } = await import('../src/channels/email/runtime.js');
   const folder = path.join(agentWorkspaceDir('main'), 'work', 'case-1');
   const data = JSON.stringify({ company: 'Example', review_state: 'pending' });
@@ -205,12 +207,18 @@ test('a declared JSON file travels with the reply, without the private working f
     status: 'success',
     result: 'Ready for review.',
     artifacts: [
-      { path: path.join(folder, 'draft.json'), filename: 'draft.json', mimeType: 'application/json' },
+      {
+        path: path.join(folder, 'draft.json'),
+        filename: 'draft.json',
+        mimeType: 'application/json',
+      },
     ],
   });
   try {
     expect(await startEmailIntegration()).toBe(true);
-    await state.inboundHandler?.([{ folder: 'INBOX', raw: buildInboundEmail(), uid: 42 }]);
+    await state.inboundHandler?.([
+      { folder: 'INBOX', raw: buildInboundEmail(), uid: 42 },
+    ]);
   } finally {
     await shutdownEmail();
   }

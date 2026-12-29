@@ -7,8 +7,12 @@ const { setupHome } = setupGatewayTest({
 
 async function load() {
   setupHome();
-  vi.doMock('../src/scheduler/scheduler.js', () => ({ rearmScheduler: vi.fn() }));
-  const { initDatabase, getOrCreateSession } = await import('../src/memory/db.ts');
+  vi.doMock('../src/scheduler/scheduler.js', () => ({
+    rearmScheduler: vi.fn(),
+  }));
+  const { initDatabase, getOrCreateSession } = await import(
+    '../src/memory/db.ts'
+  );
   const { getAllJobs } = await import('../src/memory/jobs.ts');
   const { runTriggerToolAction } = await import(
     '../src/gateway/trigger-tool-service.ts'
@@ -29,7 +33,11 @@ function statusOf(run: () => unknown): number | undefined {
 test('a trigger reaches only the Teams conversation that created it', async () => {
   const { getAllJobs, getOrCreateSession, runTriggerToolAction } = await load();
   const teams = getOrCreateSession('teams-session-1', null, 'a:personal-chat');
-  const discord = getOrCreateSession('discord-session-1', null, '123456789012345678');
+  const discord = getOrCreateSession(
+    'discord-session-1',
+    null,
+    '123456789012345678',
+  );
   const request = { action: 'add', on: 'webhook', prompt: 'Summarize it.' };
 
   for (const [sessionId, channelId] of [
@@ -37,7 +45,9 @@ test('a trigger reaches only the Teams conversation that created it', async () =
     [discord.id, 'a:personal-chat'],
   ]) {
     expect(
-      statusOf(() => runTriggerToolAction({ ...request, sessionId, channelId })),
+      statusOf(() =>
+        runTriggerToolAction({ ...request, sessionId, channelId }),
+      ),
     ).toBe(403);
   }
   expect(getAllJobs({ kind: 'scheduled_task' })).toHaveLength(0);

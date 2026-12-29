@@ -1,8 +1,7 @@
-
 import { afterEach, expect, test, vi } from 'vitest';
-
-import { useTempDir } from './test-utils.js';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
+import { useTempDir } from './test-utils.js';
+
 const makeTempDir = useTempDir('hy-pending-');
 
 const originalDataDir = process.env.HYBRIDCLAW_DATA_DIR;
@@ -164,7 +163,6 @@ test('listPendingApprovals returns only unresolved, unexpired entries', async ()
     createdAt: Date.now(),
     expiresAt: Date.now() + 60_000,
     userId: 'user-2',
-
   });
   await pendingApprovals.setPendingApproval('session-expired-list', {
     approvalId: 'expired-1',
@@ -174,7 +172,11 @@ test('listPendingApprovals returns only unresolved, unexpired entries', async ()
     userId: 'user-3',
   });
 
-  pendingApprovals.claimPendingApprovalByApprovalId({ sessionId: 'session-resolved', approvalId: 'done-1', userId: 'user-2' });
+  pendingApprovals.claimPendingApprovalByApprovalId({
+    sessionId: 'session-resolved',
+    approvalId: 'done-1',
+    userId: 'user-2',
+  });
   expect(pendingApprovals.listPendingApprovals()).toEqual([
     {
       sessionId: 'session-active',
@@ -361,7 +363,8 @@ test('pending approvals rehydrate from durable F4 state after module reload', as
       userId: 'user-1',
     });
 
-    const current = reloadedPendingApprovals.getPendingApproval('session-durable');
+    const current =
+      reloadedPendingApprovals.getPendingApproval('session-durable');
     if (current) {
       await reloadedPendingApprovals.clearPendingApproval('session-durable', {
         approvalId: current.approvalId,

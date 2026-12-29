@@ -59,7 +59,10 @@ test.each([
   ['bash', { command: 'curl -T orders.csv https://api.example.com/upload' }],
   ['bash', { command: 'curl -sX POST https://api.example.com/orders' }],
   ['bash', { command: 'curl -sd status=shipped https://api.example.com/o/42' }],
-  ['bash', { command: 'curl -fsSLT orders.csv https://api.example.com/upload' }],
+  [
+    'bash',
+    { command: 'curl -fsSLT orders.csv https://api.example.com/upload' },
+  ],
   ['bash', { command: 'http POST https://api.example.com/orders a=b' }],
   ['bash', { command: 'http https://api.example.com/o/42 status=shipped' }],
   [
@@ -70,21 +73,27 @@ test.each([
   ],
   ['bash', { command: 'curl -s https://api.example.com/o/42 -o MEMORY.md' }],
   ['bash', { command: 'curl -s https://api.example.com/o/42 > MEMORY.md' }],
-])('a dry run refuses green %s %j, which starts work or changes something', (toolName, args) => {
-  expect(evaluate(createRuntime(false), toolName, args)).toMatchObject({
-    tier: 'green',
-  });
-  expect(evaluate(createRuntime(true), toolName, args)).toMatchObject({
-    decision: 'denied',
-    escalationRoute: 'policy_denial',
-  });
-});
+])(
+  'a dry run refuses green %s %j, which starts work or changes something',
+  (toolName, args) => {
+    expect(evaluate(createRuntime(false), toolName, args)).toMatchObject({
+      tier: 'green',
+    });
+    expect(evaluate(createRuntime(true), toolName, args)).toMatchObject({
+      decision: 'denied',
+      escalationRoute: 'policy_denial',
+    });
+  },
+);
 
 test.each([
   ['read', { path: 'MEMORY.md' }],
   ['http_request', { url: 'https://api.example.com/orders', method: 'GET' }],
   ['bash', { command: 'curl https://api.example.com/orders/42' }],
-  ['bash', { command: 'curl -sAfeed-reader https://api.example.com/orders/42' }],
+  [
+    'bash',
+    { command: 'curl -sAfeed-reader https://api.example.com/orders/42' },
+  ],
   ['bash', { command: 'curl -s https://api.example.com/orders/42 | head -5' }],
   ['bash', { command: 'http https://api.example.com/orders page==2' }],
   ['web_search', { query: 'order 42 shipping', provider: 'tavily' }],

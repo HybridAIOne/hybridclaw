@@ -1,10 +1,9 @@
-import { describe, expect, test } from 'vitest';
-
-import { applyContextGuard } from '../container/src/context-guard.js';
 import {
   createTokenEstimateCache,
   estimateMessageTokens,
 } from '@hybridclaw/shared/token-estimate';
+import { describe, expect, test } from 'vitest';
+import { applyContextGuard } from '../container/src/context-guard.js';
 import type { ChatMessage } from '../container/src/types.js';
 
 function buildHistory(): ChatMessage[] {

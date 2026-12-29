@@ -88,14 +88,17 @@ test.each([
   ['uppercase', (mac: string) => mac.toUpperCase()],
   ['truncated', (mac: string) => mac.slice(0, 62)],
   ['empty', () => ''],
-])('a non-canonical mac (%s) of an authentic body is rejected', (_name, edit) => {
-  const raw = encode();
-  const { mac } = JSON.parse(raw) as { mac: string };
-  expect(mac).toMatch(/^[0-9a-f]{64}$/);
-  expect(decodeAuthenticatedInput(SECRET, withMac(raw, edit(mac)), INPUT)).toEqual(
-    { status: 'rejected', reason: 'malformed' },
-  );
-});
+])(
+  'a non-canonical mac (%s) of an authentic body is rejected',
+  (_name, edit) => {
+    const raw = encode();
+    const { mac } = JSON.parse(raw) as { mac: string };
+    expect(mac).toMatch(/^[0-9a-f]{64}$/);
+    expect(
+      decodeAuthenticatedInput(SECRET, withMac(raw, edit(mac)), INPUT),
+    ).toEqual({ status: 'rejected', reason: 'malformed' });
+  },
+);
 
 test('MAC purposes are distinct and NUL-free, so domains cannot overlap', () => {
   expect(new Set(PURPOSES).size).toBe(PURPOSES.length);
@@ -109,9 +112,9 @@ test.each(
     ),
   ),
 )('an envelope signed for %s does not verify as %s', (signed, checked) => {
-  expect(decodeAuthenticatedInput(SECRET, encode(BODY, signed), checked)).toEqual(
-    { status: 'rejected', reason: 'bad-mac' },
-  );
+  expect(
+    decodeAuthenticatedInput(SECRET, encode(BODY, signed), checked),
+  ).toEqual({ status: 'rejected', reason: 'bad-mac' });
 });
 
 test('a steering note copied to input.json is not an input, and an input is not a note', () => {

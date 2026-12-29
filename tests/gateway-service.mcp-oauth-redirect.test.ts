@@ -72,9 +72,9 @@ test('MCP OAuth redirect keeps public request origin when configured gateway bas
     '../src/gateway/gateway-service.ts'
   );
 
-  expect(resolveMcpOAuthRedirectUri('https://admin.hybridclaw.example.com')).toBe(
-    'https://admin.hybridclaw.example.com/api/mcp/oauth/callback',
-  );
+  expect(
+    resolveMcpOAuthRedirectUri('https://admin.hybridclaw.example.com'),
+  ).toBe('https://admin.hybridclaw.example.com/api/mcp/oauth/callback');
 });
 
 test('MCP OAuth redirect falls back to configured local base URL without request origin', async () => {
@@ -110,7 +110,7 @@ test('MCP OAuth redirect rejects invalid configured deployment public URL', asyn
     '../src/gateway/gateway-service.ts'
   );
 
-  expect(() =>
-    resolveMcpOAuthRedirectUri('http://172.19.0.21:9090'),
-  ).toThrow('deployment.public_url must be an HTTP(S) URL');
+  expect(() => resolveMcpOAuthRedirectUri('http://172.19.0.21:9090')).toThrow(
+    'deployment.public_url must be an HTTP(S) URL',
+  );
 });

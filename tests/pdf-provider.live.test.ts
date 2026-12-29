@@ -3,8 +3,8 @@ import './helpers/isolate-runtime-home.js';
 import { expect, test, vi } from 'vitest';
 import type { ChatMessage } from '../container/src/types.js';
 import { buildSystemPromptFromHooks } from '../src/agent/prompt-hooks.js';
-import { buildAnthropicSupportingHeaders } from '../src/providers/anthropic-utils.js';
 import { injectPdfContextMessages } from '../src/media/pdf-context.js';
+import { buildAnthropicSupportingHeaders } from '../src/providers/anthropic-utils.js';
 import { writeVisualPdfFixture } from './helpers/pdf-visual-fixture.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
@@ -202,9 +202,9 @@ for (const config of cases) {
       expect(requests.slice(1, -1).some((request) => request.pdfs > 0)).toBe(
         true,
       );
-      expect(requests.slice(0, -1).every((request) => request.images === 0)).toBe(
-        true,
-      );
+      expect(
+        requests.slice(0, -1).every((request) => request.images === 0),
+      ).toBe(true);
       expect(requests.at(-1)).toEqual({ pdfs: 0, images: 1 });
       process.stdout.write(
         JSON.stringify({

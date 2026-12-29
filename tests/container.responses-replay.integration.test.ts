@@ -30,13 +30,19 @@ test('a replacement OpenAI worker replays native reasoning before tool history',
       role: 'assistant',
       content: null,
       openai_response_items: [reasoning],
-      tool_calls: [{
-        id: 'previous_read',
-        type: 'function',
-        function: { name: 'read', arguments: '{"path":"notes.txt"}' },
-      }],
+      tool_calls: [
+        {
+          id: 'previous_read',
+          type: 'function',
+          function: { name: 'read', arguments: '{"path":"notes.txt"}' },
+        },
+      ],
     },
-    { role: 'tool', tool_call_id: 'previous_read', content: 'Previously read notes.' },
+    {
+      role: 'tool',
+      tool_call_id: 'previous_read',
+      content: 'Previously read notes.',
+    },
     { role: 'user', content: 'Use the previous result.' },
   ];
   const original = structuredClone(messages);
@@ -46,15 +52,24 @@ test('a replacement OpenAI worker replays native reasoning before tool history',
     for await (const chunk of req) body += chunk;
     requests.push(JSON.parse(body));
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({
-      id: 'response_a',
-      output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Done.' }] }],
-    }));
+    res.end(
+      JSON.stringify({
+        id: 'response_a',
+        output: [
+          {
+            type: 'message',
+            role: 'assistant',
+            content: [{ type: 'output_text', text: 'Done.' }],
+          },
+        ],
+      }),
+    );
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Missing test port');
+  if (!address || typeof address === 'string')
+    throw new Error('Missing test port');
   const { output } = await run([], {
     provider: 'openai',
     model: 'openai/example-model',
@@ -67,8 +82,17 @@ test('a replacement OpenAI worker replays native reasoning before tool history',
   expect(requests).toHaveLength(1);
   expect(requests[0].input.slice(0, 3)).toEqual([
     reasoning,
-    { type: 'function_call', call_id: 'previous_read', name: 'read', arguments: '{"path":"notes.txt"}' },
-    { type: 'function_call_output', call_id: 'previous_read', output: 'Previously read notes.' },
+    {
+      type: 'function_call',
+      call_id: 'previous_read',
+      name: 'read',
+      arguments: '{"path":"notes.txt"}',
+    },
+    {
+      type: 'function_call_output',
+      call_id: 'previous_read',
+      output: 'Previously read notes.',
+    },
   ]);
   expect(messages).toEqual(original);
 });

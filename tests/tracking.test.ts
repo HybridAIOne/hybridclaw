@@ -149,9 +149,7 @@ test('a check-in follows its item: moved on edit, gone once done or removed', as
   expect(allTasks().map((task) => task.id)).toEqual([first.id]);
 
   await run('app-chat', ['edit', '1', '--every', 'mon,thu', '--at', '18:30']);
-  expect(allTasks().map((task) => task.cron_expr)).toEqual([
-    '30 18 * * 1,4',
-  ]);
+  expect(allTasks().map((task) => task.cron_expr)).toEqual(['30 18 * * 1,4']);
   await run('app-chat', ['outcome', '1', 'Refund', 'posted']);
   expect(allTasks()[0].prompt).toContain('Desired outcome: Refund posted');
 
@@ -217,7 +215,13 @@ test('a goal check-in always writes to the user; a tracked item only on news', a
 test('a goal does not adopt a historical tracking-style check-in', async () => {
   const { run, allTasks } = await load();
   await run('app-chat', [
-    'add', '--kind', 'tracking', '--every', 'daily', 'Half', 'marathon',
+    'add',
+    '--kind',
+    'tracking',
+    '--every',
+    'daily',
+    'Half',
+    'marathon',
   ]);
   const historicalPrompt = allTasks()[0].prompt.replace('(tracking)', '(goal)');
   await run('app-chat', ['edit', '1', '--kind', 'goal']);
@@ -239,9 +243,7 @@ test('a goal does not adopt a historical tracking-style check-in', async () => {
     ]),
   );
   await run('app-chat', ['remove', '1']);
-  expect(allTasks().map((task) => task.prompt)).toEqual([
-    historicalPrompt,
-  ]);
+  expect(allTasks().map((task) => task.prompt)).toEqual([historicalPrompt]);
 });
 
 test('status lines keep the newest twenty; completion preserves goal history', async () => {
@@ -261,7 +263,10 @@ test('status lines keep the newest twenty; completion preserves goal history', a
   store.markTracked(chat, item.id, true, 'user', NOW);
   const later = new Date(NOW.getTime() + 91 * 24 * 60 * 60 * 1000);
   store.addTracked(chat, { title: 'Next' }, 'user', later);
-  expect(store.listTracked(chat).map((each) => each.title)).toEqual(['Marathon', 'Next']);
+  expect(store.listTracked(chat).map((each) => each.title)).toEqual([
+    'Marathon',
+    'Next',
+  ]);
   expect(store.listTracked(chat)[0].notes).toEqual(listed.notes);
 });
 
@@ -448,7 +453,6 @@ test('`/help` in a web chat lists `/track`, which apps probe for', async () => {
   expect(help.text).toContain('`/todo`');
 });
 
-
 test('goal runs use current unfinished steps and status, while watches stay read-only', async () => {
   const { run, allTasks, store } = await load();
   await run('app-chat', ['add', '--every', 'daily', 'Prepare proposal']);
@@ -461,13 +465,21 @@ test('goal runs use current unfinished steps and status, while watches stay read
   expect(prompt).toContain('"nextStep":{"id":2,"title":"Draft proposal"}');
   expect(prompt).toContain('"status":"Research prepared"');
   expect(prompt).not.toContain('"title":"Research options"');
-  await run('app-chat', ['add', '--kind', 'tracking', '--every', 'daily', 'Refund']);
+  await run('app-chat', [
+    'add',
+    '--kind',
+    'tracking',
+    '--every',
+    'daily',
+    'Refund',
+  ]);
   const watch = allTasks().find((item) => item.id !== task.id)!;
   expect(store.trackedTaskPrompt(watch.id, watch.prompt)).toBe(watch.prompt);
   await run('app-chat', ['done', '1']);
-  expect(store.trackedTaskPrompt(task.id, 'unrelated replacement')).toBe('unrelated replacement');
+  expect(store.trackedTaskPrompt(task.id, 'unrelated replacement')).toBe(
+    'unrelated replacement',
+  );
 });
-
 
 test('prepared goal results survive reload, edits and completion with their actual file bytes', async () => {
   const { run, session, store, runTrackToolAction, allTasks } = await load();
@@ -478,24 +490,48 @@ test('prepared goal results survive reload, edits and completion with their actu
   fs.mkdirSync(path.join(workspace, 'goals'), { recursive: true });
   const file = path.join(workspace, 'goals/plan.md');
   fs.writeFileSync(file, 'Week one: three short runs.');
-  const reply = runTrackToolAction({ sessionId: chat.id, action: 'result', id: 1,
-    title: 'Week one plan', summary: 'Three short runs with recovery days.', path: 'goals/plan.md' });
+  const reply = runTrackToolAction({
+    sessionId: chat.id,
+    action: 'result',
+    id: 1,
+    title: 'Week one plan',
+    summary: 'Three short runs with recovery days.',
+    path: 'goals/plan.md',
+  });
   const goal = store.listTracked(chat)[0];
   const result = goal.results![0];
   expect(reply.result).toContain(result.path);
-  expect(result).toMatchObject({ title: 'Week one plan', summary: 'Three short runs with recovery days.' });
+  expect(result).toMatchObject({
+    title: 'Week one plan',
+    summary: 'Three short runs with recovery days.',
+  });
   expect(Date.parse(result.at)).not.toBeNaN();
   fs.writeFileSync(file, 'Revised original');
-  expect(fs.readFileSync(result.path, 'utf8')).toBe('Week one: three short runs.');
+  expect(fs.readFileSync(result.path, 'utf8')).toBe(
+    'Week one: three short runs.',
+  );
   const listed = await run(chat.id, ['list', '--json']);
-  expect(listed.json.items).toMatchObject([{ results: [result], status: null }]);
-  expect(runTrackToolAction({ sessionId: chat.id, action: 'list' }).result).toContain(result.path);
+  expect(listed.json.items).toMatchObject([
+    { results: [result], status: null },
+  ]);
+  expect(
+    runTrackToolAction({ sessionId: chat.id, action: 'list' }).result,
+  ).toContain(result.path);
   const task = allTasks()[0];
   expect(store.trackedTaskPrompt(task.id, task.prompt)).toContain(result.id);
-  expect(store.trackedTaskPrompt(task.id, task.prompt)).toContain('action "result"');
+  expect(store.trackedTaskPrompt(task.id, task.prompt)).toContain(
+    'action "result"',
+  );
   store.markTracked(chat, 1, true, 'user', NOW);
-  store.addTracked(chat, { title: 'Another goal' }, 'user', new Date('2027-10-01T08:00:00Z'));
-  expect(store.listTracked(chat).find((item) => item.id === 1)?.results).toEqual([result]);
+  store.addTracked(
+    chat,
+    { title: 'Another goal' },
+    'user',
+    new Date('2027-10-01T08:00:00Z'),
+  );
+  expect(
+    store.listTracked(chat).find((item) => item.id === 1)?.results,
+  ).toEqual([result]);
   store.markTracked(chat, 1, false, 'user');
   expect(store.listTracked(chat)[0].results).toEqual([result]);
   store.removeTracked(chat, 1);
@@ -515,17 +551,47 @@ test('goal results reject missing, escaping, directory and oversized files witho
   const huge = path.join(workspace, 'goals/huge.pdf');
   fs.writeFileSync(huge, '');
   fs.truncateSync(huge, 25 * 1024 * 1024 + 1);
-  for (const file of ['goals/missing.md', '../outside.md', outside, 'goals', 'goals/escape.md', 'goals/huge.pdf']) {
-    expect(() => runTrackToolAction({ sessionId: chat.id, action: 'result', id: 1,
-      title: 'Proposal', summary: 'Draft prepared', path: file })).toThrow(expect.objectContaining({ statusCode: 400 }));
+  for (const file of [
+    'goals/missing.md',
+    '../outside.md',
+    outside,
+    'goals',
+    'goals/escape.md',
+    'goals/huge.pdf',
+  ]) {
+    expect(() =>
+      runTrackToolAction({
+        sessionId: chat.id,
+        action: 'result',
+        id: 1,
+        title: 'Proposal',
+        summary: 'Draft prepared',
+        path: file,
+      }),
+    ).toThrow(expect.objectContaining({ statusCode: 400 }));
   }
   expect(store.listTracked(chat)[0].results).toEqual([]);
-  expect(fs.readdirSync(workspace).some((file) => file.startsWith('.goal-result-'))).toBe(false);
+  expect(
+    fs.readdirSync(workspace).some((file) => file.startsWith('.goal-result-')),
+  ).toBe(false);
   fs.writeFileSync(path.join(workspace, 'goals/proposal.md'), 'Actual draft');
-  expect(() => runTrackToolAction({ sessionId: chat.id, action: 'result', id: 1,
-    title: 'Proposal', path: 'goals/proposal.md' })).toThrow('needs a title and summary');
+  expect(() =>
+    runTrackToolAction({
+      sessionId: chat.id,
+      action: 'result',
+      id: 1,
+      title: 'Proposal',
+      path: 'goals/proposal.md',
+    }),
+  ).toThrow('needs a title and summary');
   // An unrelated chat cannot attach work to this web owner's goal.
   const other = await session('other-chat', 'discord');
-  expect(() => store.resultTracked(other, 1, { title: 'Proposal', summary: 'Draft', path: 'goals/proposal.md' })).toThrow('not found');
+  expect(() =>
+    store.resultTracked(other, 1, {
+      title: 'Proposal',
+      summary: 'Draft',
+      path: 'goals/proposal.md',
+    }),
+  ).toThrow('not found');
   expect(store.listTracked(chat)[0].results).toEqual([]);
 });

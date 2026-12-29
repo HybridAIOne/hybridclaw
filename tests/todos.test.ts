@@ -42,14 +42,25 @@ async function load() {
     if (!found) throw new Error(`no session ${sessionId}`);
     return found;
   };
-  const reminderOf = (id: number, chat: Awaited<ReturnType<typeof session>>) => {
+  const reminderOf = (
+    id: number,
+    chat: Awaited<ReturnType<typeof session>>,
+  ) => {
     const todo = store.listTodos(chat).find((candidate) => candidate.id === id);
     return todo?.reminderTaskId
       ? getJob(todo.reminderTaskId, { kind: 'scheduled_task' })
       : null;
   };
   const allTasks = () => getAllJobs({ kind: 'scheduled_task' });
-  return { run, session, getJob, store, runTodoToolAction, reminderOf, allTasks };
+  return {
+    run,
+    session,
+    getJob,
+    store,
+    runTodoToolAction,
+    reminderOf,
+    allTasks,
+  };
 }
 
 test('an app adds a daily todo with a reminder and checks it off', async () => {
@@ -155,7 +166,11 @@ test('check-offs are limited to the past week, and one-offs to today', async () 
     { title: 'Stretch', repeat: [0, 1, 2, 3, 4, 5, 6], tz: 'UTC' },
     WEDNESDAY,
   );
-  const once = store.addTodo(chat, { title: 'Call Anna', tz: 'UTC' }, WEDNESDAY);
+  const once = store.addTodo(
+    chat,
+    { title: 'Call Anna', tz: 'UTC' },
+    WEDNESDAY,
+  );
 
   expect(() =>
     store.markTodo(chat, habit.id, true, 'user', '2026-09-23', WEDNESDAY),
@@ -208,7 +223,12 @@ test('a reminder is settled only while its todo is done for the day', async () =
   const chat = await session('app-chat');
   const habit = store.addTodo(
     chat,
-    { title: 'Read', repeat: [0, 1, 2, 3, 4, 5, 6], remind: '21:00', tz: 'UTC' },
+    {
+      title: 'Read',
+      repeat: [0, 1, 2, 3, 4, 5, 6],
+      remind: '21:00',
+      tz: 'UTC',
+    },
     WEDNESDAY,
   );
   const taskId = habit.reminderTaskId ?? 0;
@@ -220,10 +240,24 @@ test('a reminder is settled only while its todo is done for the day', async () =
 
 test('editing replaces the reminder, removing deletes it', async () => {
   const { run, allTasks } = await load();
-  await run('app-chat', ['add', '--repeat', 'daily', '--remind', '19:00', 'Read']);
+  await run('app-chat', [
+    'add',
+    '--repeat',
+    'daily',
+    '--remind',
+    '19:00',
+    'Read',
+  ]);
   expect(allTasks().map((task) => task.cron_expr)).toEqual(['0 19 * * *']);
 
-  await run('app-chat', ['edit', '1', '--repeat', 'weekdays', '--remind', '20:30']);
+  await run('app-chat', [
+    'edit',
+    '1',
+    '--repeat',
+    'weekdays',
+    '--remind',
+    '20:30',
+  ]);
   expect(allTasks().map((task) => task.cron_expr)).toEqual([
     '30 20 * * 1,2,3,4,5',
   ]);
@@ -240,7 +274,14 @@ test('editing replaces the reminder, removing deletes it', async () => {
 
 test('a reminder removed with /schedule does not take a later task with it', async () => {
   const { run, allTasks, session, store } = await load();
-  await run('app-chat', ['add', '--repeat', 'daily', '--remind', '19:00', 'Read']);
+  await run('app-chat', [
+    'add',
+    '--repeat',
+    'daily',
+    '--remind',
+    '19:00',
+    'Read',
+  ]);
   const [reminder] = allTasks();
   const { handleGatewayCommand } = await import(
     '../src/gateway/gateway-service.ts'

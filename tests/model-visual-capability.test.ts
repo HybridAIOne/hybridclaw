@@ -14,7 +14,11 @@ vi.mock('../src/providers/openrouter-discovery.js', async (original) => ({
   getDiscoveredOpenRouterModelVisionCapability: capability,
   isDiscoveredOpenRouterModelVisionCapable: () => capability() === true,
 }));
-useCleanMocks({ cleanup: () => { vi.clearAllMocks(); } });
+useCleanMocks({
+  cleanup: () => {
+    vi.clearAllMocks();
+  },
+});
 
 test.each([
   { model: 'openrouter/example/unknown', discovered: false, accepts: false },
@@ -26,5 +30,7 @@ test.each([
 ])('primary visual routing %j', async ({ model, discovered, accepts }) => {
   capability.mockReturnValue(discovered);
   await expect(canModelAcceptVisualMedia(model)).resolves.toBe(accepts);
-  expect(discover).toHaveBeenCalledTimes(model.startsWith('openrouter/') ? 1 : 0);
+  expect(discover).toHaveBeenCalledTimes(
+    model.startsWith('openrouter/') ? 1 : 0,
+  );
 });

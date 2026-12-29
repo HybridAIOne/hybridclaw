@@ -60,36 +60,36 @@ test.each([
     kind: 'info',
     rolledBack: false,
   },
-])('a plugin config write that $label', async ({
-  before,
-  after,
-  kind,
-  rolledBack,
-}) => {
-  vi.clearAllMocks();
-  manager.listPluginSummary.mockReturnValue(summary(after));
-  const { handlePluginGatewayCommand } = await import(
-    '../src/gateway/gateway-plugin-service.ts'
-  );
-  const result = await handlePluginGatewayCommand({
-    req: {
-      sessionId: 'session-plugin-config',
-      guildId: null,
-      channelId: 'web',
-      args: ['plugin', 'config', 'demo-plugin', 'tools', '[]'],
-    },
-    pluginManager: {
-      listPluginSummary: () => summary(before),
-    } as never,
-    pluginInitError: null,
-  });
+])(
+  'a plugin config write that $label',
+  async ({ before, after, kind, rolledBack }) => {
+    vi.clearAllMocks();
+    manager.listPluginSummary.mockReturnValue(summary(after));
+    const { handlePluginGatewayCommand } = await import(
+      '../src/gateway/gateway-plugin-service.ts'
+    );
+    const result = await handlePluginGatewayCommand({
+      req: {
+        sessionId: 'session-plugin-config',
+        guildId: null,
+        channelId: 'web',
+        args: ['plugin', 'config', 'demo-plugin', 'tools', '[]'],
+      },
+      pluginManager: {
+        listPluginSummary: () => summary(before),
+      } as never,
+      pluginInitError: null,
+    });
 
-  expect(result.kind).toBe(kind);
-  if (rolledBack) {
-    expect(result.text).toContain(`Plugin failed to load with this config: ${after}`);
-    expect(result.text).toContain('Previous runtime config was restored.');
-    expect(saveRuntimeConfigMock).toHaveBeenCalledTimes(1);
-  } else {
-    expect(saveRuntimeConfigMock).not.toHaveBeenCalled();
-  }
-});
+    expect(result.kind).toBe(kind);
+    if (rolledBack) {
+      expect(result.text).toContain(
+        `Plugin failed to load with this config: ${after}`,
+      );
+      expect(result.text).toContain('Previous runtime config was restored.');
+      expect(saveRuntimeConfigMock).toHaveBeenCalledTimes(1);
+    } else {
+      expect(saveRuntimeConfigMock).not.toHaveBeenCalled();
+    }
+  },
+);

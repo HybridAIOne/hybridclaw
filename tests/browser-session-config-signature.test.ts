@@ -41,23 +41,31 @@ function registerMacCua(fingerprint: string): void {
 // A plugin reload re-registers every provider. Only a changed plugin or
 // plugin config may close the open sessions of its kind.
 test.each([
-  { label: 'its plugin config changed', next: 'mac-cua:{"browser":"safari"}', changes: true },
-  { label: 'another plugin reloaded', next: 'mac-cua:{"browser":"chrome"}', changes: false },
-])('browser session config signature on re-registration when $label', ({
-  next,
-  changes,
-}) => {
-  registerMacCua('mac-cua:{"browser":"chrome"}');
-  const before = browserSessionConfigSignature(base);
-  clearBrowserProviders();
-  registerBrowserProvider(
-    {
-      kind: 'browserbase',
-      create: () => ({ launchSession: vi.fn(), closeSession: vi.fn() }),
-    },
-    'browserbase:{}',
-  );
-  registerMacCua(next);
+  {
+    label: 'its plugin config changed',
+    next: 'mac-cua:{"browser":"safari"}',
+    changes: true,
+  },
+  {
+    label: 'another plugin reloaded',
+    next: 'mac-cua:{"browser":"chrome"}',
+    changes: false,
+  },
+])(
+  'browser session config signature on re-registration when $label',
+  ({ next, changes }) => {
+    registerMacCua('mac-cua:{"browser":"chrome"}');
+    const before = browserSessionConfigSignature(base);
+    clearBrowserProviders();
+    registerBrowserProvider(
+      {
+        kind: 'browserbase',
+        create: () => ({ launchSession: vi.fn(), closeSession: vi.fn() }),
+      },
+      'browserbase:{}',
+    );
+    registerMacCua(next);
 
-  expect(browserSessionConfigSignature(base) !== before).toBe(changes);
-});
+    expect(browserSessionConfigSignature(base) !== before).toBe(changes);
+  },
+);

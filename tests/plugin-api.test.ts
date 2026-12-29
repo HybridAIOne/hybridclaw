@@ -330,11 +330,21 @@ test('live routing reads are immutable and independent of registration snapshots
   let routing = { ...config.routing, enabled: false };
   const api = createPluginApi({
     manager: makePluginManagerStub({ getRoutingConfig: () => routing }),
-    pluginId: 'tier-router', pluginDir: '/tmp/tier-router', registrationMode: 'full',
-    config, pluginConfig: {}, declaredEnv: [], homeDir: '/tmp/home', cwd: '/tmp/project',
+    pluginId: 'tier-router',
+    pluginDir: '/tmp/tier-router',
+    registrationMode: 'full',
+    config,
+    pluginConfig: {},
+    declaredEnv: [],
+    homeDir: '/tmp/home',
+    cwd: '/tmp/project',
   });
   const before = api.getRoutingConfig();
-  routing = { ...routing, enabled: true, tiers: [{ name: 'test', models: ['local/test'] }] };
+  routing = {
+    ...routing,
+    enabled: true,
+    tiers: [{ name: 'test', models: ['local/test'] }],
+  };
   const after = api.getRoutingConfig();
   expect(before.enabled).toBe(false);
   expect(after.enabled).toBe(true);
@@ -386,23 +396,22 @@ test('getVoiceConfig and getPublicBaseUrl read the live config, frozen', () => {
 test.each([
   { defaultAgentId: 'support', listed: true, expected: 'support' },
   { defaultAgentId: 'ghost', listed: false, expected: 'main' },
-])('getDefaultAgentId reads the live default: $defaultAgentId', ({
-  defaultAgentId,
-  listed,
-  expected,
-}) => {
-  const config = loadRuntimeConfig();
-  const api = createVoiceTransportApi(config);
+])(
+  'getDefaultAgentId reads the live default: $defaultAgentId',
+  ({ defaultAgentId, listed, expected }) => {
+    const config = loadRuntimeConfig();
+    const api = createVoiceTransportApi(config);
 
-  config.agents = {
-    ...config.agents,
-    defaultAgentId,
-    list: listed ? [{ id: defaultAgentId }] : [],
-  };
+    config.agents = {
+      ...config.agents,
+      defaultAgentId,
+      list: listed ? [{ id: defaultAgentId }] : [],
+    };
 
-  expect(api.config.agents?.defaultAgentId).not.toBe(defaultAgentId);
-  expect(api.getDefaultAgentId()).toBe(expected);
-});
+    expect(api.config.agents?.defaultAgentId).not.toBe(defaultAgentId);
+    expect(api.getDefaultAgentId()).toBe(expected);
+  },
+);
 
 test('releaseSessionWorker is the core turn-aware worker release', () => {
   const api = createVoiceTransportApi(loadRuntimeConfig());

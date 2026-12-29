@@ -353,9 +353,7 @@ describe('HybridAI container provider', () => {
       display: 'summarized',
     });
     expect(requestBody?.reasoning).toEqual({ summary: 'auto' });
-    expect(result.choices[0]?.message.reasoning_content).toBe(
-      'Plan carefully',
-    );
+    expect(result.choices[0]?.message.reasoning_content).toBe('Plan carefully');
     expect(result.choices[0]?.message.content).toBe('Answer');
     expect(result.choices[0]?.message.anthropic_content).toEqual([
       {

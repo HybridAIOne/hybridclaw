@@ -35,7 +35,11 @@ describe('dream journal', () => {
     expect(first).not.toContain('> # Memory');
     expect(fs.statSync(journalPath).mode & 0o777).toBe(0o600);
 
-    appendDreamJournal({ ...params, before: params.after, after: '- Latest fact.\n' });
+    appendDreamJournal({
+      ...params,
+      before: params.after,
+      after: '- Latest fact.\n',
+    });
     const second = fs.readFileSync(journalPath, 'utf8');
     expect(second.startsWith(first)).toBe(true);
     expect(second.match(/^# /gm)).toHaveLength(1);
@@ -52,7 +56,13 @@ describe('dream journal', () => {
 
   test('does not create a journal for an unchanged document', () => {
     const workspaceDir = makeTempDir();
-    appendDreamJournal({ workspaceDir, before: '- Fact.\n', after: '- Fact.\n', sourceDates: [], method: 'model' });
+    appendDreamJournal({
+      workspaceDir,
+      before: '- Fact.\n',
+      after: '- Fact.\n',
+      sourceDates: [],
+      method: 'model',
+    });
     expect(fs.existsSync(path.join(workspaceDir, 'dreams'))).toBe(false);
   });
 
@@ -74,10 +84,20 @@ describe('dream journal', () => {
         if (target === 'file symlink') fs.symlinkSync(outsideFile, journalPath);
         else fs.linkSync(outsideFile, journalPath);
       }
-      appendDreamJournal({ workspaceDir, timezone: 'UTC', before: '- Old.\n', after: '- New.\n', sourceDates: [], method: 'model' });
+      appendDreamJournal({
+        workspaceDir,
+        timezone: 'UTC',
+        before: '- Old.\n',
+        after: '- New.\n',
+        sourceDates: [],
+        method: 'model',
+      });
       expect(fs.readFileSync(outsideFile, 'utf8')).toBe('Untouched.\n');
       const { logger } = await import('../src/logger.js');
-      expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(expect.objectContaining({ workspaceDir, err: expect.any(Error) }), expect.stringContaining('dream journal'));
+      expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
+        expect.objectContaining({ workspaceDir, err: expect.any(Error) }),
+        expect.stringContaining('dream journal'),
+      );
     },
   );
 });

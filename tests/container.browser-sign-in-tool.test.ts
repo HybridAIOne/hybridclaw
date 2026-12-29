@@ -54,7 +54,9 @@ function typedTexts(logPath: string): string[] {
     .readFileSync(logPath, 'utf-8')
     .trim()
     .split('\n')
-    .map((line) => JSON.parse(line) as { command: string; commandArgs: string[] })
+    .map(
+      (line) => JSON.parse(line) as { command: string; commandArgs: string[] },
+    )
     .filter((entry) => entry.command === 'fill' || entry.command === 'type')
     .map((entry) => entry.commandArgs.at(-1) || '');
 }
@@ -217,14 +219,19 @@ test('a one-time sign-in stays in the main document even when a frame is request
       JSON.stringify({ password_ref: 'e2', frame: 'iframe' }),
     ),
   ).resolves.toMatch(/main document/);
-  expect(requests.some(({ url }) => url.endsWith('/api/secret/inject'))).toBe(false);
+  expect(requests.some(({ url }) => url.endsWith('/api/secret/inject'))).toBe(
+    false,
+  );
   expect(typedTexts(logPath)).toEqual([]);
 
   const filled = await tools.executeTool(
     'browser_sign_in',
     JSON.stringify({ password_selector: '#password' }),
   );
-  expect(JSON.parse(filled)).toMatchObject({ success: true, filled: ['password'] });
+  expect(JSON.parse(filled)).toMatchObject({
+    success: true,
+    filled: ['password'],
+  });
   expect(filled).not.toContain('pw-cleartext-secret');
   expect(typedTexts(logPath)).toEqual([]);
   const batch = fs

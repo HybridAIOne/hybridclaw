@@ -1,8 +1,7 @@
+import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import { describe, expect, test, vi } from 'vitest';
-
 import { compactInLoop } from '../container/src/in-loop-compaction.js';
 import { ProviderRequestError } from '../container/src/providers/shared.js';
-import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
 import type {
   ChatCompletionResponse,
   ChatMessage,
@@ -78,9 +77,15 @@ describe('compactInLoop', () => {
     expect(result.changed).toBe(false);
     expect(history).toEqual(original);
     expect(archive).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledWith('[context] in-loop summarizer failed status=413');
-    expect(log).toHaveBeenLastCalledWith('[context] in-loop compaction skipped reason=summarizer_failed');
-    expect(log.mock.calls.flat().join(' ')).not.toContain('private request evidence');
+    expect(log).toHaveBeenCalledWith(
+      '[context] in-loop summarizer failed status=413',
+    );
+    expect(log).toHaveBeenLastCalledWith(
+      '[context] in-loop compaction skipped reason=summarizer_failed',
+    );
+    expect(log.mock.calls.flat().join(' ')).not.toContain(
+      'private request evidence',
+    );
   });
 
   test.each([
@@ -96,28 +101,33 @@ describe('compactInLoop', () => {
         );
         return [
           { role: 'assistant', content: null, tool_calls: calls },
-          ...calls.map((call): ChatMessage => ({
-            role: 'tool',
-            tool_call_id: call.id,
-            content: `${prefix} evidence ${'x'.repeat(8_000)}`,
-            ...(visual
-              ? {
-                  visualAttachments: [
-                    { id: 'a'.repeat(64), pages: [1, 2, 3, 4] },
-                  ],
-                }
-              : {}),
-          })),
+          ...calls.map(
+            (call): ChatMessage => ({
+              role: 'tool',
+              tool_call_id: call.id,
+              content: `${prefix} evidence ${'x'.repeat(8_000)}`,
+              ...(visual
+                ? {
+                    visualAttachments: [
+                      { id: 'a'.repeat(64), pages: [1, 2, 3, 4] },
+                    ],
+                  }
+                : {}),
+            }),
+          ),
         ];
       };
       const older = batch('older');
       const latest = batch('latest');
       const history: ChatMessage[] = [
         { role: 'system', content: 'System instructions' },
-        ...Array.from({ length: 8 }, (_, index): ChatMessage => ({
-          role: index % 2 === 0 ? 'user' : 'assistant',
-          content: `Setup ${index}`,
-        })),
+        ...Array.from(
+          { length: 8 },
+          (_, index): ChatMessage => ({
+            role: index % 2 === 0 ? 'user' : 'assistant',
+            content: `Setup ${index}`,
+          }),
+        ),
         ...older,
         ...latest,
       ];
@@ -156,11 +166,13 @@ describe('compactInLoop', () => {
       { role: 'system', content: 'System instructions' },
       { role: 'user', content: 'Continue the task.' },
       { role: 'assistant', content: null, tool_calls: calls },
-      ...calls.map((call): ChatMessage => ({
-        role: 'tool',
-        tool_call_id: call.id,
-        content: 'x'.repeat(4_000),
-      })),
+      ...calls.map(
+        (call): ChatMessage => ({
+          role: 'tool',
+          tool_call_id: call.id,
+          content: 'x'.repeat(4_000),
+        }),
+      ),
     ];
     const summarize = vi.fn(async () => completion('Summary'));
     const archive = vi.fn();

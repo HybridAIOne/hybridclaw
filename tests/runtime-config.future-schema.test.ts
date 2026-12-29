@@ -92,7 +92,9 @@ it('keeps existing revision state intact when reading or trying to replace a fut
   expect(() => config.updateRuntimeConfig(mutator)).toThrow(incompatible);
   expect(mutator).not.toHaveBeenCalled();
   expect(() => config.saveRuntimeConfig(supported)).toThrow(incompatible);
-  expect(() => config.restoreLastKnownGoodRuntimeConfig()).toThrow(incompatible);
+  expect(() => config.restoreLastKnownGoodRuntimeConfig()).toThrow(
+    incompatible,
+  );
   expect(() => config.restoreRuntimeConfigRevision(revisions[0].id)).toThrow(
     incompatible,
   );

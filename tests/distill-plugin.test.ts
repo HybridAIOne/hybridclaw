@@ -17,8 +17,9 @@ let home = '';
 
 async function startDistillApi(): Promise<void> {
   vi.resetModules();
-  vi.doMock('@hybridaione/hybridclaw/plugin-sdk', () =>
-    import('../src/plugins/plugin-sdk.ts'),
+  vi.doMock(
+    '@hybridaione/hybridclaw/plugin-sdk',
+    () => import('../src/plugins/plugin-sdk.ts'),
   );
   const { initDatabase } = await import('../src/memory/db.js');
   initDatabase({ quiet: true });
@@ -59,7 +60,8 @@ async function startDistillApi(): Promise<void> {
         if (!handled) res.writeHead(404).end();
       },
       (error: Error) => {
-        const status = error instanceof WebhookHttpError ? error.statusCode : 500;
+        const status =
+          error instanceof WebhookHttpError ? error.statusCode : 500;
         res.writeHead(status).end(error.message);
       },
     );
@@ -266,8 +268,11 @@ test.each([
     'holdoutRatio',
   ],
   ['GET', '/corpus/not-a-doc?alias=maya', undefined, 404, 'No coworker'],
-])('%s %s rejects bad input with %s', async (method, route, body, status, error) => {
-  const response = await call(method, route, body);
-  expect(response.status).toBe(status);
-  expect(String(response.json.error)).toContain(error);
-});
+])(
+  '%s %s rejects bad input with %s',
+  async (method, route, body, status, error) => {
+    const response = await call(method, route, body);
+    expect(response.status).toBe(status);
+    expect(String(response.json.error)).toContain(error);
+  },
+);

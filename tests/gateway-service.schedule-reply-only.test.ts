@@ -11,7 +11,8 @@ const { setupHome } = setupGatewayTest({
 
 const MAIN_CHAT = 'main-chat';
 const TOKEN = 'cd'.repeat(32);
-const PROMPT = 'Look for anything that needs me. Write me a short message about it.';
+const PROMPT =
+  'Look for anything that needs me. Write me a short message about it.';
 const FIND =
   'Anna is still waiting for your answer about Thursday. Want me to draft a reply?';
 
@@ -60,8 +61,14 @@ async function load() {
     );
   await run(['push', 'register', TOKEN, 'production', 'proactive']);
   const added = await run([
-    'schedule', 'add', '--json', '--reply-only', '--alert', 'proactive',
-    '"*/30 * * * *"', PROMPT,
+    'schedule',
+    'add',
+    '--json',
+    '--reply-only',
+    '--alert',
+    'proactive',
+    '"*/30 * * * *"',
+    PROMPT,
   ]);
   // A run as the scheduler starts one for this task: apart from the chat,
   // under the task's own key, its reply delivered to the chat.
@@ -98,7 +105,9 @@ async function load() {
   const alerts = () =>
     relay.mock.calls
       .filter(([url]) => String(url).endsWith('/v1/push'))
-      .map(([, init]) => JSON.parse(String((init as RequestInit).body)).payload);
+      .map(
+        ([, init]) => JSON.parse(String((init as RequestInit).body)).payload,
+      );
   return { run, added, fire, alerts, memoryService };
 }
 
@@ -125,11 +134,14 @@ test('a --reply-only run posts only its reply to the chat and rings with it', as
   });
 
   const results = await run([
-    'schedule', 'results', String(added.task.id), '--json',
+    'schedule',
+    'results',
+    String(added.task.id),
+    '--json',
   ]);
-  expect(results.results.map((reply: { text: string }) => reply.text)).toEqual(
-    [FIND],
-  );
+  expect(results.results.map((reply: { text: string }) => reply.text)).toEqual([
+    FIND,
+  ]);
 });
 
 test('a draft the run showed reaches the chat as the same email card', async () => {
@@ -150,9 +162,7 @@ test('a draft the run showed reaches the chat as the same email card', async () 
   ]);
   const [reply] = memoryService.getRecentMessages(MAIN_CHAT);
   expect(reply.content).toContain('**Email draft (not sent)**');
-  const { getSessionAssistantMessage } = await import(
-    '../src/memory/db.ts'
-  );
+  const { getSessionAssistantMessage } = await import('../src/memory/db.ts');
   expect(getSessionAssistantMessage(MAIN_CHAT, reply.id)?.emailDraft).toEqual({
     ...draft,
     reply: 'I drafted a reply to Pat.',
@@ -166,7 +176,10 @@ test('a silent run posts nothing and rings nothing', async () => {
   expect(memoryService.getRecentMessages(MAIN_CHAT)).toEqual([]);
   expect(alerts()).toEqual([]);
   const results = await run([
-    'schedule', 'results', String(added.task.id), '--json',
+    'schedule',
+    'results',
+    String(added.task.id),
+    '--json',
   ]);
   expect(results.results).toEqual([]);
 });
@@ -179,9 +192,10 @@ test('an edit keeps --reply-only, and a plain task does not have it', async () =
     cronExpr: '0 * * * *',
     prompt: 'Changed',
   });
-  expect(jobs.getJob(added.task.id, { kind: 'scheduled_task' })).toMatchObject(
-    { reply_only: true, alert: 'proactive' },
-  );
+  expect(jobs.getJob(added.task.id, { kind: 'scheduled_task' })).toMatchObject({
+    reply_only: true,
+    alert: 'proactive',
+  });
   const plain = await run(['schedule', 'add', '--json', '"0 9 * * *"', 'x']);
   expect(plain.task.reply_only).toBe(false);
 });

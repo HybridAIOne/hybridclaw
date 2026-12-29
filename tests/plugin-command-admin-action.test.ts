@@ -19,13 +19,13 @@ test.each([
   { adminAction: 'admin.channels.write', error: null },
   { adminAction: 'admin.channel.write', error: 'unknown adminAction' },
   { adminAction: 42, error: 'unknown adminAction' },
-])('a plugin command with adminAction $adminAction registers only when the action exists', ({
-  adminAction,
-  error,
-}) => {
-  if (error) {
-    expect(() => register(adminAction)).toThrow(error);
-  } else {
-    expect(() => register(adminAction)).not.toThrow();
-  }
-});
+])(
+  'a plugin command with adminAction $adminAction registers only when the action exists',
+  ({ adminAction, error }) => {
+    if (error) {
+      expect(() => register(adminAction)).toThrow(error);
+    } else {
+      expect(() => register(adminAction)).not.toThrow();
+    }
+  },
+);
