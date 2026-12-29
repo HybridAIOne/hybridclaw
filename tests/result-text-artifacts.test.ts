@@ -49,6 +49,20 @@ describe('generated media artifact recovery', () => {
     ]);
   });
 
+  test('ignores a link that leaves the workspace', () => {
+    const outside = path.join(makeTempDir(), 'secret.pdf');
+    fs.writeFileSync(outside, 'secret');
+    const workspacePath = makeTempDir();
+    fs.symlinkSync(outside, path.join(workspacePath, 'report.pdf'));
+
+    expect(
+      recoverGeneratedMediaArtifactsFromResultText({
+        workspacePath,
+        resultText: 'I saved it as /workspace/report.pdf.',
+      }),
+    ).toBeUndefined();
+  });
+
   test('preserves existing artifacts and ignores missing generated files', () => {
     const workspacePath = makeTempDir();
     const existing = {

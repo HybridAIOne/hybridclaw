@@ -516,10 +516,6 @@ export function resultTracked(
       throw new TrackError('A result must name an existing workspace file.');
     const root = fs.realpathSync(workspace);
     const source = fs.realpathSync(file);
-    const relative = path.relative(root, source);
-    if (relative.startsWith('..') || path.isAbsolute(relative)) {
-      throw new TrackError('A result must stay inside its agent workspace.');
-    }
     if (fs.statSync(source).size > 25 * 1024 * 1024) {
       throw new TrackError(
         'A result must fit the 25 MB document preview limit.',

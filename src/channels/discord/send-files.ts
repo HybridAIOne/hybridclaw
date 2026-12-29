@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { DATA_DIR } from '../../config/config.js';
+import { isFileInsideRoot } from '../../security/media-paths.js';
 
 export const DISCORD_SEND_WORKSPACE_ROOT_DISPLAY = '/workspace';
 export const DISCORD_SEND_MEDIA_ROOT_DISPLAY = '/discord-media-cache';
@@ -8,40 +9,7 @@ export const DISCORD_SEND_MEDIA_ROOT_HOST_DIR = path.resolve(
   path.join(DATA_DIR, 'discord-media-cache'),
 );
 
-function normalizeSlashes(value: string): string {
-  return value.replace(/\\/g, '/');
-}
-
-function isWithinRoot(candidate: string, root: string): boolean {
-  const resolvedCandidate = path.resolve(candidate);
-  const resolvedRoot = path.resolve(root);
-  return (
-    resolvedCandidate === resolvedRoot ||
-    resolvedCandidate.startsWith(`${resolvedRoot}${path.sep}`)
-  );
-}
-
-function resolveDisplayAbsoluteToActual(
-  normalizedInput: string,
-  displayRoot: string,
-  actualRoot: string,
-): string | null {
-  const normalizedDisplayRoot = path.posix.normalize(displayRoot);
-  if (
-    normalizedInput !== normalizedDisplayRoot &&
-    !normalizedInput.startsWith(`${normalizedDisplayRoot}/`)
-  ) {
-    return null;
-  }
-
-  const relative = normalizedInput
-    .slice(normalizedDisplayRoot.length)
-    .replace(/^\/+/, '');
-  return relative
-    ? path.resolve(actualRoot, relative)
-    : path.resolve(actualRoot);
-}
-
+/** The host file a tool may send; null when it is missing or outside the roots. */
 export function resolveDiscordLocalFileForSend(params: {
   filePath: string;
   sessionWorkspaceRoot?: string | null;
@@ -50,53 +18,31 @@ export function resolveDiscordLocalFileForSend(params: {
   const input = String(params.filePath || '').trim();
   if (!input) return null;
 
-  const normalizedInput = normalizeSlashes(input);
+  const normalized = path.posix.normalize(input.replace(/\\/g, '/'));
   const workspaceRoot = params.sessionWorkspaceRoot
     ? path.resolve(params.sessionWorkspaceRoot)
     : null;
-  const mediaCacheRoot = path.resolve(params.mediaCacheRoot);
-
-  if (path.posix.isAbsolute(normalizedInput)) {
-    const normalizedAbsolute = path.posix.normalize(normalizedInput);
-
-    if (workspaceRoot) {
-      const fromWorkspaceDisplay = resolveDisplayAbsoluteToActual(
-        normalizedAbsolute,
-        DISCORD_SEND_WORKSPACE_ROOT_DISPLAY,
-        workspaceRoot,
-      );
-      if (
-        fromWorkspaceDisplay &&
-        isWithinRoot(fromWorkspaceDisplay, workspaceRoot)
-      ) {
-        return fromWorkspaceDisplay;
-      }
-    }
-
-    const fromMediaDisplay = resolveDisplayAbsoluteToActual(
-      normalizedAbsolute,
-      DISCORD_SEND_MEDIA_ROOT_DISPLAY,
-      mediaCacheRoot,
-    );
-    if (fromMediaDisplay && isWithinRoot(fromMediaDisplay, mediaCacheRoot)) {
-      return fromMediaDisplay;
-    }
-
-    const resolvedAbsolute = path.resolve(input);
-    if (workspaceRoot && isWithinRoot(resolvedAbsolute, workspaceRoot)) {
-      return resolvedAbsolute;
-    }
-    if (isWithinRoot(resolvedAbsolute, mediaCacheRoot)) {
-      return resolvedAbsolute;
-    }
-    return null;
+  if (!path.posix.isAbsolute(normalized)) {
+    if (!workspaceRoot) return null;
+    const filePath = path.join(workspaceRoot, normalized);
+    return isFileInsideRoot(filePath, workspaceRoot) ? filePath : null;
   }
 
-  if (!workspaceRoot) return null;
-
-  const clean = path.posix.normalize(normalizedInput);
-  if (clean === '..' || clean.startsWith('../')) return null;
-
-  const resolved = path.resolve(workspaceRoot, clean);
-  return isWithinRoot(resolved, workspaceRoot) ? resolved : null;
+  const roots = [
+    { display: DISCORD_SEND_WORKSPACE_ROOT_DISPLAY, root: workspaceRoot },
+    {
+      display: DISCORD_SEND_MEDIA_ROOT_DISPLAY,
+      root: path.resolve(params.mediaCacheRoot),
+    },
+  ];
+  for (const { display, root } of roots) {
+    if (!root) continue;
+    const candidates = [path.resolve(input)];
+    if (normalized.startsWith(`${display}/`)) {
+      candidates.unshift(path.join(root, normalized.slice(display.length)));
+    }
+    const found = candidates.find((file) => isFileInsideRoot(file, root));
+    if (found) return found;
+  }
+  return null;
 }

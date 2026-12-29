@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 import { expect, test } from 'vitest';
@@ -13,128 +12,105 @@ import {
   takeSlideSamples,
 } from '../src/infra/worker-artifacts.js';
 import type { ContainerOutput } from '../src/types/container.js';
+import { useTempDir } from './test-utils.js';
 
-test('remaps artifact paths that use a custom workspace display root', () => {
-  const workspacePath = fs.mkdtempSync(
-    path.join(os.tmpdir(), 'hybridclaw-artifact-remap-'),
-  );
-  try {
-    const output: ContainerOutput = {
-      status: 'success',
-      result: 'ok',
-      toolsUsed: [],
-      artifacts: [
-        {
-          path: '/app/output.pdf',
-          filename: 'output.pdf',
-          mimeType: 'application/pdf',
-        },
-      ],
-    };
+const makeTempDir = useTempDir('hybridclaw-worker-artifacts-');
 
-    remapOutputArtifacts(output, workspacePath, '/app');
-
-    expect(output.artifacts).toEqual([
-      {
-        path: path.join(workspacePath, 'output.pdf'),
-        filename: 'output.pdf',
-        mimeType: 'application/pdf',
-      },
-    ]);
-  } finally {
-    fs.rmSync(workspacePath, { recursive: true, force: true });
+function makeWorkspace(...files: string[]): string {
+  const workspace = makeTempDir();
+  for (const file of files) {
+    fs.mkdirSync(path.dirname(path.join(workspace, file)), { recursive: true });
+    fs.writeFileSync(path.join(workspace, file), 'file');
   }
-});
+  return workspace;
+}
 
-test('prefers the longest matching workspace display root when remapping', () => {
-  const workspacePath = fs.mkdtempSync(
-    path.join(os.tmpdir(), 'hybridclaw-artifact-remap-'),
-  );
-  try {
-    const output: ContainerOutput = {
-      status: 'success',
-      result: 'ok',
-      toolsUsed: [],
-      artifacts: [
-        {
-          path: '/workspace/sub/output.pdf',
-          filename: 'output.pdf',
-          mimeType: 'application/pdf',
-        },
-      ],
-    };
-
-    remapOutputArtifacts(output, workspacePath, '/workspace/sub');
-
-    expect(output.artifacts).toEqual([
-      {
-        path: path.join(workspacePath, 'output.pdf'),
-        filename: 'output.pdf',
-        mimeType: 'application/pdf',
-      },
-    ]);
-  } finally {
-    fs.rmSync(workspacePath, { recursive: true, force: true });
-  }
-});
-
-test('preserves host artifact paths when the real workspace already lives under /workspace', () => {
-  // No filesystem setup is needed here because remapOutputArtifacts only
-  // normalizes and resolves the path string; it does not stat the workspace.
-  const workspacePath = '/workspace/.data/data/agents/main/workspace';
-  const output: ContainerOutput = {
+function outputWith(artifactPath: string): ContainerOutput {
+  return {
     status: 'success',
     result: 'ok',
     toolsUsed: [],
     artifacts: [
       {
-        path: '/workspace/.data/data/agents/main/workspace/output.pdf',
+        path: artifactPath,
         filename: 'output.pdf',
         mimeType: 'application/pdf',
       },
     ],
   };
+}
 
-  remapOutputArtifacts(output, workspacePath);
+test.each([
+  ['/workspace/output.pdf', undefined],
+  // A display root of its own, and one below the default root.
+  ['/app/output.pdf', '/app'],
+  ['/workspace/sub/output.pdf', '/workspace/sub'],
+])('maps the artifact path %s with display root %s', (reported, displayRoot) => {
+  const workspace = makeWorkspace('output.pdf');
+  const output = outputWith(reported);
+
+  remapOutputArtifacts(output, workspace, displayRoot);
 
   expect(output.artifacts).toEqual([
     {
-      path: '/workspace/.data/data/agents/main/workspace/output.pdf',
+      path: path.join(workspace, 'output.pdf'),
       filename: 'output.pdf',
       mimeType: 'application/pdf',
     },
   ]);
 });
 
-test('attaches a browser frame, with its host path, to the next browser result', () => {
-  const workspacePath = fs.mkdtempSync(
-    path.join(os.tmpdir(), 'hybridclaw-browser-frame-'),
-  );
-  try {
-    const entry: BrowserFrameSink = {
-      browserFrameWorkspace: { path: workspacePath },
-    };
-    expect(stashBrowserFrameLine(entry, '[tool] browser_click: {}')).toBe(
-      false,
-    );
-    expect(
-      stashBrowserFrameLine(
-        entry,
-        '[browser-frame] {"url":"https://shop.example/checkout","title":"Checkout","frame":".browser-artifacts/frames/frame-1.jpg"}',
-      ),
-    ).toBe(true);
+test('keeps an artifact path that already is a host path', () => {
+  // The display root is a parent of the workspace, as on a host whose data
+  // directory lies under /workspace.
+  const parent = makeWorkspace('data/agents/main/output.pdf');
+  const hostPath = path.join(parent, 'data/agents/main/output.pdf');
+  const output = outputWith(hostPath);
 
-    expect(takeBrowserFrame(entry, 'browser_click', 'start')).toBeUndefined();
-    expect(takeBrowserFrame(entry, 'web_fetch', 'finish')).toBeUndefined();
-    expect(takeBrowserFrame(entry, 'browser_click', 'finish')).toEqual({
-      url: 'https://shop.example/checkout',
-      title: 'Checkout',
-      frame: path.join(workspacePath, '.browser-artifacts/frames/frame-1.jpg'),
-    });
-    expect(takeBrowserFrame(entry, 'browser_click', 'finish')).toBeUndefined();
-  } finally {
-    fs.rmSync(workspacePath, { recursive: true, force: true });
-  }
+  remapOutputArtifacts(output, path.dirname(hostPath), parent);
+
+  expect(output.artifacts).toMatchObject([{ path: hostPath }]);
+});
+
+test.each([
+  ['a file link', 'report.pdf', 'output.pdf'],
+  ['a folder link', 'linked/output.pdf', '.'],
+])('drops an artifact behind %s that leaves the workspace', (_name, reported, target) => {
+  const outside = makeWorkspace('output.pdf');
+  const workspace = makeWorkspace();
+  fs.symlinkSync(
+    path.join(outside, target),
+    path.join(workspace, reported.split('/')[0]),
+  );
+  const output = outputWith(`/workspace/${reported}`);
+
+  remapOutputArtifacts(output, workspace);
+
+  expect(output.artifacts).toBeUndefined();
+});
+
+test('attaches a browser frame, with its host path, to the next browser result', () => {
+  const frame = '.browser-artifacts/frames/frame-1.jpg';
+  const workspace = makeWorkspace(frame);
+  const entry: BrowserFrameSink = {
+    browserFrameWorkspace: { path: workspace },
+  };
+  expect(stashBrowserFrameLine(entry, '[tool] browser_click: {}')).toBe(false);
+  expect(
+    stashBrowserFrameLine(
+      entry,
+      `[browser-frame] {"url":"https://shop.example/checkout","title":"Checkout","frame":"${frame}"}`,
+    ),
+  ).toBe(true);
+
+  expect(takeBrowserFrame(entry, 'browser_click', 'start')).toBeUndefined();
+  expect(takeBrowserFrame(entry, 'web_fetch', 'finish')).toBeUndefined();
+  expect(takeBrowserFrame(entry, 'browser_click', 'finish')).toEqual({
+    url: 'https://shop.example/checkout',
+    title: 'Checkout',
+    frame: path.join(workspace, frame),
+  });
+  expect(takeBrowserFrame(entry, 'browser_click', 'finish')).toBeUndefined();
 });
 
 test('carries a sign-in ask to the sign-in tool\'s finish event', () => {
@@ -168,8 +144,10 @@ test('drops a browser frame path that leaves the workspace', () => {
 });
 
 test('attaches sample slides, with host paths, to the slide samples result', () => {
+  const looks = ['.slide-samples/1/look-1.png', '.slide-samples/1/look-2.png'];
+  const workspace = makeWorkspace(...looks);
   const entry: BrowserFrameSink = {
-    browserFrameWorkspace: { path: '/srv/agents/hy/workspace' },
+    browserFrameWorkspace: { path: workspace },
   };
   expect(
     stashSlideSamplesLine(
@@ -185,11 +163,11 @@ test('attaches sample slides, with host paths, to the slide samples result', () 
       {
         title: 'Calm',
         note: 'Light',
-        image: '/srv/agents/hy/workspace/.slide-samples/1/look-1.png',
+        image: path.join(workspace, looks[0]),
       },
       {
         title: 'Bold',
-        image: '/srv/agents/hy/workspace/.slide-samples/1/look-2.png',
+        image: path.join(workspace, looks[1]),
       },
     ],
     formats: ['powerpoint', 'google_slides'],
@@ -201,7 +179,9 @@ test('attaches sample slides, with host paths, to the slide samples result', () 
 
 test('drops sample slides when a picture leaves the workspace', () => {
   const entry: BrowserFrameSink = {
-    browserFrameWorkspace: { path: '/srv/agents/hy/workspace' },
+    browserFrameWorkspace: {
+      path: makeWorkspace('.slide-samples/1/look-1.png'),
+    },
   };
   stashSlideSamplesLine(
     entry,

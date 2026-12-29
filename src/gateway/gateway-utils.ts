@@ -1,10 +1,10 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { parseJsonObject } from '@hybridclaw/shared/json';
 import {
   EML_FILE_EXTENSION,
   EML_MIME_TYPE,
 } from '@hybridclaw/shared/media-kind';
+import { isFileInsideRoot } from '../security/media-paths.js';
 import type { StructuredAuditEntry } from '../types/audit.js';
 import { finiteNumberOrNull } from '../utils/number-normalization.js';
 
@@ -96,11 +96,5 @@ export function resolveWorkspaceRelativePath(
     return filePath;
   }
 
-  let stats: fs.Stats;
-  try {
-    stats = fs.statSync(filePath);
-  } catch {
-    return null;
-  }
-  return stats.isFile() ? filePath : null;
+  return isFileInsideRoot(filePath, workspacePath) ? filePath : null;
 }

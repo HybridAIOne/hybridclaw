@@ -3,13 +3,15 @@
  * frames, slide-sample images) to host paths inside its workspace, and
  * redacts credentials from the text a finished turn hands back.
  *
- * A path that resolves outside the workspace is dropped, never passed on, so a
- * worker cannot point the gateway at other host files. Workers report either
+ * Only an existing file inside the workspace is passed on, with every link
+ * followed, so a worker cannot point the gateway at other host files. Workers
+ * report either
  * container paths (`/workspace/...`, the display root) or host paths; both
  * modes go through here. NOT the tool-side path guard: this only filters what
  * the gateway reads back after a turn.
  */
 import path from 'node:path';
+import { isFileInsideRoot } from '../security/media-paths.js';
 import { redactCredentialSecrets } from '../security/redact.js';
 import type { ContainerOutput } from '../types/container.js';
 import type {
@@ -29,6 +31,21 @@ function isWithinResolvedRoot(candidate: string, root: string): boolean {
 }
 
 function resolveArtifactHostPath(
+  rawPath: string,
+  workspacePath: string,
+  workspaceDisplayRoot?: string,
+): string | null {
+  const hostPath = mapArtifactPath(
+    rawPath,
+    workspacePath,
+    workspaceDisplayRoot,
+  );
+  return hostPath && isFileInsideRoot(hostPath, workspacePath)
+    ? hostPath
+    : null;
+}
+
+function mapArtifactPath(
   rawPath: string,
   workspacePath: string,
   workspaceDisplayRoot = CONTAINER_WORKSPACE_ROOT,
