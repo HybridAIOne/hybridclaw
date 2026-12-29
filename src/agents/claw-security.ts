@@ -305,6 +305,7 @@ async function extractZipEntry(
   zipFile: yauzl.ZipFile,
   entry: yauzl.Entry,
   outputDir: string,
+  mode: number,
 ): Promise<void> {
   const destination = resolveArchiveEntryDestination(outputDir, entry.fileName);
   if (entry.fileName.endsWith('/')) {
@@ -332,7 +333,7 @@ async function extractZipEntry(
   });
 
   try {
-    await pipeline(readStream, fs.createWriteStream(tempPath, { mode: 0o644 }));
+    await pipeline(readStream, fs.createWriteStream(tempPath, { mode }));
     // Catch short reads after the stream ends; the overflow guard above already
     // rejected any entry that produced more data than declared.
     if (bytesRead !== entry.uncompressedSize) {
@@ -340,7 +341,7 @@ async function extractZipEntry(
         `ZIP entry "${entry.fileName}" size mismatch (${bytesRead} != ${entry.uncompressedSize}).`,
       );
     }
-    fs.chmodSync(tempPath, 0o644);
+    fs.chmodSync(tempPath, mode);
     fs.renameSync(tempPath, destination);
   } catch (error) {
     fs.rmSync(tempPath, { force: true });
@@ -348,9 +349,16 @@ async function extractZipEntry(
   }
 }
 
+/**
+ * Extracts a ZIP below `outputDir` and nowhere else. An archive from someone
+ * else must fit the size limits, and its files get plain permissions.
+ * `ownBackup` is for an archive HybridClaw made of its own runtime home: any
+ * size, and each file keeps the permissions it was stored with.
+ */
 export async function safeExtractZip(
   archivePath: string,
   outputDir: string,
+  { ownBackup = false } = {},
 ): Promise<void> {
   const resolvedOutputDir = path.resolve(outputDir);
   const outputParentDir = path.dirname(resolvedOutputDir);
@@ -397,8 +405,13 @@ export async function safeExtractZip(
       zipFile.on('entry', (entry) => {
         try {
           validateArchiveZipEntry(entry);
-          accumulateArchiveEntryValidation(validationState, entry);
-          void extractZipEntry(zipFile, entry, tempOutputDir)
+          if (!ownBackup) {
+            accumulateArchiveEntryValidation(validationState, entry);
+          }
+          const mode = ownBackup
+            ? (getZipEntryMode(entry) ?? 0o600) & 0o777
+            : 0o644;
+          void extractZipEntry(zipFile, entry, tempOutputDir, mode)
             .then(() => {
               zipFile.readEntry();
             })

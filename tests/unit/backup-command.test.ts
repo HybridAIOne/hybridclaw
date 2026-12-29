@@ -157,6 +157,85 @@ describe('createBackupArchive', () => {
   });
 });
 
+describe('a backup round trip', () => {
+  async function roundTrip(prepare: (homeDir: string) => void) {
+    const homeDir = path.join(makeTempDir(), '.hybridclaw');
+    writeBaseRuntimeHome(homeDir);
+    prepare(homeDir);
+    const archivePath = path.join(makeTempDir(), 'backup.zip');
+    fs.writeFileSync(archivePath, 'an older file', { mode: 0o644 });
+    const { createBackupArchive, restoreBackupArchive } =
+      await loadBackupModule(homeDir);
+    const backup = await createBackupArchive({
+      sourceDir: homeDir,
+      outputPath: archivePath,
+    });
+    const targetDir = path.join(makeTempDir(), '.hybridclaw');
+    await restoreBackupArchive({ archivePath, targetDir });
+    return { archivePath, backup, targetDir };
+  }
+
+  const modeOf = (filePath: string) => fs.statSync(filePath).mode & 0o777;
+
+  test('keeps the archive and the restored secrets private', async () => {
+    const { archivePath, targetDir } = await roundTrip((homeDir) => {
+      fs.writeFileSync(path.join(homeDir, 'master.key'), 'test-key', {
+        mode: 0o600,
+      });
+      writeSampleSqlite(path.join(homeDir, 'data', 'hybridclaw.db'));
+      fs.chmodSync(path.join(homeDir, 'data', 'hybridclaw.db'), 0o600);
+      fs.writeFileSync(path.join(homeDir, 'run.sh'), 'exit 0', { mode: 0o755 });
+    });
+
+    expect(modeOf(archivePath)).toBe(0o600);
+    expect(modeOf(targetDir)).toBe(0o700);
+    expect(modeOf(path.join(targetDir, 'master.key'))).toBe(0o600);
+    expect(modeOf(path.join(targetDir, 'data', 'hybridclaw.db'))).toBe(0o600);
+    expect(modeOf(path.join(targetDir, 'run.sh'))).toBe(0o755);
+  });
+
+  test('restores a home larger than a package may be', async () => {
+    const size = 513 * 1024 * 1024;
+    const { targetDir } = await roundTrip((homeDir) => {
+      const file = path.join(homeDir, 'data', 'video.bin');
+      fs.writeFileSync(file, '');
+      fs.truncateSync(file, size);
+    });
+    expect(fs.statSync(path.join(targetDir, 'data', 'video.bin')).size).toBe(
+      size,
+    );
+  }, 60_000);
+
+  test('keeps workspace folders that share a name with ephemeral state', async () => {
+    const { backup, targetDir } = await roundTrip((homeDir) => {
+      for (const file of [
+        'evals/run.log',
+        'workspace/evals/notes.md',
+        'workspace/cache/prices.csv',
+        'workspace/.git/HEAD',
+        'workspace/node_modules/pkg/index.js',
+      ]) {
+        fs.mkdirSync(path.dirname(path.join(homeDir, file)), {
+          recursive: true,
+        });
+        fs.writeFileSync(path.join(homeDir, file), 'content');
+      }
+      fs.symlinkSync('evals', path.join(homeDir, 'workspace', 'latest'));
+    });
+
+    expect(fs.readdirSync(path.join(targetDir, 'workspace')).sort()).toEqual([
+      '.git',
+      'cache',
+      'evals',
+    ]);
+    expect(backup.skipped).toEqual([
+      'evals/',
+      'workspace/latest',
+      'workspace/node_modules/',
+    ]);
+  });
+});
+
 describe('restoreBackupArchive', () => {
   test('refuses to overwrite an existing runtime home without --force or confirmation', async () => {
     const baseDir = makeTempDir();

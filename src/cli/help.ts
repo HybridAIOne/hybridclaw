@@ -759,7 +759,8 @@ Commands:
 Notes:
   - Backups include everything under the HybridClaw runtime home (default: ~/.hybridclaw, or $HYBRIDCLAW_DATA_DIR when set).
   - SQLite databases are snapshotted via the SQLite backup API, so WAL-mode databases produce consistent copies.
-  - Ephemeral state is excluded: WAL/SHM sidecars, cache/, container-image-state/, evals/, migration-backups/, gateway.pid, cron.pid, node_modules, and .git.
+  - Ephemeral state is excluded: WAL/SHM sidecars, gateway.pid, cron.pid, node_modules, symbolic links, and the runtime home's own cache/, container-image-state/, evals/, migration-backups/, and .git/.
+  - The archive holds your secrets and the key to them. Only your user can read the file; keep it private.
   - The archive name defaults to hybridclaw-backup-YYYYMMDD-HHMMSS.zip in the current directory.
   - \`backup restore\` prompts before overwriting an existing runtime home; pass \`--force\` to skip the prompt (for scripts and non-interactive shells).
   - Restore validates an embedded manifest plus \`config.json\` and \`credentials.json\` marker files before replacing any data.`);

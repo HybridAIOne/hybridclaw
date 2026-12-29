@@ -25,8 +25,9 @@ const BACKUP_MARKER_FILES = [
   `${BACKUP_PAYLOAD_ROOT}/credentials.json`,
 ];
 
-const EXCLUDED_DIRECTORY_NAMES = new Set([
-  'node_modules',
+// Folders of the runtime home itself. An agent's workspace may hold a folder
+// with the same name, which is the user's work.
+const EXCLUDED_HOME_DIRECTORIES = new Set([
   '.git',
   'cache',
   'container-image-state',
@@ -40,6 +41,7 @@ const EXCLUDED_BASENAMES = new Set([
   'cron.pid',
 ]);
 const EXCLUDED_SUFFIXES = ['-shm', '-wal', '-journal'];
+const MAX_LISTED_SKIPPED = 10;
 const SQLITE_SUFFIXES = ['.db', '.sqlite', '.sqlite3'];
 
 interface BackupManifest {
@@ -56,6 +58,7 @@ interface CollectedFile {
   absolutePath: string;
   relativePath: string;
   isSqlite: boolean;
+  mode: number;
 }
 
 function isSqliteFile(name: string): boolean {
@@ -70,8 +73,12 @@ function shouldExcludeBasename(name: string): boolean {
   return false;
 }
 
-function collectBackupFiles(rootDir: string): CollectedFile[] {
+function collectBackupFiles(rootDir: string): {
+  files: CollectedFile[];
+  skipped: string[];
+} {
   const files: CollectedFile[] = [];
+  const skipped: string[] = [];
   const stack: string[] = [''];
 
   while (stack.length > 0) {
@@ -94,10 +101,19 @@ function collectBackupFiles(rootDir: string): CollectedFile[] {
         : entry.name;
       const absolutePath = path.join(absoluteDir, entry.name);
       const stats = fs.lstatSync(absolutePath);
-      if (stats.isSymbolicLink()) continue;
+      if (stats.isSymbolicLink()) {
+        skipped.push(relativePath);
+        continue;
+      }
       if (stats.isDirectory()) {
-        if (EXCLUDED_DIRECTORY_NAMES.has(entry.name)) continue;
-        stack.push(relativePath);
+        if (
+          entry.name === 'node_modules' ||
+          (!relativeDir && EXCLUDED_HOME_DIRECTORIES.has(entry.name))
+        ) {
+          skipped.push(`${relativePath}/`);
+        } else {
+          stack.push(relativePath);
+        }
         continue;
       }
       if (!stats.isFile()) continue;
@@ -105,6 +121,7 @@ function collectBackupFiles(rootDir: string): CollectedFile[] {
         absolutePath,
         relativePath,
         isSqlite: isSqliteFile(entry.name),
+        mode: stats.mode,
       });
     }
   }
@@ -112,7 +129,7 @@ function collectBackupFiles(rootDir: string): CollectedFile[] {
   files.sort((left, right) =>
     left.relativePath.localeCompare(right.relativePath),
   );
-  return files;
+  return { files, skipped: skipped.sort() };
 }
 
 function timestampSuffix(now: Date): string {
@@ -149,7 +166,13 @@ function writeZipArchive(
   return new Promise((resolve, reject) => {
     fs.mkdirSync(path.dirname(outputPath), { recursive: true });
     const zipFile = new yazl.ZipFile();
-    const output = fs.createWriteStream(outputPath);
+    // It holds every secret and the key to them. An older file at this path
+    // would keep its own permissions, so it goes first.
+    fs.rmSync(outputPath, { force: true });
+    const output = fs.createWriteStream(outputPath, {
+      flags: 'wx',
+      mode: 0o600,
+    });
     let settled = false;
 
     const fail = (error: unknown) => {
@@ -183,11 +206,9 @@ function writeZipArchive(
         file.relativePath,
       );
       const snapshot = sqliteSnapshots.get(file.relativePath);
-      if (snapshot) {
-        zipFile.addFile(snapshot, archivePath);
-      } else {
-        zipFile.addFile(file.absolutePath, archivePath);
-      }
+      zipFile.addFile(snapshot ?? file.absolutePath, archivePath, {
+        mode: file.mode,
+      });
     }
 
     zipFile.end();
@@ -205,6 +226,8 @@ export interface CreateBackupResult {
   manifest: BackupManifest;
   entryCount: number;
   sqliteSnapshots: string[];
+  /** Links and folders left out, relative to the runtime home. */
+  skipped: string[];
 }
 
 export async function createBackupArchive(
@@ -225,7 +248,7 @@ export async function createBackupArchive(
     options.outputPath ?? path.join(process.cwd(), defaultName),
   );
 
-  const files = collectBackupFiles(sourceDir);
+  const { files, skipped } = collectBackupFiles(sourceDir);
   if (files.length === 0) {
     throw new Error(
       `HybridClaw runtime home at ${sourceDir} contained no files to back up.`,
@@ -264,6 +287,7 @@ export async function createBackupArchive(
       manifest,
       entryCount: files.length,
       sqliteSnapshots: manifest.sqliteSnapshots,
+      skipped,
     };
   } finally {
     fs.rmSync(snapshotDir, { recursive: true, force: true });
@@ -454,7 +478,7 @@ export async function restoreBackupArchive(
 
   try {
     const extractionDir = path.join(stagingDir, 'extract');
-    await safeExtractZip(archivePath, extractionDir);
+    await safeExtractZip(archivePath, extractionDir, { ownBackup: true });
 
     const extractedPayloadDir = path.join(extractionDir, BACKUP_PAYLOAD_ROOT);
     if (!fs.existsSync(extractedPayloadDir)) {
@@ -470,6 +494,8 @@ export async function restoreBackupArchive(
         );
       }
     }
+
+    fs.chmodSync(extractedPayloadDir, 0o700);
 
     let backupOfExisting = '';
     if (targetExists) {
@@ -620,4 +646,10 @@ export async function handleBackupCommand(args: string[]): Promise<void> {
     `Entries: ${result.entryCount} (${result.sqliteSnapshots.length} SQLite snapshot${result.sqliteSnapshots.length === 1 ? '' : 's'}).`,
   );
   console.log(`Source: ${result.manifest.sourceRoot}`);
+  if (result.skipped.length > 0) {
+    const shown = result.skipped.slice(0, MAX_LISTED_SKIPPED).join(', ');
+    const more = result.skipped.length - MAX_LISTED_SKIPPED;
+    console.log(`Left out: ${shown}${more > 0 ? ` and ${more} more` : ''}.`);
+  }
+  console.log('The archive holds your secrets. Keep it private.');
 }
