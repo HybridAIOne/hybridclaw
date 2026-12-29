@@ -54,8 +54,11 @@ const workspaceDeclarations = {
   resolveId: {
     order: 'pre',
     handler(source) {
+      if (!source.startsWith('@hybridclaw/')) return null;
       const match = /^@hybridclaw\/([^/]+)\/(.+)$/.exec(source);
-      if (!match || !WORKSPACE_PACKAGES.includes(match[1])) return null;
+      // rolldown-plugin-dts would leave an unknown one as an external import.
+      if (!match || !WORKSPACE_PACKAGES.includes(match[1]))
+        throw new Error(`Cannot inline private workspace import ${source}`);
       return path.join(packageDeclarationsDir(match[1]), `${match[2]}.d.ts`);
     },
   },
@@ -74,6 +77,8 @@ const bundle = await rolldown({
     workspaceDeclarations,
     dts({ dtsOnly: true, generator: 'oxc', tsconfig: false }),
   ],
+  // onwarn fails the build, and a slow machine is not a defect in the output.
+  checks: { bundlerTimings: false },
   onwarn(warning) {
     throw new Error(warning.message);
   },

@@ -1,9 +1,9 @@
 // Type-check the whole root test project. Existing diagnostics are tracked by
 // file, diagnostic text and offending expression so line moves are harmless.
 // Each occurrence must match exactly once. --base also forbids adding entries
-// to cover new errors, or raising a file's count when the PR changes the
-// TypeScript version, which rewords diagnostics. --prune can only remove
-// entries for fixed diagnostics.
+// to cover new errors. A TypeScript version change rewords diagnostics, so
+// there, test files the PR leaves untouched only have to keep their count.
+// --prune can only remove entries for fixed diagnostics.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -41,26 +41,38 @@ function unmatched(entries, allowed = {}) {
 const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'));
 if (base !== undefined) {
   if (!base.trim()) throw new Error('--base requires a Git ref');
-  const readBase = (file) => {
-    const ref = `${base}:${file}`;
-    const result = spawnSync('git', ['show', '--end-of-options', ref], {
-      encoding: 'utf8',
-    });
+  const git = (...args) => {
+    const result = spawnSync('git', args, { encoding: 'utf8' });
     if (result.status !== 0) {
-      console.error(`Cannot read ${ref}. Check that the base is fetched.`);
+      console.error(`Cannot read ${base}. Check that the base is fetched.`);
       process.exit(1);
     }
-    return JSON.parse(result.stdout);
+    return result.stdout;
   };
+  const readBase = (file) =>
+    JSON.parse(git('show', '--end-of-options', `${base}:${file}`));
   const { devDependencies } = JSON.parse(readFileSync('package.json', 'utf8'));
   const sameCompiler =
     readBase('package.json').devDependencies.typescript ===
     devDependencies.typescript;
+  const edited = new Set(
+    git(
+      'diff',
+      '--name-only',
+      '-z',
+      '--end-of-options',
+      base,
+      '--',
+      'tests',
+    ).split('\0'),
+  );
   const comparable = (entries) =>
     Object.fromEntries(
       Object.entries(entries).map(([name, keys]) => [
         name,
-        sameCompiler ? [...keys] : keys.map(() => 'diagnostic'),
+        sameCompiler || edited.has(name)
+          ? [...keys]
+          : keys.map(() => 'diagnostic'),
       ]),
     );
   const added = unmatched(
@@ -76,8 +88,11 @@ if (base !== undefined) {
 
 const api = new API();
 const config = api.parseConfigFile('tsconfig.tests.json');
+// parseConfigFile recovers from JSON syntax errors without reporting them.
+const { error: configError } = api.readConfigFile('tsconfig.tests.json');
 const program = api.createProgram(config.fileNames, config.options);
 const diagnostics = sortAndDeduplicateDiagnostics([
+  ...(configError ? [configError] : []),
   ...config.errors,
   ...program.getProgramDiagnostics(),
   ...program.getSyntacticDiagnostics(),
@@ -93,7 +108,8 @@ for (const diagnostic of diagnostics) {
     fileName &&
     path.relative(process.cwd(), fileName).split(path.sep).join('/');
   const message = flattenDiagnosticMessage(diagnostic, '\n');
-  const token = fileName && readFileSync(fileName, 'utf8').slice(pos, end);
+  const token =
+    fileName && program.getSourceFile(fileName)?.text.slice(pos, end);
   const normalized = message
     .replaceAll('\\', '/')
     .replaceAll(process.cwd().split(path.sep).join('/') + '/', '')
