@@ -1818,7 +1818,6 @@ function clearSlackCredentials(): void {
 
 function clearLocalBackends(): void {
   ensureRuntimeConfigFile();
-  saveRuntimeSecrets({ VLLM_API_KEY: null });
   const nextConfig = updateRuntimeConfig((draft) => {
     draft.local.backends.ollama.enabled = false;
     draft.local.backends.lmstudio.enabled = false;
@@ -1827,6 +1826,8 @@ function clearLocalBackends(): void {
     draft.local.backends.vllm.enabled = false;
     draft.local.backends.vllm.apiKey = '';
   });
+  // After the config stops referencing it: a missing secret makes it invalid.
+  saveRuntimeSecrets({ VLLM_API_KEY: null });
 
   console.log(`Updated runtime config at ${runtimeConfigPath()}.`);
   console.log(

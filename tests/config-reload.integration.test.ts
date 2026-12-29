@@ -358,6 +358,40 @@ describe('config reload integration', () => {
     expect(() => configMod.reloadRuntimeConfig('test')).toThrow();
   });
 
+  it.each([
+    ['invalid JSON', '{ "telegram": { "allowFrom": ["42"] }, }'],
+    [
+      'a missing secret',
+      JSON.stringify({
+        telegram: {
+          enabled: true,
+          botToken: { source: 'store', id: 'TELEGRAM_BOT_TOKEN' },
+        },
+      }),
+    ],
+    [
+      'an invalid value',
+      JSON.stringify({
+        telegram: { allowFrom: ['42'], botToken: { source: 'unknown' } },
+      }),
+    ],
+  ])('a settings change leaves a config with %s as it is', async (_name, raw) => {
+    fs.writeFileSync(configPath, raw, 'utf-8');
+    vi.resetModules();
+    const config = await import('../src/config/runtime-config.js');
+    expect(config.getRuntimeConfigLoadError()).not.toBeNull();
+
+    expect(() =>
+      config.updateRuntimeConfig((draft) => {
+        draft.ops.logLevel = 'debug';
+      }),
+    ).toThrow(configPath);
+    expect(() =>
+      config.setRuntimeConfigSecretInput('telegram.botToken', ''),
+    ).toThrow(configPath);
+    expect(fs.readFileSync(configPath, 'utf-8')).toBe(raw);
+  });
+
   it('updateRuntimeConfig writes changes atomically', () => {
     // Ensure a base config exists.
     configMod.ensureRuntimeConfigFile();

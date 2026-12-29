@@ -8408,12 +8408,10 @@ function saveRuntimeConfigSource(
   return cloneConfig(normalized);
 }
 
-// Partial updates must never overwrite an invalid disk config with stale memory.
+// Partial updates start from the file on disk. When it cannot be loaded they
+// stop: saving memory over it would replace every setting the file still holds.
 // Full Admin saves and revision restores validate their replacement independently.
-function refreshBeforeConfigUpdate(
-  route: string,
-  operation: string,
-): RuntimeConfig {
+function refreshBeforeConfigUpdate(route: string): RuntimeConfig {
   try {
     return loadRuntimeConfigFromSources({ route, source: 'external' });
   } catch (err) {
@@ -8422,10 +8420,10 @@ function refreshBeforeConfigUpdate(
       err instanceof UnsupportedConfigSchemaError
     )
       throw err;
-    console.warn(
-      `[runtime-config] ${operation} using in-memory config after reload failure: ${errorMessage(err)}`,
+    throw new Error(
+      `Nothing was changed because ${CONFIG_PATH} cannot be loaded: ${errorMessage(err)}. Fix the file, or restore a saved version with \`hybridclaw config revisions\`.`,
+      { cause: err },
     );
-    return currentConfig;
   }
 }
 
@@ -8435,7 +8433,6 @@ export function updateRuntimeConfig(
 ): RuntimeConfig {
   const baseConfig = refreshBeforeConfigUpdate(
     'runtime-config.refresh-before-save',
-    'update',
   );
   const draft = cloneConfig(baseConfig);
   mutator(draft);
@@ -8447,7 +8444,6 @@ export function migrateLegacySchedulerJobsFromRuntimeConfig(
 ): RuntimeSchedulerJob[] {
   refreshBeforeConfigUpdate(
     'runtime-config.refresh-before-scheduler-job-migration',
-    'scheduler job migration',
   );
   const baseSource = currentConfigSource;
 
@@ -8480,10 +8476,7 @@ export function setRuntimeConfigSecretInput(
   value: SecretInput | '',
   meta?: RuntimeConfigChangeMeta,
 ): RuntimeConfig {
-  refreshBeforeConfigUpdate(
-    'runtime-config.refresh-before-secret-save',
-    'secret input update',
-  );
+  refreshBeforeConfigUpdate('runtime-config.refresh-before-secret-save');
   const baseSource = currentConfigSource;
 
   const draftSource = cloneConfig(baseSource);
@@ -8539,7 +8532,6 @@ export function setRuntimeConfigLocalEndpointSecretInput(
 
   refreshBeforeConfigUpdate(
     'runtime-config.refresh-before-local-endpoint-secret-save',
-    'local endpoint secret input update',
   );
   const baseSource = currentConfigSource;
 
@@ -8570,7 +8562,6 @@ export function setRuntimeConfigSlackWebhookSecretInput(
 
   refreshBeforeConfigUpdate(
     'runtime-config.refresh-before-slack-webhook-secret-save',
-    'Slack webhook secret input update',
   );
   const baseSource = currentConfigSource;
 
@@ -8602,7 +8593,6 @@ export function setRuntimeConfigDiscordWebhookSecretInput(
 
   refreshBeforeConfigUpdate(
     'runtime-config.refresh-before-discord-webhook-secret-save',
-    'Discord webhook secret input update',
   );
   const baseSource = currentConfigSource;
 
