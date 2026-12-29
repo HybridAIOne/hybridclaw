@@ -51,6 +51,9 @@ checkoutTest('reads the review and submits only the approved cart and delivery s
     const url = 'https://shop.example/checkout';
     await page.route(url, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: fixture }));
     await page.goto(url);
+    expect(await page.evaluate(wooCheckoutScript({ label: 'Confirm', guessed: true }))).toEqual({ status: 'unsupported' });
+    expect(await page.evaluate(wooCheckoutScript({ label: 'Buy now' }))).toEqual({ status: 'unavailable' });
+    expect(await page.evaluate(wooCheckoutScript({ label: 'Place order', guessed: true }))).toMatchObject({ status: 'ready' });
     const target = { label: 'Place order' };
     const review = await page.evaluate(wooCheckoutScript(target));
     expect(review).toMatchObject({

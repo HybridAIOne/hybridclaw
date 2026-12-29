@@ -32,9 +32,11 @@ import {
   classifyBrowserCheckout,
   currentBrowserPage,
   hideTypedSecrets,
+  isPurchaseLabel,
   pauseBrowserFramesUntilNavigation,
   recordBrowserPage,
   recordBrowserSnapshotRefs,
+  recordPaymentFields,
   rememberBrowserFrame,
   resetBrowserPage,
 } from './browser-checkout.js';
@@ -2759,6 +2761,7 @@ export async function inspectCheckoutOrder(
     selector:
       click && args.selector === '#place_order' && !args.ref && !args.text,
     label,
+    guessed: !!label && !isPurchaseLabel(label),
     replay: reviewedOrder && click,
   };
   const unavailable: WooCheckout = { status: 'unavailable' };
@@ -2903,10 +2906,9 @@ async function runBrowserTool(
         );
         if (!result.success) return failure(result.error || 'snapshot failed');
         const data = (result.data || {}) as Record<string, unknown>;
-        if (!frame) {
-          recordBrowserPage({ url: data.url || data.origin });
-          recordBrowserSnapshotRefs(data.refs);
-        }
+        if (!frame) recordBrowserPage({ url: data.url || data.origin });
+        // Every snapshot replaces the refs, one of a frame as well.
+        recordBrowserSnapshotRefs(data.refs);
         const rawSnapshot = String(data.snapshot || '');
         const truncated = truncateSnapshot(rawSnapshot);
         const frameEval = await runBrowserEval(
@@ -2917,6 +2919,7 @@ async function runBrowserTool(
         const frames = frameEval.success
           ? normalizeFrameMetadata(frameEval.result)
           : [];
+        recordPaymentFields(frames.map(({ title }) => title));
         const twoFactorSelectorEval = await runBrowserEval(
           effectiveSessionId,
           TWO_FACTOR_SELECTOR_HINTS_SCRIPT,

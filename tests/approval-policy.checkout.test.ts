@@ -9,6 +9,7 @@ import {
   isPurchaseLabel,
   recordBrowserPage,
   recordBrowserSnapshotRefs,
+  recordPaymentFields,
   resetBrowserPage,
 } from '../container/src/browser-checkout.js';
 import type { ChatMessage } from '../container/src/types.js';
@@ -80,6 +81,24 @@ describe('purchase labels', () => {
     'Kostenpflichtig wechseln',
     'Zahlungspflichtig abschließen',
     'Wechsel jetzt verbindlich beauftragen',
+    '🔒 Pay now',
+    'Pay EUR 23.99',
+    'Order now',
+    'Order and pay',
+    'Authorize payment',
+    'Send payment',
+    'Verbindlich bestellen',
+    'Bestellen und bezahlen',
+    'Bestellung aufgeben',
+    'Mit PayPal bezahlen',
+    'Kaufen für 9,99 €',
+    '49,90 € bezahlen',
+    'Jetzt für 49,90 € kaufen',
+    'Überweisung ausführen',
+    'Confirmer et payer',
+    'Comprar ahora',
+    'Acquista ora',
+    'Nu kopen',
   ])('%s buys', (label) => {
     expect(isPurchaseLabel(label)).toBe(true);
   });
@@ -92,19 +111,33 @@ describe('purchase labels', () => {
     'Zur Kasse',
     'Payment methods',
     'Buying guide',
+    'Zahlen und Fakten',
+    'Order history',
     'Weiter',
     '',
   ])('%s does not buy', (label) => {
     expect(isPurchaseLabel(label)).toBe(false);
   });
 
-  test('recognises checkout pages by their path', () => {
-    expect(isCheckoutPage('https://shop.example/checkout/payment')).toBe(true);
-    expect(isCheckoutPage('https://shop.example/kasse')).toBe(true);
-    expect(isCheckoutPage('https://shop.example/products/checkout-mug')).toBe(
-      false,
-    );
-    expect(isCheckoutPage('https://shop.example/cart')).toBe(false);
+  test.each([
+    'https://shop.example/checkout/payment',
+    'https://shop.example/checkouts/cn/abc',
+    'https://shop.example/onestepcheckout/',
+    'https://shop.example/order/confirm',
+    'https://shop.example/buchung/zahlungsdaten',
+    'https://shop.example/kasse',
+    'https://wallet.example/checkoutnow?token=abc',
+    'https://checkout.psp.example/c/abc',
+  ])('%s is a checkout page', (url) => {
+    expect(isCheckoutPage(url)).toBe(true);
+  });
+
+  test.each([
+    'https://shop.example/products/checkout-mug',
+    'https://shop.example/cart',
+    'https://shop.example/orders/123',
+  ])('%s is not a checkout page', (url) => {
+    expect(isCheckoutPage(url)).toBe(false);
   });
 });
 
@@ -181,6 +214,74 @@ describe('browser checkout classification', () => {
     ).toMatchObject({ kind: 'purchase', label: 'Buy now' });
   });
 
+  // No list knows every word a shop puts on its last button.
+  test.each([
+    ['button', 'Confirm'],
+    ['button', 'Agree'],
+    ['button', 'Start free trial'],
+    ['button', 'Rechnung bezahlen'],
+    ['button', 'Apply voucher and pay'],
+    ['button', 'Valider'],
+    ['', 'Finish'],
+    ['link', 'Rechnung bezahlen'],
+  ])('on a checkout page, the %s "%s" asks', (role, name) => {
+    onCheckout();
+    recordBrowserSnapshotRefs({ e1: { role, name } });
+    expect(classifyBrowserCheckout('browser_click', { ref: 'e1' })).toEqual({
+      kind: 'purchase',
+      host: 'shop.example',
+      label: name,
+      url: 'https://www.shop.example/checkout/review?session=abc',
+    });
+    expect(
+      classifyBrowserCheckout('browser_click', { text: name }),
+    ).toMatchObject({ label: name });
+  });
+
+  test.each([
+    ['button', '+'],
+    ['button', 'Continue'],
+    ['button', 'Weiter zur Zahlung'],
+    ['button', 'Proceed to checkout'],
+    ['button', 'Als Gast bestellen'],
+    ['button', 'Apply discount code'],
+    ['button', 'Change payment method'],
+    ['button', 'Menge ändern'],
+    ['button', 'Accept all cookies'],
+    ['link', 'Terms and conditions'],
+    ['radio', 'PayPal'],
+    ['checkbox', 'I accept the terms'],
+    ['textbox', 'First name'],
+  ])('on a checkout page, the %s "%s" does not ask', (role, name) => {
+    onCheckout();
+    recordBrowserSnapshotRefs({ e1: { role, name } });
+    expect(classifyBrowserCheckout('browser_click', { ref: 'e1' })).toBeNull();
+    expect(classifyBrowserCheckout('browser_click', { text: name })).toBeNull();
+  });
+
+  test.each([
+    ['a field', () => recordBrowserSnapshotRefs({
+      e1: { role: 'textbox', name: 'Card number' },
+      e2: { role: 'button', name: 'Continue' },
+    })],
+    ['a frame', () => {
+      recordPaymentFields([null, 'Secure card number input frame']);
+      recordBrowserSnapshotRefs({ e2: { role: 'button', name: 'Continue' } });
+    }],
+  ])('a page that takes a card in %s counts as a checkout', (_name, show) => {
+    recordBrowserPage({ url: 'https://school.example/enrol' });
+    show();
+    expect(
+      classifyBrowserCheckout('browser_click', { ref: 'e2' }),
+    ).toMatchObject({ kind: 'purchase', label: 'Continue' });
+    expect(
+      classifyBrowserCheckout('browser_press', { key: 'Enter' }),
+    ).toMatchObject({ kind: 'purchase' });
+    recordBrowserPage({ url: 'https://school.example/courses' });
+    recordBrowserSnapshotRefs({ e2: { role: 'button', name: 'Continue' } });
+    expect(classifyBrowserCheckout('browser_click', { ref: 'e2' })).toBeNull();
+  });
+
   test('on a checkout page, unnamed clicks and Enter ask first', () => {
     onCheckout();
     expect(
@@ -188,6 +289,9 @@ describe('browser checkout classification', () => {
     ).toMatchObject({ host: 'shop.example', label: '' });
     expect(
       classifyBrowserCheckout('browser_press', { key: 'Enter' }),
+    ).toMatchObject({ host: 'shop.example' });
+    expect(
+      classifyBrowserCheckout('browser_press', { key: ' ' }),
     ).toMatchObject({ host: 'shop.example' });
     expect(classifyBrowserCheckout('browser_press', { key: 'Tab' })).toBeNull();
   });
