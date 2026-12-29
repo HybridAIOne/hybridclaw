@@ -174,6 +174,24 @@ no claims and may run them all.
 | `/agent create`, `/agent model <name>` | `admin.agents.write` |
 | `/model default <name>` | `admin.models.write` |
 
+These commands also run in chat channels, where nobody carries claims. A scoped
+caller needs:
+
+| Command | Action |
+| --- | --- |
+| `/mcp list`, `/mcp status` | `admin.mcp.read` |
+| `/mcp add\|toggle\|reconnect\|login\|logout` | `admin.mcp.write` |
+| `/mcp remove` | `admin.mcp.delete` |
+| `/sessions`, `/sessions active` | `admin.sessions.read` |
+| `/sessions prune`, `/sessions clear-active` | `admin.sessions.delete` |
+| `/export session\|trace` of the current chat | `chat.history` or `admin.sessions.read` |
+| `/export session\|trace` of another chat, `/export trace all` | `admin.sessions.read` |
+| `/ralph on\|off\|set`, `/dream on\|off\|now`, `/bot clear` | `admin.config.write` |
+| `/channel mode <mode>`, `/channel policy <policy>` | `admin.channels.write` |
+
+`/sessions list` and `/sessions switch` stay within the caller's own chat and
+need no admin action.
+
 The gateway takes these actions from the verified credential, never from the
 request body. A device token holds none of them.
 
