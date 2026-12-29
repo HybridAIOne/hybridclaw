@@ -362,17 +362,26 @@ test('a browser closed without handing it back ends the wait, unless the phone r
     const pass = (minutes: number) =>
       vi.setSystemTime(Date.now() + minutes * 60_000);
 
+    // Nine minutes in all: the ten-minute limit never ends this one.
     const phone = await join();
-    pass(4);
+    pass(1);
     expect(await status()).toEqual({ state: 'active' });
     await leave(phone);
     pass(2);
     expect(await status()).toEqual({ state: 'active' });
 
-    const back = await join();
+    // Asking to come back is enough to keep it open until the stream is.
+    await post(takeOver.TAKE_OVER_CONNECT_PATH, { sessionId: 'main-abc' });
     pass(2);
     expect(await status()).toEqual({ state: 'active' });
-    await leave(back);
+
+    const back = await join();
+    pass(1);
+    expect(await status()).toEqual({ state: 'active' });
+    // A message over the limit closes the stream, not the gateway.
+    back.send('x'.repeat(5_000));
+    await new Promise((resolve) => back.once('close', resolve));
+    await vi.waitFor(() => expect(browser.clients.size).toBe(0));
     pass(3);
     expect(await status()).toEqual({
       state: 'ended',

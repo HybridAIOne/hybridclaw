@@ -290,6 +290,8 @@ export async function handleApiTakeOver(
       id: takeOver.id,
       expiresAt: Date.now() + STREAM_TOKEN_TTL_MS,
     });
+    // The phone is on its way back: its token outlives the check in between.
+    if (takeOver.awaySince !== null) takeOver.awaySince = Date.now();
     if (takeOver.state === 'waiting')
       audit('browser.take_over_started', takeOver, context);
     sendJson(res, 200, {
@@ -355,6 +357,10 @@ export function handleTakeOverUpgrade(
   id: string,
 ): void {
   wss.handleUpgrade(req, socket, head, (client: WebSocket) => {
+    // Unheard, a broken or oversized message would stop the gateway.
+    client.on('error', (err) => {
+      logger.debug({ err, takeOverId: id }, 'Take-over client failed');
+    });
     const takeOver = takeOvers.get(id);
     if (!takeOver) {
       client.close(1008, 'Take-over ended');
