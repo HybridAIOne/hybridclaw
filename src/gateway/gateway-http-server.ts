@@ -10096,7 +10096,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
   const activeSseResponses = new Set<ServerResponse>();
   const server = http.createServer((req, res) => {
     const method = req.method || 'GET';
-    const url = new URL(req.url || '/', 'http://localhost');
+    const url = URL.parse(req.url || '/', 'http://localhost');
+    if (!url) {
+      sendJson(res, 400, { error: 'Invalid request URL' });
+      return;
+    }
     const pathname = url.pathname;
     const a2aLocalMode = isA2ALocalModeEnabled(getRuntimeConfig());
     const localRequest = isLoopbackWebRequest(req);
@@ -11803,7 +11807,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
 
   server.on('upgrade', (req, socket, head) => {
     const host = String(req.headers.host || 'localhost');
-    const url = new URL(req.url || '/', `http://${host}`);
+    const url = URL.parse(req.url || '/', `http://${host}`);
+    if (!url) {
+      writeUpgradeError(socket, 400, 'Bad Request');
+      return;
+    }
 
     if (
       isA2ALocalModeEnabled(getRuntimeConfig()) &&
