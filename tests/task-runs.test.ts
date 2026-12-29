@@ -211,7 +211,7 @@ test('a mail watch skips a look only when the platform says no mail arrived sinc
   expect(await look(packages, '04T09:00')).toEqual(['skipped', 0]);
   expect(asked).toEqual([
     'inbox 2030-03-04T02:50:00.000Z',
-    'inbox 2030-03-04T05:50:00.000Z',
+    'inbox 2030-03-04T02:50:00.000Z',
   ]);
 
   // Any answer but a plain no runs the look.
@@ -280,7 +280,15 @@ test('a mail watch skips a look only when the platform says no mail arrived sinc
   answer = () => new Response('Not found', { status: 404 });
   expect(await look(general, '06T08:00')).toEqual(['done', 1]);
   answer = () => Response.json({ new_mail: null });
+  asked.length = 0;
+  expect(await look(general, '06T08:30')).toEqual(['skipped', 0]);
+  // Once the mailbox answers again, the time nobody could ask about counts.
+  answer = () => Response.json({ new_mail: false });
   expect(await look(general, '06T09:00')).toEqual(['skipped', 0]);
+  expect(asked).toEqual([
+    'inbox 2030-03-06T07:50:00.000Z',
+    'inbox 2030-03-06T07:50:00.000Z',
+  ]);
   // 15:00 there: the next three hours begin.
   expect(await look(general, '06T09:30')).toEqual(['done', 1]);
 });

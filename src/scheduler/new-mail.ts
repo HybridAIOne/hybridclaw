@@ -19,7 +19,7 @@ import {
   parseSchedulerTimestampMs,
   resolveSchedulerTimeZone,
 } from './schedule-time.js';
-import { listTaskRuns } from './task-runs.js';
+import { listTaskRuns, MAX_TASK_RUNS } from './task-runs.js';
 
 // The app's mail watches and the folder each reads. Its deadline watch is
 // absent: it looks once a day, at dates from mail it already read.
@@ -47,7 +47,7 @@ export function mailWatch(task: ScheduledTask): MailWatch | undefined {
   )?.[1];
 }
 
-/** For a run already in the task's history: the one before it is the last look. */
+/** For a run already in the task's history. */
 export async function hasNoNewMail(
   task: ScheduledTask,
   { folder, everyHours = 24 }: MailWatch,
@@ -56,13 +56,18 @@ export async function hasNoNewMail(
   const apiKey = readHybridAIApiKey();
   if (!apiKey) return false;
   // Not the task's `last_status`: it stays `success` when a run is interrupted.
-  const last = listTaskRuns(task.id, 2)[1];
-  const lookedAt = parseSchedulerTimestampMs(last?.started_at);
-  if (
-    lookedAt === null ||
-    (last?.outcome !== 'done' && last?.outcome !== 'skipped')
-  )
-    return false;
+  const [, ...earlier] = listTaskRuns(task.id, MAX_TASK_RUNS);
+  const last = earlier[0]?.outcome;
+  if (last !== 'done' && last !== 'skipped') return false;
+  // Since the last real look, not a held-back run: a mailbox that could not be
+  // asked then may have had mail. Only a look that reached the agent has a cost.
+  const lookedAt = parseSchedulerTimestampMs(
+    earlier.find(
+      (run) =>
+        run.outcome === 'done' || (run.outcome === 'skipped' && run.cost),
+    )?.started_at,
+  );
+  if (lookedAt === null) return false;
   const timeZone = resolveSchedulerTimeZone(task.tz);
   const period = (ms: number) => {
     const date = new Date(ms);
