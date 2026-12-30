@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline/promises';
+import { pipeline } from 'node:stream/promises';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import Database from 'better-sqlite3';
 import * as yauzl from 'yauzl';
@@ -20,27 +22,25 @@ function normalizeArgs(args: string[]): string[] {
 const BACKUP_MANIFEST_FILE = 'hybridclaw-backup.json';
 const BACKUP_PAYLOAD_ROOT = 'hybridclaw';
 const BACKUP_FORMAT_VERSION = 1;
-const BACKUP_MARKER_FILES = [
-  `${BACKUP_PAYLOAD_ROOT}/config.json`,
-  `${BACKUP_PAYLOAD_ROOT}/credentials.json`,
-];
+// The one file every home has: without a stored secret there is no
+// credentials.json.
+const BACKUP_MARKER_FILE = `${BACKUP_PAYLOAD_ROOT}/config.json`;
 
-// Folders of the runtime home itself. An agent's workspace may hold a folder
-// with the same name, which is the user's work.
-const EXCLUDED_HOME_DIRECTORIES = new Set([
-  '.git',
-  'cache',
-  'container-image-state',
-  'evals',
-  'migration-backups',
-]);
+// By place, not by name: an agent's workspace may hold a folder called `evals`
+// or `cache`, which is the user's work.
+const EXCLUDED_DIRECTORIES = [
+  /^(\.git|cache|container-image-state|migration-backups)$/,
+  /^(data\/)?evals$/,
+  /\/\.hybridclaw-runtime\/(cache|npm-cache|ms-playwright)$/,
+  /(^|\/)node_modules$/,
+];
 const EXCLUDED_BASENAMES = new Set([
   '.DS_Store',
   'Thumbs.db',
   'gateway.pid',
   'cron.pid',
 ]);
-const EXCLUDED_SUFFIXES = ['-shm', '-wal', '-journal'];
+const SQLITE_SIDECAR_RE = /\.(db|sqlite3?)-(shm|wal|journal)$/i;
 const MAX_LISTED_SKIPPED = 10;
 const SQLITE_SUFFIXES = ['.db', '.sqlite', '.sqlite3'];
 
@@ -59,6 +59,13 @@ interface CollectedFile {
   relativePath: string;
   isSqlite: boolean;
   mode: number;
+  mtime: Date;
+}
+
+interface CollectedHome {
+  files: CollectedFile[];
+  emptyDirectories: string[];
+  skipped: string[];
 }
 
 function isSqliteFile(name: string): boolean {
@@ -66,18 +73,9 @@ function isSqliteFile(name: string): boolean {
   return SQLITE_SUFFIXES.some((suffix) => lower.endsWith(suffix));
 }
 
-function shouldExcludeBasename(name: string): boolean {
-  if (EXCLUDED_BASENAMES.has(name)) return true;
-  if (name.startsWith('.tmp-')) return true;
-  if (EXCLUDED_SUFFIXES.some((suffix) => name.endsWith(suffix))) return true;
-  return false;
-}
-
-function collectBackupFiles(rootDir: string): {
-  files: CollectedFile[];
-  skipped: string[];
-} {
+function collectBackupFiles(rootDir: string): CollectedHome {
   const files: CollectedFile[] = [];
+  const emptyDirectories: string[] = [];
   const skipped: string[] = [];
   const stack: string[] = [''];
 
@@ -92,10 +90,12 @@ function collectBackupFiles(rootDir: string): {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw error;
     }
+    if (relativeDir && entries.length === 0) emptyDirectories.push(relativeDir);
     entries.sort((left, right) => left.name.localeCompare(right.name));
 
     for (const entry of entries) {
-      if (shouldExcludeBasename(entry.name)) continue;
+      if (EXCLUDED_BASENAMES.has(entry.name) || entry.name.startsWith('.tmp-'))
+        continue;
       const relativePath = relativeDir
         ? path.posix.join(relativeDir, entry.name)
         : entry.name;
@@ -106,22 +106,20 @@ function collectBackupFiles(rootDir: string): {
         continue;
       }
       if (stats.isDirectory()) {
-        if (
-          entry.name === 'node_modules' ||
-          (!relativeDir && EXCLUDED_HOME_DIRECTORIES.has(entry.name))
-        ) {
+        if (EXCLUDED_DIRECTORIES.some((place) => place.test(relativePath))) {
           skipped.push(`${relativePath}/`);
         } else {
           stack.push(relativePath);
         }
         continue;
       }
-      if (!stats.isFile()) continue;
+      if (!stats.isFile() || SQLITE_SIDECAR_RE.test(entry.name)) continue;
       files.push({
         absolutePath,
         relativePath,
         isSqlite: isSqliteFile(entry.name),
         mode: stats.mode,
+        mtime: stats.mtime,
       });
     }
   }
@@ -129,7 +127,7 @@ function collectBackupFiles(rootDir: string): {
   files.sort((left, right) =>
     left.relativePath.localeCompare(right.relativePath),
   );
-  return { files, skipped: skipped.sort() };
+  return { files, emptyDirectories, skipped: skipped.sort() };
 }
 
 function timestampSuffix(now: Date): string {
@@ -157,62 +155,67 @@ async function snapshotSqliteDatabase(
   }
 }
 
-function writeZipArchive(
+async function writeZipArchive(
   outputPath: string,
   manifest: BackupManifest,
-  files: CollectedFile[],
+  { files, emptyDirectories }: CollectedHome,
   sqliteSnapshots: Map<string, string>,
 ): Promise<void> {
-  return new Promise((resolve, reject) => {
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-    const zipFile = new yazl.ZipFile();
-    // It holds every secret and the key to them. An older file at this path
-    // would keep its own permissions, so it goes first.
-    fs.rmSync(outputPath, { force: true });
-    const output = fs.createWriteStream(outputPath, {
-      flags: 'wx',
-      mode: 0o600,
-    });
-    let settled = false;
-
-    const fail = (error: unknown) => {
-      if (settled) return;
-      settled = true;
-      output.destroy();
-      try {
-        fs.rmSync(outputPath, { force: true });
-      } catch {
-        // Best-effort cleanup: preserve the original archive/stream failure.
-      }
-      reject(error);
-    };
-
-    output.on('error', fail);
-    output.on('close', () => {
-      if (settled) return;
-      settled = true;
-      resolve();
-    });
-    zipFile.outputStream.on('error', fail).pipe(output);
-
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  // It holds every secret and the key to them. An older file at this path
+  // stays until the new one is complete, then goes with its permissions.
+  const partialPath = `${outputPath}.partial-${randomUUID().slice(0, 8)}`;
+  const zipFile = new yazl.ZipFile();
+  const stop = new AbortController();
+  const written = pipeline(
+    zipFile.outputStream,
+    fs.createWriteStream(partialPath, { flags: 'wx', mode: 0o600 }),
+    { signal: stop.signal },
+  );
+  let input: fs.ReadStream | null = null;
+  try {
     zipFile.addBuffer(
       Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf-8'),
       BACKUP_MANIFEST_FILE,
     );
-
-    for (const file of files) {
-      const archivePath = path.posix.join(
-        BACKUP_PAYLOAD_ROOT,
-        file.relativePath,
+    for (const directory of emptyDirectories) {
+      zipFile.addEmptyDirectory(
+        path.posix.join(BACKUP_PAYLOAD_ROOT, directory),
       );
-      const snapshot = sqliteSnapshots.get(file.relativePath);
-      zipFile.addFile(snapshot ?? file.absolutePath, archivePath, {
-        mode: file.mode,
-      });
     }
-
+    // One at a time and without a size: a running gateway appends to its logs
+    // and deletes files meanwhile.
+    for (const { absolutePath, relativePath, mode, mtime } of files) {
+      input = await openIfPresent(
+        sqliteSnapshots.get(relativePath) ?? absolutePath,
+      );
+      if (!input) continue;
+      zipFile.addReadStream(
+        input,
+        path.posix.join(BACKUP_PAYLOAD_ROOT, relativePath),
+        { mode, mtime },
+      );
+      await Promise.race([written, once(input, 'close')]);
+    }
     zipFile.end();
-  });
+    await written;
+    fs.renameSync(partialPath, outputPath);
+  } catch (error) {
+    input?.destroy();
+    stop.abort();
+    await written.catch(() => {});
+    fs.rmSync(partialPath, { force: true });
+    throw error;
+  }
+}
+
+async function openIfPresent(filePath: string): Promise<fs.ReadStream | null> {
+  try {
+    return (await fs.promises.open(filePath)).createReadStream();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
 }
 
 export interface CreateBackupOptions {
@@ -248,7 +251,8 @@ export async function createBackupArchive(
     options.outputPath ?? path.join(process.cwd(), defaultName),
   );
 
-  const { files, skipped } = collectBackupFiles(sourceDir);
+  const home = collectBackupFiles(sourceDir);
+  const { files, skipped } = home;
   if (files.length === 0) {
     throw new Error(
       `HybridClaw runtime home at ${sourceDir} contained no files to back up.`,
@@ -264,7 +268,13 @@ export async function createBackupArchive(
       if (!file.isSqlite) continue;
       const snapshotName = `${file.relativePath.replace(/[\\/]/g, '_')}-${randomUUID().slice(0, 8)}.db`;
       const snapshotPath = path.join(snapshotDir, snapshotName);
-      await snapshotSqliteDatabase(file.absolutePath, snapshotPath);
+      try {
+        await snapshotSqliteDatabase(file.absolutePath, snapshotPath);
+      } catch (error) {
+        // Another program's `.db` file is copied as it is.
+        if ((error as { code?: unknown }).code === 'SQLITE_NOTADB') continue;
+        throw error;
+      }
       sqliteSnapshots.set(file.relativePath, snapshotPath);
     }
 
@@ -280,7 +290,7 @@ export async function createBackupArchive(
       ),
     };
 
-    await writeZipArchive(archivePath, manifest, files, sqliteSnapshots);
+    await writeZipArchive(archivePath, manifest, home, sqliteSnapshots);
 
     return {
       archivePath,
@@ -486,13 +496,14 @@ export async function restoreBackupArchive(
         `Backup archive is missing the ${BACKUP_PAYLOAD_ROOT}/ payload directory.`,
       );
     }
-    for (const marker of BACKUP_MARKER_FILES) {
-      const markerPath = resolveArchiveEntryDestination(extractionDir, marker);
-      if (!fs.existsSync(markerPath)) {
-        throw new Error(
-          `Backup archive is missing required marker file ${marker}.`,
-        );
-      }
+    if (
+      !fs.existsSync(
+        resolveArchiveEntryDestination(extractionDir, BACKUP_MARKER_FILE),
+      )
+    ) {
+      throw new Error(
+        `Backup archive is missing required marker file ${BACKUP_MARKER_FILE}.`,
+      );
     }
 
     fs.chmodSync(extractedPayloadDir, 0o700);

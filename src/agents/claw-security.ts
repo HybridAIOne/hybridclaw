@@ -353,7 +353,8 @@ async function extractZipEntry(
  * Extracts a ZIP below `outputDir` and nowhere else. An archive from someone
  * else must fit the size limits, and its files get plain permissions.
  * `ownBackup` is for an archive HybridClaw made of its own runtime home: any
- * size, and each file keeps the permissions it was stored with.
+ * size, and each file keeps the permissions it was stored with, except that
+ * only its owner may write it (Windows reports every file as writable by all).
  */
 export async function safeExtractZip(
   archivePath: string,
@@ -409,7 +410,7 @@ export async function safeExtractZip(
             accumulateArchiveEntryValidation(validationState, entry);
           }
           const mode = ownBackup
-            ? (getZipEntryMode(entry) ?? 0o600) & 0o777
+            ? (getZipEntryMode(entry) ?? 0) & 0o755 || 0o600
             : 0o644;
           void extractZipEntry(zipFile, entry, tempOutputDir, mode)
             .then(() => {

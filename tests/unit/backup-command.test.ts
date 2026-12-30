@@ -185,6 +185,9 @@ describe('a backup round trip', () => {
       writeSampleSqlite(path.join(homeDir, 'data', 'hybridclaw.db'));
       fs.chmodSync(path.join(homeDir, 'data', 'hybridclaw.db'), 0o600);
       fs.writeFileSync(path.join(homeDir, 'run.sh'), 'exit 0', { mode: 0o755 });
+      // What Windows reports for every file.
+      fs.writeFileSync(path.join(homeDir, 'notes.md'), 'note');
+      fs.chmodSync(path.join(homeDir, 'notes.md'), 0o666);
     });
 
     expect(modeOf(archivePath)).toBe(0o600);
@@ -192,6 +195,7 @@ describe('a backup round trip', () => {
     expect(modeOf(path.join(targetDir, 'master.key'))).toBe(0o600);
     expect(modeOf(path.join(targetDir, 'data', 'hybridclaw.db'))).toBe(0o600);
     expect(modeOf(path.join(targetDir, 'run.sh'))).toBe(0o755);
+    expect(modeOf(path.join(targetDir, 'notes.md'))).toBe(0o644);
   });
 
   test('restores a home larger than a package may be', async () => {
@@ -210,6 +214,9 @@ describe('a backup round trip', () => {
     const { backup, targetDir } = await roundTrip((homeDir) => {
       for (const file of [
         'evals/run.log',
+        'data/evals/run.log',
+        'workspace/.hybridclaw-runtime/cache/page',
+        'workspace/.hybridclaw-runtime/sessions/state.json',
         'workspace/evals/notes.md',
         'workspace/cache/prices.csv',
         'workspace/.git/HEAD',
@@ -225,14 +232,82 @@ describe('a backup round trip', () => {
 
     expect(fs.readdirSync(path.join(targetDir, 'workspace')).sort()).toEqual([
       '.git',
+      '.hybridclaw-runtime',
       'cache',
       'evals',
     ]);
     expect(backup.skipped).toEqual([
+      'data/evals/',
       'evals/',
+      'workspace/.hybridclaw-runtime/cache/',
       'workspace/latest',
       'workspace/node_modules/',
     ]);
+  });
+
+  test('restores a home without stored secrets, empty folders and all', async () => {
+    const { backup, targetDir } = await roundTrip((homeDir) => {
+      fs.rmSync(path.join(homeDir, 'credentials.json'));
+      fs.mkdirSync(path.join(homeDir, 'workspace/.git/refs/tags'), {
+        recursive: true,
+      });
+      fs.writeFileSync(path.join(homeDir, 'workspace/travel-journal'), 'day 1');
+      fs.writeFileSync(path.join(homeDir, 'workspace/old.db'), 'no database');
+    });
+
+    expect(fs.readdirSync(targetDir).sort()).toEqual([
+      'config.json',
+      'data',
+      'workspace',
+    ]);
+    const workspace = path.join(targetDir, 'workspace');
+    expect(fs.readdirSync(path.join(workspace, '.git/refs/tags'))).toEqual([]);
+    expect(fs.readFileSync(path.join(workspace, 'travel-journal'), 'utf-8')).toBe(
+      'day 1',
+    );
+    expect(fs.readFileSync(path.join(workspace, 'old.db'), 'utf-8')).toBe(
+      'no database',
+    );
+    expect(backup.sqliteSnapshots).toEqual([]);
+  });
+
+  test('goes on while the gateway appends to and deletes files', async () => {
+    const { targetDir } = await roundTrip((homeDir) => {
+      const log = path.join(homeDir, 'data', 'gateway.log');
+      const old = path.join(homeDir, 'data', 'old.log');
+      fs.writeFileSync(log, 'one\n');
+      fs.writeFileSync(old, 'old');
+      // The archive is opened after the files were listed.
+      const createWriteStream = fs.createWriteStream;
+      vi.spyOn(fs, 'createWriteStream').mockImplementationOnce((...args) => {
+        fs.appendFileSync(log, 'two\n');
+        fs.rmSync(old);
+        return createWriteStream(...args);
+      });
+    });
+    expect(
+      fs.readFileSync(path.join(targetDir, 'data', 'gateway.log'), 'utf-8'),
+    ).toBe('one\ntwo\n');
+    expect(fs.readdirSync(path.join(targetDir, 'data'))).toEqual([
+      'gateway.log',
+    ]);
+  });
+
+  test('a backup that fails keeps the older archive and nothing else', async () => {
+    const homeDir = path.join(makeTempDir(), '.hybridclaw');
+    writeBaseRuntimeHome(homeDir);
+    fs.writeFileSync(path.join(homeDir, 'data', 'notes.md'), 'note');
+    const outputDir = makeTempDir();
+    const outputPath = path.join(outputDir, 'backup.zip');
+    fs.writeFileSync(outputPath, 'an older archive');
+    const { createBackupArchive } = await loadBackupModule(homeDir);
+    vi.spyOn(fs.promises, 'open').mockRejectedValueOnce(new Error('disk failed'));
+
+    await expect(
+      createBackupArchive({ sourceDir: homeDir, outputPath }),
+    ).rejects.toThrow('disk failed');
+    expect(fs.readdirSync(outputDir)).toEqual(['backup.zip']);
+    expect(fs.readFileSync(outputPath, 'utf-8')).toBe('an older archive');
   });
 });
 
