@@ -51,6 +51,16 @@ export const MAX_NESTED_SCRIPT_DEPTH = 3;
 // to deletesFiles(), since `git rm --cached` keeps the files.
 export const DELETE_RE =
   /(?<!\bgit\s+)\brm\s+-[^\n;|&]*\b|\bfind\b[^\n]*\s-delete\b/i;
+const GIT_VALUE_OPTION_RE =
+  /^(?:-[Cc]|--(?:attr-source|config-env|git-dir|namespace|super-prefix|work-tree))$/;
+// git also takes short options in one word (`-uf`) and shortened long ones
+// (`--del`). `git send-pack --stdin` reads the refs, `+ref` too, from a pipe. A
+// lone `:` pushes matching branches without force.
+const GIT_PUSH_OVERWRITE_RE =
+  /^(?:--(?:force|de|m|pru|stdin)|-[46nquv]*[df]|\+|:.)/;
+// `git -c remote.origin.push=+main push` forces without a flag.
+const GIT_PUSH_CONFIG_RE =
+  /^(?:--config-env=)?remote\..+\.(?:mirror(?:=|$)|push=)/i;
 const RG_PROGRAM_OPTION_RE = /^--(?:pre|hostname-bin)(?:=|$)/;
 const FIND_WRITE_ACTIONS = new Set(['-fls', '-fprint', '-fprint0', '-fprintf']);
 const OPERAND_DELETERS = new Set(['rm', 'unlink']);
@@ -439,13 +449,49 @@ function commandOperands(args: string[]): string[] {
   return operands;
 }
 
-// git's global options come before the subcommand; -C and -c take a value.
+// git's global options come before the subcommand; some take a value.
 function gitSubcommandIndex(args: string[]): number {
   let index = 0;
   while (index < args.length && args[index].startsWith('-')) {
-    index += /^-[Cc]$/.test(args[index]) ? 2 : 1;
+    index += GIT_VALUE_OPTION_RE.test(args[index]) ? 2 : 1;
   }
   return index;
+}
+
+// A `git push` that can drop commits or branches the remote has: --force and
+// --force-with-lease, --mirror, --prune, --delete, `+ref` and `:ref`. git may
+// stand anywhere in the words, so a wrapper (`docker exec box git push -f`)
+// hides nothing.
+export function overwritesRemote(words: string[]): boolean {
+  const argv = commandArguments(words);
+  const flags = argv.map((word) => GIT_PUSH_OVERWRITE_RE.test(word));
+  const lastFlag = flags.lastIndexOf(true);
+  return argv.some((word, index) => {
+    const program = path.posix
+      .basename(word)
+      .toLowerCase()
+      .replace(/\.exe$/, '');
+    if (/^git-(?:push|send-pack)$/.test(program)) return index < lastFlag;
+    if (program !== 'git') return false;
+    const args = argv.slice(index + 1);
+    const start = gitSubcommandIndex(args);
+    if (!/^(?:push|send-pack)$/.test(args[start] ?? '')) return false;
+    return (
+      index + 1 + start < lastFlag ||
+      args.slice(0, start).some((arg) => GIT_PUSH_CONFIG_RE.test(arg))
+    );
+  });
+}
+
+// Text fallback beside overwritesRemote(): a force push in a script the parser
+// does not open, such as `ssh host 'git push -f'`, a heredoc, or `python3 -c`.
+export function mentionsRemoteOverwrite(command: string): boolean {
+  return command
+    .replace(/\$\((?:(?!push)[^()])*\)|`(?:(?!push)[^`])*`/g, '_') // $(date +%Y)
+    .replace(/[\\,([]\s*\n/g, ' ') // an argument list over several lines
+    .replace(/(?<=[\w)}]['"]?):/g, '_') // `a:b` and `${A}:${B}` are no `:ref`
+    .split(/[\n;|&]+/)
+    .some((part) => overwritesRemote(part.split(/[\s'"`,()[\]{}\\]+/)));
 }
 
 // rm and unlink delete their operands, `find -delete` what it matches, and
