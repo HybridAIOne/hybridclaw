@@ -57,7 +57,7 @@ const GIT_VALUE_OPTION_RE =
 // (`--del`). A lone `:` pushes matching branches without force.
 const GIT_PUSH_OVERWRITE_RE = /^(?:--(?:force|de|m|pru)|-[46nquv]*[df]|\+|:.)/;
 // `git -c remote.origin.push=+main push` forces without a flag.
-const GIT_PUSH_CONFIG_RE = /^(?:-c)?remote\..+\.(?:mirror|push)=/;
+const GIT_PUSH_CONFIG_RE = /^remote\..+\.(?:mirror(?:=|$)|push=)/i;
 const RG_PROGRAM_OPTION_RE = /^--(?:pre|hostname-bin)(?:=|$)/;
 const FIND_WRITE_ACTIONS = new Set(['-fls', '-fprint', '-fprint0', '-fprintf']);
 const OPERAND_DELETERS = new Set(['rm', 'unlink']);
@@ -481,6 +481,9 @@ export function overwritesRemote(words: string[]): boolean {
 // does not open, such as `ssh host 'git push -f'`, a heredoc, or `python3 -c`.
 export function mentionsRemoteOverwrite(command: string): boolean {
   return command
+    .replace(/\$\((?:(?!push)[^()])*\)|`(?:(?!push)[^`])*`/g, '_') // $(date +%Y)
+    .replace(/[\\,([]\s*\n/g, ' ') // an argument list over several lines
+    .replace(/(?<=[\w)}]['"]?):/g, '_') // `a:b` and `${A}:${B}` are no `:ref`
     .split(/[\n;|&]+/)
     .some((part) => overwritesRemote(part.split(/[\s'"`,()[\]{}\\]+/)));
 }
