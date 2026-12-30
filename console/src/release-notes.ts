@@ -1,10 +1,10 @@
 export const LATEST_RELEASE_NOTES = {
-  version: '0.49.3',
+  version: '0.49.4',
   highlights: [
-    'Set reasoning effort for each agent',
-    'Get generated files in the same email reply',
-    'EU routing prefers Mistral 5 when available',
-    'See cache usage for each model call',
+    'Keep saved secrets if the key is missing',
+    'Review more checkout actions before purchase',
+    'Skip mail checks when nothing has arrived',
+    'Download files with non-Latin names',
   ],
 } as const;
 
