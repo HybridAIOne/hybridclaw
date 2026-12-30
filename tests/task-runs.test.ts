@@ -211,7 +211,7 @@ test('a mail watch skips a look only when the platform says no mail arrived sinc
   expect(await look(packages, '04T09:00')).toEqual(['skipped', 0]);
   expect(asked).toEqual([
     'inbox 2030-03-04T02:50:00.000Z',
-    'inbox 2030-03-04T05:50:00.000Z',
+    'inbox 2030-03-04T02:50:00.000Z',
   ]);
 
   // Any answer but a plain no runs the look.
@@ -265,6 +265,32 @@ test('a mail watch skips a look only when the platform says no mail arrived sinc
     expect((await look(id, '05T06:00'))[0]).toBe(outcome);
   }
   expect(asked).toEqual(['sent 2030-03-05T02:50:00.000Z']);
+
+  // The general check reads more than mail: it looks every three hours, and in
+  // between only for new mail, even when no mailbox can be asked.
+  const general = watch('[HybridClaw app: For your attention] Look.');
+  // 06:30 and 07:00 UTC are 12:00 and 12:30 in the task's zone.
+  expect(await look(general, '06T06:30')).toEqual(['done', 1]);
+  for (const new_mail of [false, null]) {
+    answer = () => Response.json({ new_mail });
+    expect(await look(general, '06T07:00')).toEqual(['skipped', 0]);
+  }
+  answer = () => Response.json({ new_mail: true });
+  expect(await look(general, '06T07:30')).toEqual(['done', 1]);
+  answer = () => new Response('Not found', { status: 404 });
+  expect(await look(general, '06T08:00')).toEqual(['done', 1]);
+  answer = () => Response.json({ new_mail: null });
+  asked.length = 0;
+  expect(await look(general, '06T08:30')).toEqual(['skipped', 0]);
+  // Once the mailbox answers again, the time nobody could ask about counts.
+  answer = () => Response.json({ new_mail: false });
+  expect(await look(general, '06T09:00')).toEqual(['skipped', 0]);
+  expect(asked).toEqual([
+    'inbox 2030-03-06T07:50:00.000Z',
+    'inbox 2030-03-06T07:50:00.000Z',
+  ]);
+  // 15:00 there: the next three hours begin.
+  expect(await look(general, '06T09:30')).toEqual(['done', 1]);
 });
 
 test('due times while a task was paused do not count as missed', async () => {
