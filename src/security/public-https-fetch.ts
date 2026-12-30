@@ -20,8 +20,11 @@ export interface PublicHttpsFetchOptions {
   method?: 'GET' | 'POST';
   headers?: OutgoingHttpHeaders;
   body?: Buffer | string;
+  /** Without an answer or a new chunk for this long, the request fails. */
   timeoutMs?: number;
   readIdleTimeoutMs?: number;
+  /** Ends the request, for example after a total time. */
+  signal?: AbortSignal;
   maxBytes?: number | null;
 }
 
@@ -181,6 +184,7 @@ async function requestPublicHttps(
         lookup: createSsrfGuardedLookup(),
         method: options.method ?? 'GET',
         headers: options.headers,
+        signal: options.signal,
       },
       (response) => {
         const statusCode = response.statusCode ?? 0;
