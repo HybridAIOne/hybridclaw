@@ -57,9 +57,11 @@ state. If `./.env` exists, supported secrets are imported once for
 compatibility.
 Headless or containerized deployments should prefer `HYBRIDCLAW_MASTER_KEY` or
 `/run/secrets/hybridclaw_master_key` instead of the local fallback key file.
-If the key is missing or wrong, the gateway starts without the stored secrets
-and leaves `credentials.json` alone: saving or deleting a secret fails until the
-key is back. To start over without them, delete `credentials.json`.
+If the key is missing or wrong, HybridClaw runs without the stored secrets and
+leaves `credentials.json` alone: saving a secret fails until the key is back,
+and the gateway does not start while a setting refers to a stored secret. To
+give up a secret, run `hybridclaw secret unset <name>`. To start over without
+any of them, delete `credentials.json`.
 Set `HYBRIDCLAW_DATA_DIR` to an absolute path when you want to relocate the
 entire runtime home, including config, credentials, SQLite data, browser
 profiles, and agent workspaces.

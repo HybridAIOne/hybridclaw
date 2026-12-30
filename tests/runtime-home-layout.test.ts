@@ -528,9 +528,6 @@ describe('runtime secrets', () => {
     expect(() =>
       locked.saveRuntimeSecrets({ GATEWAY_API_TOKEN: 'new-token' }),
     ).toThrow(/Nothing was saved.*master key/);
-    expect(() => locked.saveRuntimeSecrets({ HYBRIDAI_API_KEY: null })).toThrow(
-      /Nothing was saved.*master key/,
-    );
     expect(fs.readFileSync(filePath, 'utf-8')).toBe(before);
 
     process.env.HYBRIDCLAW_MASTER_KEY = 'correct-master-key';
@@ -596,6 +593,77 @@ describe('runtime secrets', () => {
     expect(readSecretStoreFile(homeDir).entries).toEqual({
       OPENAI_API_KEY: foreign,
     });
+
+    // Nothing shows any more whether this is the right key.
+    expect(() =>
+      runtimeSecrets.saveRuntimeSecrets({ GROQ_API_KEY: 'groq-added' }),
+    ).toThrow(/master key.*secret unset.*It holds: OPENAI_API_KEY\./);
+  });
+
+  it('removes a secret by name without the master key', async () => {
+    const homeDir = makeTempDir('hybridclaw-runtime-secrets-');
+    process.env.HYBRIDCLAW_MASTER_KEY = 'correct-master-key';
+    const runtimeSecrets = await importFreshRuntimeSecrets(homeDir);
+    runtimeSecrets.saveRuntimeSecrets({
+      HYBRIDAI_API_KEY: 'hai-kept',
+      OPENAI_API_KEY: 'openai-given-up',
+    });
+
+    delete process.env.HYBRIDCLAW_MASTER_KEY;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const locked = await importFreshRuntimeSecrets(homeDir);
+    locked.saveRuntimeSecrets({ OPENAI_API_KEY: null });
+    expect(fs.existsSync(path.join(homeDir, '.hybridclaw/master.key'))).toBe(
+      false,
+    );
+
+    process.env.HYBRIDCLAW_MASTER_KEY = 'correct-master-key';
+    expect(locked.readStoredRuntimeSecrets()).toEqual({
+      HYBRIDAI_API_KEY: 'hai-kept',
+    });
+
+    delete process.env.HYBRIDCLAW_MASTER_KEY;
+    locked.saveRuntimeSecrets({ HYBRIDAI_API_KEY: null });
+    locked.saveRuntimeSecrets({ GROQ_API_KEY: 'groq-new-start' });
+    expect(locked.readStoredRuntimeSecrets()).toEqual({
+      GROQ_API_KEY: 'groq-new-start',
+    });
+  });
+
+  it('a value in .env does not replace an entry it cannot decrypt', async () => {
+    const homeDir = makeTempDir('hybridclaw-runtime-secrets-');
+    const cwdDir = makeTempDir('hybridclaw-runtime-cwd-');
+    process.env.HYBRIDCLAW_MASTER_KEY = 'correct-master-key';
+    const runtimeSecrets = await importFreshRuntimeSecrets(homeDir);
+    runtimeSecrets.saveRuntimeSecrets({
+      HYBRIDAI_API_KEY: 'hai-readable',
+      OPENAI_API_KEY: 'openai-stored',
+    });
+    const store = readSecretStoreFile(homeDir) as {
+      entries: Record<string, { ciphertext: string }>;
+    };
+    const damaged = store.entries.HYBRIDAI_API_KEY.ciphertext;
+    store.entries.OPENAI_API_KEY.ciphertext = damaged;
+    fs.writeFileSync(
+      runtimeSecrets.runtimeSecretsPath(),
+      `${JSON.stringify(store)}\n\n`,
+    );
+    fs.writeFileSync(
+      path.join(cwdDir, '.env'),
+      'OPENAI_API_KEY=openai-old\nGROQ_API_KEY=groq-old\n',
+    );
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+
+    runtimeSecrets.loadRuntimeSecrets(cwdDir);
+
+    expect(runtimeSecrets.readStoredRuntimeSecrets()).toEqual({
+      GROQ_API_KEY: 'groq-old',
+      HYBRIDAI_API_KEY: 'hai-readable',
+    });
+    expect(readSecretStoreFile(homeDir).entries).toMatchObject({
+      OPENAI_API_KEY: { ciphertext: damaged },
+    });
   });
 
   it.each([
@@ -637,7 +705,7 @@ describe('runtime secrets', () => {
 
     expect(() =>
       runtimeSecrets.saveRuntimeSecrets({ GATEWAY_API_TOKEN: 'new-token' }),
-    ).toThrow(/Nothing was saved.*cannot be read/);
+    ).toThrow(/Nothing was saved.*cannot be read: it is not valid JSON\./);
     expect(fs.readFileSync(filePath, 'utf-8')).toBe(
       '{"version": 1, "entries": {',
     );
@@ -647,6 +715,7 @@ describe('runtime secrets', () => {
     '',
     '\n',
     '{}',
+    '{"version": 1, "entries": {}}',
   ])('saves into a credentials file that holds only %j', async (content) => {
     const homeDir = makeTempDir('hybridclaw-runtime-secrets-');
     const runtimeSecrets = await importFreshRuntimeSecrets(homeDir);
