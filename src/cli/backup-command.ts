@@ -100,7 +100,8 @@ function collectBackupFiles(rootDir: string): CollectedHome {
         ? path.posix.join(relativeDir, entry.name)
         : entry.name;
       const absolutePath = path.join(absoluteDir, entry.name);
-      const stats = fs.lstatSync(absolutePath);
+      const stats = fs.lstatSync(absolutePath, { throwIfNoEntry: false });
+      if (!stats) continue;
       if (stats.isSymbolicLink()) {
         skipped.push(relativePath);
         continue;
@@ -172,6 +173,8 @@ async function writeZipArchive(
     fs.createWriteStream(partialPath, { flags: 'wx', mode: 0o600 }),
     { signal: stop.signal },
   );
+  // It may fail while a file below is being opened; the loop awaits it next.
+  written.catch(() => {});
   let input: fs.ReadStream | null = null;
   try {
     zipFile.addBuffer(
@@ -271,8 +274,10 @@ export async function createBackupArchive(
       try {
         await snapshotSqliteDatabase(file.absolutePath, snapshotPath);
       } catch (error) {
-        // Another program's `.db` file is copied as it is.
+        // Another program's `.db` file is copied as it is; one deleted since
+        // the listing is left out.
         if ((error as { code?: unknown }).code === 'SQLITE_NOTADB') continue;
+        if (!fs.existsSync(file.absolutePath)) continue;
         throw error;
       }
       sqliteSnapshots.set(file.relativePath, snapshotPath);

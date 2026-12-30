@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import Database from 'better-sqlite3';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import * as yauzl from 'yauzl';
@@ -284,6 +285,17 @@ describe('a backup round trip', () => {
         fs.rmSync(old);
         return createWriteStream(...args);
       });
+      const listed = path.join(homeDir, 'data', 'listed.log');
+      const database = path.join(homeDir, 'data', 'temporary.db');
+      fs.writeFileSync(listed, 'listed');
+      writeSampleSqlite(database);
+      const lstatSync = fs.lstatSync;
+      vi.spyOn(fs, 'lstatSync').mockImplementation(((file, options) => {
+        if (file === listed) fs.unlinkSync(file);
+        const stats = lstatSync(file, options);
+        if (file === database) fs.unlinkSync(file);
+        return stats;
+      }) as typeof fs.lstatSync);
     });
     expect(
       fs.readFileSync(path.join(targetDir, 'data', 'gateway.log'), 'utf-8'),
@@ -308,6 +320,31 @@ describe('a backup round trip', () => {
     ).rejects.toThrow('disk failed');
     expect(fs.readdirSync(outputDir)).toEqual(['backup.zip']);
     expect(fs.readFileSync(outputPath, 'utf-8')).toBe('an older archive');
+  });
+
+  test('reports an archive that cannot be written while a file is opened', async () => {
+    const homeDir = path.join(makeTempDir(), '.hybridclaw');
+    writeBaseRuntimeHome(homeDir);
+    const outputDir = makeTempDir();
+    const { createBackupArchive } = await loadBackupModule(homeDir);
+    const { createWriteStream } = fs;
+    vi.spyOn(fs, 'createWriteStream').mockImplementationOnce(() =>
+      createWriteStream(path.join(outputDir, 'missing', 'backup.zip')),
+    );
+    const { open } = fs.promises;
+    vi.spyOn(fs.promises, 'open').mockImplementationOnce(async (...args) => {
+      await setTimeout(50);
+      return open(...args);
+    });
+
+    // An unhandled rejection in between would end the process.
+    await expect(
+      createBackupArchive({
+        sourceDir: homeDir,
+        outputPath: path.join(outputDir, 'backup.zip'),
+      }),
+    ).rejects.toThrow('ENOENT');
+    expect(fs.readdirSync(outputDir)).toEqual([]);
   });
 });
 
