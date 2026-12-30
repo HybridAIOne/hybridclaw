@@ -2,7 +2,8 @@
  * Executes one stored task at a time, retaining the scheduler's run history.
  * Managed editions are claimed durably; a retry delivers saved output only.
  * Interrupted one-shots are paused for review rather than replayed blindly.
- * A task in an app's data chat skips its runs while nobody reads them.
+ * A task in an app's data chat skips its runs while nobody reads them, and an
+ * app's mail watch skips a look when no mail arrived.
  * This module never chooses a routine's schedule or policy.
  */
 import { isAppDataChat } from '@hybridclaw/shared/app-data-chat';
@@ -22,6 +23,7 @@ import { isTodoReminderSettled } from '../todos/todo-store.js';
 import type { ScheduledTask } from '../types/scheduler.js';
 import { isConnectorEventCurrent } from './connector-events.js';
 import { isTriggerRunCurrent, triggerRunPrompt } from './event-triggers.js';
+import { hasNoNewMail, watchedMailFolder } from './new-mail.js';
 import { outOfCredit } from './out-of-credit.js';
 import {
   claimRoutineEdition,
@@ -57,12 +59,15 @@ async function dispatchDbTask(
   runner: (request: SchedulerDispatchRequest) => Promise<void>,
   taskRunId?: number,
 ): Promise<void> {
+  // Only a mail watch waits for an answer; any other task starts right away.
+  const mailFolder = watchedMailFolder(task);
   // A reminder of a todo that is already done has nothing to say.
   if (
     isTodoReminderSettled(task.id) ||
     nobodyReads(task) ||
     !isConnectorEventCurrent(task) ||
-    !isTriggerRunCurrent(task)
+    !isTriggerRunCurrent(task) ||
+    (mailFolder && (await hasNoNewMail(task, mailFolder)))
   ) {
     noteTaskRun(taskRunId, { skipped: true });
     return;

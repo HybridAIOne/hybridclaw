@@ -14,6 +14,8 @@ function restoreEnvVar(name: string, value: string | undefined): void {
 
 useCleanMocks({
   restoreAllMocks: true,
+  unstubAllEnvs: true,
+  unstubAllGlobals: true,
   cleanup: () => {
     vi.useRealTimers();
     restoreEnvVar('HOME', ORIGINAL_HOME);
@@ -155,6 +157,114 @@ test('a task in an app data chat skips its runs while nobody reads them', async 
   await vi.advanceTimersByTimeAsync(HOUR);
   scheduler.stopScheduler();
   expect(ran()).toContain(unread);
+});
+
+test('a mail watch skips a look only when the platform says no mail arrived since the last one', async () => {
+  vi.stubEnv('HYBRIDAI_API_KEY', 'synthetic-key');
+  const { jobs, runs, session } = await setup();
+  const { fireDbTask } = await import('../src/scheduler/db-task-runner.ts');
+  const asked: string[] = [];
+  let answer = () => Response.json({ new_mail: false });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit) => {
+      expect(init.headers).toEqual({ Authorization: 'Bearer synthetic-key' });
+      const { pathname, searchParams } = new URL(url);
+      expect(pathname).toBe('/api/v1/connectors/mail/new');
+      asked.push(`${searchParams.get('folder')} ${searchParams.get('since')}`);
+      return answer();
+    }),
+  );
+  const watch = (prompt: string) =>
+    jobs.createJob({
+      kind: 'scheduled_task',
+      sessionId: session.id,
+      channelId: 'web',
+      cronExpr: '0 * * * *',
+      tz: 'Asia/Kolkata',
+      prompt,
+    });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  let time = 0;
+  /** How the look at `clock` UTC ended, and whether the agent ran for it. */
+  const look = async (id: number, clock: string, runner = async () => {}) => {
+    time = Date.parse(`2030-03-${clock}:00Z`);
+    vi.setSystemTime(time);
+    const task = jobs.getJob(id, { kind: 'scheduled_task' });
+    if (!task) throw new Error('task missing');
+    const agent = vi.fn(runner);
+    // SQLite stamps with the real clock: say the task is up to date.
+    const updated_at = new Date(time).toISOString();
+    fireDbTask({ ...task, updated_at }, time, 'Cron', {}, agent);
+    await vi.waitFor(() =>
+      expect(runs.listTaskRuns(id, 1)[0]?.ended_at).toBeTruthy(),
+    );
+    // The next look may start only once this one is off the active list.
+    await new Promise((resolve) => setImmediate(resolve));
+    return [runs.listTaskRuns(id, 1)[0]?.outcome, agent.mock.calls.length];
+  };
+
+  const packages = watch('[Hy app: Packages] [notice-evidence] Look.');
+  expect(await look(packages, '04T03:00')).toEqual(['done', 1]);
+  expect(asked).toEqual([]);
+  expect(await look(packages, '04T06:00')).toEqual(['skipped', 0]);
+  expect(await look(packages, '04T09:00')).toEqual(['skipped', 0]);
+  expect(asked).toEqual([
+    'inbox 2030-03-04T02:50:00.000Z',
+    'inbox 2030-03-04T05:50:00.000Z',
+  ]);
+
+  // Any answer but a plain no runs the look.
+  for (const reply of [
+    () => Response.json({ new_mail: true }),
+    () => Response.json({ new_mail: null }),
+    () => new Response('Not found', { status: 404 }),
+    () => {
+      throw new Error('offline');
+    },
+  ]) {
+    answer = reply;
+    expect(await look(packages, '04T12:00')).toEqual(['done', 1]);
+  }
+  answer = () => Response.json({ new_mail: false });
+
+  // The user's next day starts at 18:30 UTC; its first look runs unasked.
+  asked.length = 0;
+  expect(await look(packages, '04T19:00')).toEqual(['done', 1]);
+
+  // So does a look after one that failed or that a restart interrupted.
+  answer = () => Response.json({ new_mail: true });
+  const failed = await look(packages, '04T20:00', async () => {
+    throw new Error('no connector');
+  });
+  expect(failed).toEqual(['failed', 1]);
+  answer = () => Response.json({ new_mail: false });
+  expect(await look(packages, '04T21:00')).toEqual(['done', 1]);
+  const task = jobs.getJob(packages, { kind: 'scheduled_task' });
+  if (!task) throw new Error('task missing');
+  runs.startTaskRun(
+    { ...task, updated_at: new Date(time).toISOString() },
+    time,
+  );
+  runs.interruptTaskRuns();
+  expect(
+    jobs.getJob(packages, { kind: 'scheduled_task' })?.last_status,
+  ).toBe('success');
+  expect(await look(packages, '04T22:00')).toEqual(['done', 1]);
+  expect(asked).toHaveLength(1);
+
+  // The sent folder is asked for sent mail; other tasks never ask.
+  asked.length = 0;
+  for (const [prompt, outcome] of [
+    ['[Hy app: Sent mail] Look.', 'skipped'],
+    ['[Hy app: Deadlines] Look.', 'done'],
+    ['Summarize [Hy app: Packages] news', 'done'],
+  ]) {
+    const id = watch(prompt);
+    await look(id, '05T03:00');
+    expect((await look(id, '05T06:00'))[0]).toBe(outcome);
+  }
+  expect(asked).toEqual(['sent 2030-03-05T02:50:00.000Z']);
 });
 
 test('due times while a task was paused do not count as missed', async () => {
