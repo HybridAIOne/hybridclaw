@@ -3,7 +3,7 @@ import type { Stats } from 'node:fs';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { fetchPublicHttpsBuffer } from '../security/public-https-fetch.js';
+import { fetchPublicHttps } from '../security/public-https-fetch.js';
 import type { ContextReference } from './parser.js';
 import {
   isBinaryFile,
@@ -362,22 +362,31 @@ export async function expandUrlReference(
     return [formatWarning(ref, 'only https URLs are supported'), null];
   }
 
+  const signal = AbortSignal.timeout(URL_FETCH_TIMEOUT_MS);
   try {
-    const { body } = await fetchPublicHttpsBuffer(parsedUrl, {
-      timeoutMs: URL_FETCH_TIMEOUT_MS,
+    const response = await fetchPublicHttps(parsedUrl, {
+      headers: { 'User-Agent': 'HybridClaw', 'Accept-Encoding': 'identity' },
+      signal,
       maxBytes: URL_FETCH_MAX_BYTES,
     });
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error('redirects are blocked for URL references');
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const encoding = response.headers.get('content-encoding') || 'identity';
+    if (encoding !== 'identity') {
+      throw new Error(`the server only sends ${encoding} data`);
+    }
+    const text = await response.text();
     const language = codeFenceLanguage(parsedUrl.pathname);
     return [
       null,
-      formatFencedBlock(
-        `URL: ${parsedUrl.toString()}`,
-        body.toString('utf8'),
-        language,
-      ),
+      formatFencedBlock(`URL: ${parsedUrl.toString()}`, text, language),
     ];
   } catch (error) {
-    const message = toErrorMessage(error, 'failed to fetch URL');
+    const message = signal.aborted
+      ? `URL fetch timed out after ${URL_FETCH_TIMEOUT_MS}ms`
+      : toErrorMessage(error, 'failed to fetch URL');
     return [formatWarning(ref, message), null];
   }
 }

@@ -412,11 +412,9 @@ describe('context references', () => {
     describe('URLs', () => {
       const FETCH_MODULE = '../src/security/public-https-fetch.js';
 
-      async function expandUrl(url: string, fetchBuffer?: () => unknown) {
-        if (fetchBuffer) {
-          vi.doMock(FETCH_MODULE, () => ({
-            fetchPublicHttpsBuffer: fetchBuffer,
-          }));
+      async function expandUrl(url: string, fetchPublicHttps?: () => unknown) {
+        if (fetchPublicHttps) {
+          vi.doMock(FETCH_MODULE, () => ({ fetchPublicHttps }));
         }
         const { expandReference } = await loadResolverModule();
         const ref = parseContextReferences(`Read @url:${url}`)[0];
@@ -428,31 +426,34 @@ describe('context references', () => {
       });
 
       test('attaches the page', async () => {
-        const fetchBuffer = vi.fn(async () => ({
-          body: Buffer.from('# hello\n'),
-        }));
+        const fetchPage = vi.fn(async () => new Response('# hello\n'));
         const [warning, block] = await expandUrl(
           'https://example.com/docs.md',
-          fetchBuffer,
+          fetchPage,
         );
         expect(warning).toBeNull();
         expect(block).toContain('URL: https://example.com/docs.md');
         expect(block).toContain('```md');
         expect(block).toContain('# hello');
-        expect(fetchBuffer).toHaveBeenCalledWith(
+        expect(fetchPage).toHaveBeenCalledWith(
           new URL('https://example.com/docs.md'),
-          { timeoutMs: 10_000, maxBytes: 512 * 1024 },
+          expect.objectContaining({
+            maxBytes: 512 * 1024,
+            signal: expect.any(AbortSignal),
+          }),
         );
       });
 
-      test('warns when the fetch fails', async () => {
+      test.each([
+        ['redirects are blocked', { status: 302 }],
+        ['HTTP 404', { status: 404 }],
+        ['only sends gzip', { headers: { 'content-encoding': 'gzip' } }],
+      ])('warns: %s', async (reason, init) => {
         const [warning, block] = await expandUrl(
           'https://example.com/docs.md',
-          async () => {
-            throw new Error('http_302');
-          },
+          async () => new Response('x', init),
         );
-        expect(warning).toContain('http_302');
+        expect(warning).toContain(reason);
         expect(block).toBeNull();
       });
 
