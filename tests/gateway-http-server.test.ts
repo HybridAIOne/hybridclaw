@@ -7145,7 +7145,6 @@ describe('gateway HTTP server', () => {
     );
     fs.mkdirSync(path.dirname(avatarPath), { recursive: true });
     fs.writeFileSync(avatarPath, Buffer.from('89504e470d0a1a0a', 'hex'));
-    const statSyncSpy = vi.spyOn(fs, 'statSync');
 
     const req = makeRequest({ url: '/api/agent-avatar?agentId=charly' });
     const res = state.handler(req);
@@ -7155,7 +7154,15 @@ describe('gateway HTTP server', () => {
     expect(res.statusCode).toBe(200);
     expect(res.getHeader('Content-Type')).toBe('image/png');
     expect(res.body.length).toBeGreaterThan(0);
-    expect(statSyncSpy).not.toHaveBeenCalled();
+
+    // A link may point at any file on the host.
+    fs.renameSync(avatarPath, path.join(state.dataDir, 'outside.png'));
+    fs.symlinkSync(path.join(state.dataDir, 'outside.png'), avatarPath);
+    const linked = state.handler(
+      makeRequest({ url: '/api/agent-avatar?agentId=charly' }),
+    );
+    await waitForResponse(linked, (next) => next.writableEnded);
+    expect(linked.statusCode).toBe(404);
   });
 
   test('allows bearer auth for installed agent avatar assets', async () => {
