@@ -436,8 +436,6 @@ src/doctor.ts#renderDoctorReport
 src/doctor.ts#runDoctor
 src/doctor/checks/browser-use.ts#buildBrowserUseResults
 src/doctor/checks/resource-hygiene.ts#checkEmptySessions
-src/doctor/checks/resource-hygiene.ts#checkEphemeralEvalArtifacts
-src/doctor/checks/resource-hygiene.ts#checkOldRunLogs
 src/doctor/checks/resource-hygiene.ts#checkOldTempMedia
 src/doctor/checks/resource-hygiene.ts#checkOrphanedExports
 src/doctor/checks/resource-hygiene.ts#checkSessionCompactionBacklog

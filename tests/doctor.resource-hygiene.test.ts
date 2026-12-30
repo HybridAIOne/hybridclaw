@@ -266,15 +266,15 @@ test('unstarted session check prunes stale sessions with no user messages', asyn
     'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
   ).run(
     assistantOnlySession.id,
-    'web',
-    'Web',
+    'assistant',
+    null,
     'assistant',
     'Opening message',
     'main',
   );
   db.prepare(
     'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(userSession.id, 'web', 'Web', 'assistant', 'Opening message', 'main');
+  ).run(userSession.id, 'assistant', null, 'assistant', 'Opening message', 'main');
   db.prepare(
     'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
   ).run(userSession.id, 'web', 'Web', 'user', 'Hello', 'main');
@@ -282,8 +282,8 @@ test('unstarted session check prunes stale sessions with no user messages', asyn
     'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
   ).run(
     recentAssistantOnlySession.id,
-    'web',
-    'Web',
+    'assistant',
+    null,
     'assistant',
     'Recent opening',
     'main',
@@ -330,6 +330,42 @@ test('unstarted session check prunes stale sessions with no user messages', asyn
   expect(recentAssistantOnlyRow).toEqual({
     id: recentAssistantOnlySession.id,
   });
+});
+
+test('unstarted session check keeps a chat with a scheduled task or its result', async () => {
+  process.env.HOME = makeTempHome();
+  vi.resetModules();
+  const { initDatabase, getOrCreateSession } = await import(
+    '../src/memory/db.ts'
+  );
+  const { DB_PATH } = await import('../src/config/config.ts');
+  initDatabase({ quiet: true });
+  const ids = ['session-with-task', 'session-with-result', 'session-empty'].map(
+    (id) => getOrCreateSession(id, null, 'web', 'main').id,
+  );
+  const db = new Database(DB_PATH);
+  db.prepare(
+    "INSERT INTO jobs (id, kind, session_id, schedule, action, delivery) VALUES ('job-1', 'scheduled_task', ?, '{}', '{}', '{}')",
+  ).run(ids[0]);
+  db.prepare(
+    "INSERT INTO messages (session_id, user_id, role, content, agent_id) VALUES (?, 'scheduler', 'assistant', 'Weekly report', 'main')",
+  ).run(ids[1]);
+  db.prepare("UPDATE sessions SET last_active = '2026-04-01T00:00:00.000Z'").run();
+
+  const { checkEmptySessions } = await import(
+    '../src/doctor/checks/resource-hygiene.ts'
+  );
+  const [result] = await checkEmptySessions();
+  await result.fix?.apply();
+
+  expect(db.prepare('SELECT id FROM sessions ORDER BY id').pluck().all()).toEqual([
+    'session-with-result',
+    'session-with-task',
+  ]);
+  expect(
+    db.prepare("SELECT id FROM jobs WHERE kind = 'scheduled_task'").pluck().all(),
+  ).toEqual(['job-1']);
+  db.close();
 });
 
 test('hygiene keeps old chats whose agent, session or channel id contains "eval"', async () => {

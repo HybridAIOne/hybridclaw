@@ -211,6 +211,9 @@ function loadSessionSnapshotFromDatabase(): SessionDatabaseSnapshot {
       .prepare('SELECT id FROM sessions')
       .all() as Array<{ id: string }>;
 
+    // Deleting a session takes its scheduled tasks along, so one that holds a
+    // task stays. `assistant` wrote the opening greeting; a delivered task
+    // result comes from `scheduler` and counts as content.
     const unstartedSessionRows = db
       .prepare(
         `SELECT id, last_active
@@ -219,7 +222,13 @@ function loadSessionSnapshotFromDatabase(): SessionDatabaseSnapshot {
             SELECT 1
               FROM messages m
              WHERE m.session_id = s.id
-               AND m.role = 'user'
+               AND (m.role = 'user' OR m.user_id <> 'assistant')
+          )
+            AND NOT EXISTS (
+            SELECT 1
+              FROM jobs j
+             WHERE j.kind = 'scheduled_task'
+               AND j.session_id = s.id
           )`,
       )
       .all() as Array<{ id: string; last_active: string }>;
