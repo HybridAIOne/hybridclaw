@@ -3216,9 +3216,7 @@ function resolveAgentAvatarFile(url: URL): string | null {
     (url.searchParams.get('agentId') || '').trim() || DEFAULT_AGENT_ID;
   const agent = getAgentById(agentId) ?? resolveAgentConfig(agentId);
   const imageAsset = String(agent.imageAsset || '').trim();
-  return resolveWorkspaceRelativePath(agentWorkspaceDir(agentId), imageAsset, {
-    requireExistingFile: false,
-  });
+  return resolveWorkspaceRelativePath(agentWorkspaceDir(agentId), imageAsset);
 }
 
 function streamStaticFile(

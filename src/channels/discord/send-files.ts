@@ -24,7 +24,7 @@ export function resolveDiscordLocalFileForSend(params: {
     : null;
   if (!path.posix.isAbsolute(normalized)) {
     if (!workspaceRoot) return null;
-    const filePath = path.join(workspaceRoot, normalized);
+    const filePath = path.resolve(workspaceRoot, normalized);
     return isFileInsideRoot(filePath, workspaceRoot) ? filePath : null;
   }
 

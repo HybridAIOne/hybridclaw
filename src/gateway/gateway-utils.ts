@@ -73,7 +73,6 @@ export function parseAuditPayload(
 export function resolveWorkspaceRelativePath(
   workspaceDir: string,
   relativePath: string,
-  options?: { requireExistingFile?: boolean },
 ): string | null {
   const normalized = relativePath.trim();
   if (
@@ -90,10 +89,6 @@ export function resolveWorkspaceRelativePath(
   const relative = path.relative(workspacePath, filePath);
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
     return null;
-  }
-
-  if (options?.requireExistingFile === false) {
-    return filePath;
   }
 
   return isFileInsideRoot(filePath, workspacePath) ? filePath : null;

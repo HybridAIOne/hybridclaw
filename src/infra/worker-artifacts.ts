@@ -11,6 +11,7 @@
  * the gateway reads back after a turn.
  */
 import path from 'node:path';
+import { logger } from '../logger.js';
 import { isFileInsideRoot } from '../security/media-paths.js';
 import { redactCredentialSecrets } from '../security/redact.js';
 import type { ContainerOutput } from '../types/container.js';
@@ -109,7 +110,13 @@ export function remapOutputArtifacts(
       workspacePath,
       workspaceDisplayRoot,
     );
-    if (!hostPath) continue;
+    if (!hostPath) {
+      logger.warn(
+        { path: raw.path },
+        'Left out an attachment: no such file really lies in the workspace',
+      );
+      continue;
+    }
     const filename =
       String(raw.filename || '').trim() || path.basename(hostPath);
     const mimeType =
