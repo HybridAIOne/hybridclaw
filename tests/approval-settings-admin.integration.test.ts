@@ -124,6 +124,15 @@ test('admin mode changes are authenticated, conditional, persisted and audited w
     expect(audit.body.entries).toHaveLength(1);
     expect(JSON.parse(audit.body.entries[0].payload)).toMatchObject({ from: 'auto', to: 'learning', actor: expect.any(String) });
     expect((await request('/api/admin/safety-rules')).body.disabledRuleIds).toEqual([]);
+
+    // A file the owner is still editing is not replaced by the settings in memory.
+    const broken = `${fs.readFileSync(configPath, 'utf8')},`;
+    fs.writeFileSync(configPath, broken);
+    const refused = await request(undefined, 'PUT', { ...update, mode: 'ask', expectedMode: 'learning' });
+    expect(refused.body.error).toContain(configPath);
+    const rules = await request('/api/admin/safety-rules', 'PUT', { disabledRuleIds: ['format-unix'], expectedDisabledRuleIds: [] });
+    expect(rules.body.error).toContain(configPath);
+    expect(fs.readFileSync(configPath, 'utf8')).toBe(broken);
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
       child.kill('SIGTERM');

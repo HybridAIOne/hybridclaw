@@ -1779,12 +1779,13 @@ function printMSTeamsStatus(): void {
 
 function clearMSTeamsCredentials(): void {
   ensureRuntimeConfigFile();
-  const filePath = saveRuntimeSecrets({ MSTEAMS_APP_PASSWORD: null });
+  // Config first: with the channel still on, a missing secret makes it invalid.
   const nextConfig = updateRuntimeConfig((draft) => {
     draft.msteams.enabled = false;
     draft.msteams.appId = '';
     draft.msteams.tenantId = '';
   });
+  const filePath = saveRuntimeSecrets({ MSTEAMS_APP_PASSWORD: null });
 
   console.log(`Cleared Microsoft Teams credentials in ${filePath}.`);
   console.log(`Updated runtime config at ${runtimeConfigPath()}.`);
@@ -1798,12 +1799,12 @@ function clearMSTeamsCredentials(): void {
 
 function clearSlackCredentials(): void {
   ensureRuntimeConfigFile();
+  const nextConfig = updateRuntimeConfig((draft) => {
+    draft.slack.enabled = false;
+  });
   const filePath = saveRuntimeSecrets({
     SLACK_BOT_TOKEN: null,
     SLACK_APP_TOKEN: null,
-  });
-  const nextConfig = updateRuntimeConfig((draft) => {
-    draft.slack.enabled = false;
   });
 
   console.log(`Cleared Slack credentials in ${filePath}.`);
@@ -1818,15 +1819,19 @@ function clearSlackCredentials(): void {
 
 function clearLocalBackends(): void {
   ensureRuntimeConfigFile();
-  saveRuntimeSecrets({ VLLM_API_KEY: null });
-  const nextConfig = updateRuntimeConfig((draft) => {
+  updateRuntimeConfig((draft) => {
     draft.local.backends.ollama.enabled = false;
     draft.local.backends.lmstudio.enabled = false;
     draft.local.backends.llamacpp.enabled = false;
     draft.local.backends.mlx.enabled = false;
     draft.local.backends.vllm.enabled = false;
-    draft.local.backends.vllm.apiKey = '';
   });
+  const nextConfig = setRuntimeConfigSecretInput(
+    'local.backends.vllm.apiKey',
+    '',
+  );
+  // After the config stops referencing it: a missing secret makes it invalid.
+  saveRuntimeSecrets({ VLLM_API_KEY: null });
 
   console.log(`Updated runtime config at ${runtimeConfigPath()}.`);
   console.log(

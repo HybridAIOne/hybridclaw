@@ -12,7 +12,7 @@ import {
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import {
   getRuntimeConfig,
-  saveRuntimeConfig,
+  updateRuntimeConfig,
 } from '../config/runtime-config.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import { isRecord } from '../utils/type-guards.js';
@@ -73,13 +73,16 @@ export async function handleSafetyRulesAdmin(
     );
   }
   if (JSON.stringify(previous) !== JSON.stringify(disabled)) {
-    const next = structuredClone(config);
-    next.security.disabledSafetyRules = disabled;
-    saveRuntimeConfig(next, {
-      actor: audit.actor,
-      route: 'api.admin.safety-rules',
-      source: 'admin-console',
-    });
+    updateRuntimeConfig(
+      (draft) => {
+        draft.security.disabledSafetyRules = disabled;
+      },
+      {
+        actor: audit.actor,
+        route: 'api.admin.safety-rules',
+        source: 'admin-console',
+      },
+    );
     recordAuditEvent({
       sessionId: audit.sessionId || 'admin:safety-rules',
       runId: makeAuditRunId('safety-rules'),

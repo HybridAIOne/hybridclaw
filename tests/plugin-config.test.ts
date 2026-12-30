@@ -3,6 +3,11 @@ import type { RuntimeConfig } from '../src/config/runtime-config.js';
 
 async function importFreshPluginConfig(config: RuntimeConfig) {
   const saveRuntimeConfig = vi.fn();
+  const updateRuntimeConfig = (mutate: (draft: RuntimeConfig) => void) => {
+    const draft = structuredClone(config);
+    mutate(draft);
+    saveRuntimeConfig(draft);
+  };
   const discoverPlugins = vi.fn();
   const resolveEffectivePluginConfigSchema = vi.fn();
 
@@ -16,7 +21,7 @@ async function importFreshPluginConfig(config: RuntimeConfig) {
     DEFAULT_RUNTIME_HOME_DIR: '/tmp/hybridclaw-home',
     getRuntimeConfig: () => config,
     runtimeConfigPath: () => '/tmp/config.json',
-    saveRuntimeConfig,
+    updateRuntimeConfig,
   }));
   vi.doMock('../src/plugins/plugin-manager.js', () => ({
     PluginManager,
