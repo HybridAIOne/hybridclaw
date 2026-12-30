@@ -17,6 +17,7 @@ import {
 } from '@hybridclaw/shared/memory-file';
 import { readString } from '@hybridclaw/shared/primitive-values';
 import { SessionStateSet } from '../session-state.js';
+import { failTool } from '../tool-errors.js';
 import type { ToolRunResult } from '../types.js';
 import { assertTextPayload } from './text-payload.js';
 
@@ -65,6 +66,7 @@ async function capacityFailure(
   });
   return {
     isError: true,
+    errorCode: repeated ? 'FAILED_PRECONDITION' : 'RESOURCE_EXHAUSTED',
     // Session maintenance recognizes this prefix as a rejected append.
     output: `Error: ${relativePath} would exceed ${DAILY_MEMORY_MAX_CHARS} chars.\n${JSON.stringify(
       {
@@ -88,7 +90,6 @@ export async function runMemoryWrite(
   args: Record<string, unknown>,
   sessionId: string,
 ): Promise<ToolRunResult> {
-  const fail = (output: string): ToolRunResult => ({ output, isError: true });
   const release = await waitForMemoryFileLock(filePath);
   try {
     const exists = fs.existsSync(filePath);
@@ -100,7 +101,10 @@ export async function runMemoryWrite(
       case 'append': {
         const content = readString(args.content);
         if (!content)
-          return fail('Error: content is required for memory append');
+          return failTool(
+            'Error: content is required for memory append',
+            'INVALID_ARGUMENT',
+          );
         const trimmed = existing.trimEnd();
         next = `${trimmed}${trimmed ? '\n\n' : ''}${content}\n`;
         payload = content;
@@ -109,8 +113,9 @@ export async function runMemoryWrite(
       }
       case 'write':
         if (args.confirm_overwrite !== true) {
-          return fail(
+          return failTool(
             'Error: memory write replaces the entire daily note. Set confirm_overwrite=true only to intentionally overwrite it; use append to save additional notes.',
+            'FAILED_PRECONDITION',
           );
         }
         assertTextPayload(args.content, 'content');
@@ -124,10 +129,20 @@ export async function runMemoryWrite(
         const newText = action === 'remove' ? '' : args.new_text;
         assertTextPayload(newText, 'new_text');
         if (!oldText)
-          return fail(`Error: old_text is required for memory ${action}`);
-        if (!exists) return fail(`Error: File not found: ${relativePath}`);
+          return failTool(
+            `Error: old_text is required for memory ${action}`,
+            'INVALID_ARGUMENT',
+          );
+        if (!exists)
+          return failTool(
+            `Error: File not found: ${relativePath}`,
+            'NOT_FOUND',
+          );
         if (!existing.includes(oldText))
-          return fail(`Error: old_text not found in ${relativePath}`);
+          return failTool(
+            `Error: old_text not found in ${relativePath}`,
+            'NOT_FOUND',
+          );
         next = existing.replace(oldText, () => newText);
         payload = [oldText, newText];
         result =
@@ -137,8 +152,9 @@ export async function runMemoryWrite(
         break;
       }
       default:
-        return fail(
+        return failTool(
           `Error: unknown memory action "${action}". Use read, append, write, replace, remove, list, or search.`,
+          'INVALID_ARGUMENT',
         );
     }
     if (action !== 'remove' && next.length > DAILY_MEMORY_MAX_CHARS) {

@@ -44,9 +44,33 @@ test.each(
         [action === 'write' ? 'content' : 'new_text']: value,
       }),
     );
-    expect.soft(result.isError).toBe(true);
+    expect
+      .soft(result)
+      .toMatchObject({ isError: true, errorCode: 'INVALID_ARGUMENT' });
     expect.soft(fs.readFileSync(file, 'utf8')).toBe(original);
     expect(fs.readdirSync(path.dirname(file))).toEqual(['2026-01-15.md']);
+  },
+);
+test.each([
+  [{ action: 'read', file_path: '../note.md' }, 'INVALID_ARGUMENT'],
+  [{ action: 'search' }, 'INVALID_ARGUMENT'],
+  [{ action: 'append', target: 'memory', content: 'new' }, 'PERMISSION_DENIED'],
+  [{ action: 'append' }, 'INVALID_ARGUMENT'],
+  [{ action: 'remove', old_text: 'absent' }, 'NOT_FOUND'],
+  [{ action: 'remove' }, 'INVALID_ARGUMENT'],
+  [{ action: 'unknown' }, 'INVALID_ARGUMENT'],
+] as const)(
+  'reports a code for rejected memory arguments %j',
+  async (args, errorCode) => {
+    const { executeToolWithMetadata } = await import(
+      '../container/src/tools.js'
+    );
+    const result = await executeToolWithMetadata(
+      'memory',
+      JSON.stringify(args),
+    );
+    expect(result).toMatchObject({ isError: true, errorCode });
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
   },
 );
 test.each(['beta', ''])(
@@ -71,7 +95,7 @@ test('explicit clearing still needs overwrite confirmation and remove remains us
       'memory',
       JSON.stringify({ action: 'write', content: '' }),
     ),
-  ).toMatchObject({ isError: true });
+  ).toMatchObject({ isError: true, errorCode: 'FAILED_PRECONDITION' });
   expect(fs.readFileSync(file, 'utf8')).toBe(original);
   expect(
     await executeToolWithMetadata(

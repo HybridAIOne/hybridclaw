@@ -48,6 +48,13 @@ test('a worker receives capacity errors, blocks unchanged retries and recovers w
     },
   );
   const executions = run.output.toolExecutions ?? [];
+  expect(executions.map((execution) => execution.errorCode)).toEqual([
+    'RESOURCE_EXHAUSTED',
+    'FAILED_PRECONDITION',
+    undefined,
+    undefined,
+    undefined,
+  ]);
   expect(executions.map((execution) => execution.isError)).toEqual([
     true,
     true,
