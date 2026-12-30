@@ -343,7 +343,10 @@ function textTarget(text: string, exact: boolean): BrowserRefLabel {
     all.find((ref) => commits(ref, isPurchaseLabel)) ??
     all.find((ref) => commits(ref, isCancellationLabel)) ??
     known.find(mayBuy) ??
-    unseen.find(({ name }) => COMMIT_WORD_RE.test(name)) ??
+    unseen.find(
+      ({ name }) =>
+        COMMIT_WORD_RE.test(name) || NEXT_STEP_RE.test(normalizeLabel(name)),
+    ) ??
     all[0]
   );
 }

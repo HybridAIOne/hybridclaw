@@ -317,16 +317,21 @@ describe('browser checkout classification', () => {
       e2: { role: 'heading', name: 'Shipping address' },
       e3: { role: 'checkbox', name: 'I confirm that I have read the terms' },
       e4: { role: 'link', name: 'Terms and conditions' },
+      e5: { role: 'button', name: 'Continue shopping' },
     });
-    for (const text of ['Place order', 'Confirm']) {
+    for (const text of ['Place order', 'Confirm', 'Order']) {
       expect(classifyBrowserCheckout('browser_click', { text })).toMatchObject({
         kind: 'purchase',
         label: text,
       });
     }
-    for (const text of ['Shipping address', 'conditions']) {
+    for (const text of ['Shipping address', 'conditions', 'Continue']) {
       expect(classifyBrowserCheckout('browser_click', { text })).toBeNull();
     }
+    recordPaymentPage();
+    expect(
+      classifyBrowserCheckout('browser_click', { text: 'Continue' }),
+    ).toMatchObject({ kind: 'purchase', label: 'Continue' });
   });
 
   test.each(['Security code', 'Insurance card number', 'Membership card number'])(
