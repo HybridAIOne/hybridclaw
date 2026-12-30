@@ -351,6 +351,7 @@ import { handleApiDelegate } from './gateway-delegation.js';
 import { getGatewayAdminFleetTopology } from './gateway-fleet-topology.js';
 import { handleApiHttpRequest } from './gateway-http-proxy.js';
 import {
+  contentDisposition,
   parsePositiveInteger,
   readJsonBody,
   readRequestBody,
@@ -3251,13 +3252,15 @@ function streamStaticFile(
 
     const mimeType = resolveStaticFileMimeType(filePath, options);
     const dispositionType = options?.dispositionType || 'inline';
-    const filename = path.basename(filePath);
     const stream = fs.createReadStream(filePath);
 
     stream.on('open', () => {
       res.writeHead(200, {
         'Content-Type': mimeType,
-        'Content-Disposition': `${dispositionType}; filename="${filename.replace(/"/g, '')}"`,
+        'Content-Disposition': contentDisposition(
+          dispositionType,
+          path.basename(filePath),
+        ),
         'Cache-Control': options?.cacheControl || 'no-store',
         'Content-Length': String(stats.size),
         'X-Content-Type-Options': 'nosniff',
