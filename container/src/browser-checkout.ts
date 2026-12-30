@@ -88,9 +88,10 @@ export function recordBrowserSnapshotRefs(refs: unknown): void {
   );
 }
 
-// What shops and payment providers call the field, or the iframe around it.
+// What shops and payment providers call the field, or the iframe around it. A
+// "security code" alone is a sign-in step.
 const PAYMENT_FIELD_RE =
-  /(?<!gift |loyalty |library )\bcard[ _-]?(?:data|information|input|number|no\b)|\bcredit card|\bpayment input|\bsecurity code|\bbank account number|kreditkarte|\bkarten-?nummer|kontonummer|kaartnummer|\bcv[cv]\b|\biban\b|num[eé]ro de (?:la )?carte|n[uú]mero de (?:la )?tarjeta|numero (?:della |di )?carta/i;
+  /(?<!gift |health |insurance |library |loyalty |member(?:ship)? )\bcard[ _-]?(?:data|information|input|number|no\b)|\bcredit card|\bpayment input|\bbank account number|kreditkarte|\bkarten-?nummer|kontonummer|kaartnummer|\bcv[cv]\b|\biban\b|num[eé]ro de (?:la )?carte|n[uú]mero de (?:la )?tarjeta|numero (?:della |di )?carta/i;
 
 export function recordPaymentFields(names: unknown[]): void {
   if (names.some((name) => PAYMENT_FIELD_RE.test(String(name ?? '')))) {
@@ -187,7 +188,7 @@ const PURCHASE_LABEL_RE = new RegExp(
     '^(?:jetzt )?(?:verbindlich|(?:zahlungs|kosten)pflichtig) (?:bestellen|buchen|abonnieren|kaufen|abschließen|beauftragen|beantragen|wechseln)',
     '^(?:wechsel|vertrag|tarif) (?:jetzt )?(?:verbindlich |zahlungspflichtig |kostenpflichtig )?(?:abschließen|beauftragen)$',
     // "Jetzt Zahlen ansehen" and "Jetzt Termin buchen" are links on any site.
-    '^jetzt (?:(?:für|mit) .+ |online |sicher |verbindlich )?(?:kaufen|(?:vor)?bestellen|buchen|bezahlen|zahlen(?=$| (?:mit|per) ))(?!\\p{L})',
+    '^jetzt (?:(?:für|mit) .+ |online |sicher |verbindlich )?(?:kaufen|(?:vor)?bestellen|buchen|bezahlen|zahlen(?=$|\\W*\\d| (?:mit|per|und|&) ))(?!\\p{L})',
     '^(?:kaufen|bestellen|bezahlen)$',
     '^(?:kaufen|bestellen|buchen|bezahlen) (?:und (?:be)?zahlen|für [€\\d]|mit (?:karte|klarna|kreditkarte|paypal))',
     '^(?:mit .+|[\\d.,]+ ?(?:€|eur|chf)) (?:kaufen|bezahlen|zahlen)$',
@@ -332,12 +333,17 @@ function textTarget(text: string, exact: boolean): BrowserRefLabel {
     same.length > 0 || exact
       ? same
       : refs.filter(({ name }) => words(name).includes(words(text)));
-  // An element that no snapshot has shown may carry these exact words.
-  const all = same.length > 0 ? same : [...known, { role: '', name: text }];
+  // An element that no snapshot has shown may carry these exact words, also
+  // below a heading that has them.
+  const unseen = same.every(({ role }) => role === 'heading')
+    ? [{ role: '', name: text }]
+    : [];
+  const all = [...known, ...unseen];
   return (
     all.find((ref) => commits(ref, isPurchaseLabel)) ??
     all.find((ref) => commits(ref, isCancellationLabel)) ??
     known.find(mayBuy) ??
+    unseen.find(({ name }) => COMMIT_WORD_RE.test(name)) ??
     all[0]
   );
 }
@@ -377,8 +383,8 @@ const OPENS_STEP_RE = new RegExp(
     'retour|atrás|volver|indietro|terug',
     '(?:sign|log) ?in|anmelden|einloggen',
     '(?:continue|check ?out) as (?:a )?guest|als gast (?:bestellen|fortfahren|kaufen)',
-    '(?:continue|go|proceed) to (?:address|billing|delivery|payment|review|shipping)(?: method)?',
-    'weiter zu[mr]? (?:adresse|bestellübersicht|lieferung|übersicht|versand|zahlung|zahlungsart)',
+    '(?:continue|go|proceed) to (?:address|billing|delivery|payment method|review|shipping)(?: method)?',
+    'weiter zu[mr]? (?:adresse|bestellübersicht|lieferung|übersicht|versand|zahlungsart)',
     'continue shopping|weiter einkaufen|(?:deliver|ship) to this address|an diese adresse (?:liefern|senden)',
     'review (?:your |my )?order|bestellung (?:über)?prüfen|(?:edit|hide|show|view) (?:my |your )?order(?: details| summary)?',
     'accept (?:all )?cookies|(?:accept|allow) all|alle (?:cookies )?akzeptieren|tout accepter|aceptar todo|accetta tutto|alles accepteren',
@@ -394,7 +400,7 @@ const EDITS_FORM_RE =
 // Opens the next step of a checkout, but may charge the card on a page that
 // takes one.
 const NEXT_STEP_RE =
-  /^(?:(?:save (?:and|&) )?(?:continue|next(?: step)?|proceed)|(?:(?:continue|go|proceed) to )?(?:secure )?checkout|(?:speichern (?:und|&) )?(?:fortfahren|weiter)|zum nächsten schritt|(?:weiter )?zur kasse|continuer|suivant|continuar|siguiente|continua|avanti|doorgaan|verder|volgende)$/i;
+  /^(?:(?:save (?:and|&) )?(?:continue|next(?: step)?|proceed)|(?:(?:continue|go|proceed) to )?(?:secure )?checkout|(?:continue|go|proceed) to payment|weiter zur zahlung|(?:speichern (?:und|&) )?(?:fortfahren|weiter)|zum nächsten schritt|(?:weiter )?zur kasse|continuer|suivant|continuar|siguiente|continua|avanti|doorgaan|verder|volgende)$/i;
 
 /** Whether this click on a checkout page may be the one that buys. */
 function mayBuy({ role, name }: BrowserRefLabel): boolean {
@@ -463,7 +469,7 @@ export function classifyBrowserCheckout(
   if (tool === 'browser_press') {
     const key = String(args.key || '')
       .toLowerCase()
-      .replace(/^.*\+/, '')
+      .replace(/^.+\+(?=.)/, '')
       .trim();
     if (PRESS_KEYS.has(key)) return onPage();
   }
