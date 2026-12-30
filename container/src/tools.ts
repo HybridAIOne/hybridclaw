@@ -59,6 +59,7 @@ import {
   currentBrowserPage,
   hideTypedSecrets,
   pauseBrowserFramesUntilNavigation,
+  recordPaymentPage,
   recordTypedSecret,
 } from './browser-checkout.js';
 import {
@@ -1660,6 +1661,7 @@ async function executeBrowserFillPayment(
   }
   const yearField =
     args.expiry_year_format === 'YYYY' ? 'expiry_year' : 'expiry_year_short';
+  recordPaymentPage();
   for (const { ref, field } of fields) {
     const secretName = card[field === 'expiry_year' ? yearField : field];
     if (typeof secretName !== 'string') {

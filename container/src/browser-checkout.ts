@@ -14,6 +14,8 @@ export interface BrowserPageState {
   url: string;
   title: string;
   refs: Map<string, BrowserRefLabel>;
+  /** The page has shown a card or account number field. */
+  takesPayment: boolean;
   /** Set after a secret was typed; live frames, pictures and page scripts stay off until the URL changes. */
   framesPaused: boolean;
   /** The last frame captured before pausing, for this page and chat only. */
@@ -39,6 +41,7 @@ const state: BrowserPageState = {
   url: '',
   title: '',
   refs: new Map(),
+  takesPayment: false,
   framesPaused: false,
   safeFrame: null,
   typedSecrets: [],
@@ -58,6 +61,7 @@ export function recordBrowserPage(update: {
     // Refs belong to the page they were read from, and a typed secret to the
     // form it was typed into.
     state.refs = new Map();
+    state.takesPayment = false;
     state.framesPaused = false;
     state.safeFrame = null;
   }
@@ -77,6 +81,27 @@ export function recordBrowserSnapshotRefs(refs: unknown): void {
     }
   }
   state.refs = next;
+  recordPaymentFields(
+    [...next.values()]
+      .filter(({ role }) => role === 'textbox' || role === 'spinbutton')
+      .map(({ name }) => name),
+  );
+}
+
+// What shops and payment providers call the field, or the iframe around it. A
+// "security code" alone is a sign-in step.
+const PAYMENT_FIELD_RE =
+  /(?<!gift |health |insurance |library |loyalty |member(?:ship)? )\bcard[ _-]?(?:data|information|input|number|no\b)|\bcredit card|\bpayment input|\bbank account number|kreditkarte|\bkarten-?nummer|kontonummer|kaartnummer|\bcv[cv]\b|\biban\b|num[eé]ro de (?:la )?carte|n[uú]mero de (?:la )?tarjeta|numero (?:della |di )?carta/i;
+
+export function recordPaymentFields(names: unknown[]): void {
+  if (names.some((name) => PAYMENT_FIELD_RE.test(String(name ?? '')))) {
+    state.takesPayment = true;
+  }
+}
+
+/** The card was just typed into this page, whatever its fields are called. */
+export function recordPaymentPage(): void {
+  state.takesPayment = true;
 }
 
 export function pauseBrowserFramesUntilNavigation(): void {
@@ -134,6 +159,7 @@ export function resetBrowserPage(): void {
   state.url = '';
   state.title = '';
   state.refs = new Map();
+  state.takesPayment = false;
   state.framesPaused = false;
   state.safeFrame = null;
   state.typedSecrets = [];
@@ -150,21 +176,34 @@ function normalizeRef(raw: string): string {
 const PURCHASE_LABEL_RE = new RegExp(
   [
     '^place (?:your |my |the )?order',
+    '^(?:pre-?)?order (?:now|(?:and|&) pay|with (?:an )?obligation to pay)',
     '^(?:buy|purchase)(?: now| it now| for)?(?:$|\\s|\\W)',
-    '^(?:complete|confirm|finish|submit) (?:the |your |my )?(?:purchase|order|payment|booking)',
-    '^confirm (?:and|&) (?:pay|buy|book|order)',
-    '^pay(?: now| securely| with|$|\\s+[$€£]|\\s+\\d)',
+    '^(?:authori[sz]e|complete|confirm|finish|submit) (?:the |your |my )?(?:purchase|order|payment|booking)',
+    '^send (?:the |your |my )?payment(?: now)?$',
+    '^(?:accept|agree|confirm) (?:and|&) (?:pay|buy|book|order)',
+    '^pay(?: now| securely| with|$|\\s+(?:us)?[$€£]|\\s+(?:eur|usd|gbp|chf)\\b|\\s+\\d)',
+    '^(?:pay (?:the |this |my )?(?:bill|invoice)|donate(?: now)?(?: (?:us)?[$€£]?\\d.*)?)$',
     '^(?:book|reserve) now',
     '^(?:subscribe|start (?:my |your )?subscription) (?:and|&|for|now)',
-    '^(?:jetzt )?(?:zahlungs|kosten)pflichtig (?:bestellen|buchen|abonnieren|kaufen|abschließen|beauftragen|beantragen|wechseln)',
+    '^(?:jetzt )?(?:verbindlich|(?:zahlungs|kosten)pflichtig) (?:bestellen|buchen|abonnieren|kaufen|abschließen|beauftragen|beantragen|wechseln)',
     '^(?:wechsel|vertrag|tarif) (?:jetzt )?(?:verbindlich |zahlungspflichtig |kostenpflichtig )?(?:abschließen|beauftragen)$',
-    '^jetzt (?:kaufen|bestellen|buchen|bezahlen|zahlen)',
+    // "Jetzt Zahlen ansehen" and "Jetzt Termin buchen" are links on any site.
+    '^jetzt (?:(?:für|mit) .+ |online |sicher |verbindlich )?(?:kaufen|(?:vor)?bestellen|buchen|bezahlen|zahlen(?=$|\\W*\\d| (?:mit|per|und|&) ))(?!\\p{L})',
     '^(?:kaufen|bestellen|bezahlen)$',
-    '^(?:bestellung|kauf|buchung|zahlung) (?:abschließen|abschicken|absenden|bestätigen)',
-    '^(?:kauf|bestellung) (?:jetzt )?abschließen',
-    '^(?:acheter|commander)(?: et payer| maintenant)?$',
+    '^(?:kaufen|bestellen|buchen|bezahlen) (?:und (?:be)?zahlen|für [€\\d]|mit (?:karte|klarna|kreditkarte|paypal))',
+    '^(?:mit .+|[\\d.,]+ ?(?:€|eur|chf)) (?:kaufen|bezahlen|zahlen)$',
+    '^(?:bestellung|kauf|buchung|zahlung|überweisung) (?:jetzt )?(?:abschließen|abschicken|absenden|aufgeben|ausführen|bestätigen|senden)',
+    '^(?:acheter|commander|payer)(?: et payer| maintenant)?$',
+    '^(?:confirmer|passer|valider) (?:et payer|(?:la |ma |votre )?commande|le paiement)',
+    '^(?:comprar|pagar)(?: ahora)?$',
+    '^(?:confirmar|realizar) (?:(?:el|la|mi) )?(?:compra|pago|pedido)',
+    '^(?:acquista|paga)(?: ora| adesso)?$',
+    "^(?:completa|conferma|effettua|invia) (?:e paga|(?:il |l['’])?(?:acquisto|ordine|pagamento))",
+    '^(?:nu (?:bestellen|betalen|kopen)|(?:bestel|betaal|koop) nu)$',
+    '^(?:bestellen en betalen|bestelling (?:afronden|bevestigen|plaatsen))$',
+    '^(?:payer|pagar|paga|betaal) (?:[$€£]|\\d)',
   ].join('|'),
-  'i',
+  'iu',
 );
 
 // Words on the button that sends a cancellation or a withdrawal. German sites
@@ -185,16 +224,25 @@ const CANCELLATION_LABEL_RE = new RegExp(
 );
 
 // A page that is itself a checkout step. There, a click whose target the
-// agent cannot name, or Enter, may be the one that buys.
+// agent cannot name, or Enter, may be the one that buys. `order/confirm`
+// counts like `order-confirm`.
 const CHECKOUT_SEGMENT_RE =
-  /^(?:checkout(?:[-_](?:payment|review|confirm|summary))?|payment|kasse|bezahlen|zahlung|zahlungsart|place-?order|order-?review|confirm-?order|spc)(?:\.\w{2,5})?$/i;
+  /^(?:(?:express|guest|multi|one-?page|one-?step|secure)?-?checkout(?:s|now|web)?(?:[-_](?:\d|payment|review|confirm(?:ation)?|shipping|summary))?|pay(?:ment)?|(?:zur-)?kasse|bezahlen|zahlung(?:sart|sdaten)?|bestellvorgang|caisse|cassa|commande|paiement|pago|finalizar-compra|pagamento|afrekenen|betalen|place-?order|(?:order|payments)-?(?:confirm|payment|review)|confirm-?order|spc)(?:\.(?:aspx?|cfm|cgi|do|html?|jsp|php))?$/i;
+// Hosts that only take payments, such as checkout.stripe.com.
+const CHECKOUT_HOST_RE = /^(?:buy|checkout|pay|payments?|secure-?pay)\./i;
 
 // A cancellation form, where an unnamed click may be the one that sends it.
 const CANCELLATION_SEGMENT_RE =
   /^(?:k(?:ü|ue)ndigung|k(?:ü|ue)ndigen|cancel(?:lation)?|widerruf)(?:[-_](?:formular|bestaetigung|bestätigung|confirm|form))?(?:\.\w{2,5})?$/i;
 
+// "🔒 Pay now" reads as "Pay now"; a bare "+" stays.
+function normalizeLabel(label: string): string {
+  const text = label.replace(/\s+/g, ' ').trim();
+  return text.replace(/^[^\p{L}\p{N}]+/u, '') || text;
+}
+
 function matchesLabel(label: string, pattern: RegExp): boolean {
-  const normalized = label.replace(/\s+/g, ' ').trim();
+  const normalized = normalizeLabel(label);
   if (!normalized || normalized.length > 80) return false;
   return pattern.test(normalized);
 }
@@ -207,9 +255,13 @@ export function isCancellationLabel(label: string): boolean {
   return matchesLabel(label, CANCELLATION_LABEL_RE);
 }
 
+// Single-page shops keep the step behind `#/`, OpenCart in `?route=`.
 function pathSegments(url: string): string[] {
   try {
-    return new URL(url).pathname.split('/').map((segment) => {
+    const { pathname, hash, searchParams } = new URL(url);
+    const route = /^#!?\//.test(hash) ? hash.split('?')[0] : '';
+    const path = [pathname, route, searchParams.get('route')].join('/');
+    return path.split('/').map((segment) => {
       try {
         return decodeURIComponent(segment);
       } catch {
@@ -222,7 +274,15 @@ function pathSegments(url: string): string[] {
 }
 
 export function isCheckoutPage(url: string): boolean {
-  return pathSegments(url).some((segment) => CHECKOUT_SEGMENT_RE.test(segment));
+  const segments = pathSegments(url);
+  return (
+    CHECKOUT_HOST_RE.test(hostOf(url)) ||
+    segments.some(
+      (segment, index) =>
+        CHECKOUT_SEGMENT_RE.test(segment) ||
+        CHECKOUT_SEGMENT_RE.test(`${segment}-${segments[index + 1]}`),
+    )
+  );
 }
 
 export function isCancellationPage(url: string): boolean {
@@ -239,37 +299,141 @@ function hostOf(url: string): string {
   }
 }
 
-// The label of the element the click lands on. The order and the coercion
-// match `resolveClickTarget` in browser-tools.ts: a call that names two
-// targets must be judged by the one that is clicked.
-function clickLabel(args: Record<string, unknown>): string | null {
+// The element the click lands on, or null when nothing names it. The order and
+// the coercion match `resolveClickTarget` in browser-tools.ts: a call that
+// names two targets must be judged by the one that is clicked.
+function clickTarget(args: Record<string, unknown>): BrowserRefLabel | null {
   const ref = String(args.ref || '').trim();
-  if (ref) return state.refs.get(normalizeRef(ref))?.name.trim() || null;
-  const text = String(args.text || '').trim();
-  if (text) return text;
-  const selector = String(args.selector || '').trim();
-  if (selector) {
-    // `text=Place order`, `button:has-text("Buy now")`, …
-    const quoted = selector.match(
-      /(?:text=|has-text\(|:contains\()\s*["']?([^"')]+)/i,
-    );
-    if (quoted?.[1]) return quoted[1].trim();
+  if (ref) {
+    const target = state.refs.get(normalizeRef(ref));
+    return target?.name.trim() ? { ...target, name: target.name.trim() } : null;
   }
-  return null;
+  const text = String(args.text || '').trim();
+  if (text) return textTarget(text, args.exact === true);
+  // `text=Place order`, `button:has-text("Buy now")`, …: words in a selector
+  // are reason enough to ask, but never a reason not to, since they may belong
+  // to another element (`form[data-context="edit"] button`).
+  const words = String(args.selector || '')
+    .match(/(?:text=|has-text\(|:contains\()\s*["']?([^"')]+)/i)?.[1]
+    .trim();
+  return words && (isPurchaseLabel(words) || isCancellationLabel(words))
+    ? { role: '', name: words }
+    : null;
+}
+
+// A text click takes an element with exactly these words, else one that holds
+// them: "Continue" also presses "Continue and pay". When several fit, the one
+// that may buy counts.
+function textTarget(text: string, exact: boolean): BrowserRefLabel {
+  const words = (value: string) =>
+    value.replace(/\s+/g, ' ').trim().toLowerCase();
+  const refs = [...state.refs.values()];
+  const same = refs.filter(({ name }) => words(name) === words(text));
+  const known =
+    same.length > 0 || exact
+      ? same
+      : refs.filter(({ name }) => words(name).includes(words(text)));
+  // An element that no snapshot has shown may carry these exact words, also
+  // below a heading that has them.
+  const unseen = same.every(({ role }) => role === 'heading')
+    ? [{ role: '', name: text }]
+    : [];
+  const all = [...known, ...unseen];
+  return (
+    all.find((ref) => commits(ref, isPurchaseLabel)) ??
+    all.find((ref) => commits(ref, isCancellationLabel)) ??
+    known.find(mayBuy) ??
+    unseen.find(
+      ({ name }) =>
+        COMMIT_WORD_RE.test(name) || NEXT_STEP_RE.test(normalizeLabel(name)),
+    ) ??
+    all[0]
+  );
+}
+
+function commits(
+  { role, name }: BrowserRefLabel,
+  isLabel: (label: string) => boolean,
+): boolean {
+  return !FORM_FIELD_ROLES.has(role) && isLabel(name);
+}
+
+// Roles that fill in the form or show text, never send it: "Pay with PayPal"
+// on a radio button only picks the method.
+const FORM_FIELD_ROLES = new Set([
+  'checkbox',
+  'combobox',
+  'heading',
+  'listbox',
+  'option',
+  'radio',
+  'searchbox',
+  'slider',
+  'spinbutton',
+  'switch',
+  'tab',
+  'textbox',
+]);
+
+const COMMIT_WORD_RE =
+  /(?<!\p{L})(?:pay|buy|order|purchase|book|subscribe|donate|confirm|submit|place|complete|finish|finali[sz]e|(?:be)?zahlen|kaufen|bestellen|buchen|abonnieren|spenden|bestätigen|abschließen|abschicken|absenden|aufgeben|freigeben|payer|acheter|commander|confirmer|finaliser|valider|pagar|comprar|confirmar|finalizar|realizar|paga|acquista|completa|conferma|betalen|kopen|plaatsen|afronden|bevestigen)(?!\p{L})/iu;
+
+// Buttons that refuse, leave, or open a dialog.
+const OPENS_STEP_RE = new RegExp(
+  `^(?:${[
+    '[+\\-−–×]',
+    'cancel|close(?: dialog)?|abbrechen|schließen|annuler|fermer|cancelar|cerrar|annulla|chiudi|annuleren|sluiten',
+    'retour|atrás|volver|indietro|terug',
+    '(?:sign|log) ?in|anmelden|einloggen',
+    '(?:continue|check ?out) as (?:a )?guest|als gast (?:bestellen|fortfahren|kaufen)',
+    '(?:continue|go|proceed) to (?:address|billing|delivery|payment method|review|shipping)(?: method)?',
+    'weiter zu[mr]? (?:adresse|bestellübersicht|lieferung|übersicht|versand|zahlungsart)',
+    'continue shopping|weiter einkaufen|(?:deliver|ship) to this address|an diese adresse (?:liefern|senden)',
+    'review (?:your |my )?order|bestellung (?:über)?prüfen|(?:edit|hide|show|view) (?:my |your )?order(?: details| summary)?',
+    'accept (?:all )?cookies|(?:accept|allow) all|alle (?:cookies )?akzeptieren|tout accepter|aceptar todo|accetta tutto|alles accepteren',
+    '(?:decline|reject)(?: all)?(?: cookies)?|no,? thanks|(?:alle (?:cookies )?)?ablehnen|nein,? danke|tout refuser|rechazar todo|rifiuta tutto|alles weigeren',
+    'cart|chat|details|help|hilfe|info|menu|menü|save|search|speichern|suchen?|warenkorb',
+  ].join('|')})$`,
+  'i',
+);
+// Buttons that change the cart or the form, as long as no commit word joins
+// in: "Save card and pay" is not one.
+const EDITS_FORM_RE =
+  /^(?:add|apply|back|change|choose|decrease|delete|edit|enter|go back|hide|increase|previous|redeem|remove|return to|select|show|update|use|view|zurück)(?: .+)?$|^(?:.+ )?(?:aktualisieren|ändern|anwenden|anzeigen|ausblenden|auswählen|bearbeiten|einlösen|entfernen|erhöhen|hinzufügen|löschen|speichern|verringern|verwenden)$/i;
+// Opens the next step of a checkout, but may charge the card on a page that
+// takes one.
+const NEXT_STEP_RE =
+  /^(?:(?:save (?:and|&) )?(?:continue|next(?: step)?|proceed)|(?:(?:continue|go|proceed) to )?(?:secure )?checkout|(?:continue|go|proceed) to payment|weiter zur zahlung|(?:speichern (?:und|&) )?(?:fortfahren|weiter)|zum nächsten schritt|(?:weiter )?zur kasse|continuer|suivant|continuar|siguiente|continua|avanti|doorgaan|verder|volgende)$/i;
+
+/** Whether this click on a checkout page may be the one that buys. */
+function mayBuy({ role, name }: BrowserRefLabel): boolean {
+  if (FORM_FIELD_ROLES.has(role)) return false;
+  const label = normalizeLabel(name);
+  if (NEXT_STEP_RE.test(label)) return state.takesPayment;
+  if (OPENS_STEP_RE.test(label)) return false;
+  if (role === 'link') return COMMIT_WORD_RE.test(label);
+  if (EDITS_FORM_RE.test(label)) {
+    return COMMIT_WORD_RE.test(label) || /\b(?:continue|weiter)\b/i.test(label);
+  }
+  return true;
 }
 
 // Ids and classes shops give the final button (`#placeOrder`, `.buy-now`).
 const PURCHASE_SELECTOR_RE =
   /(?:place|submit|confirm)[-_]?order|buy[-_]?now|pay[-_]?now|complete[-_]?purchase|checkout[-_]?submit/i;
 
-const ENTER_KEYS = new Set(['enter', 'return', 'numpadenter']);
+// Keys that press the focused button, with modifiers too (`Shift+Enter`). A key
+// given as " " is trimmed to "".
+const PRESS_KEYS = new Set(['', 'enter', 'numpadenter', 'return', 'space']);
 
 /**
  * The checkout or cancellation this browser call would complete, or `null`.
  *
- * A click commits when its label says so. On a checkout or cancellation page,
- * a click the agent cannot name (coordinates, a ref from an older snapshot)
- * and Enter count too: there the cheap mistake is asking once too often.
+ * A click commits when its label says so. On a checkout page or one that takes
+ * a card, every button counts unless it is known to do something else. There
+ * and on a cancellation page, a click the agent cannot name (coordinates, a
+ * ref from an older snapshot) and Enter count too: the cheap mistake is asking
+ * once too often.
  */
 export function classifyBrowserCheckout(
   toolName: string,
@@ -278,34 +442,39 @@ export function classifyBrowserCheckout(
   const tool = toolName.toLowerCase();
   const url = state.url;
   const host = hostOf(url);
+  const checkout = state.takesPayment || isCheckoutPage(url);
   const onPage = (): CheckoutAction | null => {
-    if (isCheckoutPage(url)) return { kind: 'purchase', host, label: '', url };
+    if (checkout) return { kind: 'purchase', host, label: '', url };
     if (isCancellationPage(url)) {
       return { kind: 'cancellation', host, label: '', url };
     }
     return null;
   };
   if (tool === 'browser_click') {
-    const label = clickLabel(args);
-    if (label && isPurchaseLabel(label)) {
-      return { kind: 'purchase', host, label, url };
+    const target = clickTarget(args);
+    if (target && commits(target, isPurchaseLabel)) {
+      return { kind: 'purchase', host, label: target.name, url };
     }
-    if (label && isCancellationLabel(label)) {
-      return { kind: 'cancellation', host, label, url };
+    if (target && commits(target, isCancellationLabel)) {
+      return { kind: 'cancellation', host, label: target.name, url };
     }
     if (
       typeof args.selector === 'string' &&
       PURCHASE_SELECTOR_RE.test(args.selector)
     ) {
-      return { kind: 'purchase', host, label: label || '', url };
+      return { kind: 'purchase', host, label: target?.name ?? '', url };
     }
-    return label === null ? onPage() : null;
+    if (!target) return onPage();
+    return checkout && mayBuy(target)
+      ? { kind: 'purchase', host, label: target.name, url }
+      : null;
   }
   if (tool === 'browser_press') {
     const key = String(args.key || '')
-      .trim()
-      .toLowerCase();
-    if (ENTER_KEYS.has(key)) return onPage();
+      .toLowerCase()
+      .replace(/^.+\+(?=.)/, '')
+      .trim();
+    if (PRESS_KEYS.has(key)) return onPage();
   }
   // A page script can press any button.
   if (tool === 'browser_evaluate') return onPage();
