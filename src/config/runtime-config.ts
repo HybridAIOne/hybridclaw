@@ -205,6 +205,10 @@ import {
   syncRuntimeAssetRevisionState as syncTrackedRuntimeAssetRevisionState,
 } from './runtime-config-revisions.js';
 import {
+  restoreHiddenConfigSecrets,
+  SECRET_INPUT_PATHS,
+} from './runtime-config-secrets.js';
+import {
   normalizeBaseUrl,
   normalizeString,
   normalizeStringArray,
@@ -2051,16 +2055,6 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   },
 };
 
-const SECRET_INPUT_PATHS = [
-  'ops.webApiToken',
-  'ops.gatewayApiToken',
-  'email.password',
-  'imessage.password',
-  'telegram.botToken',
-  'threema.secret',
-  'voice.twilio.authToken',
-  'local.backends.vllm.apiKey',
-] as const;
 type RuntimeConfigSecretInputPath = (typeof SECRET_INPUT_PATHS)[number];
 
 let currentConfig: RuntimeConfig = cloneConfig(DEFAULT_RUNTIME_CONFIG);
@@ -5568,55 +5562,31 @@ function preserveSecretInputs(
   preserveLocalEndpointSecretInputs(serializable, source);
 }
 
+function emailAccountsOf(config: unknown): Record<string, unknown>[] {
+  const email = isRecord(config) ? config.email : null;
+  const accounts = isRecord(email) ? email.accounts : null;
+  return Array.isArray(accounts) ? accounts.filter(isRecord) : [];
+}
+
+// By address: the two lists may differ in length and order, and a mailbox may
+// have moved to another agent.
 function preserveEmailAccountSecretInputs(
   serializable: Record<string, unknown>,
   source: Record<string, unknown>,
 ): void {
-  const sourceEmail = isRecord(source.email) ? source.email : null;
-  const sourceAccounts =
-    sourceEmail && Array.isArray(sourceEmail.accounts)
-      ? sourceEmail.accounts
-      : null;
-  if (!sourceAccounts) return;
-
-  const serializableEmail = isRecord(serializable.email)
-    ? serializable.email
-    : {};
-  serializable.email = serializableEmail;
-  const serializableAccounts = Array.isArray(serializableEmail.accounts)
-    ? serializableEmail.accounts
-    : [];
-  serializableEmail.accounts = serializableAccounts;
-
-  copyEmailAccountPasswordSecretRefs(sourceAccounts, serializableAccounts);
-}
-
-function copyEmailAccountPasswordSecretRefs(
-  sourceAccounts: unknown[],
-  targetAccounts: unknown[],
-  options: {
-    cloneExistingTarget?: boolean;
-    createMissingTarget?: boolean;
-  } = {},
-): void {
-  for (let index = 0; index < sourceAccounts.length; index += 1) {
-    const sourceAccount = sourceAccounts[index];
-    if (!isRecord(sourceAccount) || !isSecretRefInput(sourceAccount.password)) {
-      continue;
-    }
-
-    const target = targetAccounts[index];
-    if (!isRecord(target)) {
-      if (!options.createMissingTarget) continue;
-      targetAccounts[index] = {
-        password: cloneConfig(sourceAccount.password),
-      };
-      continue;
-    }
-
-    const nextTarget = options.cloneExistingTarget ? { ...target } : target;
-    nextTarget.password = cloneConfig(sourceAccount.password);
-    targetAccounts[index] = nextTarget;
+  const text = (value: unknown) =>
+    String(value ?? '')
+      .trim()
+      .toLowerCase();
+  for (const account of emailAccountsOf(serializable)) {
+    const sameAddress = emailAccountsOf(source).filter(
+      ({ address, password }) =>
+        isSecretRefInput(password) && text(address) === text(account.address),
+    );
+    const stored =
+      sameAddress.find((s) => text(s.agentId) === text(account.agentId)) ??
+      sameAddress[0];
+    if (stored) account.password = cloneConfig(stored.password);
   }
 }
 
@@ -5637,25 +5607,10 @@ function mergeSubmittedSecretInputs(
     );
   }
 
-  const submittedEmail = isRecord(submitted.email) ? submitted.email : null;
-  const submittedAccounts =
-    submittedEmail && Array.isArray(submittedEmail.accounts)
-      ? submittedEmail.accounts
-      : null;
-  if (!submittedAccounts) return merged;
-
-  const mergedEmail = isRecord(merged.email) ? merged.email : {};
-  merged.email = mergedEmail;
-  const mergedAccounts = Array.isArray(mergedEmail.accounts)
-    ? [...mergedEmail.accounts]
-    : [];
-  mergedEmail.accounts = mergedAccounts;
-
-  copyEmailAccountPasswordSecretRefs(submittedAccounts, mergedAccounts, {
-    cloneExistingTarget: true,
-    createMissingTarget: true,
-  });
-
+  merged.email = {
+    ...(isRecord(merged.email) ? merged.email : {}),
+    accounts: [...emailAccountsOf(submitted), ...emailAccountsOf(merged)],
+  };
   return merged;
 }
 
@@ -8333,8 +8288,11 @@ function validateRoutingForSave(config: RuntimeConfig): void {
 export function saveRuntimeConfig(
   next: RuntimeConfig,
   meta?: RuntimeConfigChangeMeta,
+  stored: RuntimeConfig = currentConfig,
 ): RuntimeConfig {
-  const normalized = normalizeRuntimeConfig(next);
+  const normalized = normalizeRuntimeConfig(
+    restoreHiddenConfigSecrets(next, stored),
+  );
   validateRoutingForSave(normalized);
   const sandboxModeExplicit =
     currentConfigMetadata.containerSandboxModeExplicit ||
@@ -8436,7 +8394,7 @@ export function updateRuntimeConfig(
   );
   const draft = cloneConfig(baseConfig);
   mutator(draft);
-  return saveRuntimeConfig(draft, meta);
+  return saveRuntimeConfig(draft, meta, baseConfig);
 }
 
 export function migrateLegacySchedulerJobsFromRuntimeConfig(
