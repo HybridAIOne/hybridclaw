@@ -700,7 +700,7 @@ describe('runtime secrets', () => {
     const runtimeSecrets = await importFreshRuntimeSecrets(homeDir);
     const filePath = runtimeSecrets.runtimeSecretsPath();
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    const damaged = '{"OPENAI_API_KEY": damaged-key}';
+    const damaged = '{"KEY": x-key}';
     fs.writeFileSync(filePath, damaged);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -711,7 +711,7 @@ describe('runtime secrets', () => {
     expect(fs.readFileSync(filePath, 'utf-8')).toBe(damaged);
     // JSON.parse would quote the line.
     expect(warn).toHaveBeenCalled();
-    expect(warn.mock.calls.join()).not.toContain('damaged-key');
+    expect(warn.mock.calls.join()).not.toContain('x-key');
   });
 
   it.each([
