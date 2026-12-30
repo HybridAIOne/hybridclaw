@@ -373,8 +373,9 @@ export async function expandUrlReference(
       throw new Error('redirects are blocked for URL references');
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const encoding = response.headers.get('content-encoding') || 'identity';
-    if (encoding !== 'identity') {
+    // Some servers name a charset or `none` here; only compression matters.
+    const encoding = response.headers.get('content-encoding') ?? '';
+    if (/\b(?:gzip|deflate|br|zstd|compress)\b/i.test(encoding)) {
       throw new Error(`the server only sends ${encoding} data`);
     }
     const text = await response.text();
@@ -384,9 +385,12 @@ export async function expandUrlReference(
       formatFencedBlock(`URL: ${parsedUrl.toString()}`, text, language),
     ];
   } catch (error) {
-    const message = signal.aborted
-      ? `URL fetch timed out after ${URL_FETCH_TIMEOUT_MS}ms`
-      : toErrorMessage(error, 'failed to fetch URL');
+    let message = toErrorMessage(error, 'failed to fetch URL');
+    if (signal.aborted) {
+      message = `URL fetch timed out after ${URL_FETCH_TIMEOUT_MS}ms`;
+    } else if (message.startsWith('too_large_')) {
+      message = `the page is larger than ${URL_FETCH_MAX_BYTES / 1024} KB`;
+    }
     return [formatWarning(ref, message), null];
   }
 }

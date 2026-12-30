@@ -448,6 +448,7 @@ describe('context references', () => {
         ['redirects are blocked', { status: 302 }],
         ['HTTP 404', { status: 404 }],
         ['only sends gzip', { headers: { 'content-encoding': 'gzip' } }],
+        ['only sends x-gzip', { headers: { 'content-encoding': 'x-gzip' } }],
       ])('warns: %s', async (reason, init) => {
         const [warning, block] = await expandUrl(
           'https://example.com/docs.md',
@@ -456,6 +457,29 @@ describe('context references', () => {
         expect(warning).toContain(reason);
         expect(block).toBeNull();
       });
+
+      test('names the size limit', async () => {
+        const [warning] = await expandUrl(
+          'https://example.com/docs.md',
+          async () => {
+            throw new Error('too_large_body:540534');
+          },
+        );
+        expect(warning).toContain('larger than 512 KB');
+      });
+
+      test.each(['Identity', 'none', 'UTF-8'])(
+        'attaches a page sent as "%s"',
+        async (encoding) => {
+          const headers = { 'content-encoding': encoding };
+          const [warning, block] = await expandUrl(
+            'https://example.com/docs.md',
+            async () => new Response('# hello\n', { headers }),
+          );
+          expect(warning).toBeNull();
+          expect(block).toContain('# hello');
+        },
+      );
 
       test.each([
         ['http://example.com/', 'only https URLs'],
