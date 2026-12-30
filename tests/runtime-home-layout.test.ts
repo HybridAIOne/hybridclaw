@@ -613,7 +613,7 @@ describe('runtime secrets', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const locked = await importFreshRuntimeSecrets(homeDir);
     locked.saveRuntimeSecrets({ OPENAI_API_KEY: null });
-    expect(fs.existsSync(path.join(homeDir, '.hybridclaw/master.key'))).toBe(
+    expect(fs.existsSync(path.join(homeDir, '.hybridclaw/credentials.master.key'))).toBe(
       false,
     );
 
