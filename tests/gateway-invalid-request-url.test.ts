@@ -23,6 +23,7 @@ test.each([
   [400, 'an upgrade', `GET // HTTP/1.1\r\nHost: localhost\r\n${UPGRADE}`],
   [400, 'an upgrade host', `GET / HTTP/1.1\r\nHost: a b\r\n${UPGRADE}`],
   [200, 'a host', `${AGENT_CARD}Host: a b\r\n`],
+  [200, 'a missing host', 'GET /.well-known/agent.json HTTP/1.0\r\n'],
   [200, 'a proxy host', `${AGENT_CARD}Host: a.example\r\nX-Forwarded-Host: a b\r\n`],
 ])('answers %i to %s that is not a URL', async (status, _name, head) => {
   vi.resetModules();
@@ -54,5 +55,7 @@ test.each([
 
   const socket = net.connect((started.address() as AddressInfo).port);
   socket.end(`${head}\r\n`);
-  expect(await text(socket)).toMatch(new RegExp(`^HTTP/1\\.1 ${status} `));
+  const response = await text(socket);
+  expect(response).toMatch(new RegExp(`^HTTP/1\\.1 ${status} `));
+  expect(response).not.toContain('undefined');
 });
