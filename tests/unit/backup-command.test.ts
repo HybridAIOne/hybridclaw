@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import Database from 'better-sqlite3';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import * as yauzl from 'yauzl';
 import { useCleanMocks, useTempDir } from '../test-utils.ts';
 
@@ -246,31 +246,61 @@ describe('a backup round trip', () => {
     ]);
   });
 
-  test('restores a home without stored secrets, empty folders and all', async () => {
+  test('restores what it can of an unusual home', async () => {
     const { backup, targetDir } = await roundTrip((homeDir) => {
       fs.rmSync(path.join(homeDir, 'credentials.json'));
-      fs.mkdirSync(path.join(homeDir, 'workspace/.git/refs/tags'), {
-        recursive: true,
-      });
-      fs.writeFileSync(path.join(homeDir, 'workspace/travel-journal'), 'day 1');
-      fs.writeFileSync(path.join(homeDir, 'workspace/old.db'), 'no database');
+      fs.renameSync(
+        path.join(homeDir, 'config.json'),
+        path.join(homeDir, '../dotfiles.json'),
+      );
+      fs.symlinkSync('../dotfiles.json', path.join(homeDir, 'config.json'));
+      const workspace = path.join(homeDir, 'workspace');
+      fs.mkdirSync(path.join(workspace, 'refs/tags'), { recursive: true });
+      fs.symlinkSync('tags', path.join(workspace, 'refs/latest'));
+      fs.writeFileSync(path.join(workspace, 'travel-journal'), 'day 1');
+      fs.writeFileSync(path.join(workspace, 'old.db'), 'no database');
+      writeSampleSqlite(path.join(workspace, 'damaged.db'));
+      fs.truncateSync(path.join(workspace, 'damaged.db'), 4096);
     });
 
-    expect(fs.readdirSync(targetDir).sort()).toEqual([
-      'config.json',
-      'data',
-      'workspace',
-    ]);
+    expect(backup.skipped).toEqual(['config.json', 'workspace/refs/latest']);
+    expect(fs.readdirSync(targetDir).sort()).toEqual(['data', 'workspace']);
     const workspace = path.join(targetDir, 'workspace');
-    expect(fs.readdirSync(path.join(workspace, '.git/refs/tags'))).toEqual([]);
+    expect(fs.readdirSync(path.join(workspace, 'refs'))).toEqual(['tags']);
     expect(fs.readFileSync(path.join(workspace, 'travel-journal'), 'utf-8')).toBe(
       'day 1',
     );
     expect(fs.readFileSync(path.join(workspace, 'old.db'), 'utf-8')).toBe(
       'no database',
     );
+    expect(fs.statSync(path.join(workspace, 'damaged.db')).size).toBe(4096);
     expect(backup.sqliteSnapshots).toEqual([]);
   });
+
+  // macOS and Windows have no such names.
+  test.runIf(process.platform === 'linux')(
+    'names a file whose name is not UTF-8 as left out',
+    async () => {
+      const { backup } = await roundTrip((homeDir) => {
+        const file = Buffer.from(`${homeDir}/R\xfcck.txt`, 'latin1');
+        fs.writeFileSync(file, 'text');
+      });
+      expect(backup.skipped).toEqual(['R\uFFFDck.txt']);
+    },
+  );
+
+  test('stops at a database that another program keeps locked', async () => {
+    let lock: Database.Database | undefined;
+    onTestFinished(() => {
+      lock?.close();
+    });
+    await expect(
+      roundTrip((homeDir) => {
+        lock = new Database(path.join(homeDir, 'data', 'app.db'));
+        lock.exec('CREATE TABLE notes (text); BEGIN EXCLUSIVE');
+      }),
+    ).rejects.toThrow('app.db is locked by another program');
+  }, 20_000);
 
   test('goes on while the gateway appends to and deletes files', async () => {
     const { targetDir } = await roundTrip((homeDir) => {
