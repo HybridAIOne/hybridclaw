@@ -16,6 +16,7 @@ import {
   SESSION_COMPACTION_THRESHOLD,
 } from '../../config/config.js';
 import { deleteSessionData } from '../../memory/db.js';
+import { tableExists } from '../../memory/schema/migrations.js';
 import { maybeCompactSession } from '../../session/session-maintenance.js';
 import { formatDuration } from '../../utils/text-format.js';
 import type { DiagFix, DiagResult, DoctorCheck } from '../types.js';
@@ -213,7 +214,11 @@ function loadSessionSnapshotFromDatabase(): SessionDatabaseSnapshot {
 
     // Deleting a session takes its scheduled tasks along, so one that holds a
     // task stays. `assistant` wrote the opening greeting; a delivered task
-    // result comes from `scheduler` and counts as content.
+    // result comes from `scheduler` and counts as content. This check runs
+    // before any migration; until schema v34 `tasks` held the tasks.
+    const tasksSql = tableExists(db, 'jobs')
+      ? "SELECT session_id FROM jobs WHERE kind = 'scheduled_task'"
+      : 'SELECT session_id FROM tasks';
     const unstartedSessionRows = db
       .prepare(
         `SELECT id, last_active
@@ -226,9 +231,8 @@ function loadSessionSnapshotFromDatabase(): SessionDatabaseSnapshot {
           )
             AND NOT EXISTS (
             SELECT 1
-              FROM jobs j
-             WHERE j.kind = 'scheduled_task'
-               AND j.session_id = s.id
+              FROM (${tasksSql}) t
+             WHERE t.session_id = s.id
           )`,
       )
       .all() as Array<{ id: string; last_active: string }>;

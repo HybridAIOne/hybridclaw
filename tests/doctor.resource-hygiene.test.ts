@@ -368,6 +368,34 @@ test('unstarted session check keeps a chat with a scheduled task or its result',
   db.close();
 });
 
+test('unstarted session check reads a database from before the jobs table', async () => {
+  process.env.HOME = makeTempHome();
+  vi.resetModules();
+  const { initDatabase, getOrCreateSession } = await import(
+    '../src/memory/db.ts'
+  );
+  const { DB_PATH } = await import('../src/config/config.ts');
+  initDatabase({ quiet: true });
+  getOrCreateSession('session-with-task', null, 'web', 'main');
+  getOrCreateSession('session-empty', null, 'web', 'main');
+  const db = new Database(DB_PATH);
+  db.exec(`
+    DROP TABLE jobs;
+    CREATE TABLE tasks (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL);
+    INSERT INTO tasks (session_id) VALUES ('session-with-task');
+    UPDATE sessions SET last_active = '2026-04-01T00:00:00.000Z';
+  `);
+  db.close();
+
+  const { checkEmptySessions } = await import(
+    '../src/doctor/checks/resource-hygiene.ts'
+  );
+  const [result] = await checkEmptySessions();
+
+  expect(result.severity).toBe('warn');
+  expect(result.message).toMatch(/^1 /);
+});
+
 test('hygiene keeps old chats whose agent, session or channel id contains "eval"', async () => {
   const homeDir = makeTempHome();
   process.env.HOME = homeDir;
