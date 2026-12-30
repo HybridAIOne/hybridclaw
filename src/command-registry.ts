@@ -85,7 +85,6 @@ const REGISTERED_TEXT_COMMAND_NAMES = new Set([
   'agent',
   'auth',
   'aux',
-  'bot',
   'btw',
   'config',
   'policy',
@@ -93,7 +92,6 @@ const REGISTERED_TEXT_COMMAND_NAMES = new Set([
   'secret',
   'second-opinion',
   'concierge',
-  'rag',
   'model',
   'status',
   'thumbs',
@@ -151,11 +149,6 @@ const CHANNEL_POLICY_CHOICES = [
   { name: 'disabled', value: 'disabled' },
 ] satisfies Array<{ name: string; value: string }>;
 
-const RAG_MODE_CHOICES = [
-  { name: 'on', value: 'on' },
-  { name: 'off', value: 'off' },
-] satisfies Array<{ name: string; value: string }>;
-
 const RESET_CONFIRM_CHOICES = [
   { name: 'yes', value: 'yes' },
   { name: 'no', value: 'no' },
@@ -203,10 +196,6 @@ const LOCAL_SESSION_HELP_PRESENTATIONS: Record<
   aux: {
     command: '/aux test <task> <prompt> [--max-tokens <n>]',
     description: 'Run a configured auxiliary model task on demand',
-  },
-  bot: {
-    command: '/bot [info|list|set <id|name>|clear]',
-    description: 'Manage the chatbot for this session',
   },
   btw: {
     command: '/btw <question>',
@@ -400,14 +389,6 @@ export function mapCanonicalCommandToGatewayArgs(
   if (!cmd) return null;
 
   switch (cmd) {
-    case 'bot': {
-      const sub = (parts[1] || '').trim().toLowerCase();
-      if (!sub || sub === 'info') return ['bot', 'info'];
-      if (sub === 'list') return ['bot', 'list'];
-      if (sub === 'clear' || sub === 'auto') return ['bot', 'clear'];
-      return ['bot', sub, ...parts.slice(2)];
-    }
-
     case 'btw':
       return ['btw', ...parts.slice(1)];
 
@@ -491,9 +472,6 @@ export function mapCanonicalCommandToGatewayArgs(
 
     case 'channel-policy':
       return ['channel', 'policy', ...parts.slice(1)];
-
-    case 'rag':
-      return parts.length > 1 ? ['rag', parts[1]] : ['rag'];
 
     case 'ralph':
       return parts.length > 1
@@ -2087,68 +2065,6 @@ function buildSlashCommandCatalogDefinitions(
       ],
     },
     {
-      name: 'bot',
-      description: 'List, inspect, or set the chatbot for this session',
-      options: [
-        {
-          kind: 'subcommand',
-          name: 'list',
-          description: 'List available bots',
-        },
-        {
-          kind: 'subcommand',
-          name: 'set',
-          description: 'Set chatbot for this session',
-          options: [
-            {
-              kind: 'string',
-              name: 'name',
-              description: 'Bot id or bot name',
-              required: true,
-            },
-          ],
-        },
-        {
-          kind: 'subcommand',
-          name: 'clear',
-          description: 'Clear the chatbot for this session',
-        },
-        {
-          kind: 'subcommand',
-          name: 'info',
-          description: 'Show current chatbot settings',
-        },
-      ],
-    },
-    {
-      name: 'rag',
-      description:
-        'Toggle or set retrieval-augmented generation for this session',
-      tuiMenuEntries: [
-        {
-          id: 'rag.on',
-          label: '/rag on',
-          insertText: '/rag on',
-          description: 'Enable retrieval-augmented generation for this session',
-        },
-        {
-          id: 'rag.off',
-          label: '/rag off',
-          insertText: '/rag off',
-          description:
-            'Disable retrieval-augmented generation for this session',
-        },
-      ],
-      options: [
-        {
-          kind: 'string',
-          name: 'mode',
-          description: 'Set RAG on or off, or omit to toggle',
-          choices: RAG_MODE_CHOICES,
-        },
-      ],
-    },
-    {
       name: 'ralph',
       description: 'Inspect or configure Ralph loop iterations',
       options: [
@@ -2989,7 +2905,7 @@ function buildSlashCommandCatalogDefinitions(
     },
     {
       name: 'info',
-      description: 'Show current bot, model, and runtime settings together',
+      description: 'Show current model and runtime settings together',
       tuiOnly: true,
     },
     {
@@ -3398,29 +3314,6 @@ export function parseCanonicalSlashCommandArgs(
 
     case 'help':
       return ['help'];
-
-    case 'bot': {
-      const subcommand = normalizeSubcommand(interaction);
-      if (
-        subcommand === 'list' ||
-        subcommand === 'info' ||
-        subcommand === 'clear'
-      ) {
-        return ['bot', subcommand];
-      }
-      if (subcommand === 'set') {
-        const name = normalizeStringOption(interaction, 'name', true);
-        return name ? ['bot', 'set', name] : null;
-      }
-      return null;
-    }
-
-    case 'rag': {
-      const mode = normalizeStringOption(interaction, 'mode');
-      if (!mode) return ['rag'];
-      if (mode !== 'on' && mode !== 'off') return null;
-      return ['rag', mode];
-    }
 
     case 'ralph': {
       const subcommand = normalizeSubcommand(interaction);

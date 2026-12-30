@@ -65,7 +65,6 @@ async function runTurnWithActiveGoal(source: string) {
     content: 'keep going',
     agentId: 'main',
     model: 'test-model',
-    chatbotId: 'test-bot',
     source,
   });
   goalRuntime.clearScheduledGoalContinuation(session.id);

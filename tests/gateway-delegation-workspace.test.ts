@@ -154,8 +154,7 @@ test('queued children retain the trusted root after the parent request releases'
   const runtime = await setup();
   const runParentTurn = vi.fn(async () => success);
   runtime.enqueueDelegationBatchFromSideEffects({
-    parentSessionId: 'parent', channelId: 'openai', chatbotId: '', enableRag: false,
-    agentId: 'main', parentDepth: 0, runParentTurn,
+    parentSessionId: 'parent', channelId: 'openai', agentId: 'main', parentDepth: 0, runParentTurn,
     workspaceOverrides: runtime.workspace,
     plans: [{ mode: 'single', tasks: [{ prompt: 'Inspect report', model: 'openrouter/example/model' }] }],
   });

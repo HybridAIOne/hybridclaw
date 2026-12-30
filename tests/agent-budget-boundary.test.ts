@@ -48,9 +48,7 @@ async function setup(costUsd: number) {
   const { runAgent } = await import('../src/agent/agent.js');
   const request: ExecutorRequest = {
     sessionId: 'budget-session',
-    chatbotId: 'test-bot',
     model: 'test-model',
-    enableRag: false,
     messages: [{ role: 'user', content: 'Continue' }],
   };
   return { exec, config, runAgent, request };
@@ -101,7 +99,6 @@ test('scheduled tasks report an exhausted cap without starting a worker', async 
     taskId: 999,
     prompt: 'Prepare a report',
     channelId: 'tui',
-    chatbotId: 'test-bot',
     model: 'test-model',
     agentId: 'main',
     sessionId: 'budget-session',

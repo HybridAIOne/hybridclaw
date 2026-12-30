@@ -115,8 +115,6 @@ test('queued children retain their trusted worker root after the parent ends', a
     parentSessionId: 'parent',
     fileWriteGuardSessionId: 'root-worker',
     channelId: 'openai',
-    chatbotId: '',
-    enableRag: false,
     fileWriteGuardUserPrompt: rootPrompt,
     agentId: 'main',
     parentDepth: 0,
@@ -178,7 +176,6 @@ test.each(['waiting', 'queued'])(
       username: 'pat',
       content: rootPrompt,
       model: 'test-model',
-      chatbotId: '',
     });
     if (mode === 'queued') await enqueueMock.mock.calls[0][0].run();
     const children = runAgentMock.mock.calls.filter(([params]) =>

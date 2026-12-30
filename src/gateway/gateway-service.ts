@@ -164,12 +164,9 @@ import {
   EMAIL_PASSWORD,
   FULLAUTO_NEVER_APPROVE_TOOLS,
   GATEWAY_BASE_URL,
-  HYBRIDAI_BASE_URL,
-  HYBRIDAI_ENABLE_RAG,
   HYBRIDAI_MODEL,
   HYBRIDAI_ONBOARDING_MODEL,
   IMESSAGE_PASSWORD,
-  MissingRequiredEnvVarError,
   MSTEAMS_APP_ID,
   MSTEAMS_APP_PASSWORD,
   MSTEAMS_TENANT_ID,
@@ -294,9 +291,7 @@ import {
   setMemoryValue,
   switchCurrentSessionInstance,
   updateSessionAgent,
-  updateSessionChatbot,
   updateSessionModel,
-  updateSessionRag,
   updateSessionShowMode,
 } from '../memory/db.js';
 import { getAllJobs } from '../memory/jobs.js';
@@ -331,10 +326,6 @@ import { callAuxiliaryModel } from '../providers/auxiliary.js';
 import { discoverCodexModels } from '../providers/codex-discovery.js';
 import { resolveModelProvider } from '../providers/factory.js';
 import { discoverHuggingFaceModels } from '../providers/huggingface-discovery.js';
-import {
-  fetchHybridAIBots,
-  HybridAIBotFetchError,
-} from '../providers/hybridai-bots.js';
 import { getLocalModelInfo } from '../providers/local-discovery.js';
 import {
   discoverMistralModels,
@@ -608,7 +599,6 @@ import {
   type GatewayAdminEmailFolderResponse,
   type GatewayAdminEmailMailboxResponse,
   type GatewayAdminEmailMessageResponse,
-  type GatewayAdminHybridAIBotsResponse,
   type GatewayAdminJobCard,
   type GatewayAdminJobCardEdge,
   type GatewayAdminJobsContextResponse,
@@ -719,7 +709,6 @@ export {
 
 initializeGoalContinuationRunner();
 
-const BOT_CACHE_TTL = 300_000; // 5 minutes
 const TRACE_EXPORT_ALL_SESSION_LIMIT = 1_000;
 const TRACE_EXPORT_ALL_CONCURRENCY = 4;
 const MAX_HISTORY_MESSAGES = 40;
@@ -865,15 +854,12 @@ function normalizeBootstrapPrelude(raw: string): string | null {
 async function generateBootstrapPrelude(params: {
   agentId: string;
   model: string;
-  chatbotId: string | null;
 }): Promise<string | null> {
   try {
     const result = await callAuxiliaryModel({
       task: 'compression',
       agentId: params.agentId,
       fallbackModel: params.model,
-      fallbackChatbotId: params.chatbotId ?? undefined,
-      fallbackEnableRag: false,
       tools: [],
       maxTokens: BOOTSTRAP_PRELUDE_MAX_TOKENS,
       timeoutMs: BOOTSTRAP_PRELUDE_TIMEOUT_MS,
@@ -909,7 +895,6 @@ function normalizeOpeningAutostartMessage(raw: string): string | null {
 async function generateOpeningAutostartMessage(params: {
   agentId: string;
   model: string;
-  chatbotId: string | null;
   messages: ChatMessage[];
 }): Promise<Awaited<ReturnType<typeof callAuxiliaryModel>> | null> {
   try {
@@ -917,8 +902,6 @@ async function generateOpeningAutostartMessage(params: {
       task: 'compression',
       agentId: params.agentId,
       fallbackModel: params.model,
-      fallbackChatbotId: params.chatbotId ?? undefined,
-      fallbackEnableRag: false,
       tools: [],
       maxTokens: OPENING_AUTOSTART_MAX_TOKENS,
       timeoutMs: OPENING_AUTOSTART_TIMEOUT_MS,
@@ -1200,7 +1183,6 @@ function sanitizeRequestLogToolExecutions(
 export function maybeRecordGatewayRequestLog(params: {
   sessionId: string;
   model: string;
-  chatbotId: string;
   messages: ChatMessage[];
   status: 'success' | 'error';
   response?: string | null;
@@ -1213,7 +1195,6 @@ export function maybeRecordGatewayRequestLog(params: {
     recordRequestLog({
       sessionId: params.sessionId,
       model: params.model,
-      chatbotId: params.chatbotId,
       messages: sanitizeRequestLogMessages(params.messages),
       status: params.status,
       response: params.response ? redactRequestLogText(params.response) : null,
@@ -1287,7 +1268,6 @@ interface PendingSessionReset {
   agentId: string;
   workspacePath: string;
   model: string;
-  chatbotId: string;
 }
 
 export function shouldForceNewTuiSession(
@@ -1727,12 +1707,6 @@ function mapGatewayAdminAgent(
         ?.reasoningEffort ?? null,
     skills: Array.isArray(resolved.skills) ? [...resolved.skills] : null,
     tools: Array.isArray(resolved.tools) ? [...resolved.tools] : null,
-    chatbotId: resolved.chatbotId || null,
-    enableRag:
-      typeof resolved.enableRag === 'boolean' ? resolved.enableRag : null,
-    ...(resolved.proxy
-      ? { proxy: mapGatewayAdminAgentProxyConfig(resolved.proxy) }
-      : {}),
     role: resolved.role || null,
     reportsTo: resolved.reportsTo || null,
     delegatesTo: Array.isArray(resolved.delegatesTo)
@@ -1759,25 +1733,6 @@ function mapGatewayAdminAgent(
               : undefined,
         }),
     ),
-  };
-}
-
-function mapGatewayAdminAgentProxyConfig(
-  proxy: AgentConfig['proxy'],
-): GatewayAdminAgent['proxy'] {
-  if (!proxy) return null;
-  if (proxy.apiKey.source !== 'store') return null;
-  return {
-    kind: 'hybridai',
-    baseUrl: proxy.baseUrl,
-    chatbotId: proxy.chatbotId,
-    apiKey: {
-      source: 'store',
-      id: proxy.apiKey.id,
-    },
-    ...(proxy.conversationScope
-      ? { conversationScope: proxy.conversationScope }
-      : {}),
   };
 }
 
@@ -2328,11 +2283,8 @@ function mapAdminSession(session: Session): GatewayAdminSession {
     guildId: session.guild_id,
     channelId: session.channel_id,
     agentId: runtime.agentId,
-    chatbotId: session.chatbot_id,
-    effectiveChatbotId: runtime.chatbotId || null,
     model: session.model,
     effectiveModel: runtime.model,
-    ragEnabled: session.enable_rag !== 0,
     messageCount: session.message_count,
     summary: session.session_summary,
     compactionCount: session.compaction_count,
@@ -2663,140 +2615,6 @@ function boundAuditActorField(
 ): string | null | undefined {
   if (typeof value !== 'string') return value;
   return value.slice(0, 128);
-}
-
-const HYBRIDAI_AUTH_LIKE_RE = /invalid api key|unauthorized|authentication/i;
-const HYBRIDAI_NETWORK_LIKE_RE =
-  /fetch failed|econnrefused|enotfound|ehostunreach|timed out|timeout|network|socket/i;
-const HYBRIDAI_TLS_LIKE_RE =
-  /wrong version number|ssl3_get_record|ssl routines|eproto/i;
-
-type HybridAIBotFetchErrorClassification =
-  | 'auth'
-  | 'tls'
-  | 'network'
-  | 'unknown';
-
-type HybridAIBotFetchFailureKind =
-  | 'missing_credentials'
-  | 'auth'
-  | 'tls'
-  | 'network'
-  | 'other';
-
-interface HybridAIBotFetchFailureInput {
-  status?: unknown;
-  code?: unknown;
-  type?: unknown;
-  message: string;
-}
-
-function hasMatchingHttpStatus(
-  value: unknown,
-  statuses: readonly number[],
-): boolean {
-  return statuses.some(
-    (status) =>
-      value === status || String(value || '').trim() === String(status),
-  );
-}
-
-function classifyHybridAIBotFetchFailure(input: {
-  status?: unknown;
-  code?: unknown;
-  type?: unknown;
-  message: string;
-}): HybridAIBotFetchErrorClassification {
-  const message = input.message;
-  if (
-    hasMatchingHttpStatus(input.status, [401, 403]) ||
-    hasMatchingHttpStatus(input.code, [401, 403]) ||
-    /authentication_error/i.test(String(input.type || '')) ||
-    HYBRIDAI_AUTH_LIKE_RE.test(message)
-  ) {
-    return 'auth';
-  }
-
-  const networkLike =
-    hasMatchingHttpStatus(input.status, [0]) ||
-    /network_error/i.test(String(input.type || '')) ||
-    HYBRIDAI_NETWORK_LIKE_RE.test(message);
-  if (!networkLike) {
-    return 'unknown';
-  }
-
-  return HYBRIDAI_TLS_LIKE_RE.test(message) ? 'tls' : 'network';
-}
-
-function getHybridAIBotFetchFailureInput(
-  error: unknown,
-): HybridAIBotFetchFailureInput {
-  if (error instanceof HybridAIBotFetchError) {
-    return {
-      status: error.status,
-      code: error.code,
-      type: error.type,
-      message: error.message,
-    };
-  }
-
-  return {
-    message: errorMessage(error),
-  };
-}
-
-function describeHybridAIBotFetchFailure(error: unknown): {
-  kind: HybridAIBotFetchFailureKind;
-  message?: string;
-} {
-  if (error instanceof MissingRequiredEnvVarError) {
-    return { kind: 'missing_credentials' };
-  }
-
-  const input = getHybridAIBotFetchFailureInput(error);
-  const classification = classifyHybridAIBotFetchFailure(input);
-  if (classification === 'auth') {
-    return { kind: 'auth', message: input.message };
-  }
-  if (classification === 'tls') {
-    return { kind: 'tls' };
-  }
-  if (classification === 'network') {
-    return { kind: 'network' };
-  }
-  return { kind: 'other', message: input.message };
-}
-
-function formatHybridAIBotReachabilityError(
-  classification: Extract<
-    HybridAIBotFetchErrorClassification,
-    'tls' | 'network'
-  >,
-  reachabilityHint: string,
-): string {
-  if (classification === 'tls') {
-    const insecureBaseUrl = HYBRIDAI_BASE_URL.replace(/^https:/i, 'http:');
-    return `HybridAI is not reachable at \`${HYBRIDAI_BASE_URL}\`. If this local HybridAI server does not use TLS, run \`hybridclaw auth login hybridai --base-url ${insecureBaseUrl}\`.`;
-  }
-  return `HybridAI is not reachable at \`${HYBRIDAI_BASE_URL}\`. ${reachabilityHint}`;
-}
-
-function formatHybridAIBotFetchError(error: unknown): string {
-  const keyHint = `Update \`HYBRIDAI_API_KEY\` in ${runtimeSecretsPath()} or in the shell that starts HybridClaw, then restart the gateway. You can also run \`hybridclaw auth login hybridai\` to store a new key.`;
-  const reachabilityHint =
-    'Check `hybridai.baseUrl` and confirm the HybridAI service is running.';
-  const failure = describeHybridAIBotFetchFailure(error);
-
-  if (failure.kind === 'missing_credentials') {
-    return `HybridAI bot commands require HybridAI API credentials. ${keyHint}`;
-  }
-  if (failure.kind === 'auth') {
-    return `HybridAI rejected the configured API key: ${failure.message}. ${keyHint}`;
-  }
-  if (failure.kind === 'tls' || failure.kind === 'network') {
-    return formatHybridAIBotReachabilityError(failure.kind, reachabilityHint);
-  }
-  return `Failed to fetch bots: ${failure.message}`;
 }
 
 function isLocalModelProvider(model: string | null | undefined): boolean {
@@ -3511,8 +3329,6 @@ function resolveGuildChannelMode(
 export function recordSuccessfulTurn(opts: {
   sessionId: string;
   agentId: string;
-  chatbotId: string;
-  enableRag: boolean;
   model: string;
   channelId: string;
   promptMode?: PromptMode;
@@ -3550,8 +3366,6 @@ export function recordSuccessfulTurn(opts: {
     void maybeCompactSession({
       sessionId: opts.sessionId,
       agentId: opts.agentId,
-      chatbotId: opts.chatbotId,
-      enableRag: opts.enableRag,
       model: opts.model,
       channelId: opts.channelId,
       promptMode: opts.promptMode,
@@ -4184,14 +3998,12 @@ function restartNoteForMcpChange(sessionId: string): string {
 
 function resolveSessionRuntimeTarget(session: Session): {
   model: string;
-  chatbotId: string;
   agentId: string;
   workspacePath: string;
 } {
-  const { agentId, model, chatbotId } = resolveAgentForRequest({ session });
+  const { agentId, model } = resolveAgentForRequest({ session });
   return {
     model,
-    chatbotId,
     agentId,
     workspacePath: path.resolve(agentWorkspaceDir(agentId)),
   };
@@ -4208,7 +4020,7 @@ const DASHBOARD_REFRESH_TIMEOUT_MS = 180_000;
 export async function runDashboardRefresh(
   run: DashboardRefreshRun,
 ): Promise<{ error?: string }> {
-  const { model, chatbotId } = resolveAgentForRequest({
+  const { model } = resolveAgentForRequest({
     agentId: run.agentId,
   });
   const session = memoryService.getOrCreateSession(
@@ -4221,8 +4033,6 @@ export async function runDashboardRefresh(
     sessionId: session.id,
     agentId: run.agentId,
     model,
-    chatbotId,
-    enableRag: false,
     channelId: 'web',
     messages: [{ role: 'user', content: run.prompt }],
     allowedTools: run.allowedTools,
@@ -4427,7 +4237,6 @@ export async function getGatewayStatus(
     activeContainers: sandbox.activeSessions,
     defaultAgentId: resolveDefaultAgentId(runtimeConfig),
     defaultModel: HYBRIDAI_MODEL,
-    ragDefault: HYBRIDAI_ENABLE_RAG,
     fullAuto: {
       activeSessions: getFullAutoSessionCount(),
     },
@@ -4527,23 +4336,6 @@ export function getGatewayAdminAgents(): GatewayAdminAgentsResponse {
           getGatewayAdminAgentMarkdownFilePresenceStats(workspacePath),
       });
     }),
-  };
-}
-
-export async function getGatewayAdminHybridAIBots(options?: {
-  baseUrl?: string;
-}): Promise<GatewayAdminHybridAIBotsResponse> {
-  const bots = await fetchHybridAIBots({
-    baseUrl: options?.baseUrl,
-    cacheTtlMs: BOT_CACHE_TTL,
-  });
-  return {
-    bots: bots.map((bot) => ({
-      id: bot.id,
-      name: bot.name,
-      ...(bot.description ? { description: bot.description } : {}),
-      ...(bot.model ? { model: bot.model } : {}),
-    })),
   };
 }
 
@@ -7771,7 +7563,6 @@ export async function ensureGatewayBootstrapAutostart(params: {
       mainSessionKey: session.main_session_key,
     });
     const workspacePath = path.resolve(agentWorkspaceDir(resolved.agentId));
-    const enableRag = session.enable_rag === 1;
     const model = resolveOnboardingTurnModel({
       bootstrapFile,
       model: resolved.model,
@@ -7807,7 +7598,6 @@ export async function ensureGatewayBootstrapAutostart(params: {
     if (onboardingAuditContext) {
       recordBootstrapOnboardingStart(onboardingAuditContext);
     }
-    const chatbotId = resolved.chatbotId;
 
     const storeBootstrapAssistantMessage = (
       content: string,
@@ -7839,7 +7629,6 @@ export async function ensureGatewayBootstrapAutostart(params: {
       preludeText = await generateBootstrapPrelude({
         agentId: resolved.agentId,
         model,
-        chatbotId,
       });
     }
     const hasPrelude = Boolean(preludeText);
@@ -7883,7 +7672,6 @@ export async function ensureGatewayBootstrapAutostart(params: {
           ? 'Bootstrap kickoff turn. Continue after the brief hatching prelude with setup questions.'
           : 'Opening kickoff turn. Follow OPENING.md and send the opening message.',
       runtimeInfo: {
-        chatbotId,
         model,
         defaultModel: HYBRIDAI_MODEL,
         channelType: channelId,
@@ -7940,7 +7728,6 @@ export async function ensureGatewayBootstrapAutostart(params: {
       const openingResult = await generateOpeningAutostartMessage({
         agentId: resolved.agentId,
         model: resolved.model,
-        chatbotId,
         messages,
       });
 
@@ -8086,8 +7873,6 @@ export async function ensureGatewayBootstrapAutostart(params: {
       sessionId: session.id,
       runId,
       messages,
-      chatbotId,
-      enableRag,
       model,
       agentId: resolved.agentId,
       channelId,
@@ -8761,9 +8546,7 @@ export async function prepareSessionAutoReset(params: {
   sessionId: string;
   channelId: string;
   agentId?: string | null;
-  chatbotId?: string | null;
   model?: string | null;
-  enableRag?: boolean;
   policy: SessionResetPolicy;
 }): Promise<SessionExpiryEvaluation | undefined> {
   const existingSession = memoryService.getSessionById(params.sessionId);
@@ -8804,14 +8587,11 @@ export async function prepareSessionAutoReset(params: {
     agentId: params.agentId,
     session: existingSession,
     model: params.model,
-    chatbotId: params.chatbotId,
   });
 
   await runPreCompactionMemoryFlush({
     sessionId: existingSession.id,
     agentId: resolvedRuntime.agentId,
-    chatbotId: resolvedRuntime.chatbotId,
-    enableRag: params.enableRag ?? existingSession.enable_rag !== 0,
     model: resolvedRuntime.model,
     channelId: params.channelId,
     sessionSummary: existingSession.session_summary,
@@ -9176,7 +8956,6 @@ export async function handleGatewayCommand(
               `Global model: ${formatModelForDisplay(HYBRIDAI_MODEL)}`,
               `Agent model: ${formatConfiguredAgentModel(storedAgent)}`,
               `Session model: ${formatSessionModelOverride(session.model)}`,
-              `Chatbot: ${runtime.chatbotId || '(none)'}`,
               `Workspace: ${path.resolve(agentWorkspaceDir(agent.id))}`,
             ].join('\n'),
           );
@@ -9520,147 +9299,6 @@ export async function handleGatewayCommand(
         );
       }
 
-      case 'bot': {
-        const runtime = resolveAgentForRequest({ session });
-        const sub = parseLowerArg(req.args, 1);
-        if (sub === 'list') {
-          try {
-            const bots = await fetchHybridAIBots({ cacheTtlMs: BOT_CACHE_TTL });
-            if (bots.length === 0) return plainCommand('No bots available.');
-            const list = bots
-              .map(
-                (b) =>
-                  `• ${b.name} (${b.id})${b.model ? ` [${formatModelForDisplay(b.model)}]` : ''}${b.description ? ` — ${b.description}` : ''}`,
-              )
-              .join('\n');
-            return infoCommand('Available Bots', list);
-          } catch (err) {
-            return badCommand('Error', formatHybridAIBotFetchError(err));
-          }
-        }
-
-        if (sub === 'set') {
-          const requested = req.args.slice(2).join(' ').trim();
-          if (!requested)
-            return badCommand('Usage', 'Usage: `bot set <id|name>`');
-          const previousBotId = session.chatbot_id;
-          const previousModel = session.model;
-          let resolvedBotId = requested;
-          let syncedModel: string | null = null;
-          try {
-            const bots = await fetchHybridAIBots({ cacheTtlMs: BOT_CACHE_TTL });
-            const matched = bots.find(
-              (b) =>
-                b.id === requested ||
-                b.name.toLowerCase() === requested.toLowerCase(),
-            );
-            if (matched) {
-              resolvedBotId = matched.id;
-              const botModel = formatHybridAIModelForCatalog(
-                matched.model || '',
-              );
-              syncedModel = botModel || null;
-            }
-          } catch (err) {
-            return badCommand('Error', formatHybridAIBotFetchError(err));
-          }
-          updateSessionChatbot(session.id, resolvedBotId);
-          if (syncedModel) {
-            updateSessionModel(session.id, syncedModel);
-          }
-          recordAuditEvent({
-            sessionId: session.id,
-            runId: makeAuditRunId('cmd'),
-            event: {
-              type: 'bot.set',
-              source: 'command',
-              requestedBot: requested,
-              previousBotId,
-              resolvedBotId,
-              changed: previousBotId !== resolvedBotId,
-              previousModel,
-              syncedModel,
-              userId: boundAuditActorField(req.userId),
-              username: boundAuditActorField(req.username),
-            },
-          });
-          return plainCommand(
-            syncedModel
-              ? `Chatbot set to \`${resolvedBotId}\` and model set to \`${formatModelForDisplay(syncedModel)}\` for this session.`
-              : `Chatbot set to \`${resolvedBotId}\` for this session.`,
-          );
-        }
-
-        if (sub === 'clear' || sub === 'auto') {
-          const previousBotId = session.chatbot_id;
-          const previousDefaultChatbotId =
-            getRuntimeConfig().hybridai.defaultChatbotId.trim();
-          updateSessionChatbot(session.id, null);
-          if (previousDefaultChatbotId) {
-            updateRuntimeConfig(
-              (draft) => {
-                draft.hybridai.defaultChatbotId = '';
-              },
-              {
-                route: 'gateway.command.bot.clear',
-                source: 'gateway',
-              },
-            );
-          }
-          recordAuditEvent({
-            sessionId: session.id,
-            runId: makeAuditRunId('cmd'),
-            event: {
-              type: 'bot.clear',
-              source: 'command',
-              previousBotId,
-              previousDefaultChatbotId,
-              clearedDefaultChatbotId: Boolean(previousDefaultChatbotId),
-              changed:
-                previousBotId !== null || Boolean(previousDefaultChatbotId),
-              userId: boundAuditActorField(req.userId),
-              username: boundAuditActorField(req.username),
-            },
-          });
-          return plainCommand(
-            previousDefaultChatbotId
-              ? 'Chatbot cleared for this session and default HybridAI chatbot cleared. HybridAI requests now run without a bot.'
-              : 'Chatbot cleared for this session.',
-          );
-        }
-
-        if (sub === 'info') {
-          const botId = runtime.chatbotId || 'Not set';
-          let botLabel = botId;
-          let botModel: string | undefined;
-          try {
-            const bots = await fetchHybridAIBots({ cacheTtlMs: BOT_CACHE_TTL });
-            const bot = bots.find((b) => b.id === botId);
-            if (bot) {
-              botLabel = `${bot.name} (${bot.id})`;
-              botModel = bot.model;
-            }
-          } catch {
-            // keep ID fallback
-          }
-          const ragStatus = session.enable_rag ? 'Enabled' : 'Disabled';
-          const lines = [
-            `Chatbot: ${botLabel}`,
-            ...(botModel
-              ? [`Bot Model: ${formatModelForDisplay(botModel)}`]
-              : []),
-            `Model: ${formatModelForDisplay(runtime.model)}`,
-            `RAG: ${ragStatus}`,
-          ];
-          return infoCommand('Bot Info', lines.join('\n'));
-        }
-
-        return badCommand(
-          'Usage',
-          'Usage: `bot list|set <id|name>|clear|info`',
-        );
-      }
-
       case 'btw': {
         const question = req.args.slice(1).join(' ').trim();
         if (!question) {
@@ -9940,24 +9578,6 @@ export async function handleGatewayCommand(
           'Usage',
           'Usage: `model list [provider] [more]|set <name>|clear|default [name]|info`',
         );
-      }
-
-      case 'rag': {
-        const sub = parseLowerArg(req.args, 1);
-        if (sub === 'on' || sub === 'off') {
-          updateSessionRag(session.id, sub === 'on');
-          return plainCommand(
-            `RAG ${sub === 'on' ? 'enabled' : 'disabled'} for this session.`,
-          );
-        }
-        if (!sub) {
-          const nextEnabled = session.enable_rag === 0;
-          updateSessionRag(session.id, nextEnabled);
-          return plainCommand(
-            `RAG ${nextEnabled ? 'enabled' : 'disabled'} for this session.`,
-          );
-        }
-        return badCommand('Usage', 'Usage: `rag [on|off]`');
       }
 
       case 'channel': {
@@ -11113,7 +10733,6 @@ export async function handleGatewayCommand(
           interruptGatewaySessionExecution(req.sessionId);
           const rotated = createFreshSessionInstance(session.id, {
             resetSettings: true,
-            defaultEnableRag: HYBRIDAI_ENABLE_RAG,
           });
           req.sessionId = rotated.session.id;
           session = rotated.session;
@@ -11146,7 +10765,7 @@ export async function handleGatewayCommand(
             'Session Reset',
             [
               `Deleted ${rotated.deletedMessages} messages.`,
-              `Session model/chatbot/show settings reset to defaults. RAG default is now ${HYBRIDAI_ENABLE_RAG ? 'enabled' : 'disabled'}.`,
+              'Session model/show settings reset to defaults.',
               workspaceLine,
             ].join('\n'),
           );
@@ -11165,12 +10784,11 @@ export async function handleGatewayCommand(
           agentId: runtime.agentId,
           workspacePath: runtime.workspacePath,
           model: runtime.model,
-          chatbotId: runtime.chatbotId,
         });
         return infoCommand(
           'Confirm Reset',
           [
-            `This will delete this session's history, reset per-session model/bot/show settings, and remove the current agent workspace.`,
+            `This will delete this session's history, reset per-session model/show settings, and remove the current agent workspace.`,
             `Model: ${formatModelForDisplay(runtime.model)}`,
             `Agent workspace: ${runtime.workspacePath}`,
             resetComponents
@@ -11230,8 +10848,6 @@ export async function handleGatewayCommand(
           const result = await compactSessionNow({
             sessionId: session.id,
             agentId: runtime.agentId,
-            chatbotId: runtime.chatbotId,
-            enableRag: session.enable_rag !== 0,
             model: runtime.model,
             channelId: req.channelId,
           });
@@ -11396,22 +11012,6 @@ export async function handleGatewayCommand(
         const status = await getGatewayStatus();
         const commitShort = resolveGitCommitShort();
         const runtime = resolveSessionRuntimeTarget(session);
-        const activeAgent = resolveAgentConfig(runtime.agentId);
-        if (activeAgent.proxy) {
-          const proxyScope = activeAgent.proxy.conversationScope ?? 'channel';
-          const lines = [
-            `🦞 HybridClaw v${status.version}${commitShort ? ` (${commitShort})` : ''}`,
-            '🔁 Mode: HybridAI proxy',
-            `🤖 Agent: ${runtime.agentId}`,
-            `🌐 Upstream: ${activeAgent.proxy.baseUrl}`,
-            `💬 Chatbot: ${activeAgent.proxy.chatbotId}`,
-            `🧵 Conversation scope: ${proxyScope}`,
-            `🧵 Session: ${session.id} • updated ${formatRelativeTime(session.last_active)}`,
-            `📊 Gateway: uptime ${formatUptime(status.uptime)} · sessions ${status.sessions}`,
-          ];
-          return infoCommand('Status', lines.join('\n'));
-        }
-
         const delegationStatus = delegationQueueStatus();
         const containerImageStatus =
           status.sandbox?.mode === 'container' && status.sandbox.image
@@ -11566,7 +11166,7 @@ export async function handleGatewayCommand(
                   .join(' · ')}`,
               ]
             : []),
-          `⚙️ Sandbox: ${sandboxMode} · RAG: ${session.enable_rag ? 'on' : 'off'} · Ralph: ${formatRalphIterations(resolveSessionRalphIterations(session))} · Show: ${showMode}`,
+          `⚙️ Sandbox: ${sandboxMode} · Ralph: ${formatRalphIterations(resolveSessionRalphIterations(session))} · Show: ${showMode}`,
           `🤖 Full-auto: ${fullAutoLabel}`,
           `👥 Activation: ${resolveActivationModeLabel()} · 🪢 Queue: ${queueLabel} · 📬 Proactive queued: ${proactiveQueued}`,
           `🩺 Agents: ${coworkerHealthLabel}`,

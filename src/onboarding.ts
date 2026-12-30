@@ -22,7 +22,6 @@ import {
   extractApiKeyFromInput,
   normalizeBaseUrl,
   promptYesNo as promptHybridAIYesNo,
-  readResponsePayload,
   resolveUrl,
   selectDefaultHybridAILoginMethod,
   validateApiKey,
@@ -62,10 +61,6 @@ import {
   UnknownModelProviderError,
 } from './providers/factory.js';
 import {
-  normalizeBots,
-  normalizeHybridAIAccountChatbotId,
-} from './providers/hybridai-bots.js';
-import {
   isLocalBackendType,
   type RuntimeProviderId,
 } from './providers/provider-ids.js';
@@ -79,16 +74,8 @@ import {
   saveRuntimeSecrets,
 } from './security/runtime-secrets.js';
 import { bootstrapRuntimeSecrets } from './security/runtime-secrets-bootstrap.js';
-import type { HybridAIBot } from './types/hybridai.js';
 import { tryOpenUrlInBrowser } from './utils/open-url.js';
 import { promptForSecretInput } from './utils/secret-prompt.js';
-
-interface ApiKeyValidationResult {
-  ok: boolean;
-  bots: HybridAIBot[];
-  accountChatbotId?: string;
-  error?: string;
-}
 
 // The providers the onboarding menu offers.
 type OnboardingAuthProvider = Extract<
@@ -129,9 +116,7 @@ function shouldOfferAgentHomeMigrations(bootstrappedConfig: boolean): boolean {
   if (dirHasEntries(path.join(runtimeRoot, 'data', 'agents'))) return false;
 
   const config = getRuntimeConfig();
-  return (
-    !isSecurityTrustAccepted(config) && !config.hybridai.defaultChatbotId.trim()
-  );
+  return !isSecurityTrustAccepted(config);
 }
 
 function isLocalProvider(
@@ -244,47 +229,10 @@ const ICON_ERROR = '❌';
 
 const DEFAULT_REGISTER_PATH = '/register?context=hybridclaw';
 const DEFAULT_VERIFY_PATH = '/verify_code';
-const BOT_ME_PATH = '/api/v1/bot-management/me';
 const SECURITY_ACK_TOKEN = 'ACCEPT';
-
-async function validateApiKeyAndLoadBots(
-  baseUrl: string,
-  apiKey: string,
-): Promise<ApiKeyValidationResult> {
-  const validation = await validateApiKey(baseUrl, apiKey);
-  if (!validation.ok) {
-    return { ok: false, bots: [], error: validation.error };
-  }
-
-  let accountChatbotId = '';
-  try {
-    const meResponse = await fetch(resolveUrl(baseUrl, BOT_ME_PATH), {
-      headers: { Authorization: `Bearer ${apiKey}` },
-    });
-    if (meResponse.ok) {
-      accountChatbotId = normalizeHybridAIAccountChatbotId(
-        await readResponsePayload(meResponse),
-      );
-    }
-  } catch {
-    // Keep bot-list validation success; the account chatbot is only a default hint.
-  }
-
-  return {
-    ok: true,
-    bots: normalizeBots(validation.payload),
-    accountChatbotId,
-  };
-}
 
 function saveHybridAICredentials(apiKey: string): string {
   return saveRuntimeSecrets({ HYBRIDAI_API_KEY: apiKey });
-}
-
-function saveDefaultChatbotId(chatbotId: string): void {
-  updateRuntimeConfig((draft) => {
-    draft.hybridai.defaultChatbotId = chatbotId.trim();
-  });
 }
 
 function saveDefaultModel(model: string): void {
@@ -600,51 +548,6 @@ async function maybeRunSpeechToTextProviderOnboarding(
   saveRuntimeSecrets({ [secretName]: apiKey });
   refreshRuntimeSecretsFromEnv();
   printSuccess(`${label} speech-to-text credentials saved.`);
-}
-
-async function chooseDefaultBot(
-  rl: readline.Interface,
-  bots: HybridAIBot[],
-  fallbackBotId: string,
-  accountChatbotId = '',
-): Promise<string> {
-  if (bots.length === 0) {
-    const manual = await promptOptional(
-      rl,
-      'No bots found from API. Enter chatbot id manually (or leave empty to skip): ',
-    );
-    return manual || fallbackBotId || accountChatbotId;
-  }
-
-  const defaultBotId = fallbackBotId || accountChatbotId || bots[0].id;
-  console.log(`${TEAL}${ICON_TITLE}${RESET} Available bots:`);
-  for (let i = 0; i < Math.min(10, bots.length); i++) {
-    const bot = bots[i];
-    console.log(
-      `${TEAL}${i + 1}.${RESET} ${bot.name} ${MUTED}(${bot.id})${RESET}`,
-    );
-  }
-  if (bots.length > 10) {
-    console.log(`${MUTED}...and ${bots.length - 10} more${RESET}`);
-  }
-
-  const selection = await promptOptional(
-    rl,
-    `Select default bot by number or id (Enter for ${defaultBotId}): `,
-    ICON_KEYBOARD,
-  );
-
-  if (!selection) return defaultBotId;
-
-  const asNumber = Number.parseInt(selection, 10);
-  if (!Number.isNaN(asNumber) && asNumber >= 1 && asNumber <= bots.length) {
-    return bots[asNumber - 1].id;
-  }
-
-  const byId = bots.find((bot) => bot.id === selection);
-  if (byId) return byId.id;
-
-  return selection;
 }
 
 async function promptAuthMethod(
@@ -978,23 +881,8 @@ async function runHybridAIOnboarding(params: {
       ? `Signed in as ${signIn.account.email}.`
       : 'Signed in to HybridAI.',
   );
-  const validation = await validateApiKeyAndLoadBots(
-    baseUrl,
-    signIn.accessToken,
-  );
-  if (!validation.ok) {
-    printWarn(`Could not load your bots: ${validation.error}`);
-  }
   console.log();
 
-  const fallbackChatbotId = getRuntimeConfig().hybridai.defaultChatbotId.trim();
-  const chosenChatbotId = await chooseDefaultBot(
-    rl,
-    validation.ok ? validation.bots : [],
-    fallbackChatbotId,
-    validation.accountChatbotId || '',
-  );
-  saveDefaultChatbotId(chosenChatbotId || '');
   const switchedModel = await maybeSwitchDefaultModel(
     rl,
     defaultHybridAIModel(),
@@ -1004,13 +892,6 @@ async function runHybridAIOnboarding(params: {
   console.log();
   printSuccess(`Saved credentials to ${runtimeSecretsPath()}.`);
   printSuccess(`Saved runtime settings to ${runtimeConfigPath()}.`);
-  if (chosenChatbotId) {
-    printSuccess(`Default bot set to: ${chosenChatbotId}`);
-  } else {
-    printInfo(
-      `No default bot selected. You can set hybridai.defaultChatbotId in ${runtimeConfigPath()} later.`,
-    );
-  }
   if (switchedModel) {
     printSuccess(`Default model set to: ${defaultHybridAIModel()}`);
   }
@@ -1112,11 +993,6 @@ async function runHybridAIApiKeyOnboarding(params: {
   }
 
   let apiKey = seededApiKey;
-  let validation: ApiKeyValidationResult = {
-    ok: false,
-    bots: [],
-    error: 'No validation yet.',
-  };
   while (true) {
     if (!apiKey) {
       const entered = await promptRequired(
@@ -1128,7 +1004,7 @@ async function runHybridAIApiKeyOnboarding(params: {
       apiKey = extractApiKeyFromInput(entered) || entered;
     }
 
-    validation = await validateApiKeyAndLoadBots(baseUrl, apiKey);
+    const validation = await validateApiKey(baseUrl, apiKey);
     if (validation.ok) {
       printSuccess('API key validated successfully.');
       console.log();
@@ -1147,16 +1023,7 @@ async function runHybridAIApiKeyOnboarding(params: {
     apiKey = '';
   }
 
-  const fallbackChatbotId = getRuntimeConfig().hybridai.defaultChatbotId.trim();
-  const chosenChatbotId = await chooseDefaultBot(
-    rl,
-    validation.ok ? validation.bots : [],
-    fallbackChatbotId,
-    validation.accountChatbotId || '',
-  );
-
   const secretsPath = saveHybridAICredentials(apiKey);
-  saveDefaultChatbotId(chosenChatbotId || '');
   refreshRuntimeSecretsFromEnv();
   const switchedModel = await maybeSwitchDefaultModel(
     rl,
@@ -1167,13 +1034,6 @@ async function runHybridAIApiKeyOnboarding(params: {
   console.log();
   printSuccess(`Saved credentials to ${secretsPath}.`);
   printSuccess(`Saved runtime settings to ${runtimeConfigPath()}.`);
-  if (chosenChatbotId) {
-    printSuccess(`Default bot set to: ${chosenChatbotId}`);
-  } else {
-    printInfo(
-      `No default bot selected. You can set hybridai.defaultChatbotId in ${runtimeConfigPath()} later.`,
-    );
-  }
   if (switchedModel) {
     printSuccess(`Default model set to: ${defaultHybridAIModel()}`);
   }

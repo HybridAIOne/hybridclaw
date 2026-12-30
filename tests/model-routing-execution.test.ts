@@ -28,8 +28,6 @@ function runtime(model: string): ResolvedModelRuntimeCredentials {
     provider: model.startsWith('local/') ? 'ollama' : 'hybridai',
     apiKey: 'test-key',
     baseUrl: 'https://example.com/v1',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: model.startsWith('local/'),

@@ -546,11 +546,7 @@ export async function runGatewayScheduledTask(
     updateSessionAgent(session.id, preferredAgentId);
   }
   const task = taskId > 0 ? getJob(taskId, { kind: 'scheduled_task' }) : null;
-  const {
-    agentId,
-    chatbotId,
-    model: inheritedModel,
-  } = resolveAgentForRequest({
+  const { agentId, model: inheritedModel } = resolveAgentForRequest({
     session,
     agentId: preferredAgentId,
   });
@@ -562,7 +558,6 @@ export async function runGatewayScheduledTask(
     taskOwner,
     prompt,
     channelId,
-    chatbotId,
     model,
     modelPinned: Boolean(task?.model || session.model),
     agentId,

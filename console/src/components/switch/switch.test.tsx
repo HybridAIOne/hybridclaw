@@ -67,7 +67,7 @@ describe('Switch', () => {
 
   it('uses a custom value attribute when supplied', () => {
     const { container } = render(
-      <Switch checked={true} name="rag" value="enabled" />,
+      <Switch checked={true} name="notify" value="enabled" />,
     );
     expect(getHiddenInput(container)?.value).toBe('enabled');
   });

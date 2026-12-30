@@ -66,7 +66,6 @@ function chatRequest(sessionId: string) {
     username: 'alice',
     content: 'Delegate a summary of the release notes.',
     model: 'test-model',
-    chatbotId: 'bot-1',
   };
 }
 

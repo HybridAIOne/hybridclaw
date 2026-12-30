@@ -27,8 +27,6 @@ const baseStreamArgs = {
   baseUrl: 'https://api.hybridai.one',
   apiKey: 'test-key',
   model: 'hybridai/gpt-5-nano',
-  chatbotId: '',
-  enableRag: false,
   requestHeaders: undefined,
   messages: [{ role: 'user', content: 'hello' }],
   tools: [],
@@ -83,7 +81,7 @@ afterEach(() => {
 });
 
 describe('HybridAI container provider', () => {
-  test('sends chatbot_id and enable_rag only when a bot is configured', async () => {
+  test('never sends the retired chatbot_id or enable_rag fields', async () => {
     const requestBodies: Record<string, unknown>[] = [];
     vi.stubGlobal(
       'fetch',
@@ -100,23 +98,11 @@ describe('HybridAI container provider', () => {
 
     await callHybridAIProviderStream({
       ...baseStreamArgs,
-      enableRag: true,
-      onTextDelta: vi.fn(),
-    });
-    await callHybridAIProviderStream({
-      ...baseStreamArgs,
-      chatbotId: 'bot_123',
-      enableRag: true,
       onTextDelta: vi.fn(),
     });
 
-    // HybridAI rejects a blank chatbot_id, and RAG without a bot.
     expect(requestBodies[0]).not.toHaveProperty('chatbot_id');
     expect(requestBodies[0]).not.toHaveProperty('enable_rag');
-    expect(requestBodies[1]).toMatchObject({
-      chatbot_id: 'bot_123',
-      enable_rag: true,
-    });
   });
 
   test('forwards reasoning_effort without chat_template_kwargs and without adaptive thinking override', async () => {

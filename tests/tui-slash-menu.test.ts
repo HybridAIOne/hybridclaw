@@ -52,7 +52,7 @@ test('builds canonical, choice-based, and TUI-only slash menu entries', () => {
   expect(labels).toContain('/goal pause');
   expect(labels).toContain('/goal resume');
   expect(labels).toContain('/goal clear');
-  expect(labels).toContain('/bot list');
+  expect(labels).not.toContain('/bot list');
   expect(labels).toContain('/agent install <source>');
   expect(labels).toContain('/plugin install <path|plugin-id|npm-spec>');
   expect(labels).toContain('/plugin reinstall <path|plugin-id|npm-spec>');

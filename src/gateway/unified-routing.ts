@@ -204,7 +204,6 @@ export async function classifyRouting(
       model,
       provider: 'auto',
       allowFallback: false,
-      fallbackEnableRag: false,
       timeoutMs: routing.evaluator.timeoutMs,
       maxTokens: 120,
       temperature: 0,

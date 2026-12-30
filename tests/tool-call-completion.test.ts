@@ -126,7 +126,6 @@ test('Ollama history links each result to its contemporary tool name when IDs ar
     baseUrl: 'http://127.0.0.1:1234',
     apiKey: 'test-key',
     model: 'sample-model',
-    chatbotId: '',
     messages,
     tools: [],
   });

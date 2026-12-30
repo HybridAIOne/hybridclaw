@@ -121,7 +121,6 @@ test('handleGatewayMessage prepends audio transcripts and preserves media contex
     username: 'user',
     content: 'please summarize this',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     media: [
       {
         path: fixture.relativeAudioPath,
@@ -204,7 +203,6 @@ test('handleGatewayMessage continues without transcript when audio transcription
     username: 'user',
     content: 'keep going',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     media: [
       {
         path: fixture.relativeAudioPath,
@@ -294,7 +292,6 @@ test('handleGatewayMessage prefers local CLI transcription before OpenAI when au
     username: 'user',
     content: 'reply to this voice note',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     media: [
       {
         path: fixture.relativeAudioPath,
@@ -373,7 +370,6 @@ test('handleGatewayMessage transcribes with a local CLI when no provider key is 
     username: 'user',
     content: 'reply without cloud keys',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     media: [
       {
         path: fixture.relativeAudioPath,
@@ -471,7 +467,6 @@ test('handleGatewayMessage transcribes managed WhatsApp temp audio with whisper-
     username: 'Benedikt',
     content: '',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     media: [
       {
         path: waAudioPath,
@@ -553,7 +548,6 @@ test('handleGatewayMessage falls back to the next configured provider when the f
     username: 'user',
     content: 'keep trying',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     media: [
       {
         path: fixture.relativeAudioPath,

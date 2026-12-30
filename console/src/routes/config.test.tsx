@@ -38,9 +38,7 @@ function makeConfig(): AdminConfig {
     hybridai: {
       baseUrl: 'https://hybridai.one',
       defaultModel: 'gpt-5',
-      defaultChatbotId: '',
       maxTokens: 4096,
-      enableRag: true,
       models: ['gpt-5'],
     },
     channelInstructions: {

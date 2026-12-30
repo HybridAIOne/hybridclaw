@@ -117,8 +117,6 @@ async function run(spec: Spec) {
     baseUrl: `http://127.0.0.1:${address.port}`,
     apiKey: 'test-key',
     model: 'sample-model',
-    chatbotId: '',
-    enableRag: false,
     channelId: 'web',
     skipContainerSystemPrompt: true,
     approvalMode: 'full',

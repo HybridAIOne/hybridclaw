@@ -24,8 +24,6 @@ test.each(['success', 'error', 'silent'] as const)('web delegation %s sends only
     plans: [{ mode: 'single', tasks: [{ prompt: 'Do the task', model: 'test-model' }] }],
     parentSessionId: session.id,
     channelId: 'web',
-    chatbotId: 'test-bot',
-    enableRag: false,
     agentId: 'main',
     parentDepth: 0,
     onProactiveMessage: proactive,

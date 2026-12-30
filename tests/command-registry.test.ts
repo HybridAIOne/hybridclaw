@@ -738,20 +738,14 @@ test('registers dream as a local slash/text command', async () => {
   ]);
 });
 
-test.each([
-  [['bot'], ['bot', 'info']],
-  [['bot', 'clear'], ['bot', 'clear']],
-  [['bot', 'auto'], ['bot', 'clear']],
-  [
-    ['bot', 'set', 'Research', 'Bot'],
-    ['bot', 'set', 'Research', 'Bot'],
-  ],
-  [['bot', 'research-bot'], ['bot', 'research-bot']],
-])('maps %j to gateway args %j', async (parts, expected) => {
-  const { mapCanonicalCommandToGatewayArgs } = await importCommandRegistry();
+test.each([['bot'], ['rag']])(
+  'no longer recognizes the retired /%s command',
+  async (name) => {
+    const { mapCanonicalCommandToGatewayArgs } = await importCommandRegistry();
 
-  expect(mapCanonicalCommandToGatewayArgs(parts)).toEqual(expected);
-});
+    expect(mapCanonicalCommandToGatewayArgs([name])).toBeNull();
+  },
+);
 
 test('parses /plugin disable into gateway args', async () => {
   const { parseCanonicalSlashCommandArgs, mapCanonicalCommandToGatewayArgs } =

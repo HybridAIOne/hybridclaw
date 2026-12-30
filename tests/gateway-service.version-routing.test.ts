@@ -41,7 +41,6 @@ test('routes prompts containing --version through the agent', async () => {
     username: 'alice',
     content,
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(runAgentMock).toHaveBeenCalledTimes(1);
@@ -83,7 +82,6 @@ test('routes direct HybridClaw version questions through the agent', async () =>
     username: 'alice',
     content: 'Welche Version bist du?',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(runAgentMock).toHaveBeenCalledTimes(1);

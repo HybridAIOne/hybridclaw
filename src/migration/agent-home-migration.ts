@@ -1357,11 +1357,6 @@ const openClawAdapter: SourceAdapter = {
     const skills = isRecord(snapshot.config.skills)
       ? snapshot.config.skills
       : {};
-    const defaults = isRecord(snapshot.config.agents)
-      ? isRecord(snapshot.config.agents.defaults)
-        ? snapshot.config.agents.defaults
-        : {}
-      : {};
     const providerMigration = applyOpenClawProviderConfig(
       draft,
       snapshot,
@@ -1388,35 +1383,6 @@ const openClawAdapter: SourceAdapter = {
           'skipped',
           'No direct HybridClaw provider mapping',
           { providers: providerMigration.unmapped },
-        ),
-      );
-    }
-
-    const enableRag = parseOptionalBoolean(defaults.enableRag);
-    if (enableRag !== undefined) {
-      const currentEnableRag = draft.agents.defaults?.enableRag;
-      draft.hybridai.enableRag = enableRag;
-      draft.agents.defaults = {
-        ...draft.agents.defaults,
-        enableRag,
-      };
-      addItem(
-        makeItem(
-          'config:agent-behavior',
-          path.join(sourceRoot, 'openclaw.json'),
-          runtimeConfigPath(),
-          'migrated',
-          '',
-          {
-            current: { enableRag: currentEnableRag },
-            incoming: { enableRag },
-            keyMappings: {
-              enableRag: {
-                source: 'agents.defaults.enableRag',
-                target: 'agents.defaults.enableRag',
-              },
-            },
-          },
         ),
       );
     }

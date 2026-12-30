@@ -64,8 +64,6 @@ test.each(['host', 'container'] as const)(
         provider: 'hybridai',
         apiKey: 'test-key',
         baseUrl: 'https://example.com',
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: false,
@@ -120,8 +118,6 @@ test.each(['host', 'container'] as const)(
     const params = {
       sessionId: 'review-worker',
       messages: [{ role: 'user' as const, content: 'yes' }],
-      chatbotId: '',
-      enableRag: false,
       agentId: 'main',
       model: 'test-model',
       fileWriteGuardSessionId: 'root',

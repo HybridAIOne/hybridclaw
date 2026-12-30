@@ -198,7 +198,6 @@ describe('in-loop compaction model routing', () => {
               model,
               baseUrl,
               apiKey: 'test-key',
-              chatbotId: '',
               contextWindow: 128_000,
             },
           },
@@ -207,7 +206,6 @@ describe('in-loop compaction model routing', () => {
             model: 'fallback',
             baseUrl: 'https://example.com',
             apiKey: 'test-key',
-            chatbotId: 'test-bot',
           },
         }),
       );
@@ -297,7 +295,6 @@ describe('in-loop compaction model routing', () => {
               : 'test-model',
           baseUrl: 'https://example.com/v1',
           apiKey: 'test-key',
-          chatbotId: '',
         },
       });
       expect(result.history).toBe(messages);

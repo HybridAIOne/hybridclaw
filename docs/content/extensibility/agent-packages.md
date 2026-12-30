@@ -175,7 +175,7 @@ short-lived sandboxes.
 The payload may be the agent config object directly:
 
 ```bash
-hybridclaw agent config '{"id":"research","name":"Research","model":"gpt-5.4-mini","chatbotId":"bot-123","enableRag":true,"skills":["memory"]}' --activate
+hybridclaw agent config '{"id":"research","name":"Research","model":"gpt-5.4-mini","skills":["memory"]}' --activate
 ```
 
 Or it may wrap the config in `agent` and include workspace markdown files:
@@ -190,8 +190,8 @@ as `IDENTITY.md`, `SOUL.md`, `BOOT.md`, `AGENTS.md`, `USER.md`, `TOOLS.md`,
 `MEMORY.md`, and `HEARTBEAT.md`.
 
 Omitted agent fields are preserved when the agent already exists, so a later
-payload can update only markdown without clearing the model, bot binding, skill
-allowlist, or RAG setting. Passing an empty value for a supported agent field
+payload can update only markdown without clearing the model or skill
+allowlist. Passing an empty value for a supported agent field
 clears that field.
 
 `"onboarding": false` keeps the agent out of first-run onboarding for good: no
@@ -342,7 +342,6 @@ interface ClawManifest {
 
   agent?: {
     model?: string | { primary: string };
-    enableRag?: boolean;
   };
 
   skills?: {

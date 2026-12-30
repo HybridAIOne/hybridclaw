@@ -99,7 +99,6 @@ test('resolves configured vision task model policy on the host', async () => {
 
   const taskModels = await taskRouting.resolveTaskModelPolicies({
     agentId: 'main',
-    chatbotId: 'bot_123',
   });
 
   expect(taskModels).toMatchObject({
@@ -108,7 +107,6 @@ test('resolves configured vision task model policy on the host', async () => {
       baseUrl: 'http://127.0.0.1:1234',
       apiKey: '',
       model: 'lmstudio/qwen/qwen2.5-vl',
-      chatbotId: '',
       requestHeaders: {},
       isLocal: true,
     },
@@ -117,7 +115,6 @@ test('resolves configured vision task model policy on the host', async () => {
       baseUrl: 'http://127.0.0.1:1234',
       apiKey: '',
       model: 'lmstudio/qwen/qwen2.5-instruct',
-      chatbotId: '',
       requestHeaders: {},
       isLocal: true,
     },
@@ -126,7 +123,6 @@ test('resolves configured vision task model policy on the host', async () => {
       baseUrl: 'http://127.0.0.1:1234',
       apiKey: '',
       model: 'lmstudio/qwen/qwen2.5-instruct',
-      chatbotId: '',
       requestHeaders: {},
       isLocal: true,
     },
@@ -135,7 +131,6 @@ test('resolves configured vision task model policy on the host', async () => {
       baseUrl: 'http://127.0.0.1:1234',
       apiKey: '',
       model: 'lmstudio/qwen/qwen2.5-instruct',
-      chatbotId: '',
       requestHeaders: {},
       isLocal: true,
     },
@@ -249,7 +244,6 @@ test('prefers auxiliary env overrides for provider and model selection', async (
   const taskRouting = await importFreshTaskRouting(homeDir);
   const policy = await taskRouting.resolveTaskModelPolicy('compression', {
     agentId: 'main',
-    chatbotId: 'bot_123',
   });
 
   expect(policy).toMatchObject({
@@ -257,7 +251,6 @@ test('prefers auxiliary env overrides for provider and model selection', async (
     baseUrl: 'http://127.0.0.1:1234',
     apiKey: '',
     model: 'lmstudio/qwen/qwen2.5-instruct',
-    chatbotId: '',
     requestHeaders: {},
     isLocal: true,
   });
@@ -321,7 +314,6 @@ test.each(WORKER_TASK_MODEL_KEYS)(
       baseUrl: 'https://example.com/v1',
       apiKey: 'test-key',
       model: 'openrouter/example-model',
-      chatbotId: '',
     };
     const call =
       task === 'vision'
@@ -363,7 +355,6 @@ test('captures env overrides at module load', async () => {
 
   const policy = await taskRouting.resolveTaskModelPolicy('compression', {
     agentId: 'main',
-    chatbotId: 'bot_123',
   });
 
   expect(policy).toMatchObject({
@@ -402,7 +393,6 @@ test('resolves configured Anthropic task models on the host', async () => {
 
   const taskModels = await taskRouting.resolveTaskModelPolicies({
     agentId: 'main',
-    chatbotId: 'bot_123',
   });
 
   expect(taskModels).toMatchObject({
@@ -411,7 +401,6 @@ test('resolves configured Anthropic task models on the host', async () => {
       baseUrl: 'https://api.anthropic.com/v1',
       apiKey: 'anthropic-task-routing-test',
       model: 'anthropic/claude-3-7-sonnet',
-      chatbotId: '',
       requestHeaders: {
         'anthropic-version': '2023-06-01',
       },
@@ -422,7 +411,6 @@ test('resolves configured Anthropic task models on the host', async () => {
       baseUrl: 'https://api.anthropic.com/v1',
       apiKey: 'anthropic-task-routing-test',
       model: 'anthropic/claude-3-7-sonnet',
-      chatbotId: '',
       requestHeaders: {
         'anthropic-version': '2023-06-01',
       },
@@ -470,7 +458,6 @@ test('vision routing recovers after session credentials encounter a cold discove
   await expect(
     resolveModelRuntimeCredentials({
       model: 'openrouter/example/text-model',
-      enableRag: false,
     }),
   ).resolves.toMatchObject({ provider: 'openrouter' });
   expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -589,7 +576,6 @@ test('warns when task model policy resolution fails and returns a deferred error
   const taskRouting = await importFreshTaskRouting(homeDir);
   const policy = await taskRouting.resolveTaskModelPolicy('vision', {
     agentId: 'main',
-    chatbotId: 'bot_123',
   });
 
   expect(policy).toMatchObject({
@@ -659,7 +645,6 @@ test('discovers OpenRouter vision models before choosing a fallback on cold star
     apiKey: 'or-task-routing-test',
     baseUrl: 'https://openrouter.ai/api/v1',
     model: 'openrouter/zeus/vision-chat',
-    chatbotId: '',
     requestHeaders: {
       'HTTP-Referer': 'https://github.com/hybridaione/hybridclaw',
       'X-OpenRouter-Title': 'HybridClaw',
@@ -737,8 +722,6 @@ test('preserves configured output budgets for non-Anthropic HybridAI task models
       provider: 'hybridai' as const,
       apiKey: 'test-key',
       baseUrl: 'https://api.hybridai.example',
-      chatbotId: 'bot_123',
-      enableRag: false,
       requestHeaders: {},
       agentId: 'main',
       maxTokens: 999,
@@ -748,7 +731,6 @@ test('preserves configured output budgets for non-Anthropic HybridAI task models
   const taskRouting = await importFreshTaskRouting(homeDir);
   const policy = await taskRouting.resolveTaskModelPolicy('compression', {
     agentId: 'main',
-    chatbotId: 'bot_123',
   });
 
   expect(policy).toMatchObject({
@@ -912,7 +894,6 @@ test.each([
         model: 'gpt-5-nano',
         apiKey: 'test-key',
         baseUrl: 'https://example.com',
-        chatbotId: '',
         requestHeaders: {},
         maxTokens: capacity,
       })),

@@ -112,8 +112,6 @@ export function useContainerAgentHarness() {
       provider: 'mlx',
       isLocal: true,
       model: 'mlx/test',
-      chatbotId: '',
-      enableRag: false,
       channelId: 'web',
       ralphMaxIterations: 0,
       skipContainerSystemPrompt: true,

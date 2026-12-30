@@ -94,7 +94,6 @@ export const ADMIN_RBAC_ACTIONS = [
   'admin.agents.read',
   'admin.agents.write',
   'admin.agents.delete',
-  'admin.hybridai.bots.read',
   'admin.agent_scoreboard.read',
   'admin.models.read',
   'admin.models.write',
@@ -198,7 +197,6 @@ const ADMIN_READ_ACTIONS = [
   'admin.logs.read',
   'admin.team.read',
   'admin.agents.read',
-  'admin.hybridai.bots.read',
   'admin.agent_scoreboard.read',
   'admin.models.read',
   'admin.sessions.read',
@@ -733,9 +731,6 @@ export function resolveAdminRbacAction(
     if (method === 'POST' || method === 'PUT') return 'admin.agents.write';
     if (method === 'DELETE') return 'admin.agents.delete';
     return null;
-  }
-  if (pathname === '/api/admin/hybridai/bots' && method === 'GET') {
-    return 'admin.hybridai.bots.read';
   }
   if (pathname === '/api/admin/agent-scoreboard' && method === 'GET') {
     return 'admin.agent_scoreboard.read';

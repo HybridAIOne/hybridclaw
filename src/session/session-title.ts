@@ -40,7 +40,6 @@ export function normalizeSessionTitle(
 export interface GenerateSessionTitleParams {
   sessionId: string;
   agentId: string;
-  chatbotId: string | null;
   model: string;
   userContent: string;
 }
@@ -63,8 +62,6 @@ export async function generateSessionTitle(
         agentId: params.agentId,
         sessionId: params.sessionId,
         fallbackModel: params.model,
-        fallbackChatbotId: params.chatbotId ?? undefined,
-        fallbackEnableRag: false,
         messages: [
           { role: 'system', content: TITLE_SYSTEM_PROMPT },
           {

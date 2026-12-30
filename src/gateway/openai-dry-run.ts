@@ -9,7 +9,6 @@
  * (`gateway-session-deletion.ts`), which also removes usage and audit.
  */
 import fs from 'node:fs';
-import { resolveAgentConfig } from '../agents/agent-registry.js';
 import { agentWorkspaceDir } from '../infra/ipc.js';
 import { withMemoryDatabase } from '../memory/database.js';
 import {
@@ -24,16 +23,11 @@ export function assertDryRunAllowed(params: {
   model: string;
   agentId: string;
 }): void {
-  // Client tools, decision models and proxied agents run tools outside the
-  // read-only gate.
-  if (
-    params.usesClientTools ||
-    isDecisionModel(params.model) ||
-    resolveAgentConfig(params.agentId).proxy
-  ) {
+  // Client tools and decision models run tools outside the read-only gate.
+  if (params.usesClientTools || isDecisionModel(params.model)) {
     throw new OpenAICompatibleRequestError(
       400,
-      'A dry run needs a turn of the agent itself, without client tools, a decision model or a proxied agent.',
+      'A dry run needs a turn of the agent itself, without client tools or a decision model.',
       { param: 'model', code: 'unsupported_value' },
     );
   }

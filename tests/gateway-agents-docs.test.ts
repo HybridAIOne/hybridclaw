@@ -24,10 +24,8 @@ const responseFields = [
 
 const logicalAgentFields = [
   'activeSessions',
-  'chatbotId',
   'costUsd',
   'effectiveModels',
-  'enableRag',
   'id',
   'idleSessions',
   'inputTokens',

@@ -40,7 +40,6 @@ test('a turn from the phone drives the local browser, other turns the configured
     userId: 'user_a',
     username: 'web',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     content: 'Open example.com in the browser.',
   };
 

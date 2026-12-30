@@ -42,8 +42,6 @@ test.each([
     const { runAgent } = await import('../src/agent/agent.js');
     await runAgent({
       sessionId: 'pdf-policy',
-      chatbotId: '',
-      enableRag: false,
       model: 'test-model',
       messages: [{ role: 'user', content: 'Hello' }],
       // A caller cannot override the gateway confidentiality decision.

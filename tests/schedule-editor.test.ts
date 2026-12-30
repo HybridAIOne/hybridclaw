@@ -4,7 +4,7 @@ import { useTempDir } from './test-utils.js';
 const makeHome = useTempDir('hy-schedule-editor-');
 let close: (() => void) | undefined;
 afterEach(() => { close?.(); close = undefined; vi.unstubAllEnvs(); vi.resetModules(); });
-vi.mock('../src/agents/agent-registry.js', () => ({ resolveAgentForRequest: () => ({ model: 'hybridai/gpt-6-luna', agentId: 'main', chatbotId: 'test' }) }));
+vi.mock('../src/agents/agent-registry.js', () => ({ resolveAgentForRequest: () => ({ model: 'hybridai/gpt-6-luna', agentId: 'main' }) }));
 vi.mock('../src/providers/model-catalog.js', () => ({
   getAvailableModelList: () => ['hybridai/gpt-6-luna', 'openai/gpt-4o'],
   getSupportedModelReasoningEfforts: (_provider: string, id: string) =>

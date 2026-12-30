@@ -163,10 +163,6 @@ test('maps Discord-style slash commands to gateway command args', () => {
   expect(
     mapTuiSlashCommandToGatewayArgs(['agent', 'model', 'gpt-5-mini']),
   ).toEqual(['agent', 'model', 'gpt-5-mini']);
-  expect(mapTuiSlashCommandToGatewayArgs(['bot', 'list'])).toEqual([
-    'bot',
-    'list',
-  ]);
   expect(
     mapTuiSlashCommandToGatewayArgs(['skill', 'inspect', '--all']),
   ).toEqual(['skill', 'inspect', '--all']);

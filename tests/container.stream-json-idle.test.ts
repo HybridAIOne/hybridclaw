@@ -14,8 +14,6 @@ function args(provider: RuntimeProviderId): NormalizedStreamCallArgs {
     baseUrl: 'https://api.example.com/v1',
     apiKey: 'test-key',
     model: `${provider}/test-model`,
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: undefined,
     messages: [{ role: 'user', content: 'Hello' }],
     tools: [],

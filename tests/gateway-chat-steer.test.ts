@@ -90,7 +90,6 @@ async function setup() {
       userId: 'user_a',
       username: 'web',
       model: 'hybridai/gpt-5-mini',
-      chatbotId: 'bot_a',
       content,
       client: 'mobile',
       ...(source ? { source } : {}),

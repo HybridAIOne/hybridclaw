@@ -52,14 +52,14 @@ export interface HybridAILoginResult {
 interface ApiKeyValidationResult {
   ok: boolean;
   error?: string;
-  /** Bot-list response body, set when `ok`. */
-  payload?: unknown;
 }
 
 const DEFAULT_BASE_URL = 'https://hybridai.one';
 export const DEFAULT_LOGIN_PATH =
   '/login?context=hybridclaw&next=/admin_api_keys';
-const BOT_LIST_PATH = '/api/v1/bot-management/bots';
+// Any authenticated read proves the key; the model list is the one every
+// account has.
+const API_KEY_CHECK_PATH = '/v1/models';
 const API_KEY_RE = /\bhai-[A-Za-z0-9]{16,}\b/;
 
 function isDefaultHybridAIBaseUrl(): boolean {
@@ -200,7 +200,7 @@ export async function validateApiKey(
 ): Promise<ApiKeyValidationResult> {
   let response: Response;
   try {
-    response = await fetch(resolveUrl(baseUrl, BOT_LIST_PATH), {
+    response = await fetch(resolveUrl(baseUrl, API_KEY_CHECK_PATH), {
       headers: { Authorization: `Bearer ${apiKey}` },
     });
   } catch (err) {
@@ -221,7 +221,7 @@ export async function validateApiKey(
     };
   }
 
-  return { ok: true, payload };
+  return { ok: true };
 }
 
 export async function promptYesNo(
@@ -295,7 +295,7 @@ async function loginWithOAuth(options: {
     console.log('Access token validated successfully.');
   } else {
     console.log(
-      `Signed in, but the bot API rejected the token: ${validation.error || 'Unknown validation error.'}`,
+      `Signed in, but HybridAI rejected the token: ${validation.error || 'Unknown validation error.'}`,
     );
   }
   return {

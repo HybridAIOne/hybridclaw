@@ -25,7 +25,6 @@ test.each(['openrouter', 'anthropic', 'openai', 'hybridai', 'ollama'] as const)(
       model: 'example-model',
       baseUrl: 'https://example.com/v1',
       apiKey: 'test-key',
-      chatbotId: '',
       tools,
     };
     expect(estimateRoutedPromptOverheadTokens(context)).toBeGreaterThanOrEqual(

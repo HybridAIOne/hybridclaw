@@ -132,8 +132,6 @@ async function startPinnedAgent() {
     isLocal: true,
     localToolMode: 'full',
     model: 'mlx/test',
-    chatbotId: '',
-    enableRag: false,
     channelId: 'web',
     ralphMaxIterations: 0,
     skipContainerSystemPrompt: true,

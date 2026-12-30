@@ -40,7 +40,6 @@ async function runSilentTurn(allowSilentReply?: boolean) {
     username: 'alice',
     content: 'Heads up, the update is running now.',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
     source: 'discord',
     allowSilentReply,
   });

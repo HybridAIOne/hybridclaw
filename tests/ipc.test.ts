@@ -67,9 +67,7 @@ test('writeInput omits auth material from IPC files', async () => {
   const { ensureSessionDirs, writeInput } = await import('../src/infra/ipc.ts');
   const input = {
     sessionId: 'session-1',
-    messages: [{ role: 'user', content: 'hello' }],
-    chatbotId: '',
-    enableRag: false,
+    messages: [{ role: 'user' as const, content: 'hello' }],
     apiKey: 'token_secret',
     ipcAuthSecret: 'secret-should-not-persist',
     gatewayApiToken: 'gateway-secret',
@@ -96,7 +94,6 @@ test('writeInput omits auth material from IPC files', async () => {
           'HTTP-Referer': 'https://example.com',
         },
         model: 'openrouter/openai/gpt-5-nano',
-        chatbotId: '',
         maxTokens: 123,
       },
     },
@@ -141,7 +138,6 @@ test('writeInput omits auth material from IPC files', async () => {
       apiKey: '',
       requestHeaders: {},
       model: 'openrouter/openai/gpt-5-nano',
-      chatbotId: '',
       maxTokens: 123,
     },
   });
@@ -212,8 +208,6 @@ test.each([
     {
       sessionId: 'session-relay',
       messages: [{ role: 'user', content: 'hello' }],
-      chatbotId: '',
-      enableRag: false,
       channelId: 'channel-1',
       ...routing,
       taskModels: { vision: routing },

@@ -83,9 +83,7 @@ async function runGoalContinuation(sessionId: string): Promise<void> {
             reason: goal.lastReason,
           }),
       agentId: goal.targetAgentId ?? session.agent_id,
-      chatbotId: context.chatbotId ?? session.chatbot_id,
       model: context.model ?? session.model,
-      enableRag: context.enableRag ?? session.enable_rag === 1,
       onProactiveMessage: context.onProactiveMessage
         ? (message) => {
             if (isCurrentGoalContinuationRun(sessionId, token))

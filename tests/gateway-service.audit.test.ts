@@ -25,7 +25,6 @@ const { setupHome } = setupGatewayTest({
   cleanup: () => {
     captureSentryExceptionMock.mockReset();
     runAgentMock.mockReset();
-    vi.doUnmock('../src/providers/hybridai-bots.ts');
     vi.doUnmock('../src/logger.js');
   },
 });
@@ -658,165 +657,6 @@ test('admin audit since filter excludes entries before the cutoff', async () => 
   expect(past.entries).toHaveLength(1);
 });
 
-test('bot set records a structured audit event for observability export', async () => {
-  setupHome();
-  const userId = 'u'.repeat(200);
-  const username = 'a'.repeat(200);
-
-  const { initDatabase, getRecentStructuredAuditForSession, getSessionById } =
-    await import('../src/memory/db.ts');
-  initDatabase({ quiet: true });
-
-  vi.doMock('../src/providers/hybridai-bots.ts', () => ({
-    HybridAIBotFetchError: class HybridAIBotFetchError extends Error {},
-    fetchHybridAIBots: vi.fn(async () => [
-      {
-        id: 'bot-research',
-        name: 'Research Bot',
-        description: 'Answers with research context',
-        model: 'gpt-4o-mini',
-      },
-    ]),
-  }));
-
-  const { handleGatewayCommand } = await import(
-    '../src/gateway/gateway-service.ts'
-  );
-  const result = await handleGatewayCommand({
-    sessionId: 'session-bot-set-audit',
-    guildId: null,
-    channelId: 'channel-bot-set-audit',
-    userId,
-    username,
-    args: ['bot', 'set', 'Research Bot'],
-  });
-
-  expect(result).toMatchObject({
-    kind: 'plain',
-    text: 'Chatbot set to `bot-research` and model set to `hybridai/gpt-4o-mini` for this session.',
-  });
-
-  await flushAudit();
-  const events = getRecentStructuredAuditForSession(
-    'session-bot-set-audit',
-    10,
-  );
-  expect(events).toHaveLength(1);
-  expect(events[0]?.event_type).toBe('bot.set');
-  expect(JSON.parse(events[0]?.payload || '{}')).toMatchObject({
-    type: 'bot.set',
-    source: 'command',
-    requestedBot: 'Research Bot',
-    previousBotId: null,
-    resolvedBotId: 'bot-research',
-    changed: true,
-    userId: userId.slice(0, 128),
-    username: username.slice(0, 128),
-  });
-  expect(getSessionById('session-bot-set-audit')?.chatbot_id).toBe(
-    'bot-research',
-  );
-  expect(getSessionById('session-bot-set-audit')?.model).toBe(
-    'hybridai/gpt-4o-mini',
-  );
-});
-
-test('bot set leaves the session model unchanged when the bot exposes no model', async () => {
-  setupHome();
-
-  const {
-    getOrCreateSession,
-    getSessionById,
-    initDatabase,
-    updateSessionModel,
-  } = await import('../src/memory/db.ts');
-  initDatabase({ quiet: true });
-  getOrCreateSession(
-    'session-bot-set-no-model',
-    null,
-    'channel-bot-set-no-model',
-  );
-  updateSessionModel('session-bot-set-no-model', 'gpt-5-nano');
-
-  vi.doMock('../src/providers/hybridai-bots.ts', () => ({
-    HybridAIBotFetchError: class HybridAIBotFetchError extends Error {},
-    fetchHybridAIBots: vi.fn(async () => [
-      {
-        id: 'bot-research',
-        name: 'Research Bot',
-      },
-    ]),
-  }));
-
-  const { handleGatewayCommand } = await import(
-    '../src/gateway/gateway-service.ts'
-  );
-  const result = await handleGatewayCommand({
-    sessionId: 'session-bot-set-no-model',
-    guildId: null,
-    channelId: 'channel-bot-set-no-model',
-    args: ['bot', 'set', 'Research Bot'],
-  });
-
-  expect(result).toMatchObject({
-    kind: 'plain',
-    text: 'Chatbot set to `bot-research` for this session.',
-  });
-  expect(getSessionById('session-bot-set-no-model')?.chatbot_id).toBe(
-    'bot-research',
-  );
-  expect(getSessionById('session-bot-set-no-model')?.model).toBe('gpt-5-nano');
-});
-
-test('bot clear clears the session chatbot and records a structured audit event', async () => {
-  setupHome();
-
-  const {
-    getOrCreateSession,
-    getRecentStructuredAuditForSession,
-    getSessionById,
-    initDatabase,
-    updateSessionChatbot,
-  } = await import('../src/memory/db.ts');
-  initDatabase({ quiet: true });
-  getOrCreateSession(
-    'session-bot-clear-audit',
-    null,
-    'channel-bot-clear-audit',
-  );
-  updateSessionChatbot('session-bot-clear-audit', 'bot-research');
-
-  const { handleGatewayCommand } = await import(
-    '../src/gateway/gateway-service.ts'
-  );
-  const result = await handleGatewayCommand({
-    sessionId: 'session-bot-clear-audit',
-    guildId: null,
-    channelId: 'channel-bot-clear-audit',
-    args: ['bot', 'clear'],
-  });
-
-  expect(result).toMatchObject({
-    kind: 'plain',
-    text: 'Chatbot cleared for this session.',
-  });
-  expect(getSessionById('session-bot-clear-audit')?.chatbot_id).toBeNull();
-
-  await flushAudit();
-  const events = getRecentStructuredAuditForSession(
-    'session-bot-clear-audit',
-    10,
-  );
-  expect(events).toHaveLength(1);
-  expect(events[0]?.event_type).toBe('bot.clear');
-  expect(JSON.parse(events[0]?.payload || '{}')).toMatchObject({
-    type: 'bot.clear',
-    source: 'command',
-    previousBotId: 'bot-research',
-    changed: true,
-  });
-});
-
 test('handleGatewayMessage records agent handoff before agent-side timeouts', async () => {
   setupHome();
 
@@ -844,7 +684,6 @@ test('handleGatewayMessage records agent handoff before agent-side timeouts', as
     username: 'alice',
     content: 'Von wem ist das?',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('error');
@@ -937,7 +776,6 @@ test.each([
     username: 'alice',
     content: 'hello',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
     abortSignal: controller.signal,
   });
 
@@ -980,7 +818,6 @@ test.each([
     username: 'alice',
     content: 'hello',
     model: 'gpt-4o-mini',
-    chatbotId: 'bot-1',
   });
 
   expect(result.error).toBe(reply);
@@ -1043,7 +880,6 @@ test('handleGatewayMessage persists the user message and an assistant placeholde
     username: 'alice',
     content: 'Email Bob the report',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('error');
@@ -1141,7 +977,6 @@ test('handleGatewayMessage records streamed tool calls when a timeout output car
     username: 'alice',
     content: 'Email Bob the report',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('error');
@@ -1191,7 +1026,6 @@ test('handleGatewayMessage persists the user message when the agent run throws',
     username: 'alice',
     content: 'Write my notes',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('error');
@@ -1264,7 +1098,6 @@ test('handleGatewayMessage stores redacted request logs when enabled', async () 
     username: 'alice',
     content: `Username: alice\nPassword: ${secret}\nUpload URL: ${signedUrl}`,
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('error');
@@ -1348,7 +1181,6 @@ test('handleGatewayMessage stores request logs when enabled in runtime config', 
     username: 'alice',
     content: 'hello from config logging',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');
@@ -1406,7 +1238,6 @@ test('handleGatewayMessage drops request logs past retention when it logs a turn
     username: 'alice',
     content: 'hello',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   const inspect = new Database(DB_PATH, { readonly: true });
@@ -1447,7 +1278,6 @@ test('handleGatewayMessage skips request logs when request logging is disabled',
     username: 'alice',
     content: 'hello',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');
@@ -1512,7 +1342,6 @@ test('handleGatewayMessage records the stored message and tool use on successful
     username: 'alice',
     content: 'Store this turn',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');
@@ -1569,7 +1398,6 @@ test('handleGatewayMessage warns once and disables request logs for invalid env 
     username: 'alice',
     content: 'hello',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
   await handleGatewayMessage({
     sessionId: 'session-request-log-invalid-b',
@@ -1579,7 +1407,6 @@ test('handleGatewayMessage warns once and disables request logs for invalid env 
     username: 'alice',
     content: 'hello again',
     model: 'test-model',
-    chatbotId: 'bot-1',
   });
 
   const requestLogWarnings = logger.warn.mock.calls.filter(

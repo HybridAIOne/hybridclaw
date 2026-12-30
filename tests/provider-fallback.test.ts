@@ -24,8 +24,6 @@ function runtimeFixture(
     provider: provider as ResolvedModelRuntimeCredentials['provider'],
     apiKey: `${provider}-key`,
     baseUrl: `https://${provider}.example.com/v1`,
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,
@@ -62,7 +60,6 @@ describe('loadFallbackChainFromEnv', () => {
           model: 'claude-3-5-haiku',
           baseUrl: 'https://anthropic.example/v1',
           keyEnv: 'ANTHROPIC_KEY',
-          chatbotId: 'cb-2',
         },
       ]),
     );
@@ -72,7 +69,6 @@ describe('loadFallbackChainFromEnv', () => {
         model: 'claude-3-5-haiku',
         baseUrl: 'https://anthropic.example/v1',
         keyEnv: 'ANTHROPIC_KEY',
-        chatbotId: 'cb-2',
       },
     ]);
   });

@@ -46,7 +46,6 @@ async function setupUploadedLogo() {
     userId: 'user_a',
     username: 'web',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
   };
   return { logo, request };
 }

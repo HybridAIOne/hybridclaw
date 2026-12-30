@@ -94,8 +94,6 @@ test.each([false, true])(
       apiKey: 'test-key',
       baseUrl: `http://127.0.0.1:${address.port}`,
       model: 'test-model',
-      chatbotId: 'test-bot',
-      enableRag: false,
       channelId: 'web',
       allowedTools: ['bash'],
       approvalMode: 'full',

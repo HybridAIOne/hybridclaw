@@ -702,9 +702,6 @@ export function formatClawArchiveSummary(
           }`,
         ]
       : []),
-    ...(typeof inspection.manifest.agent?.enableRag === 'boolean'
-      ? [`RAG: ${inspection.manifest.agent.enableRag ? 'enabled' : 'disabled'}`]
-      : []),
     ...(inspection.manifest.agent?.skills !== undefined
       ? [
           inspection.manifest.agent.skills.length > 0
@@ -1006,9 +1003,6 @@ export async function packAgent(
     agent: {
       ...(resolved.model ? { model: resolved.model } : {}),
       ...(resolved.skills !== undefined ? { skills: resolved.skills } : {}),
-      ...(typeof resolved.enableRag === 'boolean'
-        ? { enableRag: resolved.enableRag }
-        : {}),
     },
     skills: {
       ...(bundledSkillFiles.size > 0
@@ -1245,9 +1239,6 @@ export async function unpackAgent(
       ...(manifest.agent?.model ? { model: manifest.agent.model } : {}),
       ...(manifest.agent?.skills !== undefined
         ? { skills: manifest.agent.skills }
-        : {}),
-      ...(typeof manifest.agent?.enableRag === 'boolean'
-        ? { enableRag: manifest.agent.enableRag }
         : {}),
     });
     agentRegistered = true;

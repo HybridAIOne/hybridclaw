@@ -115,7 +115,7 @@ email once. The `message` tool takes the subject in `subject` and the body in
 
 When HybridAI credentials are configured, **Fetch HybridAI mailbox** on an
 additional mailbox row loads the preconfigured HybridAI postbox for that row's
-agent, using the agent `chatbotId` when set and the agent id otherwise.
+agent, using the agent id as the mailbox handle.
 
 For separate mailbox credentials per agent, set `email.accounts`. HybridClaw
 keeps polling the top-level `email.address` account as the email channel's

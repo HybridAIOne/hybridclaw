@@ -43,8 +43,6 @@ vi.mock('../src/providers/factory.js', async (original) => ({
     provider: 'hybridai',
     apiKey: '',
     baseUrl: 'https://example.com',
-    chatbotId: 'test-bot',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'default',
     isLocal: false,
@@ -82,8 +80,6 @@ test.each(['host', 'container'])(
         const output = await executor.exec({
           sessionId: 'test-greeting',
           messages: [{ role: 'user', content: 'Hi' }],
-          chatbotId: 'test-bot',
-          enableRag: false,
           model: 'gpt-5',
           agentId: 'default',
           channelId: 'tui',

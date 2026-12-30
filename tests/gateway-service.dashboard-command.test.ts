@@ -8,9 +8,6 @@ import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 const { runAgentMock } = vi.hoisted(() => ({ runAgentMock: vi.fn() }));
 
 vi.mock('../src/agent/agent.js', () => ({ runAgent: runAgentMock }));
-vi.mock('../src/providers/hybridai-bots.js', async () => ({
-  ...(await vi.importActual('../src/providers/hybridai-bots.ts')),
-}));
 
 const { setupHome } = setupGatewayTest({
   tempHomePrefix: 'hybridclaw-gateway-dashboard-command-',

@@ -140,7 +140,6 @@ export function resolveAuxiliaryTaskContext(params: {
     baseUrl: taskOverride.baseUrl?.trim() ?? '',
     apiKey: taskOverride.apiKey?.trim() ?? '',
     model: taskOverride.model.trim(),
-    chatbotId: taskOverride.chatbotId?.trim() ?? '',
     requestHeaders: taskOverride.requestHeaders
       ? { ...taskOverride.requestHeaders }
       : undefined,
@@ -213,8 +212,6 @@ export async function callAuxiliaryModel(
         baseUrl: context.baseUrl,
         apiKey: context.apiKey,
         model: context.model,
-        chatbotId: context.chatbotId,
-        enableRag: false,
         requestHeaders: context.requestHeaders,
         isLocal: context.isLocal,
         contextWindow: context.contextWindow,
@@ -251,7 +248,6 @@ export async function callAuxiliaryModel(
         baseUrl: context.baseUrl,
         apiKey: context.apiKey,
         model: context.model,
-        chatbotId: context.chatbotId,
         requestHeaders: context.requestHeaders,
         isLocal: context.isLocal,
         contextWindow: context.contextWindow,

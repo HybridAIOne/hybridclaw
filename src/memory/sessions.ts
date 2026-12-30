@@ -6,7 +6,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ApprovalMode } from '@hybridclaw/contracts/approval-mode';
 import type Database from 'better-sqlite3';
-import { resolveAgentConfig } from '../agents/agent-registry.js';
 import { DEFAULT_AGENT_ID } from '../agents/agent-types.js';
 import { resolveChannelTargetKind } from '../channels/channel-descriptors.js';
 import {
@@ -390,21 +389,6 @@ export function resolveSessionIdCompat(sessionId: string): string {
   );
 }
 
-/**
- * RAG flag a brand-new session starts with: the agent's configured `enableRag`
- * (admin API / `agents.list[].enableRag`) when it is set, otherwise the
- * `hybridai.enableRag` default. `/rag on|off` still overrides per session.
- */
-function resolveInitialSessionRag(agentId: string): 0 | 1 {
-  let enableRag = getRuntimeConfig().hybridai.enableRag;
-  try {
-    enableRag = resolveAgentConfig(agentId).enableRag ?? enableRag;
-  } catch {
-    // An agent that does not resolve starts with the global default.
-  }
-  return enableRag ? 1 : 0;
-}
-
 export function getOrCreateSession(
   sessionId: string,
   guildId: string | null,
@@ -518,9 +502,8 @@ export function getOrCreateSession(
        channel_id,
        agent_id,
        legacy_session_id,
-       enable_rag,
        approval_mode
-     ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+     ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)`,
     )
     .run(
       nextSessionId,
@@ -533,7 +516,6 @@ export function getOrCreateSession(
         isLegacySessionKey(requestedSessionId)
         ? requestedSessionId
         : null,
-      resolveInitialSessionRag(sessionAgentId),
       getRuntimeConfig().security.defaultApprovalMode,
     );
 
@@ -669,9 +651,7 @@ export function forkSessionBranch(
          guild_id,
          channel_id,
          agent_id,
-         chatbot_id,
          model,
-         enable_rag,
          message_count,
          session_summary,
          summary_updated_at,
@@ -688,7 +668,7 @@ export function forkSessionBranch(
          reset_at,
          legacy_session_id,
          scope
-       ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+       ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, NULL, NULL, 0, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
       )
       .run(
         nextSessionId,
@@ -697,9 +677,7 @@ export function forkSessionBranch(
         sourceSession.guild_id,
         sourceSession.channel_id,
         sourceSession.agent_id,
-        sourceSession.chatbot_id,
         sourceSession.model,
-        sourceSession.enable_rag,
         copiedMessageCount,
         sourceSession.full_auto_enabled,
         sourceSession.full_auto_prompt,
@@ -753,7 +731,6 @@ export function createFreshSessionInstance(
   params?: {
     nextSessionId?: string | null;
     resetSettings?: boolean;
-    defaultEnableRag?: boolean;
   },
 ): {
   previousSession: Session;
@@ -767,12 +744,6 @@ export function createFreshSessionInstance(
   const nextSessionKey = previousSession.session_key || previousSession.id;
   const nextMainSessionKey =
     previousSession.main_session_key || nextSessionKey || previousSession.id;
-  const nextEnableRag =
-    params?.resetSettings && typeof params.defaultEnableRag === 'boolean'
-      ? params.defaultEnableRag
-        ? 1
-        : 0
-      : previousSession.enable_rag;
 
   const rotate = getSessionDatabase().transaction(() => {
     if (hasSessionLegacySessionIdColumn(getSessionDatabase())) {
@@ -795,9 +766,7 @@ export function createFreshSessionInstance(
          guild_id,
          channel_id,
          agent_id,
-         chatbot_id,
          model,
-         enable_rag,
          message_count,
          session_summary,
          summary_updated_at,
@@ -814,7 +783,7 @@ export function createFreshSessionInstance(
          reset_at,
          legacy_session_id,
          scope
-       ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, 0, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, 0, NULL, NULL, 0, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         nextSessionId,
@@ -823,9 +792,7 @@ export function createFreshSessionInstance(
         previousSession.guild_id,
         previousSession.channel_id,
         previousSession.agent_id,
-        params?.resetSettings ? null : previousSession.chatbot_id,
         params?.resetSettings ? null : previousSession.model,
-        nextEnableRag,
         params?.resetSettings ? 0 : previousSession.full_auto_enabled,
         params?.resetSettings ? null : previousSession.full_auto_prompt,
         params?.resetSettings ? null : previousSession.full_auto_started_at,
@@ -928,16 +895,6 @@ export function switchCurrentSessionInstance(params: {
   return { previousSession, session: requireSessionById(target.id) };
 }
 
-export function updateSessionChatbot(
-  sessionId: string,
-  chatbotId: string | null,
-): void {
-  const resolvedSessionId = resolveSessionIdCompat(sessionId);
-  getSessionDatabase()
-    .prepare('UPDATE sessions SET chatbot_id = ? WHERE id = ?')
-    .run(chatbotId, resolvedSessionId);
-}
-
 export function updateSessionAgent(sessionId: string, agentId: string): void {
   const normalizedAgentId =
     agentId.trim() || resolveDefaultAgentId(getRuntimeConfig());
@@ -955,13 +912,6 @@ export function updateSessionModel(
   getSessionDatabase()
     .prepare('UPDATE sessions SET model = ? WHERE id = ?')
     .run(model, resolvedSessionId);
-}
-
-export function updateSessionRag(sessionId: string, enableRag: boolean): void {
-  const resolvedSessionId = resolveSessionIdCompat(sessionId);
-  getSessionDatabase()
-    .prepare('UPDATE sessions SET enable_rag = ? WHERE id = ?')
-    .run(enableRag ? 1 : 0, resolvedSessionId);
 }
 
 export function updateSessionFullAuto(

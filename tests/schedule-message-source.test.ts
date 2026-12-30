@@ -15,7 +15,7 @@ test('same-chat runs keep their schedule origin and pass the requested effort to
   const session = db.getOrCreateSession('chat-a', null, 'web', 'main');
   const id = jobs.createJob({kind: 'scheduled_task', sessionId: session.id, channelId: 'web', cronExpr: '0 * * * *', prompt: 'Check'});
   const result = vi.fn(); const error = vi.fn();
-  await runner.runIsolatedScheduledTask({taskId: id, prompt: 'Check', channelId: 'web', chatbotId: 'test', model: 'hybridai/qwen/qwen3.8-27b', reasoningEffort: 'medium', agentId: 'main', sessionId: session.id, onResult: result, onError: error});
+  await runner.runIsolatedScheduledTask({taskId: id, prompt: 'Check', channelId: 'web', model: 'hybridai/qwen/qwen3.8-27b', reasoningEffort: 'medium', agentId: 'main', sessionId: session.id, onResult: result, onError: error});
   expect(error).not.toHaveBeenCalled();
   expect(runAgent).toHaveBeenCalledWith(expect.objectContaining({reasoningEffort: 'medium'}));
   const message = result.mock.calls[0][0].storedMessage;

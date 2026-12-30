@@ -162,8 +162,6 @@ function buildChatCompletionsRequestBody(
   return buildHybridAIRequestBody({
     model: params.model,
     messages: params.messages,
-    chatbotId: params.runtime.chatbotId,
-    enableRag: params.runtime.enableRag,
     tools: params.tools,
     toolChoice: params.toolChoice,
     maxTokens: resolveProviderRequestMaxTokens({

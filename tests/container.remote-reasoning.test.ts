@@ -46,7 +46,6 @@ test.each(cases)(
       baseUrl: 'https://example.com/v1',
       apiKey: 'test-key',
       model: `${provider}/example/model`,
-      chatbotId: '',
       messages: [{ role: 'user', content: 'Return READY.' }],
       tools: [],
       maxTokens: 128,

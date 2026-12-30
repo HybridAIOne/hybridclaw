@@ -114,9 +114,7 @@ function runFreshWorker(
       baseUrl,
       provider: 'hybridai',
       model: 'test-model',
-      chatbotId: 'test-bot',
       channelId: 'test-channel',
-      enableRag: false,
       allowedTools: ['read'],
       skipContainerSystemPrompt: true,
       contextWindow: 128_000,
@@ -190,8 +188,6 @@ test('a fresh worker uses the previous turn’s stored result without calling th
     recordSuccessfulTurn({
       sessionId: session.id,
       agentId: 'main',
-      chatbotId: 'test-bot',
-      enableRag: false,
       model: 'test-model',
       channelId: 'test-channel',
       runId: 'test-run',

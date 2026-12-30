@@ -52,7 +52,6 @@ function makeOverview(
       activeContainers: 1,
       defaultAgentId: 'main',
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: '2026-04-29T10:00:00.000Z',
       providerHealth: {},
       scheduler: { jobs: [] },

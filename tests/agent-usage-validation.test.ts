@@ -58,8 +58,6 @@ async function execute(tokenUsage: unknown) {
   const { runAgent } = await import('../src/agent/agent.js');
   return runAgent({
     sessionId: 'sample',
-    chatbotId: '',
-    enableRag: false,
     model: 'vllm/sample-model',
     messages: [{ role: 'user', content: 'Inspect the neutral sample.' }],
   });

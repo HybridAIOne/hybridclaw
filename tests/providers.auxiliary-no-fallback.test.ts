@@ -30,7 +30,7 @@ test.each([
 test('an unconfigured restricted call uses the caller model without probing other providers', async () => {
   mocks.policy.mockResolvedValue(undefined);
   mocks.credentials.mockResolvedValue({ provider: 'hybridai', baseUrl: 'https://hybridai.test', apiKey: 'key',
-    model: 'gpt-regular', chatbotId: 'bot', enableRag: false, requestHeaders: {}, isLocal: false });
+    model: 'gpt-regular', requestHeaders: {}, isLocal: false });
   mocks.fetch.mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: '{"emoji":"none"}' } }] })));
   const answer = await callAuxiliaryModel({ task: 'quick_decision', fallbackModel: 'gpt-regular', messages, allowFallback: false });
   expect(answer).toMatchObject({ provider: 'hybridai', model: 'gpt-regular', content: '{"emoji":"none"}' });

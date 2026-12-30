@@ -30,8 +30,6 @@ export interface NormalizedCallArgs extends ExecutionDeadline {
   baseUrl: string;
   apiKey: string;
   model: string;
-  chatbotId: string;
-  enableRag: boolean;
   requestHeaders: Record<string, string> | undefined;
   messages: ChatMessage[];
   tools: ToolDefinition[];

@@ -181,7 +181,6 @@ async function runAgentInner(
   params: ExecutorRequest,
 ): Promise<ContainerOutput> {
   const sessionId = params.sessionId;
-  const chatbotId = params.chatbotId;
   const model = params.model || HYBRIDAI_MODEL;
   const agentId = params.agentId || DEFAULT_AGENT_ID;
   const hardStop = findAgentBudgetHardStop(agentId);
@@ -245,7 +244,6 @@ async function runAgentInner(
           )[0].content,
     visualMediaAllowed,
     primaryModelSupportsVisualMedia,
-    chatbotId,
     model,
     agentId,
     workspacePathOverride: params.workspacePathOverride,

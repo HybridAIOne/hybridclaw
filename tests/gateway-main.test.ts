@@ -76,7 +76,6 @@ function createGatewayMainTestState(options?: {
         tunnel: { provider: 'manual', health_check_interval_ms: 30_000 },
       },
       heartbeat: { enabled: true, intervalMs: 1_000 },
-      hybridai: { defaultChatbotId: 'bot-default' },
       email: {
         enabled: options?.emailEnabled ?? false,
         address: options?.emailEnabled ? 'bot@example.com' : '',
@@ -317,7 +316,6 @@ function createGatewayMainTestState(options?: {
     resolveAgentForRequest: vi.fn(() => ({
       agentId: 'agent-resolved',
       model: 'gpt-5-nano',
-      chatbotId: 'bot-1',
     })),
     resolveAgentWorkspaceId: vi.fn((agentId: string) => agentId),
     rewriteUserMentionsForMessage: vi.fn(async (text: string) => text),
@@ -641,7 +639,6 @@ async function importFreshGatewayMain(options?: {
     getConfigSnapshot: state.getConfigSnapshot,
     HEARTBEAT_CHANNEL: '',
     HEARTBEAT_INTERVAL: 1_000,
-    HYBRIDAI_CHATBOT_ID: 'bot-1',
     HYBRIDAI_MODEL: 'gpt-5-nano',
     onConfigChange: state.onConfigChange,
     PROACTIVE_QUEUE_OUTSIDE_HOURS: false,
@@ -1251,7 +1248,7 @@ describe('gateway bootstrap', () => {
     state.runGatewayScheduledTask.mockImplementation(
       async (...args: unknown[]) => {
         const onError = args[5] as (error: unknown) => void;
-        onError(new Error('No chatbot configured for model "gpt-4.1-mini"'));
+        onError(new Error('Model "gpt-4.1-mini" is not available'));
       },
     );
 
@@ -1265,7 +1262,7 @@ describe('gateway bootstrap', () => {
         actionKind: 'agent_turn',
         delivery: { kind: 'channel', channelId: '123456789012345678' },
       }),
-    ).rejects.toThrow('No chatbot configured');
+    ).rejects.toThrow('is not available');
 
     expect(state.loggerError).toHaveBeenCalledWith(
       expect.objectContaining({ taskId: 7, source: 'scheduled-task' }),
@@ -2926,17 +2923,11 @@ describe('gateway bootstrap', () => {
     expect(state.handleGatewayCommand).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
-        args: ['bot', 'info'],
-      }),
-    );
-    expect(state.handleGatewayCommand).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
         args: ['model', 'info'],
       }),
     );
     expect(state.handleGatewayCommand).toHaveBeenNthCalledWith(
-      3,
+      2,
       expect.objectContaining({
         args: ['status'],
       }),
@@ -3061,9 +3052,10 @@ describe('gateway bootstrap', () => {
     const state = await importFreshGatewayMain();
     const previousConfig = state.currentConfig;
     const nextConfig = {
+      ...previousConfig,
       heartbeat: { enabled: false, intervalMs: 2_000 },
-      hybridai: { defaultChatbotId: 'bot-next' },
       email: {
+        ...previousConfig.email,
         enabled: false,
         address: '',
         imapHost: '',

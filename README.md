@@ -25,12 +25,11 @@ HubSpot, GA4, Google Ads, Lexware, Airtable, Miro, Zoho, Microsoft 365,
 warehouse SQL, invoices, cloud ops, and office documents through structured
 rails instead of fragile free-form prompting.
 
-HybridClaw also treats agents as networked coworkers. Local agents, hosted
-HybridAI proxy agents, and trusted peer HybridClaw instances can address one
-another, exchange end-to-end encrypted A2A envelopes, and route work through
-approval-aware channels. An A2A local mode keeps peer delivery and authenticated
-administration reachable while disabling other external gateway and channel
-surfaces.
+HybridClaw also treats agents as networked coworkers. Local agents and
+trusted peer HybridClaw instances can address one another, exchange end-to-end
+encrypted A2A envelopes, and route work through approval-aware channels. An A2A
+local mode keeps peer delivery and authenticated administration reachable while
+disabling other external gateway and channel surfaces.
 
 First-run onboarding is built around hatching: a new agent asks about the
 user's work, records useful context, keeps setup links visible in chat, and can
@@ -63,13 +62,13 @@ HybridClaw on HybridAI Cloud in a few minutes at
 | Business workflows that survive real use | Production skill helpers with fixtures, eval scenarios, targeted tests, approval tiers, and a `Qwen/Qwen3.6-27B-FP8` validation baseline |
 | Local inference on your Mac | Memory-aware MLX model setup, start/stop controls, live activity, and local model selection on supported Apple silicon Macs |
 | Generated work artifacts you can reuse | An Apps gallery for self-contained HTML apps, dashboards, documents, games, tools, live connector-backed views, sharing links, and Teams tabs |
-| Multi-agent workflows across installations | Local agents, hosted proxy agents, encrypted A2A trust, explicit addressing, inbound envelopes, reply-back delivery, admin-visible peer pairing, and an A2A-only deployment mode |
+| Multi-agent workflows across installations | Local agents, encrypted A2A trust, explicit addressing, inbound envelopes, reply-back delivery, admin-visible peer pairing, and an A2A-only deployment mode |
 | Credentials the model cannot read | Encrypted runtime secrets, SecretRef-backed execution paths, and scoped gateway API tokens that keep raw keys and passwords out of prompts and tool results |
 | Assistants that can act, not just chat | A gateway, web chat, Apps gallery, TUI, admin console, scheduler, tools, and OpenAI-compatible API behind one local service |
 | Control over sensitive work | Approval policy, sandbox boundaries, output guardrails, and hash-chained audit trails |
 | Agents that fit existing teams | Discord, Slack, Teams, Telegram, email, voice, web, and more through the same runtime, with WhatsApp available as an install-on-demand plugin |
 | Operational memory | Local files, SQLite state, semantic recall, session compaction, and optional HybridAI cloud memory |
-| Repeatable expert workflows | Per-agent workspaces, budgets, deterministic model-tier routing, A2A trust, proxy agents, `.claw` archives, and human-distillation workflows |
+| Repeatable expert workflows | Per-agent workspaces, budgets, deterministic model-tier routing, A2A trust, `.claw` archives, and human-distillation workflows |
 
 ## Install
 
@@ -134,7 +133,7 @@ npm run desktop
 | Local models | Managed MLX setup on Apple silicon with macOS 15+, memory-aware model recommendations, live activity, configurable starter tools and skills, and optional local Laya routing |
 | Governance | Encrypted runtime secrets, scoped API tokens and device pairing, SecretRef credential isolation, per-session approval modes, sandbox controls, hash-chained audit trails, dependency license gates, SBOMs, and third-party notices |
 | Memory | Local memory files, SQLite persistence, semantic recall, persistent tool exchanges, session compaction, optional HybridAI cloud memory sync |
-| Agents | Guided hatching, per-agent workspaces, models, budgets, prompt files, deterministic tier routing, explicit addressing, proxy agents, encrypted A2A trust, peer-instance communication, and reply delivery status |
+| Agents | Guided hatching, per-agent workspaces, models, budgets, prompt files, deterministic tier routing, explicit addressing, encrypted A2A trust, peer-instance communication, and reply delivery status |
 | Extensibility | Packaged business skills, install-on-demand channel plugins, MCP servers, Published Tools endpoints for external MCP hosts, admin connector flows, and SecretRef-backed HTTP tools |
 
 ## Product Strengths
@@ -230,7 +229,7 @@ hybridclaw migrate hermes --dry-run
 HybridClaw runs self-hosted. HybridAI is the optional platform layer around it:
 
 - managed HybridClaw launch at [hybridclaw.io](https://hybridclaw.io)
-- enterprise shared RAG and cloud memory
+- enterprise shared cloud memory
 - managed access to current models
 - observability across multiple agents
 - hosted email addresses for agents

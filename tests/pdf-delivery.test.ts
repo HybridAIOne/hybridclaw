@@ -78,7 +78,7 @@ function response(provider: string) {
     headers: { 'Content-Type': 'application/json' },
   });
 }
-const base = { apiKey: 'test-key', chatbotId: '', tools: [], maxTokens: 128 };
+const base = { apiKey: 'test-key', tools: [], maxTokens: 128 };
 
 describe('direct PDF delivery', () => {
   test.each([
@@ -440,7 +440,6 @@ test('does not retry a rejected request after visible stream output', async () =
         provider: 'openai',
         baseUrl: 'https://api.openai.com/v1',
         model: 'gpt-5',
-        enableRag: false,
         requestHeaders: undefined,
         isLocal: false,
         contextWindow: undefined,

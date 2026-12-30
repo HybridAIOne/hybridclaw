@@ -126,11 +126,9 @@ test('ensureGatewayBootstrapAutostart stores BOOTSTRAP opener once per agent wor
     | {
         messages?: Array<{ role: string; content: string }>;
         channelId?: string;
-        chatbotId?: string;
       }
     | undefined;
   expect(request?.channelId).toBe('web');
-  expect(request?.chatbotId).toBe('');
   expect(request?.messages?.some((message) => message.role === 'system')).toBe(
     true,
   );
@@ -189,7 +187,6 @@ test('ensureGatewayBootstrapAutostart stores BOOTSTRAP opener once per agent wor
     expect.objectContaining({
       task: 'compression',
       agentId: 'main',
-      fallbackEnableRag: false,
       maxTokens: 48,
       timeoutMs: 5000,
       messages: [
@@ -588,7 +585,6 @@ test('ensureGatewayBootstrapAutostart records later onboarding turns as continue
     username: 'user',
     agentId: 'main',
     content: 'My email is ben@example.com',
-    chatbotId: 'bot-1',
   });
 
   const storedSessionId = getSessionById(sessionId)?.id || sessionId;
@@ -1025,12 +1021,10 @@ test('OPENING.md runs once per session and attributes usage to the invoking Team
   const request = callAuxiliaryModelMock.mock.calls[0]?.[0] as
     | {
         messages?: Array<{ role: string; content: string }>;
-        fallbackChatbotId?: string;
         maxTokens?: number;
         timeoutMs?: number;
       }
     | undefined;
-  expect(request?.fallbackChatbotId).toBe('');
   expect(request?.maxTokens).toBe(512);
   expect(request?.timeoutMs).toBe(5000);
   expect(

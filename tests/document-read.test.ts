@@ -78,7 +78,6 @@ test('image reads preserve pixels across worker replacement, without binary text
     provider: 'vllm',
     baseUrl: 'http://127.0.0.1:8000/v1',
     apiKey: '',
-    chatbotId: '',
     model: 'qwen',
     messages: [
       {
@@ -140,7 +139,6 @@ test('zero-image vLLM limit falls back without claiming inspection or retrying v
     provider: 'vllm',
     baseUrl: 'http://127.0.0.1:8000/v1',
     apiKey: '',
-    chatbotId: '',
     model: 'qwen',
     messages: [
       {
@@ -195,7 +193,6 @@ test('image reads obey confidentiality, reject binary garbage and unsafe paths',
     provider: 'vllm',
     baseUrl: 'http://127.0.0.1:8000/v1',
     apiKey: '',
-    chatbotId: '',
     model: 'qwen',
     messages: [
       {

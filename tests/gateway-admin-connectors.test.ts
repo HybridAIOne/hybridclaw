@@ -337,7 +337,7 @@ describe('gateway admin connectors', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, request] = fetchMock.mock.calls[0] || [];
     expect(String(url)).toBe(
-      'https://hybridai.one/api/v1/bot-management/bots',
+      'https://hybridai.one/v1/models',
     );
     expect(new Headers((request as RequestInit).headers).get('Authorization')).toBe(
       'Bearer hai-test-secret-key',

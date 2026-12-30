@@ -257,8 +257,6 @@ export async function generateChatIdeas(params: {
     traceReason: 'chat_ideas',
     messages,
     fallbackModel: resolved.model,
-    fallbackChatbotId: resolved.chatbotId,
-    fallbackEnableRag: false,
     agentId: resolved.agentId,
     tools: [],
     maxTokens: IDEAS_MAX_TOKENS,

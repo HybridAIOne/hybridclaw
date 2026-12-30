@@ -45,14 +45,10 @@ async function seedSessionFixture() {
   process.env.HOME = homeDir;
   vi.resetModules();
 
-  const { DB_PATH, HYBRIDAI_ENABLE_RAG } = await import(
-    '../src/config/config.ts'
-  );
+  const { DB_PATH } = await import('../src/config/config.ts');
   const {
     initDatabase,
-    updateSessionChatbot,
     updateSessionModel,
-    updateSessionRag,
     updateSessionShowMode,
   } = await import('../src/memory/db.ts');
   const { memoryService } = await import('../src/memory/memory-service.ts');
@@ -67,8 +63,6 @@ async function seedSessionFixture() {
   const sessionId = 'session-reset';
   const session = memoryService.getOrCreateSession(sessionId, null, 'tui');
   updateSessionModel(session.id, 'openai-codex/gpt-5-codex');
-  updateSessionChatbot(session.id, 'bot-reset');
-  updateSessionRag(session.id, !HYBRIDAI_ENABLE_RAG);
   updateSessionShowMode(session.id, 'tools');
   memoryService.storeMessage({
     sessionId,
@@ -114,7 +108,6 @@ async function seedSessionFixture() {
 
   return {
     dbPath: DB_PATH,
-    HYBRIDAI_ENABLE_RAG,
     DEFAULT_AGENT_ID,
     handleGatewayCommand,
     memoryService,
@@ -288,7 +281,7 @@ test('reset yes clears history, resets session defaults, and removes the workspa
   expect(result.title).toBe('Session Reset');
   expect(result.text).toContain('Deleted 2 messages');
   expect(result.text).toContain('Removed workspace');
-  expect(result.text).toContain('model/chatbot/show settings reset');
+  expect(result.text).toContain('model/show settings reset');
 
   const activeSessionId = result.sessionId || fixture.sessionId;
   expect(
@@ -300,8 +293,6 @@ test('reset yes clears history, resets session defaults, and removes the workspa
   expect(session).toBeDefined();
   expect(session?.message_count).toBe(0);
   expect(session?.model).toBeNull();
-  expect(session?.chatbot_id).toBeNull();
-  expect(session?.enable_rag).toBe(fixture.HYBRIDAI_ENABLE_RAG ? 1 : 0);
   expect(session?.show_mode).toBe('all');
 });
 

@@ -88,7 +88,6 @@ test('resolveBorderlineAnomalyWithTraceJudge records anomalous F11 verdict for p
       baseUrl: 'https://example.com',
       apiKey: 'test-key',
       model: 'gpt-5-nano',
-      chatbotId: 'bot',
     },
     caller,
   });
@@ -129,7 +128,6 @@ test('resolveBorderlineAnomalyWithTraceJudge keeps tier when F11 marks score nor
       baseUrl: 'https://example.com',
       apiKey: 'test-key',
       model: 'gpt-5-nano',
-      chatbotId: 'bot',
     },
     caller,
   });
@@ -165,7 +163,6 @@ test('resolveBorderlineAnomalyWithTraceJudge redacts sensitive tool arguments be
       baseUrl: 'https://example.com',
       apiKey: 'test-key',
       model: 'gpt-5-nano',
-      chatbotId: 'bot',
     },
     caller,
   });

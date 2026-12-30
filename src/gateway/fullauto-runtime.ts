@@ -52,9 +52,7 @@ export interface FullAutoRequestContext {
   guildId: string | null;
   userId: string;
   username: string | null;
-  chatbotId?: string | null;
   model?: string | null;
-  enableRag?: boolean;
   onProactiveMessage?: (
     message: ProactiveMessagePayload,
   ) => void | Promise<void>;
@@ -69,9 +67,7 @@ export interface FullAutoRuntimeState {
   guildId: string | null;
   userId: string;
   username: string | null;
-  chatbotId: string | null;
   model: string | null;
-  enableRag: boolean | null;
   lastTurnStartedAt: number | null;
   lastProgressAt: number | null;
   lastProgressLabel: string | null;
@@ -104,9 +100,7 @@ export function getOrCreateFullAutoRuntimeState(
     guildId: null,
     userId: FULLAUTO_DEFAULT_USER_ID,
     username: FULLAUTO_DEFAULT_USERNAME,
-    chatbotId: null,
     model: null,
-    enableRag: null,
     lastTurnStartedAt: null,
     lastProgressAt: null,
     lastProgressLabel: null,
@@ -182,9 +176,7 @@ export function syncFullAutoRuntimeContext(
     guildId?: string | null;
     userId?: string | null;
     username?: string | null;
-    chatbotId?: string | null;
     model?: string | null;
-    enableRag?: boolean | null;
     onProactiveMessage?:
       | ((message: ProactiveMessagePayload) => void | Promise<void>)
       | null;
@@ -201,9 +193,7 @@ export function syncFullAutoRuntimeContext(
         ? params.username.trim()
         : null;
   }
-  if (params.chatbotId !== undefined) state.chatbotId = params.chatbotId;
   if (params.model !== undefined) state.model = params.model;
-  if (params.enableRag !== undefined) state.enableRag = params.enableRag;
   if (params.onProactiveMessage !== undefined) {
     state.onProactiveMessage = params.onProactiveMessage;
   }
@@ -218,9 +208,7 @@ export function buildFullAutoContinuationRequest(
     guildId: state.guildId ?? session.guild_id,
     userId: state.userId || FULLAUTO_DEFAULT_USER_ID,
     username: state.username ?? FULLAUTO_DEFAULT_USERNAME,
-    chatbotId: state.chatbotId ?? session.chatbot_id,
     model: state.model ?? session.model,
-    enableRag: state.enableRag ?? session.enable_rag === 1,
     onProactiveMessage: state.onProactiveMessage ?? undefined,
   };
 }
@@ -235,9 +223,7 @@ export function scheduleFullAutoContinuation(params: {
     guildId: params.req.guildId,
     userId: params.req.userId,
     username: params.req.username ?? null,
-    chatbotId: params.req.chatbotId ?? params.session.chatbot_id,
     model: params.req.model ?? params.session.model,
-    enableRag: params.req.enableRag ?? params.session.enable_rag === 1,
     onProactiveMessage: params.req.onProactiveMessage,
   });
   clearFullAutoTimer(params.session.id);
@@ -278,9 +264,7 @@ export function maybeScheduleFullAutoAfterSuccess(params: {
       guildId: params.req.guildId,
       userId: params.req.userId,
       username: params.req.username ?? null,
-      chatbotId: params.req.chatbotId ?? params.session.chatbot_id,
       model: params.req.model ?? params.session.model,
-      enableRag: params.req.enableRag ?? params.session.enable_rag === 1,
       onProactiveMessage: params.req.onProactiveMessage,
     },
   });

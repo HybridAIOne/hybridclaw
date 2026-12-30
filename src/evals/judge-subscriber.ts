@@ -111,7 +111,6 @@ export interface GoalJudgeEvent extends RuntimeEventPayload {
   conversation_context?: string | null;
   execution_evidence?: string | null;
   fallback_model?: string | null;
-  fallback_chatbot_id?: string | null;
   created_at: string;
 }
 

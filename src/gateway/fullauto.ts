@@ -490,7 +490,7 @@ async function generateFullAutoLearningState(params: {
   const { sessionId, session, result, state } = params;
   const runToken = state.lifecycle.token;
   const model = state.model ?? session.model ?? HYBRIDAI_MODEL;
-  const { agentId, chatbotId } = resolveAgentForRequest({
+  const { agentId } = resolveAgentForRequest({
     session,
     model,
   });
@@ -505,8 +505,6 @@ async function generateFullAutoLearningState(params: {
     const output = await runAgent({
       sessionId: executionSessionId,
       messages: buildFullAutoLearningPrompt({ session, result, state }),
-      chatbotId,
-      enableRag: state.enableRag ?? session.enable_rag === 1,
       model,
       agentId,
       channelId: session.channel_id,
@@ -847,9 +845,7 @@ export function enableFullAutoSession(params: {
     guildId: params.req.guildId,
     userId: params.req.userId ?? FULLAUTO_DEFAULT_USER_ID,
     username: params.req.username ?? FULLAUTO_DEFAULT_USERNAME,
-    chatbotId: refreshed.chatbot_id,
     model: refreshed.model,
-    enableRag: refreshed.enable_rag === 1,
     onProactiveMessage: null,
   });
   appendFullAutoRunLogEntry({
@@ -879,9 +875,7 @@ export function resumeEnabledFullAutoSessions(): number {
       guildId: session.guild_id,
       userId: FULLAUTO_DEFAULT_USER_ID,
       username: FULLAUTO_DEFAULT_USERNAME,
-      chatbotId: session.chatbot_id,
       model: session.model,
-      enableRag: session.enable_rag === 1,
       onProactiveMessage: null,
     });
     scheduleFullAutoContinuation({
@@ -974,9 +968,7 @@ async function runFullAutoTurn(sessionId: string): Promise<void> {
         userId: state.userId,
         username: state.username || FULLAUTO_DEFAULT_USERNAME,
         content: buildFullAutoTurnPrompt(session),
-        chatbotId: state.chatbotId ?? session.chatbot_id,
         model: state.model ?? session.model,
-        enableRag: state.enableRag ?? session.enable_rag === 1,
         onTextDelta: (delta) => {
           if (!delta) return;
           markFullAutoProgress(sessionId, state, 'text', runToken);

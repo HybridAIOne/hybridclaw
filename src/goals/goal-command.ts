@@ -145,9 +145,7 @@ function buildContinuationContext(
     guildId: req.guildId,
     userId: req.userId?.trim() || 'goal-user',
     username: req.username ?? null,
-    chatbotId: session.chatbot_id,
     model: session.model,
-    enableRag: session.enable_rag === 1,
     onProactiveMessage: req.onProactiveMessage,
   };
 }

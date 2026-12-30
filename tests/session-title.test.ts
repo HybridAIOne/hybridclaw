@@ -94,7 +94,6 @@ describe('generateSessionTitle', () => {
     const title = await generateSessionTitle({
       sessionId: 's1',
       agentId: 'main',
-      chatbotId: null,
       model: 'gpt-5',
       userContent: 'Help me ship the deploy.',
     });
@@ -103,7 +102,6 @@ describe('generateSessionTitle', () => {
     expect(mockedAuxiliary).toHaveBeenCalledWith(
       expect.objectContaining({
         task: 'session_title',
-        fallbackEnableRag: false,
       }),
     );
   });
@@ -115,7 +113,6 @@ describe('generateSessionTitle', () => {
       generateSessionTitle({
         sessionId: 's1',
         agentId: 'main',
-        chatbotId: null,
         model: 'gpt-5',
         userContent: 'Help me ship the deploy.',
       }),
@@ -132,7 +129,6 @@ describe('generateSessionTitle', () => {
     await generateSessionTitle({
       sessionId: 's1',
       agentId: 'main',
-      chatbotId: null,
       model: 'gpt-5',
       userContent: ` ${'u'.repeat(600)} `,
     });
@@ -155,7 +151,6 @@ describe('generateSessionTitle', () => {
     const title = await generateSessionTitle({
       sessionId: 's1',
       agentId: 'main',
-      chatbotId: null,
       model: 'gpt-5',
       userContent: '   ',
     });
@@ -170,7 +165,6 @@ describe('generateSessionTitle', () => {
     const title = await generateSessionTitle({
       sessionId: 's1',
       agentId: 'main',
-      chatbotId: null,
       model: 'gpt-5',
       userContent: 'Help me ship the deploy.',
     });
@@ -184,7 +178,6 @@ describe('startSessionTitle', () => {
   const firstTurn = {
     sessionId: 's1',
     agentId: 'main',
-    chatbotId: null,
     model: 'gpt-5',
     userContent: 'help me deploy',
     isFirstTurn: true,

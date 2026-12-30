@@ -148,7 +148,7 @@ test('text-only endpoint uses a capable sibling for vision and keeps text tasks 
   await callAuxiliaryModel({
     task: 'vision',
     taskModels: cloneTaskModelPolicies(JSON.parse(JSON.stringify(policies))),
-    fallbackContext: { ...wire, chatbotId: '' },
+    fallbackContext: wire,
     question: 'Describe the sample.',
     imageDataUrl: 'data:image/png;base64,ZmFrZQ==',
   });

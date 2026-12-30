@@ -61,8 +61,6 @@ test.each(RUNNERS)(
         provider: 'hybridai',
         apiKey: '',
         baseUrl: 'https://hybridai.one',
-        chatbotId: 'bot-a',
-        enableRag: false,
         requestHeaders: {},
         agentId: 'main',
         isLocal: false,
@@ -78,8 +76,6 @@ test.each(RUNNERS)(
       executor.exec({
         sessionId: 'session-emfile',
         messages: [{ role: 'user', content: 'hello' }],
-        chatbotId: 'bot-a',
-        enableRag: false,
         model: 'gpt-5',
         agentId: 'main',
         channelId: 'tui',

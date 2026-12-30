@@ -39,8 +39,6 @@ function buildRequestBody(
   return buildHybridAIRequestBody({
     model: args.model,
     messages: args.messages,
-    chatbotId: args.chatbotId,
-    enableRag: args.enableRag,
     tools: args.tools,
     maxTokens: args.maxTokens,
     reasoningEffort: args.reasoningEffort,

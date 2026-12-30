@@ -60,7 +60,7 @@ async function resumeScheduledRun(
     work.originSessionId ?? request.sessionId,
   );
   const task = getJob(work.taskId, { kind: 'scheduled_task' });
-  const { agentId, chatbotId, model } = resolveAgentForRequest({
+  const { agentId, model } = resolveAgentForRequest({
     session: origin,
     agentId: work.agentId,
   });
@@ -77,7 +77,6 @@ async function resumeScheduledRun(
     prompt: approvalAnswerText(answer),
     approver: request.userId,
     channelId: 'web',
-    chatbotId,
     model: task?.model || model,
     modelPinned: Boolean(task?.model || origin?.model),
     reasoningEffort: task?.effort ?? undefined,

@@ -143,8 +143,6 @@ function buildInput(
     baseUrl,
     provider: 'hybridai',
     model: 'test-model',
-    chatbotId: 'test-bot',
-    enableRag: false,
     channelId: 'web',
     allowedTools: [],
     skipContainerSystemPrompt: true,

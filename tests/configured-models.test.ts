@@ -39,7 +39,6 @@ async function importFreshConfig(homeDir: string) {
   return import('../src/config/config.ts');
 }
 
-const ORIGINAL_HYBRIDAI_CHATBOT_ID = process.env.HYBRIDAI_CHATBOT_ID;
 const ORIGINAL_DISCORD_REPLY_STYLE = process.env.DISCORD_REPLY_STYLE;
 
 afterEach(() => {
@@ -55,11 +54,6 @@ afterEach(() => {
   } else {
     process.env.HYBRIDCLAW_DISABLE_CONFIG_WATCHER =
       ORIGINAL_DISABLE_CONFIG_WATCHER;
-  }
-  if (ORIGINAL_HYBRIDAI_CHATBOT_ID === undefined) {
-    delete process.env.HYBRIDAI_CHATBOT_ID;
-  } else {
-    process.env.HYBRIDAI_CHATBOT_ID = ORIGINAL_HYBRIDAI_CHATBOT_ID;
   }
   if (ORIGINAL_DISCORD_REPLY_STYLE === undefined) {
     delete process.env.DISCORD_REPLY_STYLE;
@@ -87,72 +81,6 @@ describe('env var overrides', () => {
     process.env.DISCORD_REPLY_STYLE = 'sideways';
     const config = await importFreshConfig(homeDir);
     expect(config.DISCORD_REPLY_STYLE).toBe('thread');
-  });
-
-  it('HYBRIDAI_CHATBOT_ID env var overrides config.json value', async () => {
-    const homeDir = makeTempHome();
-    writeRuntimeConfig(homeDir, (config) => {
-      config.hybridai.defaultChatbotId = 'from-config';
-    });
-    process.env.HYBRIDAI_CHATBOT_ID = 'from-env';
-    const config = await importFreshConfig(homeDir);
-    expect(config.HYBRIDAI_CHATBOT_ID).toBe('from-env');
-  });
-
-  it('falls back to config.json when HYBRIDAI_CHATBOT_ID is not set', async () => {
-    const homeDir = makeTempHome();
-    writeRuntimeConfig(homeDir, (config) => {
-      config.hybridai.defaultChatbotId = 'from-config';
-    });
-    delete process.env.HYBRIDAI_CHATBOT_ID;
-    const config = await importFreshConfig(homeDir);
-    expect(config.HYBRIDAI_CHATBOT_ID).toBe('from-config');
-  });
-
-  it('treats whitespace-only HYBRIDAI_CHATBOT_ID as unset', async () => {
-    const homeDir = makeTempHome();
-    writeRuntimeConfig(homeDir, (config) => {
-      config.hybridai.defaultChatbotId = 'from-config';
-    });
-    process.env.HYBRIDAI_CHATBOT_ID = '   ';
-    const config = await importFreshConfig(homeDir);
-    expect(config.HYBRIDAI_CHATBOT_ID).toBe('from-config');
-  });
-
-  it('hot-reloads the configured default chatbot when the env override is unset', async () => {
-    const homeDir = makeTempHome();
-    writeRuntimeConfig(homeDir, (config) => {
-      config.hybridai.defaultChatbotId = 'before-reload';
-    });
-    delete process.env.HYBRIDAI_CHATBOT_ID;
-    const config = await importFreshConfig(homeDir);
-    const { updateRuntimeConfig } = await import(
-      '../src/config/runtime-config.ts'
-    );
-
-    updateRuntimeConfig((draft) => {
-      draft.hybridai.defaultChatbotId = 'after-reload';
-    });
-
-    expect(config.HYBRIDAI_CHATBOT_ID).toBe('after-reload');
-  });
-
-  it('keeps the env chatbot override when the runtime config changes', async () => {
-    const homeDir = makeTempHome();
-    writeRuntimeConfig(homeDir, (config) => {
-      config.hybridai.defaultChatbotId = 'before-reload';
-    });
-    process.env.HYBRIDAI_CHATBOT_ID = 'from-env';
-    const config = await importFreshConfig(homeDir);
-    const { updateRuntimeConfig } = await import(
-      '../src/config/runtime-config.ts'
-    );
-
-    updateRuntimeConfig((draft) => {
-      draft.hybridai.defaultChatbotId = 'after-reload';
-    });
-
-    expect(config.HYBRIDAI_CHATBOT_ID).toBe('from-env');
   });
 });
 

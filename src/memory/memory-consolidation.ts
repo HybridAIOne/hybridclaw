@@ -450,8 +450,6 @@ async function rewriteMemoryContentWithModel(params: {
     task: 'flush_memories',
     agentId: params.agentId,
     fallbackModel: runtime.model,
-    fallbackChatbotId: runtime.chatbotId,
-    fallbackEnableRag: false,
     maxTokens: MEMORY_CLEANUP_MAX_TOKENS,
     messages: [
       { role: 'system', content: MEMORY_CLEANUP_SYSTEM_PROMPT },

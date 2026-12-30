@@ -33,7 +33,6 @@ async function setup(mode: 'full' | 'ask' = 'full', conflict = true) {
       baseUrl: 'http://example.com/v1',
       apiKey: 'test-key',
       model: 'example/model',
-      chatbotId: '',
     },
   });
   return { resolve, approvalRuntime, state };

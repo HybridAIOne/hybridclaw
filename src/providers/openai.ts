@@ -59,8 +59,6 @@ async function resolveOpenAIAPIRuntimeCredentials(
     model: params.model,
     apiKey: readOpenAIAPIKey({ required: true }),
     baseUrl: normalizeBaseUrl(OPENAI_BASE_URL),
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: normalizeAgentId(params.agentId),
     isLocal: false,
@@ -91,8 +89,6 @@ async function resolveOpenAIRuntimeCredentials(
     )
       .trim()
       .replace(/\/+$/g, ''),
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: { ...codex.headers },
     agentId,
     accountId: codex.accountId,

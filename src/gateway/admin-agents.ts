@@ -31,7 +31,6 @@ const TRIMMED_STRING_FIELDS = [
   'extends',
   'name',
   'model',
-  'chatbotId',
   'workspace',
   'role',
   'reportsTo',
@@ -42,8 +41,6 @@ const NULLABLE_FIELDS = [
   'tools',
   'delegatesTo',
   'peers',
-  'enableRag',
-  'proxy',
 ] as const;
 
 /** `null` or an empty string clears a field; `undefined` leaves it alone. */

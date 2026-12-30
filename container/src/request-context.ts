@@ -28,8 +28,6 @@ export interface ProcessRequestParams extends ExecutionDeadline {
   thinkingFormat?: 'qwen';
   reasoningEffort?: ContainerInput['reasoningEffort'];
   model: string;
-  chatbotId: string;
-  enableRag: boolean;
   requestHeaders?: Record<string, string>;
   tools: ToolDefinition[];
   blockedTools?: ContainerInput['blockedTools'];

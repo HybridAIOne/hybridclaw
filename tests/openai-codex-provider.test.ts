@@ -29,8 +29,6 @@ const baseArgs = {
   baseUrl: 'https://chatgpt.com/backend-api/codex',
   apiKey: 'codex-key',
   model: 'openai-codex/gpt-5.4',
-  chatbotId: '',
-  enableRag: false,
   requestHeaders: { 'OpenAI-Beta': 'responses=experimental' },
   messages,
   tools,

@@ -178,8 +178,6 @@ async function pingIdleRunnerEntry(
     healthCheck: { nonce },
     sessionId: entry.sessionId,
     messages: [],
-    chatbotId: '',
-    enableRag: false,
     apiKey: '',
     baseUrl: '',
     model: '',

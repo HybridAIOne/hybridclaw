@@ -42,8 +42,6 @@ async function bootRegistry() {
         name: 'AMS Assistant',
         model: 'hybridai/gpt-5.6-luna',
         skills: ['crm', 'reporting'],
-        chatbotId: 'bot-ams',
-        enableRag: true,
       },
     ],
   });
@@ -56,7 +54,6 @@ test('a child resolves unset settings from its parent, live, and keeps its own i
     id: 'ams-erika',
     extends: 'ams',
     displayName: 'AMS · Erika',
-    enableRag: false,
   });
 
   const child = registry.getAgentById('ams-erika');
@@ -66,8 +63,6 @@ test('a child resolves unset settings from its parent, live, and keeps its own i
     displayName: 'AMS · Erika',
     model: 'hybridai/gpt-5.6-luna',
     skills: ['crm', 'reporting'],
-    chatbotId: 'bot-ams',
-    enableRag: false,
   });
   expect(child?.name).toBeUndefined();
   expect(registry.getStoredAgentConfig('ams-erika')?.model).toBeUndefined();
@@ -85,7 +80,6 @@ test('a child resolves unset settings from its parent, live, and keeps its own i
   expect(registry.resolveAgentForRequest({ agentId: 'ams-erika' })).toEqual({
     agentId: 'ams-erika',
     model: 'hybridai/gpt-5.7',
-    chatbotId: 'bot-ams',
   });
   expect(
     registry.listAgents().find((agent) => agent.id === 'ams-erika')?.model,
@@ -307,7 +301,6 @@ test('Teams routes personal agents in direct chats only and provisions them on d
   expect(registry.getAgentById('ams-tomasz')).toMatchObject({
     extends: 'ams',
     displayName: 'AMS Assistant · Tomasz',
-    chatbotId: 'bot-ams',
   });
   expect(
     ensureMSTeamsPersonalAgent({

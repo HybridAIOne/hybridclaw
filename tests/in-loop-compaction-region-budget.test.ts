@@ -132,7 +132,6 @@ test('fits a complete subregion to the compression model and retains every other
       model: 'example-primary',
       baseUrl: 'https://example.com/v1',
       apiKey: 'test-key',
-      chatbotId: '',
       contextWindow: 128_000,
     },
   });

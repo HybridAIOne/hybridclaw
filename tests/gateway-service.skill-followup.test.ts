@@ -95,7 +95,6 @@ test('inherits the previous explicit skill for a short follow-up turn', async ()
     username: 'user',
     content: '/render_demo create a short explainer',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   runAgentMock.mockClear();
@@ -108,7 +107,6 @@ test('inherits the previous explicit skill for a short follow-up turn', async ()
     username: 'user',
     content: 'Continue and render the video',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   const request = runAgentMock.mock.calls[0]?.[0] as
@@ -160,7 +158,6 @@ test('does not inherit the previous explicit skill for a new slash-style turn', 
     username: 'user',
     content: '/render_demo create a short explainer',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   runAgentMock.mockClear();
@@ -173,7 +170,6 @@ test('does not inherit the previous explicit skill for a new slash-style turn', 
     username: 'user',
     content: '/help',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   const request = runAgentMock.mock.calls[0]?.[0] as
@@ -221,7 +217,6 @@ test('inherits the most recent explicit skill for a later follow-up turn', async
     username: 'user',
     content: '/render_demo create a short explainer',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   await handleGatewayMessage({
@@ -232,7 +227,6 @@ test('inherits the most recent explicit skill for a later follow-up turn', async
     username: 'user',
     content: 'Continue and render the video',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   await handleGatewayMessage({
@@ -243,7 +237,6 @@ test('inherits the most recent explicit skill for a later follow-up turn', async
     username: 'user',
     content: '/voiceover_demo add narration',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   runAgentMock.mockClear();
@@ -256,7 +249,6 @@ test('inherits the most recent explicit skill for a later follow-up turn', async
     username: 'user',
     content: 'Continue and polish the narration',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   const request = runAgentMock.mock.calls[0]?.[0] as

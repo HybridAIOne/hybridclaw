@@ -58,7 +58,6 @@ export interface ModelRoutingExecutionResult {
 interface ExecuteModelRoutingParams {
   ladder: ResolvedLadder;
   agentId: string;
-  chatbotId?: string;
   /** Call before streaming output or reporting a tool to prevent replay. */
   invoke: (
     runtime: ResolvedModelRuntimeCredentials,
@@ -125,15 +124,10 @@ function routeErrorMessage(
   );
 }
 
-function tierFallbackChain(
-  tier: ResolvedModelRoutingTier,
-  agentId: string,
-  chatbotId?: string,
-) {
+function tierFallbackChain(tier: ResolvedModelRoutingTier, agentId: string) {
   return tier.models.slice(1).map((model) => ({
     model,
     agentId,
-    ...(chatbotId ? { chatbotId } : {}),
   }));
 }
 
@@ -168,12 +162,11 @@ export async function executeModelRouting(
       const primaryRuntime = await resolveRuntime({
         model: primaryModel,
         agentId: params.agentId,
-        ...(params.chatbotId ? { chatbotId: params.chatbotId } : {}),
       });
       const output = await callWithProviderFallback({
         primaryRuntime,
         primaryModel,
-        chain: tierFallbackChain(tier, params.agentId, params.chatbotId),
+        chain: tierFallbackChain(tier, params.agentId),
         shouldFallback: () => !committed,
         onFallback: (_activation, reason) => {
           nextAttemptReason = `provider_${reason}`;

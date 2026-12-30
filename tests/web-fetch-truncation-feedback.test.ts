@@ -107,7 +107,6 @@ test('auxiliary summaries retain the source truncation warning', async () => {
     baseUrl: 'https://example.com/v1',
     apiKey: 'test-key',
     model: 'test-model',
-    chatbotId: '',
     requestHeaders: {},
   });
   setTaskModelPolicies({
@@ -116,7 +115,6 @@ test('auxiliary summaries retain the source truncation warning', async () => {
       baseUrl: 'http://127.0.0.1:8000/v1',
       apiKey: '',
       model: 'vllm/test-model',
-      chatbotId: '',
       requestHeaders: {},
       isLocal: true,
     },

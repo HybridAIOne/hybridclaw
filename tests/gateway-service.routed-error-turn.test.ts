@@ -53,7 +53,6 @@ function chatRequest(sessionId: string, content: string) {
     userId: 'user_a',
     username: 'alice',
     content,
-    chatbotId: 'bot-1',
   };
 }
 

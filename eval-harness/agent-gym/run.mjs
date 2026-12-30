@@ -68,8 +68,6 @@ const model = values.model || cfg.HYBRIDAI_MODEL;
 const credentials = await resolveModelRuntimeCredentials({
   model,
   agentId: 'agent-gym',
-  chatbotId: cfg.HYBRIDAI_CHATBOT_ID,
-  enableRag: false,
 });
 if (credentials.provider !== 'hybridai')
   throw new Error(
@@ -167,7 +165,6 @@ async function infer(messages, tools = []) {
       tools,
       maxTokens: 3000,
       isLocal: false,
-      enableRag: false,
       debugModelResponses: false,
     });
   } catch (error) {

@@ -73,8 +73,6 @@ export interface RoutedModelContext extends ExecutionDeadline {
   baseUrl: string;
   apiKey: string;
   model: string;
-  chatbotId: string;
-  enableRag?: boolean;
   requestHeaders?: Record<string, string>;
   isLocal?: boolean;
   contextWindow?: number;
@@ -118,8 +116,6 @@ function buildCallArgs(params: RoutedModelCallParams): NormalizedCallArgs {
     baseUrl: params.baseUrl.trim(),
     apiKey: params.apiKey.trim(),
     model: params.model.trim(),
-    chatbotId: params.chatbotId.trim(),
-    enableRag: params.enableRag ?? false,
     requestHeaders: params.requestHeaders
       ? { ...params.requestHeaders }
       : undefined,
@@ -374,8 +370,6 @@ export async function callVisionProviderModel(
     baseUrl: normalizeVisionBaseUrl(params.provider, params.baseUrl),
     apiKey: params.apiKey,
     model: params.model,
-    chatbotId: params.chatbotId,
-    enableRag: false,
     requestHeaders: params.requestHeaders,
     isLocal: params.isLocal,
     contextWindow: params.contextWindow,

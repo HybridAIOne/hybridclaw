@@ -22,9 +22,6 @@ export function scopedCommandAction(args: string[]): AdminRbacAction | null {
     case 'agent':
       // It can replace an agent and brings skills and plugins along.
       return sub === 'install' ? 'admin.agents.write' : null;
-    case 'bot':
-      // Clears the default bot of every chat, not just this one's.
-      return sub === 'clear' || sub === 'auto' ? 'admin.config.write' : null;
     case 'channel':
       return parseLowerArg(args, 2) ? 'admin.channels.write' : null;
     case 'dream':

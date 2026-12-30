@@ -45,8 +45,6 @@ test('persists admin agent updates to config.json across registry reloads and un
         skills: ['pdf'],
         tools: ['read'],
         workspace: 'writer-v1',
-        chatbotId: 'bot-v1',
-        enableRag: true,
         budget: { cap: 25, currency: 'USD', unit: 'USD' },
       },
     ];
@@ -60,8 +58,6 @@ test('persists admin agent updates to config.json across registry reloads and un
     skills: ['pdf', 'docx'],
     tools: ['read', 'grep'],
     workspace: 'writer-v2',
-    chatbotId: 'bot-v2',
-    enableRag: false,
     role: 'Lead Writer',
     reportsTo: 'main',
   });
@@ -73,8 +69,6 @@ test('persists admin agent updates to config.json across registry reloads and un
     skills: ['pdf', 'docx'],
     tools: ['read', 'grep'],
     workspace: 'writer-v2',
-    chatbotId: 'bot-v2',
-    enableRag: false,
     role: 'Lead Writer',
     reportsTo: 'main',
   });
@@ -91,8 +85,6 @@ test('persists admin agent updates to config.json across registry reloads and un
     skills: ['pdf', 'docx'],
     tools: ['read', 'grep'],
     workspace: 'writer-v2',
-    chatbotId: 'bot-v2',
-    enableRag: false,
     role: 'Lead Writer',
     reportsTo: 'main',
     budget: { cap: 25, currency: 'USD', unit: 'USD' },
@@ -114,8 +106,6 @@ test('persists admin agent updates to config.json across registry reloads and un
     skills: ['pdf', 'docx'],
     tools: ['read', 'grep'],
     workspace: 'writer-v2',
-    chatbotId: 'bot-v2',
-    enableRag: false,
     role: 'Lead Writer',
     reportsTo: 'main',
   });
@@ -136,8 +126,6 @@ test('persists admin agent updates to config.json across registry reloads and un
     skills: ['pdf', 'docx'],
     tools: ['read', 'grep'],
     workspace: 'writer-v2',
-    chatbotId: 'bot-v2',
-    enableRag: false,
     role: 'Lead Writer',
     reportsTo: 'main',
   });
@@ -172,18 +160,10 @@ test('clearing optional fields on a config-backed agent removes them from config
         skills: ['pdf'],
         tools: ['read'],
         workspace: 'writer-ws',
-        chatbotId: 'bot-1',
-        enableRag: true,
         role: 'Author',
         reportsTo: 'main',
         delegatesTo: ['parent'],
         peers: ['parent'],
-        proxy: {
-          kind: 'hybridai',
-          baseUrl: 'https://hybridai.example',
-          chatbotId: 'bot-proxy',
-          apiKey: { source: 'store', id: 'HYBRIDAI_API_KEY' },
-        },
       },
     ];
   });
@@ -196,13 +176,10 @@ test('clearing optional fields on a config-backed agent removes them from config
     skills: null,
     tools: null,
     workspace: '',
-    chatbotId: null,
-    enableRag: null,
     role: null,
     reportsTo: null,
     delegatesTo: null,
     peers: null,
-    proxy: null,
   });
 
   expect(cleared.id).toBe('writer');
@@ -212,13 +189,10 @@ test('clearing optional fields on a config-backed agent removes them from config
   expect(cleared.skills).toBeUndefined();
   expect(cleared.tools).toBeUndefined();
   expect(cleared.workspace).toBeUndefined();
-  expect(cleared.chatbotId).toBeUndefined();
-  expect(cleared.enableRag).toBeUndefined();
   expect(cleared.role).toBeUndefined();
   expect(cleared.reportsTo).toBeUndefined();
   expect(cleared.delegatesTo).toBeUndefined();
   expect(cleared.peers).toBeUndefined();
-  expect(cleared.proxy).toBeUndefined();
 
   const diskWriter = readConfigAgentsList(runtimeConfigPath()).find(
     (entry) => entry.id === 'writer',
@@ -240,13 +214,10 @@ test('clearing optional fields on a config-backed agent removes them from config
   expect(afterSync?.skills).toBeUndefined();
   expect(afterSync?.tools).toBeUndefined();
   expect(afterSync?.workspace).toBeUndefined();
-  expect(afterSync?.chatbotId).toBeUndefined();
-  expect(afterSync?.enableRag).toBeUndefined();
   expect(afterSync?.role).toBeUndefined();
   expect(afterSync?.reportsTo).toBeUndefined();
   expect(afterSync?.delegatesTo).toBeUndefined();
   expect(afterSync?.peers).toBeUndefined();
-  expect(afterSync?.proxy).toBeUndefined();
 });
 
 test('preserves empty skill and tool allowlists separately from cleared allowlists', async () => {

@@ -54,7 +54,6 @@ function makeStatus(overrides: Partial<GatewayStatus> = {}): GatewayStatus {
     sessions: 3,
     activeContainers: 1,
     defaultModel: 'gpt-5',
-    ragDefault: true,
     timestamp: '2026-04-12T16:00:00.000Z',
     lifecycle: {
       restartSupported: true,
@@ -142,9 +141,7 @@ function makeConfig(overrides: Partial<AdminConfig> = {}): AdminConfig {
     hybridai: {
       baseUrl: 'https://hybridai.one',
       defaultModel: 'gpt-5',
-      defaultChatbotId: '',
       maxTokens: 4096,
-      enableRag: true,
       models: ['gpt-5'],
     },
     channelInstructions: {

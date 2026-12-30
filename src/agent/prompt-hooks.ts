@@ -103,7 +103,6 @@ export { PROMPT_PART_NAMES } from './prompt-parts.js';
 export type PromptClient = 'mobile';
 
 export interface PromptRuntimeInfo {
-  chatbotId?: string;
   /**
    * Which app sent the turn when it is not the browser chat. `mobile` is the
    * HybridAI phone app: it shares the web channel but never joins group

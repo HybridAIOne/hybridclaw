@@ -15,7 +15,7 @@ vi.mock('../src/gateway/openai-compatible-usage.js', () => ({ recordOpenAICompat
 const { handleDecisionCompletion, isDecisionModel } = await import('../src/gateway/openai-decision.js');
 useCleanMocks({ cleanup: () => { Object.values(mocks).forEach(mock => mock.mockReset()); } });
 beforeEach(() => {
-  mocks.resolveAgent.mockReturnValue({ agentId: 'phone', model: 'vllm/primary', chatbotId: '' });
+  mocks.resolveAgent.mockReturnValue({ agentId: 'phone', model: 'vllm/primary' });
   mocks.recordUsage.mockResolvedValue(undefined);
   mocks.credentials.mockResolvedValue({ provider: 'vllm' });
 });

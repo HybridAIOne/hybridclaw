@@ -73,7 +73,6 @@ export async function handleDecisionCompletion(params: {
     const runtime = await resolveModelRuntimeCredentials({
       model,
       agentId: resolved.agentId,
-      chatbotId: resolved.chatbotId,
     });
     provider = runtime.provider;
     const answer = await callOpenAICompatibleModel({

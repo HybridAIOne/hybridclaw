@@ -12,7 +12,6 @@ import type {
   AdminAgent,
   AdminAgentMarkdownFileResponse,
   AdminAgentMarkdownRevisionResponse,
-  AdminAgentProxyConfig,
   AdminAgentScoreboardResponse,
   AdminAgentSettingsPayload,
   AdminAgentsResponse,
@@ -46,8 +45,6 @@ import type {
   AdminEmailMailboxResponse,
   AdminEmailMessageResponse,
   AdminFleetTopologyResponse,
-  AdminHybridAIBot,
-  AdminHybridAIBotsResponse,
   AdminInteractionResponse,
   AdminInteractionResumeResponse,
   AdminJobsContextResponse,
@@ -764,25 +761,10 @@ export async function fetchAdminAgents(token: string): Promise<AdminAgent[]> {
   return payload.agents;
 }
 
-export async function fetchAdminHybridAIBots(
-  token: string,
-  baseUrl?: string,
-): Promise<AdminHybridAIBot[]> {
-  const params = new URLSearchParams();
-  if (baseUrl?.trim()) params.set('baseUrl', baseUrl.trim());
-  const query = params.toString();
-  const payload = await requestJson<AdminHybridAIBotsResponse>(
-    `/api/admin/hybridai/bots${query ? `?${query}` : ''}`,
-    { token },
-  );
-  return payload.bots;
-}
-
 export async function updateAdminAgent(
   token: string,
   agentId: string,
   payload: AdminAgentSettingsPayload & {
-    proxy?: AdminAgentProxyConfig | null;
     archived?: boolean;
   },
 ): Promise<AdminAgent> {

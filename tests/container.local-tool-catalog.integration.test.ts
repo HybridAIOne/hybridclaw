@@ -342,8 +342,7 @@ test('replays signed Claude content through HybridAI so the next turn is a prefi
     { role: 'user', content: 'Use the previous result.' },
   ];
   const { output, requests } = await harness([], {
-    messages, provider: 'hybridai', isLocal: false, model: 'claude-sonnet-5-5', chatbotId: 'bot',
-  });
+    messages, provider: 'hybridai', isLocal: false, model: 'claude-sonnet-5-5', });
   expect(output.status).toBe('success');
   expect(requests[0].messages.find((message) => message.role === 'assistant')?.anthropic_content).toEqual(anthropic_content);
 });

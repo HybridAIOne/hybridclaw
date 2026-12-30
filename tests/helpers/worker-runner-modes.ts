@@ -33,8 +33,6 @@ export function testCredentials(overrides: Record<string, unknown> = {}) {
     provider: 'hybridai' as const,
     apiKey: '',
     baseUrl: 'https://hybridai.one',
-    chatbotId: 'bot-a',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'default',
     isLocal: false,
@@ -280,8 +278,6 @@ export function useRunnerModes(prefix: string) {
 
 export const baseRequest = {
   messages: [{ role: 'user' as const, content: 'hello' }],
-  chatbotId: 'bot-a',
-  enableRag: false,
   model: 'gpt-5',
   agentId: 'default',
   channelId: 'tui',

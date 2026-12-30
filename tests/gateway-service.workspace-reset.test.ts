@@ -84,7 +84,6 @@ test('handleGatewayMessage clears session history when the agent workspace is re
     username: 'user',
     content: 'hello',
     model: 'openai-codex/gpt-5-codex',
-    chatbotId: '',
   });
 
   expect(result.status).toBe('success');

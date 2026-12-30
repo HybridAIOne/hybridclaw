@@ -107,8 +107,6 @@ function createLocalOpenAICompatProvider(params: {
         ...(endpoint ? { routingModel: runtimeParams.model } : {}),
         apiKey: endpoint ? endpoint.apiKey || '' : (apiKey?.() ?? ''),
         baseUrl: (endpoint?.baseUrl ?? baseUrl()).trim().replace(/\/+$/g, ''),
-        chatbotId: '',
-        enableRag: false,
         requestHeaders: {},
         agentId,
         isLocal: true,

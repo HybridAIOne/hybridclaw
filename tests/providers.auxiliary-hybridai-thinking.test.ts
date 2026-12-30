@@ -35,8 +35,6 @@ function mockHybridAIRuntime(): void {
       provider: 'hybridai' as const,
       apiKey: 'test-key',
       baseUrl: 'https://hybridai.example.com',
-      chatbotId: '',
-      enableRag: false,
       requestHeaders: {},
       agentId: 'main',
       isLocal: false,

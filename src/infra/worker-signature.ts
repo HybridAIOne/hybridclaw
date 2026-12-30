@@ -21,7 +21,6 @@ interface WorkerSignatureTaskModel {
   };
   thinkingFormat?: string;
   model: string;
-  chatbotId?: string;
   maxTokens?: number;
   error?: string;
 }
@@ -83,7 +82,6 @@ function normalizeTaskModel(
     },
     thinkingFormat: String(input.thinkingFormat || '').trim(),
     model: String(input.model || '').trim(),
-    chatbotId: String(input.chatbotId || '').trim(),
     maxTokens:
       typeof input.maxTokens === 'number' && Number.isFinite(input.maxTokens)
         ? Math.floor(input.maxTokens)

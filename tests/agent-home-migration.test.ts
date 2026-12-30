@@ -123,7 +123,6 @@ test('migrates compatible OpenClaw state into HybridClaw', async () => {
         agents: {
           defaults: {
             model: 'openrouter/anthropic/claude-sonnet-4',
-            enableRag: false,
             humanDelay: {
               mode: 'custom',
               minMs: 1200,
@@ -405,7 +404,7 @@ test('migrates compatible OpenClaw state into HybridClaw', async () => {
   expect((config.hybridai as { baseUrl: string }).baseUrl).toBe(
     'https://hybrid.example/api',
   );
-  expect((config.hybridai as { enableRag: boolean }).enableRag).toBe(false);
+  expect(config.hybridai).not.toHaveProperty('enableRag');
   expect((config.openrouter as { enabled: boolean }).enabled).toBe(true);
   expect((config.openrouter as { baseUrl: string }).baseUrl).toBe(
     'https://openrouter.example/v1',

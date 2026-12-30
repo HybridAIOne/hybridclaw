@@ -57,7 +57,6 @@ export async function runBtwSideQuestion(
       { role: 'user', content: buildBtwQuestionPrompt(question) },
     ],
     fallbackModel: resolved.model,
-    fallbackChatbotId: resolved.chatbotId,
     agentId: resolved.agentId,
     tools: [],
     maxTokens: BTW_MAX_RESPONSE_TOKENS,

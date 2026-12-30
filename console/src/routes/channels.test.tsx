@@ -65,9 +65,7 @@ function makeConfig(overrides: Partial<AdminConfig> = {}): AdminConfig {
     hybridai: {
       baseUrl: 'https://hybridai.one',
       defaultModel: 'gpt-5',
-      defaultChatbotId: '',
       maxTokens: 4096,
-      enableRag: true,
       models: ['gpt-5'],
     },
     channelInstructions: {
@@ -335,9 +333,6 @@ function makeAgent(overrides: Partial<AdminAgent> = {}): AdminAgent {
     model: 'gpt-5',
     skills: [],
     tools: null,
-    chatbotId: null,
-    enableRag: true,
-    proxy: null,
     role: null,
     extends: null,
     reportsTo: null,
@@ -455,7 +450,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       ...gatewayStatus,
     });
@@ -829,12 +823,11 @@ describe('ChannelsPage', () => {
       makeAgent({
         id: 'support',
         name: 'Support Agent',
-        chatbotId: 'support-bot',
       }),
     ]);
     fetchEmailConfigMock.mockResolvedValue({
-      handles: [{ id: 'support-bot', handle: 'support', status: 'active' }],
-      handleId: 'support-bot',
+      handles: [{ id: 'support', handle: 'support', status: 'active' }],
+      handleId: 'support',
       credentials: {
         email: 'support@example.com',
         password: 'support-password',
@@ -857,7 +850,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       hybridai: {
         apiKeyConfigured: true,
@@ -926,16 +918,16 @@ describe('ChannelsPage', () => {
 
     await waitFor(() => {
       expect(fetchEmailConfigMock).toHaveBeenCalledWith('test-token', {
-        handleId: 'support-bot',
+        handleId: 'support',
       });
     });
     expect(setRuntimeSecretMock).toHaveBeenCalledWith(
       'test-token',
-      'SUPPORT_1AQ2GZ1_EMAIL_PASSWORD',
+      'SUPPORT_8PKFE5_EMAIL_PASSWORD',
       'support-password',
     );
     screen.getByDisplayValue('support@example.com');
-    screen.getByDisplayValue('SUPPORT_1AQ2GZ1_EMAIL_PASSWORD');
+    screen.getByDisplayValue('SUPPORT_8PKFE5_EMAIL_PASSWORD');
     screen.getByDisplayValue('imap.hybridai.example');
     screen.getByDisplayValue('smtp.hybridai.example');
   });
@@ -970,7 +962,6 @@ describe('ChannelsPage', () => {
       activeContainers: 0,
       defaultAgentId: 'main',
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       channelPlugins: [
         {
@@ -1030,7 +1021,6 @@ describe('ChannelsPage', () => {
       activeContainers: 0,
       defaultAgentId: 'main',
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       channelPlugins: [
         {
@@ -1075,7 +1065,6 @@ describe('ChannelsPage', () => {
       activeContainers: 0,
       defaultAgentId: 'main',
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       channelPlugins: [
         {
@@ -1131,7 +1120,6 @@ describe('ChannelsPage', () => {
       activeContainers: 0,
       defaultAgentId: 'main',
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       channelPlugins: [
         {
@@ -1202,7 +1190,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       slack: {
         botTokenConfigured: true,
@@ -1272,7 +1259,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       slackWebhook: {
         targetCount: 1,
@@ -1359,7 +1345,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       discordWebhook: {
         targetCount: 1,
@@ -1427,7 +1412,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       discord: {
         tokenConfigured: true,
@@ -1505,7 +1489,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       signal: {
         enabled: true,
@@ -1746,7 +1729,6 @@ describe('ChannelsPage', () => {
         sessions: 0,
         activeContainers: 0,
         defaultModel: 'gpt-5',
-        ragDefault: true,
         timestamp: new Date().toISOString(),
         signal: {
           enabled: false,
@@ -1861,7 +1843,6 @@ describe('ChannelsPage', () => {
         sessions: 0,
         activeContainers: 0,
         defaultModel: 'gpt-5',
-        ragDefault: true,
         timestamp: new Date().toISOString(),
         voice: voiceStatus,
       });
@@ -1907,7 +1888,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       voice: voiceStatus,
     });
@@ -1974,7 +1954,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       email: {
         passwordConfigured: false,
@@ -2027,7 +2006,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       email: {
         passwordConfigured: false,
@@ -2147,7 +2125,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       email: {
         passwordConfigured: false,
@@ -2194,7 +2171,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       email: {
         passwordConfigured: true,
@@ -2440,7 +2416,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       email: {
         passwordConfigured: true,
@@ -2521,7 +2496,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       discord: {
         tokenConfigured: true,
@@ -2614,7 +2588,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       msteams: {
         appPasswordConfigured: false,
@@ -2706,7 +2679,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       email: {
         passwordConfigured: true,
@@ -2766,7 +2738,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       hybridai: {
         apiKeyConfigured: true,
@@ -2848,7 +2819,6 @@ describe('ChannelsPage', () => {
       sessions: 0,
       activeContainers: 0,
       defaultModel: 'gpt-5',
-      ragDefault: true,
       timestamp: new Date().toISOString(),
       discord: {
         tokenConfigured: false,

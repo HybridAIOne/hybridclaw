@@ -179,7 +179,6 @@ test('with no compression model configured, the chat is summarized with its own 
     channel_id: 'web',
     session_summary: null,
     model: 'gpt-chat-model',
-    chatbot_id: 'chat-bot',
   });
   mocks.owner.mockReturnValue('caller-operator');
   mocks.history.mockReturnValue([turn('user', 'Earlier chat')]);
@@ -187,7 +186,6 @@ test('with no compression model configured, the chat is summarized with its own 
   expect(mocks.summarize).toHaveBeenCalledWith(
     expect.objectContaining({
       fallbackModel: 'gpt-chat-model',
-      fallbackChatbotId: 'chat-bot',
       allowFallback: false,
     }),
   );

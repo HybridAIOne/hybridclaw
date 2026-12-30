@@ -96,7 +96,6 @@ test.each(toolNames)(
       baseUrl: 'https://api.anthropic.com/v1',
       apiKey: '',
       model: 'anthropic/claude-sonnet-4-6',
-      chatbotId: '',
     });
 
     const result = await tools.executeToolWithMetadata(
@@ -156,7 +155,6 @@ test.each(
       baseUrl: 'http://127.0.0.1:8000/v1',
       apiKey: '',
       model: 'vllm/test-model',
-      chatbotId: '',
       isLocal: true,
       contextWindow: 32768,
       ...(format === 'modelBehavior'
@@ -205,7 +203,6 @@ test('routing snapshots keep headers and policies across request replacement', a
     baseUrl: ' https://api.anthropic.com/v1/ ',
     apiKey: '',
     model: ' anthropic/claude-sonnet-4-6 ',
-    chatbotId: '',
     requestHeaders: { 'X-Route': 'first' },
     maxTokens: 321.9,
     isLocal: false,
@@ -251,7 +248,6 @@ test('routing snapshots keep headers and policies across request replacement', a
     baseUrl: 'http://127.0.0.1:8000/v1',
     apiKey: '',
     model: 'vllm/next',
-    chatbotId: '',
   });
   setTaskModelPolicies(undefined);
   const next = captureAuxiliaryRuntimeContext();
@@ -275,7 +271,6 @@ test.each(['vision_analyze', 'browser_vision'])(
       baseUrl: 'https://openrouter.ai/api/v1',
       apiKey: 'test-key',
       model: 'openrouter/example/vision-model',
-      chatbotId: '',
     });
     tools.setMediaContext([], [], false, true);
     const fetch = vi.fn(async (url) => {
@@ -298,7 +293,6 @@ test('each turn captures independent gateway pixel permissions', async () => {
     baseUrl: 'https://openrouter.ai/api/v1',
     apiKey: 'test-key',
     model: 'openrouter/example/text-model',
-    chatbotId: '',
   });
   const { captureAuxiliaryRuntimeContext } = await import(
     '../container/src/model-context.js'
@@ -315,7 +309,6 @@ test('an expired tool context refuses mutation and a fresh context can still wri
     provider: 'openrouter' as const,
     model: 'openrouter/example/model',
     apiKey: 'test-key',
-    chatbotId: '',
     baseUrl: 'https://example.com/v1',
   };
   const { tools } = await loadTools({

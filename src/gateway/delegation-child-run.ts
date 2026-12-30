@@ -97,7 +97,6 @@ const SUBAGENT_BLOCKED_TOOLS = [
 async function persistDelegationAttempt(params: {
   sessionId: string;
   model: string;
-  chatbotId: string;
   messages: ChatMessage[];
   durationMs: number;
   output?: Awaited<ReturnType<typeof runAgent>>;
@@ -163,7 +162,6 @@ async function persistDelegationAttempt(params: {
   maybeRecordGatewayRequestLog({
     sessionId: params.sessionId,
     model: params.model,
-    chatbotId: params.chatbotId,
     messages: params.messages,
     status: params.output?.status === 'success' ? 'success' : 'error',
     response:
@@ -277,8 +275,6 @@ export async function runDelegationTaskWithRetry(
     parentSessionId,
     childDepth,
     channelId,
-    chatbotId,
-    enableRag,
     agentId,
     mode,
     task,
@@ -365,8 +361,6 @@ export async function runDelegationTaskWithRetry(
           fileWriteGuardSessionId,
           fileWriteGuardUserPrompt: input.fileWriteGuardUserPrompt,
           executionDeadlineAtMs: input.executionDeadlineAtMs,
-          chatbotId,
-          enableRag,
           agentId,
           model: task.model,
           runtimeScope: scopeParams.runtimeScope,
@@ -380,8 +374,6 @@ export async function runDelegationTaskWithRetry(
             fileWriteGuardUserPrompt: input.fileWriteGuardUserPrompt,
             executionDeadlineAtMs: input.executionDeadlineAtMs,
             messages: requestMessages,
-            chatbotId,
-            enableRag,
             model: task.model,
             agentId,
             channelId,
@@ -404,7 +396,6 @@ export async function runDelegationTaskWithRetry(
       await persistDelegationAttempt({
         sessionId,
         model: task.model,
-        chatbotId,
         messages: requestMessages,
         durationMs,
         output,
@@ -490,7 +481,6 @@ export async function runDelegationTaskWithRetry(
       await persistDelegationAttempt({
         sessionId,
         model: task.model,
-        chatbotId,
         messages: requestMessages,
         durationMs,
         error: errorText,

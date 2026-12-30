@@ -79,13 +79,8 @@ test('agent upserts log field-level changes with revision attribution', async ()
   infoSpy.mockClear();
   upsertRegisteredAgent({
     ...getStoredAgentConfig('gateway')!,
-    chatbotId: 'bot-gateway',
-    proxy: {
-      kind: 'hybridai',
-      baseUrl: 'https://hybridai.example',
-      chatbotId: 'bot-proxy',
-      apiKey: { source: 'store', id: 'HYBRIDAI_API_KEY' },
-    },
+    role: 'Escalation desk',
+    workspace: 'gateway-private-workspace',
   });
   const updatedCalls = infoSpy.mock.calls.filter(
     ([, message]) => message === 'Agent settings updated',
@@ -94,7 +89,7 @@ test('agent upserts log field-level changes with revision attribution', async ()
   expect(updatedCalls[0]?.[0]).toEqual(
     expect.objectContaining({
       agentId: 'gateway',
-      changedFields: expect.arrayContaining(['chatbotId', 'proxy']),
+      changedFields: expect.arrayContaining(['role', 'workspace']),
       route: 'agents.team.upsert#gateway',
       source: 'agent-registry',
     }),
@@ -103,9 +98,9 @@ test('agent upserts log field-level changes with revision attribution', async ()
 
   // Clearing a setting is called out explicitly.
   infoSpy.mockClear();
-  const { proxy: _cleared, ...storedWithoutProxy } =
+  const { role: _cleared, ...storedWithoutRole } =
     getStoredAgentConfig('gateway')!;
-  upsertRegisteredAgent(storedWithoutProxy);
+  upsertRegisteredAgent(storedWithoutRole);
   const clearedCalls = infoSpy.mock.calls.filter(
     ([, message]) => message === 'Agent settings updated',
   );
@@ -113,14 +108,14 @@ test('agent upserts log field-level changes with revision attribution', async ()
   expect(clearedCalls[0]?.[0]).toEqual(
     expect.objectContaining({
       agentId: 'gateway',
-      changedFields: ['proxy'],
-      clearedFields: ['proxy'],
+      changedFields: ['role'],
+      clearedFields: ['role'],
     }),
   );
 
   // Log payloads must never include setting values, only field names.
   for (const [payload] of [...updatedCalls, ...clearedCalls]) {
-    expect(JSON.stringify(payload)).not.toContain('bot-proxy');
-    expect(JSON.stringify(payload)).not.toContain('HYBRIDAI_API_KEY');
+    expect(JSON.stringify(payload)).not.toContain('Escalation desk');
+    expect(JSON.stringify(payload)).not.toContain('gateway-private-workspace');
   }
 });

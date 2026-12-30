@@ -9,7 +9,7 @@ vi.mock('../src/gateway/gateway-service.js', () => ({
   prepareSessionAutoReset: vi.fn(async () => undefined),
   resolveSessionAutoResetPolicy: () => ({mode: 'none'}),
 }));
-vi.mock('../src/agents/agent-registry.js', () => ({resolveAgentForRequest: () => ({agentId: 'main', model: 'openai/gpt-4o', chatbotId: 'test'})}));
+vi.mock('../src/agents/agent-registry.js', () => ({resolveAgentForRequest: () => ({agentId: 'main', model: 'openai/gpt-4o'})}));
 
 test('per-task model, effort and fresh sessions reach execution without changing the origin chat', async () => {
   vi.stubEnv('HOME', makeHome());

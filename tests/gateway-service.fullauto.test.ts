@@ -208,7 +208,7 @@ test('fullauto command enables auto-turns, queues follow-up results, and can be 
       toolExecutions: [],
     });
 
-  const { initDatabase, listQueuedProactiveMessages, updateSessionChatbot } =
+  const { initDatabase, listQueuedProactiveMessages } =
     await import('../src/memory/db.ts');
   const { memoryService } = await import('../src/memory/memory-service.ts');
   const { DEFAULT_AGENT_ID } = await import('../src/agents/agent-types.ts');
@@ -225,7 +225,6 @@ test('fullauto command enables auto-turns, queues follow-up results, and can be 
 
   const sessionId = 'session-fullauto';
   memoryService.getOrCreateSession(sessionId, null, 'tui');
-  updateSessionChatbot(sessionId, 'bot-1');
 
   const enabled = await handleGatewayCommand({
     sessionId,
@@ -461,7 +460,7 @@ test('stop clears the full-auto running guard and ignores stale auto-turn comple
       toolExecutions: [],
     });
 
-  const { initDatabase, listQueuedProactiveMessages, updateSessionChatbot } =
+  const { initDatabase, listQueuedProactiveMessages } =
     await import('../src/memory/db.ts');
   const { memoryService } = await import('../src/memory/memory-service.ts');
   const { handleGatewayMessage } = await import(
@@ -479,7 +478,6 @@ test('stop clears the full-auto running guard and ignores stale auto-turn comple
 
   const sessionId = 'session-fullauto-stop';
   memoryService.getOrCreateSession(sessionId, null, 'tui');
-  updateSessionChatbot(sessionId, 'bot-1');
 
   await handleGatewayCommand({
     sessionId,
@@ -587,7 +585,7 @@ test('manual supervision preempts the active full-auto turn and keeps looping en
       toolExecutions: [],
     });
 
-  const { initDatabase, listQueuedProactiveMessages, updateSessionChatbot } =
+  const { initDatabase, listQueuedProactiveMessages } =
     await import('../src/memory/db.ts');
   const { memoryService } = await import('../src/memory/memory-service.ts');
   const { handleGatewayMessage } = await import(
@@ -605,7 +603,6 @@ test('manual supervision preempts the active full-auto turn and keeps looping en
 
   const sessionId = 'session-fullauto-supervise';
   memoryService.getOrCreateSession(sessionId, null, 'tui');
-  updateSessionChatbot(sessionId, 'bot-1');
 
   await handleGatewayCommand({
     sessionId,
@@ -683,14 +680,13 @@ test('persisted full-auto sessions resume on startup', async () => {
       toolExecutions: [],
     });
 
-  const { initDatabase, updateSessionChatbot, updateSessionFullAuto } =
+  const { initDatabase, updateSessionFullAuto } =
     await import('../src/memory/db.ts');
   const { memoryService } = await import('../src/memory/memory-service.ts');
 
   initDatabase({ quiet: true });
   const sessionId = 'session-fullauto-resume';
   memoryService.getOrCreateSession(sessionId, null, 'tui');
-  updateSessionChatbot(sessionId, 'bot-1');
   updateSessionFullAuto(sessionId, {
     enabled: true,
     prompt: 'Resume research',
@@ -790,7 +786,7 @@ test('watchdog interrupts stalled full-auto turns and retries after recovery del
     FULLAUTO_STALL_RECOVERY_DELAY_MS,
     FULLAUTO_STALL_TIMEOUT_MS,
   } = await import('../src/config/config.ts');
-  const { initDatabase, listQueuedProactiveMessages, updateSessionChatbot } =
+  const { initDatabase, listQueuedProactiveMessages } =
     await import('../src/memory/db.ts');
   const { memoryService } = await import('../src/memory/memory-service.ts');
   const { handleGatewayCommand } = await import(
@@ -805,7 +801,6 @@ test('watchdog interrupts stalled full-auto turns and retries after recovery del
 
   const sessionId = 'session-fullauto-watchdog';
   memoryService.getOrCreateSession(sessionId, null, 'tui');
-  updateSessionChatbot(sessionId, 'bot-1');
 
   await handleGatewayCommand({
     sessionId,
@@ -881,7 +876,7 @@ test('a transient full-auto retry is a fresh turn that sees the tools the failed
   const { PROACTIVE_AUTO_RETRY_BASE_DELAY_MS } = await import(
     '../src/config/config.ts'
   );
-  const { initDatabase, updateSessionChatbot } = await import(
+  const { initDatabase } = await import(
     '../src/memory/db.ts'
   );
   const { memoryService } = await import('../src/memory/memory-service.ts');
@@ -897,7 +892,6 @@ test('a transient full-auto retry is a fresh turn that sees the tools the failed
 
   const sessionId = 'session-fullauto-retry';
   memoryService.getOrCreateSession(sessionId, null, 'tui');
-  updateSessionChatbot(sessionId, 'bot-1');
 
   await handleGatewayCommand({
     sessionId,
@@ -943,7 +937,7 @@ test('a pending approval disables full-auto and cancels every continuation', asy
     status: 'success', result: 'Approval required', toolsUsed: [],
     toolExecutions: [{ name: 'write', arguments: '{}', result: 'Approval required', durationMs: 0, blocked: true, approvalDecision: 'required' }],
   });
-  const { initDatabase, updateSessionChatbot } = await import('../src/memory/db.ts');
+  const { initDatabase } = await import('../src/memory/db.ts');
   const { memoryService } = await import('../src/memory/memory-service.ts');
   const { handleGatewayCommand } = await import('../src/gateway/gateway-service.ts');
   const { initGatewayService } = await import('../src/gateway/gateway-plugin-service.ts');
@@ -952,7 +946,6 @@ test('a pending approval disables full-auto and cancels every continuation', asy
   await initGatewayService();
   const sessionId = 'session-approval';
   memoryService.getOrCreateSession(sessionId, null, 'tui');
-  updateSessionChatbot(sessionId, 'bot-1');
   await handleGatewayCommand({ sessionId, guildId: null, channelId: 'tui', userId: 'user_a', username: null, args: ['fullauto', 'Prepare', 'report'] });
   await vi.advanceTimersByTimeAsync(FULLAUTO_COOLDOWN_MS);
   expect(memoryService.getSessionById(sessionId)?.full_auto_enabled).toBe(0);

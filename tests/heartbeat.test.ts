@@ -36,7 +36,6 @@ const mocks = vi.hoisted(() => ({
   resolveAgentForRequest: vi.fn(() => ({
     agentId: 'vllm',
     model: 'vllm/mistralai/Mistral-Small-3.2-24B-Instruct-2506',
-    chatbotId: '',
   })),
   resolveModelProvider: vi.fn(() => 'vllm'),
   runAgent: vi.fn(),
@@ -75,8 +74,6 @@ vi.mock('../src/config/config.js', () => ({
   get HEARTBEAT_ENABLED() {
     return mocks.heartbeatEnabled;
   },
-  HYBRIDAI_CHATBOT_ID: '',
-  HYBRIDAI_ENABLE_RAG: false,
   HYBRIDAI_MODEL: 'vllm/mistralai/Mistral-Small-3.2-24B-Instruct-2506',
 }));
 

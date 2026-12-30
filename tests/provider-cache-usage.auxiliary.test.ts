@@ -10,8 +10,6 @@ vi.mock('../src/providers/factory.js', async (importOriginal) => ({
     apiKey: 'test-key',
     baseUrl: 'https://openrouter.ai/api/v1',
     model: 'example/model',
-    chatbotId: '',
-    enableRag: false,
     requestHeaders: {},
     agentId: 'main',
     isLocal: false,

@@ -67,7 +67,6 @@ async function setup(conflicted = true) {
       baseUrl: 'http://example.com/v1',
       apiKey: 'test-key',
       model: 'example/model',
-      chatbotId: '',
     },
   };
   return { input, reviewFileWriteIntent, state };

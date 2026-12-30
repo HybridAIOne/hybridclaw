@@ -65,7 +65,6 @@ test('handleGatewayMessage expands context references only for llm-facing paths'
     username: 'user',
     content,
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');
@@ -136,7 +135,6 @@ test('handleGatewayMessage makes active hatching explicit for switched agents in
     agentId: 'bob',
     content: 'hi',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
   await handleGatewayMessage({
     sessionId,
@@ -147,7 +145,6 @@ test('handleGatewayMessage makes active hatching explicit for switched agents in
     agentId: 'research',
     content: 'Hi',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   expect(runAgentMock).toHaveBeenCalledTimes(2);
@@ -229,7 +226,6 @@ test('handleGatewayMessage adds GPT-5 hatching email action guidance', async () 
     agentId: 'research',
     content: 'Hi',
     model: 'hybridai/gpt-5.4-mini',
-    chatbotId: 'bot-1',
   });
 
   const request = runAgentMock.mock.calls[0]?.[0] as
@@ -288,7 +284,6 @@ test('handleGatewayMessage uses configured onboarding model while BOOTSTRAP.md i
     username: 'user',
     agentId: 'research',
     content: 'Hi',
-    chatbotId: 'bot-1',
   });
 
   const request = runAgentMock.mock.calls[0]?.[0] as
@@ -370,7 +365,6 @@ test('handleGatewayMessage completes hatching after the welcome message send', a
     agentId: 'research',
     content:
       'I am Ben, email ben@example.com. I want release posts and PR review support.',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');
@@ -397,7 +391,6 @@ test('handleGatewayMessage completes hatching after the welcome message send', a
     username: 'user',
     agentId: 'research',
     content: 'Next normal prompt.',
-    chatbotId: 'bot-1',
   });
 
   expect(runAgentMock).toHaveBeenCalledTimes(2);
@@ -548,7 +541,6 @@ test('handleGatewayMessage records terminal hatching audit when persistence fail
       username: 'user',
       agentId: 'research',
       content: 'I am Ben and my email is ben@example.com.',
-      chatbotId: 'bot-1',
     });
   } finally {
     storeTurnSpy.mockRestore();
@@ -700,7 +692,6 @@ test('handleGatewayMessage completes hatching when the agent deletes BOOTSTRAP.m
     username: 'user',
     agentId: 'research',
     content: 'I am Ben and my email is ben@example.com.',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');
@@ -823,7 +814,6 @@ test('handleGatewayMessage does not consume a hatching turn when the agent run f
       username: 'user',
       agentId: 'research',
       content,
-      chatbotId: 'bot-1',
     });
 
   await sendTurn('Failed hatching turn.');
@@ -893,7 +883,6 @@ test('handleGatewayMessage completes hatching after three turns without a messag
       username: 'user',
       agentId: 'research',
       content,
-      chatbotId: 'bot-1',
     });
   }
 
@@ -910,7 +899,6 @@ test('handleGatewayMessage completes hatching after three turns without a messag
     username: 'user',
     agentId: 'research',
     content: 'Post hatching.',
-    chatbotId: 'bot-1',
   });
 
   expect(runAgentMock).toHaveBeenCalledTimes(4);
@@ -1036,7 +1024,6 @@ test('handleGatewayMessage returns to regular model after onboarding completes',
     username: 'user',
     agentId: 'research',
     content: 'Hi',
-    chatbotId: 'bot-1',
   });
 
   const request = runAgentMock.mock.calls[0]?.[0] as
@@ -1083,7 +1070,6 @@ test('handleGatewayMessage keeps explicit skill expansion when skill args inject
     username: 'user',
     content: '/skill pdf summarize @file:src/app.ts',
     model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
   });
 
   expect(result.status).toBe('success');

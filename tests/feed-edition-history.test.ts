@@ -96,7 +96,6 @@ test('a scheduled edition sees saved scheduled and manual stories only for its f
     taskId,
     prompt,
     channelId: 'web',
-    chatbotId: 'test',
     model: 'gpt-4o-mini',
     agentId: 'main',
     sessionId: session.id,

@@ -20,7 +20,6 @@ vi.mock('../src/providers/task-routing.js', async (importOriginal) => ({
     model: 'openrouter/primary',
     baseUrl: 'https://example.com/v1',
     apiKey: 'test-key',
-    chatbotId: '',
   }),
 }));
 vi.mock('../src/gateway/provider-status.js', () => ({
@@ -45,8 +44,6 @@ vi.mock('../src/providers/factory.js', () => ({
     model,
     baseUrl: 'https://example.com/v1',
     apiKey: 'test-key',
-    chatbotId: '',
-    enableRag: false,
     isLocal: false,
   }),
 }));

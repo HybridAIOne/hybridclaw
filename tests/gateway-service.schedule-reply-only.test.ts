@@ -76,7 +76,6 @@ async function load() {
       taskId: added.task.id,
       prompt: PROMPT,
       channelId: 'web',
-      chatbotId: 'test-chatbot',
       model: 'gpt-4o-mini',
       agentId: 'main',
       sessionKey: `cron:${added.task.id}`,

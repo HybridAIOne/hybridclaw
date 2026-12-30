@@ -28,7 +28,6 @@ export interface TuiStartupBannerInfo {
   sandboxMode: 'container' | 'host';
   gatewayBaseUrl: string;
   hybridAIBaseUrl: string;
-  chatbotId: string;
   version: string;
   skillCategories: TuiStartupBannerSkillCategory[];
 }
@@ -284,7 +283,6 @@ function renderPanel(
       `${info.currentModel} (${resolveProviderLabel(info.currentModel)})`,
       innerWidth,
     ),
-    ...wrapValue('bot', info.chatbotId, innerWidth),
     ...wrapValue(
       'gateway',
       `${info.gatewayBaseUrl} (${info.sandboxMode} mode)`,

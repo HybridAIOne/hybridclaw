@@ -327,7 +327,6 @@ describe('ChatPage', () => {
       activeContainers: 0,
       defaultAgentId: 'main',
       defaultModel: 'gpt-5',
-      ragDefault: false,
       timestamp: '2026-04-14T10:00:00.000Z',
     };
     useAuthMock.mockReturnValue({
@@ -612,7 +611,6 @@ describe('ChatPage', () => {
       activeContainers: 0,
       defaultAgentId: 'assistant',
       defaultModel: 'gpt-5',
-      ragDefault: false,
       timestamp: '2026-04-14T10:00:00.000Z',
     };
     useAuthMock.mockReturnValue({
