@@ -503,6 +503,7 @@ import {
   normalizePlaceholderToolReply,
   normalizeSilentMessageSendReply,
 } from './chat-result.js';
+import { scopedCommandAction } from './command-access.js';
 import { buildContextUsageSnapshot } from './context-usage.js';
 import { getCoworkerLivenessSummary } from './coworker-liveness.js';
 import {
@@ -9015,7 +9016,19 @@ export async function handleGatewayCommand(
     };
   }
 
+  function refuseWithout(action: AdminRbacAction): GatewayCommandResult | null {
+    if (isAdminActionClaimed(req.adminActions, action)) return null;
+    return badCommand(
+      'Command Restricted',
+      `This \`${cmd}\` command needs the \`${action}\` permission, which this sign-in does not have.`,
+    );
+  }
+
   const result = await (async (): Promise<GatewayCommandResult> => {
+    const action = scopedCommandAction(req.args);
+    const restricted = action && refuseWithout(action);
+    if (restricted) return restricted;
+
     switch (cmd) {
       case 'help': {
         const help = buildLocalSessionSlashHelpEntries('web').map(
@@ -11496,7 +11509,9 @@ export async function handleGatewayCommand(
               : 'n/a';
         const sandboxMode = status.sandbox?.mode || 'container';
         const sandboxLabel = `${sandboxMode} (${status.sandbox?.activeSessions ?? status.activeContainers} active)`;
-        const activeSandboxSessionIds = status.sandbox?.activeSessionIds || [];
+        const activeSandboxSessionIds = refuseWithout('admin.sessions.read')
+          ? []
+          : status.sandbox?.activeSessionIds || [];
         const fullAutoState = getFullAutoRuntimeState(session.id);
         const fullAutoLabel = isFullAutoEnabled(session)
           ? `on (${fullAutoState?.turns ?? 0} turns, ${fullAutoState?.consecutiveErrors ?? 0} errors)`
@@ -11929,6 +11944,15 @@ export async function handleGatewayCommand(
               : 'Usage: `export session [sessionId]`',
           );
         }
+        // Who may read a chat's history may export it, but no other chat.
+        const refused =
+          refuseWithout('admin.sessions.read') &&
+          refuseWithout(
+            targetSessionId === session.id
+              ? 'chat.history'
+              : 'admin.sessions.read',
+          );
+        if (refused) return refused;
         // A scoped chat exports only its scope's chats.
         if (
           session.scope &&
