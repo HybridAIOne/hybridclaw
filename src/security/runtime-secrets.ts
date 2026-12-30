@@ -560,6 +560,13 @@ function readEncryptedSecretStoreFile(
   return decryptEncryptedSecretStore(key, parsed).secrets;
 }
 
+// A parse error quotes the file, so the secrets in it.
+function readErrorReason(error: unknown): string {
+  return error instanceof SyntaxError
+    ? 'it is not valid JSON'
+    : errorMessage(error);
+}
+
 function haveEqualRuntimeSecrets(
   left: RuntimeSecrets,
   right: RuntimeSecrets,
@@ -663,9 +670,7 @@ class SecretStore {
         status: 'invalid',
       });
     } catch (err) {
-      // A parse error quotes the file.
-      const reason =
-        err instanceof SyntaxError ? 'it is not valid JSON' : errorMessage(err);
+      const reason = readErrorReason(err);
       console.warn(
         `[runtime-secrets] failed to read ${this.filePath}: ${reason}`,
       );
@@ -915,7 +920,7 @@ export function migrateLegacyRuntimeSecretsFile(): boolean {
     return true;
   } catch (err) {
     console.warn(
-      `[runtime-secrets] failed to migrate legacy plaintext credentials at ${filePath}: ${errorMessage(err)}`,
+      `[runtime-secrets] failed to migrate legacy plaintext credentials at ${filePath}: ${readErrorReason(err)}`,
     );
     return false;
   }

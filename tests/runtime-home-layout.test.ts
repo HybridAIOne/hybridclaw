@@ -700,15 +700,18 @@ describe('runtime secrets', () => {
     const runtimeSecrets = await importFreshRuntimeSecrets(homeDir);
     const filePath = runtimeSecrets.runtimeSecretsPath();
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, '{"version": 1, "entries": {');
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const damaged = '{"OPENAI_API_KEY": damaged-key}';
+    fs.writeFileSync(filePath, damaged);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
+    expect(runtimeSecrets.migrateLegacyRuntimeSecretsFile()).toBe(false);
     expect(() =>
       runtimeSecrets.saveRuntimeSecrets({ GATEWAY_API_TOKEN: 'new-token' }),
     ).toThrow(/Nothing was saved.*cannot be read: it is not valid JSON\./);
-    expect(fs.readFileSync(filePath, 'utf-8')).toBe(
-      '{"version": 1, "entries": {',
-    );
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe(damaged);
+    // JSON.parse would quote the line.
+    expect(warn).toHaveBeenCalled();
+    expect(warn.mock.calls.join()).not.toContain('damaged-key');
   });
 
   it.each([
