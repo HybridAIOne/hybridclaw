@@ -52,8 +52,8 @@ export function resolveForwardedRequestOrigin(
     ?.trim();
   const proto = requestUsesHttps(req) ? 'https' : 'http';
   return (
-    normalizeHttpOrigin(`${proto}://${forwardedHost || ''}`) ??
-    normalizeHttpOrigin(`${proto}://${req.headers.host || ''}`) ??
+    URL.parse(`${proto}://${forwardedHost || ''}`)?.origin ??
+    URL.parse(`${proto}://${req.headers.host || ''}`)?.origin ??
     `${proto}://${fallbackHost}`
   );
 }
