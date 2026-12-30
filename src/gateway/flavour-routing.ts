@@ -47,6 +47,8 @@ interface TaskRoutingInput {
   sessionKey: string;
   text: string;
   pinned: boolean;
+  /** A saved task running at its time, not started by an event. */
+  scheduled?: boolean;
   hasPrivateContext?: boolean;
   signal?: AbortSignal;
 }
@@ -74,12 +76,20 @@ export async function resolveFlavourRoute(input: TaskRoutingInput) {
     full &&
     routine !== full &&
     !(input.agentId === 'hy' && hyUsesFreeModel(full));
+  // Hy's OpenAI schedules start on the small model (owner call, 2026-12-28):
+  // they were most of its large-model spend, and a failed run still escalates.
+  const startsSmall =
+    canChoose &&
+    input.scheduled &&
+    input.agentId === 'hy' &&
+    flavour === 'openai';
   const modelZones = Object.fromEntries(
     tiers.flatMap((tier) =>
       tier.models.map((id) => [id, getModelCatalogMetadata(id).zone]),
     ),
   );
-  const result = canChoose
+  const classifies = canChoose && !startsSmall;
+  const result = classifies
     ? await classifyRouting(
         {
           ...input,
@@ -94,7 +104,7 @@ export async function resolveFlavourRoute(input: TaskRoutingInput) {
   const ladder = resolveLadder(
     { ...routing, enabled: true, tiers, defaultStart: 'large' },
     {
-      startTier: result?.signals.tier ?? 'large',
+      startTier: startsSmall ? 'small' : (result?.signals.tier ?? 'large'),
       maximumZone: routing.maximumZone,
       modelZones,
     },
