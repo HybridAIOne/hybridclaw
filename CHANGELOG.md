@@ -2,6 +2,56 @@
 
 ## Unreleased
 
+## [0.49.4](https://github.com/HybridAIOne/hybridclaw/tree/v0.49.4) - 2026-12-30
+
+### Security
+
+- The console, admin API and `/config` hide configured credentials. Saving a
+  hidden value preserves it, even when you reorder mailboxes. Plugin settings
+  and MCP URLs and arguments remain visible (#2542).
+- Paired phones and limited tokens need the corresponding
+  [admin permissions](docs/content/developer-guide/admin-access-control.md#local-only-slash-commands)
+  for commands such as exporting another chat or resetting a workspace (#2543).
+- Checkout actions that could place an order ask for approval, including
+  ambiguous buttons on payment pages. Force pushes and remote branch
+  deletions also prompt when wrapped in common shell commands (#2535, #2536).
+- Chat attachments and agent pictures are checked at their real file paths.
+  Chat `@url:` references accept only public HTTPS addresses. In Linux
+  containers running as root, agent commands cannot read the gateway’s
+  credentials directly from its process environment (#2531, #2538, #2539).
+
+### Changed
+
+- Hy’s timed OpenAI tasks start on GPT-6 Luna and use GPT-6.1 Sol after a
+  failure that is safe to retry. Pin a different model with `--model`.
+  Event-triggered runs keep chat routing (#2525).
+- Package and sent-mail watches skip agent runs when there is no new mail.
+  They still check daily and after failures. “For your attention” checks
+  every three hours and sooner when mail arrives (#2526, #2530).
+
+### Fixed
+
+- A missing or incorrect master key leaves stored secrets intact. Restore
+  the key before starting a gateway that depends on them. Settings changes
+  stop if the configuration cannot be read (#2534, #2541).
+- Backups are private to the user who created them and list skipped folders
+  and links. Restore handles large archives and preserves file permissions
+  while restricting writes to the owner (#2540).
+- Maintenance keeps chats with “eval” or “locomo” in their IDs. Maintenance
+  and New Conversation preserve chats that hold scheduled tasks (#2532).
+- Downloads support non-Latin filenames. Malformed requests receive HTTP 400.
+  Closing a browser takeover on a phone without handing it back shortens
+  the wait to three minutes (#2528, #2529, #2533).
+
+### Upgrading
+
+- Upgrade the gateway and worker together. Review permissions on limited
+  tokens and replace any private or HTTP `@url:` references with public
+  HTTPS links to content intended for public access.
+- Rotate credentials if earlier configuration readers should not have had
+  access. Check who can read older backup archives, which may contain
+  both credentials and their key.
+
 ## [0.49.3](https://github.com/HybridAIOne/hybridclaw/tree/v0.49.3) - 2026-12-22
 
 ### Added

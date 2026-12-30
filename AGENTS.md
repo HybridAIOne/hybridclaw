@@ -6,6 +6,10 @@ in HybridClaw. Read it before any code change.
 ## Scope
 
 - Follow this file first.
+- **Always use a dedicated Git worktree for every task, including releases**
+  (owner instruction, 2026-12-30). Create one without asking if the task
+  doesn't already have one. Leave the main checkout and other tasks'
+  worktrees untouched. Do not remove worktrees unless explicitly requested.
 - If a deeper directory contains its own `AGENTS.md`, that file overrides this
   one for its subtree.
 - Keep `CLAUDE.md` aligned with this file. `CLAUDE.md` should only carry
@@ -20,7 +24,7 @@ HybridClaw is a personal AI assistant bot for Discord, powered by HybridAI.
 Enterprise-grade Node.js >=22.23.4 <23 application with gateway service, TUI client, and
 Docker-sandboxed container runtime.
 
-**Version:** 0.49.3 &ensp;|&ensp; **Package:** `@hybridaione/hybridclaw`
+**Version:** 0.49.4 &ensp;|&ensp; **Package:** `@hybridaione/hybridclaw`
 &ensp;|&ensp; **License:** see `LICENSE`
 
 Architecture: gateway (core runtime, SQLite persistence, REST API, Discord
@@ -670,8 +674,6 @@ When multiple agents may be working on this repo concurrently:
   requested (including `git pull --rebase --autostash`).
 - **Do not** switch branches or check out a different branch unless explicitly
   requested.
-- **Do not** create, remove, or modify `git worktree` checkouts unless
-  explicitly requested.
 - When the user says "commit", scope to **your changes only**. When the user
   says "commit all", commit everything in grouped chunks.
 - When the user says "push", you may `git pull --rebase` to integrate latest
