@@ -168,7 +168,7 @@ function validateArchiveEntryName(entryName: string): string {
   return normalized;
 }
 
-export function resolveArchiveEntryDestination(
+function resolveArchiveEntryDestination(
   outputDir: string,
   entryName: string,
 ): string {
