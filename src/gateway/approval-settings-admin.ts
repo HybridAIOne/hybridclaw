@@ -11,7 +11,7 @@ import {
 import { makeAuditRunId, recordAuditEvent } from '../audit/audit-events.js';
 import {
   getRuntimeConfig,
-  saveRuntimeConfig,
+  updateRuntimeConfig,
 } from '../config/runtime-config.js';
 import { GatewayRequestError } from '../errors/gateway-request-error.js';
 import { getAllSessions, getSessionById } from '../memory/db.js';
@@ -70,13 +70,17 @@ export async function handleApprovalSettingsAdmin(
       );
     }
     if (previous !== body.mode) {
-      const next = structuredClone(config);
-      next.security.defaultApprovalMode = body.mode;
-      saveRuntimeConfig(next, {
-        actor: audit.actor,
-        route: 'api.admin.approval-settings',
-        source: 'admin-console',
-      });
+      const { mode } = body;
+      updateRuntimeConfig(
+        (draft) => {
+          draft.security.defaultApprovalMode = mode;
+        },
+        {
+          actor: audit.actor,
+          route: 'api.admin.approval-settings',
+          source: 'admin-console',
+        },
+      );
       recordAuditEvent({
         sessionId: audit.sessionId || 'admin:approval-settings',
         runId: makeAuditRunId('approval-default'),

@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import Database from 'better-sqlite3';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import * as yauzl from 'yauzl';
 import { useCleanMocks, useTempDir } from '../test-utils.ts';
 
@@ -154,6 +155,228 @@ describe('createBackupArchive', () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe('a backup round trip', () => {
+  async function roundTrip(prepare: (homeDir: string) => void) {
+    const homeDir = path.join(makeTempDir(), '.hybridclaw');
+    writeBaseRuntimeHome(homeDir);
+    prepare(homeDir);
+    const archivePath = path.join(makeTempDir(), 'backup.zip');
+    fs.writeFileSync(archivePath, 'an older file', { mode: 0o644 });
+    const { createBackupArchive, restoreBackupArchive } =
+      await loadBackupModule(homeDir);
+    const backup = await createBackupArchive({
+      sourceDir: homeDir,
+      outputPath: archivePath,
+    });
+    const targetDir = path.join(makeTempDir(), '.hybridclaw');
+    await restoreBackupArchive({ archivePath, targetDir });
+    return { archivePath, backup, targetDir };
+  }
+
+  const modeOf = (filePath: string) => fs.statSync(filePath).mode & 0o777;
+
+  test('keeps the archive and the restored secrets private', async () => {
+    const { archivePath, targetDir } = await roundTrip((homeDir) => {
+      fs.writeFileSync(path.join(homeDir, 'master.key'), 'test-key', {
+        mode: 0o600,
+      });
+      writeSampleSqlite(path.join(homeDir, 'data', 'hybridclaw.db'));
+      fs.chmodSync(path.join(homeDir, 'data', 'hybridclaw.db'), 0o600);
+      fs.writeFileSync(path.join(homeDir, 'run.sh'), 'exit 0', { mode: 0o755 });
+      // What Windows reports for every file.
+      fs.writeFileSync(path.join(homeDir, 'notes.md'), 'note');
+      fs.chmodSync(path.join(homeDir, 'notes.md'), 0o666);
+    });
+
+    expect(modeOf(archivePath)).toBe(0o600);
+    expect(modeOf(targetDir)).toBe(0o700);
+    expect(modeOf(path.join(targetDir, 'master.key'))).toBe(0o600);
+    expect(modeOf(path.join(targetDir, 'data', 'hybridclaw.db'))).toBe(0o600);
+    expect(modeOf(path.join(targetDir, 'run.sh'))).toBe(0o755);
+    expect(modeOf(path.join(targetDir, 'notes.md'))).toBe(0o644);
+  });
+
+  test('restores a home larger than a package may be', async () => {
+    const size = 513 * 1024 * 1024;
+    const { targetDir } = await roundTrip((homeDir) => {
+      const file = path.join(homeDir, 'data', 'video.bin');
+      fs.writeFileSync(file, '');
+      fs.truncateSync(file, size);
+    });
+    expect(fs.statSync(path.join(targetDir, 'data', 'video.bin')).size).toBe(
+      size,
+    );
+  }, 60_000);
+
+  test('keeps workspace folders that share a name with ephemeral state', async () => {
+    const { backup, targetDir } = await roundTrip((homeDir) => {
+      for (const file of [
+        'evals/run.log',
+        'data/evals/run.log',
+        'workspace/.hybridclaw-runtime/cache/page',
+        'workspace/.hybridclaw-runtime/sessions/state.json',
+        'workspace/evals/notes.md',
+        'workspace/cache/prices.csv',
+        'workspace/.git/HEAD',
+        'workspace/node_modules/pkg/index.js',
+      ]) {
+        fs.mkdirSync(path.dirname(path.join(homeDir, file)), {
+          recursive: true,
+        });
+        fs.writeFileSync(path.join(homeDir, file), 'content');
+      }
+      fs.symlinkSync('evals', path.join(homeDir, 'workspace', 'latest'));
+    });
+
+    expect(fs.readdirSync(path.join(targetDir, 'workspace')).sort()).toEqual([
+      '.git',
+      '.hybridclaw-runtime',
+      'cache',
+      'evals',
+    ]);
+    expect(backup.skipped).toEqual([
+      'data/evals/',
+      'evals/',
+      'workspace/.hybridclaw-runtime/cache/',
+      'workspace/latest',
+      'workspace/node_modules/',
+    ]);
+  });
+
+  test('restores what it can of an unusual home', async () => {
+    const { backup, targetDir } = await roundTrip((homeDir) => {
+      fs.rmSync(path.join(homeDir, 'credentials.json'));
+      fs.renameSync(
+        path.join(homeDir, 'config.json'),
+        path.join(homeDir, '../dotfiles.json'),
+      );
+      fs.symlinkSync('../dotfiles.json', path.join(homeDir, 'config.json'));
+      const workspace = path.join(homeDir, 'workspace');
+      fs.mkdirSync(path.join(workspace, 'refs/tags'), { recursive: true });
+      fs.symlinkSync('tags', path.join(workspace, 'refs/latest'));
+      fs.writeFileSync(path.join(workspace, 'travel-journal'), 'day 1');
+      fs.writeFileSync(path.join(workspace, 'old.db'), 'no database');
+      writeSampleSqlite(path.join(workspace, 'damaged.db'));
+      fs.truncateSync(path.join(workspace, 'damaged.db'), 4096);
+    });
+
+    expect(backup.skipped).toEqual(['config.json', 'workspace/refs/latest']);
+    expect(fs.readdirSync(targetDir).sort()).toEqual(['data', 'workspace']);
+    const workspace = path.join(targetDir, 'workspace');
+    expect(fs.readdirSync(path.join(workspace, 'refs'))).toEqual(['tags']);
+    expect(
+      fs.readFileSync(path.join(workspace, 'travel-journal'), 'utf-8'),
+    ).toBe('day 1');
+    expect(fs.readFileSync(path.join(workspace, 'old.db'), 'utf-8')).toBe(
+      'no database',
+    );
+    expect(fs.statSync(path.join(workspace, 'damaged.db')).size).toBe(4096);
+    expect(backup.sqliteSnapshots).toEqual([]);
+  });
+
+  // macOS and Windows have no such names.
+  test.runIf(process.platform === 'linux')(
+    'names a file whose name is not UTF-8 as left out',
+    async () => {
+      const { backup } = await roundTrip((homeDir) => {
+        const file = Buffer.from(`${homeDir}/R\xfcck.txt`, 'latin1');
+        fs.writeFileSync(file, 'text');
+      });
+      expect(backup.skipped).toEqual(['R\uFFFDck.txt']);
+    },
+  );
+
+  test('stops at a database that another program keeps locked', async () => {
+    let lock: Database.Database | undefined;
+    onTestFinished(() => {
+      lock?.close();
+    });
+    await expect(
+      roundTrip((homeDir) => {
+        lock = new Database(path.join(homeDir, 'data', 'app.db'));
+        lock.exec('CREATE TABLE notes (text); BEGIN EXCLUSIVE');
+      }),
+    ).rejects.toThrow('app.db is locked by another program');
+  }, 20_000);
+
+  test('goes on while the gateway appends to and deletes files', async () => {
+    const { targetDir } = await roundTrip((homeDir) => {
+      const log = path.join(homeDir, 'data', 'gateway.log');
+      const old = path.join(homeDir, 'data', 'old.log');
+      fs.writeFileSync(log, 'one\n');
+      fs.writeFileSync(old, 'old');
+      // The archive is opened after the files were listed.
+      const createWriteStream = fs.createWriteStream;
+      vi.spyOn(fs, 'createWriteStream').mockImplementationOnce((...args) => {
+        fs.appendFileSync(log, 'two\n');
+        fs.rmSync(old);
+        return createWriteStream(...args);
+      });
+      const listed = path.join(homeDir, 'data', 'listed.log');
+      const database = path.join(homeDir, 'data', 'temporary.db');
+      fs.writeFileSync(listed, 'listed');
+      writeSampleSqlite(database);
+      const lstatSync = fs.lstatSync;
+      vi.spyOn(fs, 'lstatSync').mockImplementation(((file, options) => {
+        if (file === listed) fs.unlinkSync(file);
+        const stats = lstatSync(file, options);
+        if (file === database) fs.unlinkSync(file);
+        return stats;
+      }) as typeof fs.lstatSync);
+    });
+    expect(
+      fs.readFileSync(path.join(targetDir, 'data', 'gateway.log'), 'utf-8'),
+    ).toBe('one\ntwo\n');
+    expect(fs.readdirSync(path.join(targetDir, 'data'))).toEqual([
+      'gateway.log',
+    ]);
+  });
+
+  test('a backup that fails keeps the older archive and nothing else', async () => {
+    const homeDir = path.join(makeTempDir(), '.hybridclaw');
+    writeBaseRuntimeHome(homeDir);
+    fs.writeFileSync(path.join(homeDir, 'data', 'notes.md'), 'note');
+    const outputDir = makeTempDir();
+    const outputPath = path.join(outputDir, 'backup.zip');
+    fs.writeFileSync(outputPath, 'an older archive');
+    const { createBackupArchive } = await loadBackupModule(homeDir);
+    vi.spyOn(fs.promises, 'open').mockRejectedValueOnce(
+      new Error('disk failed'),
+    );
+
+    await expect(
+      createBackupArchive({ sourceDir: homeDir, outputPath }),
+    ).rejects.toThrow('disk failed');
+    expect(fs.readdirSync(outputDir)).toEqual(['backup.zip']);
+    expect(fs.readFileSync(outputPath, 'utf-8')).toBe('an older archive');
+  });
+
+  test('reports an archive that cannot be written while a file is opened', async () => {
+    const homeDir = path.join(makeTempDir(), '.hybridclaw');
+    writeBaseRuntimeHome(homeDir);
+    const outputDir = makeTempDir();
+    const { createBackupArchive } = await loadBackupModule(homeDir);
+    const { createWriteStream } = fs;
+    vi.spyOn(fs, 'createWriteStream').mockImplementationOnce(() =>
+      createWriteStream(path.join(outputDir, 'missing', 'backup.zip')),
+    );
+    const { open } = fs.promises;
+    vi.spyOn(fs.promises, 'open').mockImplementationOnce(async (...args) => {
+      await setTimeout(50);
+      return open(...args);
+    });
+
+    // An unhandled rejection in between would end the process.
+    await expect(
+      createBackupArchive({
+        sourceDir: homeDir,
+        outputPath: path.join(outputDir, 'backup.zip'),
+      }),
+    ).rejects.toThrow('ENOENT');
+    expect(fs.readdirSync(outputDir)).toEqual([]);
   });
 });
 

@@ -16,8 +16,11 @@ import {
   SESSION_COMPACTION_THRESHOLD,
 } from '../../config/config.js';
 import { deleteSessionData } from '../../memory/db.js';
+import {
+  listSessionsWithoutContent,
+  sessionHasContent,
+} from '../../memory/session-content.js';
 import { maybeCompactSession } from '../../session/session-maintenance.js';
-import { sessionDirectoryName } from '../../utils/session-directory.js';
 import { formatDuration } from '../../utils/text-format.js';
 import type { DiagFix, DiagResult, DoctorCheck } from '../types.js';
 import {
@@ -31,7 +34,6 @@ import {
 import { checkDatabaseSpace } from './database-space.js';
 
 const AGENTS_DIR_NAME = 'agents';
-const EVALS_DIR_NAME = 'evals';
 const SESSION_EXPORTS_DIR_NAME = '.session-exports';
 const TRACE_EXPORTS_DIR_NAME = '.trace-exports';
 const WORKSPACE_DIR_NAME = 'workspace';
@@ -39,12 +41,10 @@ const PROMPT_DUMP_FILE_NAME = 'last_prompt.jsonl';
 const CRITICAL_FREE_SPACE_BYTES = 100 * 1024 * 1024;
 const STALE_WORKSPACE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const TEMP_MEDIA_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const RUN_LOG_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const ORPHANED_EXPORT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const PROMPT_DUMP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const SESSION_COMPACTION_IDLE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const EMPTY_SESSION_MAX_AGE_MS = 48 * 60 * 60 * 1000;
-const EPHEMERAL_EVAL_SESSION_RE = /(?:^|[-_/])(?:eval|locomo)(?:[-_/]|$)/i;
 
 interface CleanupCandidate {
   path: string;
@@ -76,16 +76,10 @@ interface EmptySessionSnapshot {
   lastActiveMs: number | null;
 }
 
-interface EphemeralEvalSessionSnapshot extends EmptySessionSnapshot {
-  agentId: string | null;
-  channelId: string;
-}
-
 interface SessionDatabaseSnapshot {
   currentSessions: SessionSnapshot[];
   allSessionKeys: Set<string>;
   emptySessions: EmptySessionSnapshot[];
-  ephemeralEvalSessions: EphemeralEvalSessionSnapshot[];
 }
 
 interface ExportCandidateShell {
@@ -182,12 +176,6 @@ function openReadonlyDatabase(): Database.Database {
   });
 }
 
-function openWritableDatabase(): Database.Database {
-  return new Database(DB_PATH, {
-    fileMustExist: true,
-  });
-}
-
 const ALLOWED_PRAGMA_TABLES = new Set(['sessions']);
 
 function databaseHasColumn(
@@ -227,39 +215,6 @@ function loadSessionSnapshotFromDatabase(): SessionDatabaseSnapshot {
       .prepare('SELECT id FROM sessions')
       .all() as Array<{ id: string }>;
 
-    const unstartedSessionRows = db
-      .prepare(
-        `SELECT id, last_active
-           FROM sessions s
-          WHERE NOT EXISTS (
-            SELECT 1
-              FROM messages m
-             WHERE m.session_id = s.id
-               AND m.role = 'user'
-          )`,
-      )
-      .all() as Array<{ id: string; last_active: string }>;
-    // Candidate selection is intentionally broader than the token regex used
-    // for agent-wide cleanup so stale session-scoped rows are still pruned
-    // without treating names like "evaluation-helper" as disposable agents.
-    const ephemeralEvalRows = db
-      .prepare(
-        `SELECT id, agent_id, channel_id, last_active
-           FROM sessions
-          WHERE lower(COALESCE(agent_id, '')) LIKE '%eval%'
-             OR lower(COALESCE(agent_id, '')) LIKE '%locomo%'
-             OR lower(id) LIKE '%eval%'
-             OR lower(id) LIKE '%locomo%'
-             OR lower(channel_id) LIKE '%eval%'
-             OR lower(channel_id) LIKE '%locomo%'`,
-      )
-      .all() as Array<{
-      id: string;
-      agent_id: string | null;
-      channel_id: string;
-      last_active: string;
-    }>;
-
     return {
       currentSessions: currentSessionRows.map((row) => {
         const lastActiveMs = Date.parse(row.last_active);
@@ -278,20 +233,10 @@ function loadSessionSnapshotFromDatabase(): SessionDatabaseSnapshot {
       allSessionKeys: new Set(
         allSessionRows.map((row) => safeFilePart(String(row.id || ''))),
       ),
-      emptySessions: unstartedSessionRows.map((row) => {
+      emptySessions: listSessionsWithoutContent(db).map((row) => {
         const lastActiveMs = Date.parse(row.last_active);
         return {
           id: row.id,
-          lastActive: row.last_active,
-          lastActiveMs: Number.isFinite(lastActiveMs) ? lastActiveMs : null,
-        };
-      }),
-      ephemeralEvalSessions: ephemeralEvalRows.map((row) => {
-        const lastActiveMs = Date.parse(row.last_active);
-        return {
-          id: row.id,
-          agentId: row.agent_id,
-          channelId: row.channel_id,
           lastActive: row.last_active,
           lastActiveMs: Number.isFinite(lastActiveMs) ? lastActiveMs : null,
         };
@@ -307,103 +252,6 @@ function readDirEntries(dirPath: string): fs.Dirent[] {
     return fs.readdirSync(dirPath, { withFileTypes: true });
   } catch {
     return [];
-  }
-}
-
-function listEphemeralEvalDirectoryCandidates(
-  sessionNames: Set<string>,
-  nowMs = Date.now(),
-): CleanupCandidate[] {
-  const candidates: CleanupCandidate[] = [];
-  for (const rootPath of [
-    path.join(DATA_DIR, 'sessions'),
-    path.join(DATA_DIR, 'audit'),
-  ]) {
-    for (const entry of readDirEntries(rootPath)) {
-      if (
-        !sessionNames.has(entry.name) &&
-        !EPHEMERAL_EVAL_SESSION_RE.test(entry.name)
-      )
-        continue;
-      const entryPath = path.join(rootPath, entry.name);
-      let stat: fs.Stats;
-      try {
-        stat = fs.statSync(entryPath);
-      } catch {
-        continue;
-      }
-      const ageMs = Math.max(0, nowMs - stat.mtimeMs);
-      if (ageMs < EMPTY_SESSION_MAX_AGE_MS) continue;
-      candidates.push({
-        path: entryPath,
-        displayPath: shortenHomePath(entryPath),
-        sizeBytes: stat.isDirectory() ? readDirSize(entryPath) : stat.size,
-        ageMs,
-      });
-    }
-  }
-  return candidates;
-}
-
-function deleteEphemeralEvalSessionData(
-  sessions: EphemeralEvalSessionSnapshot[],
-): number {
-  if (sessions.length === 0) return 0;
-  const db = openWritableDatabase();
-  try {
-    const deleteBySessionId = [
-      'approvals',
-      'audit_events',
-      'audit_log',
-      'messages',
-      'request_log',
-      'semantic_memories',
-      'skill_observations',
-      'usage_events',
-    ].map((tableName) =>
-      db.prepare(`DELETE FROM ${tableName} WHERE session_id = ?`),
-    );
-    const deleteBranches = db.prepare(
-      'DELETE FROM session_branches WHERE session_id = ? OR parent_session_id = ?',
-    );
-    const deleteSession = db.prepare('DELETE FROM sessions WHERE id = ?');
-    const deleteCanonicalById = db.prepare(
-      'DELETE FROM canonical_sessions WHERE canonical_id = ?',
-    );
-    const deleteCanonicalByAgent = db.prepare(
-      'DELETE FROM canonical_sessions WHERE agent_id = ?',
-    );
-    const deleteMessagesByAgent = db.prepare(
-      'DELETE FROM messages WHERE agent_id = ?',
-    );
-    const transaction = db.transaction(
-      (rows: EphemeralEvalSessionSnapshot[]) => {
-        const ephemeralAgentIds = new Set<string>();
-        let deleted = 0;
-        for (const session of rows) {
-          for (const statement of deleteBySessionId) {
-            statement.run(session.id);
-          }
-          deleteBranches.run(session.id, session.id);
-          deleteCanonicalById.run(session.id);
-          if (
-            session.agentId &&
-            EPHEMERAL_EVAL_SESSION_RE.test(session.agentId)
-          ) {
-            ephemeralAgentIds.add(session.agentId);
-          }
-          deleted += deleteSession.run(session.id).changes;
-        }
-        for (const agentId of ephemeralAgentIds) {
-          deleteCanonicalByAgent.run(agentId);
-          deleteMessagesByAgent.run(agentId);
-        }
-        return deleted;
-      },
-    );
-    return transaction(sessions);
-  } finally {
-    db.close();
   }
 }
 
@@ -431,43 +279,6 @@ function listManagedTempMediaCandidates(
       path: entryPath,
       displayPath: shortenHomePath(entryPath),
       sizeBytes,
-      ageMs,
-    });
-  }
-
-  return candidates;
-}
-
-function listFinishedEvalRunCandidates(nowMs = Date.now()): CleanupCandidate[] {
-  const baseDir = path.join(DATA_DIR, EVALS_DIR_NAME);
-  const candidates: CleanupCandidate[] = [];
-
-  for (const entry of readDirEntries(baseDir)) {
-    if (!entry.isDirectory()) continue;
-    const runDir = path.join(baseDir, entry.name);
-    const metaPath = path.join(runDir, 'run.json');
-    if (!fs.existsSync(metaPath)) continue;
-
-    let finishedAtMs: number | null = null;
-    try {
-      const raw = fs.readFileSync(metaPath, 'utf-8');
-      const parsed = JSON.parse(raw) as { finishedAt?: string | null };
-      const finishedAt = String(parsed.finishedAt || '').trim();
-      if (finishedAt) {
-        const parsedMs = Date.parse(finishedAt);
-        finishedAtMs = Number.isFinite(parsedMs) ? parsedMs : null;
-      }
-    } catch {
-      continue;
-    }
-    if (finishedAtMs == null) continue;
-
-    const ageMs = Math.max(0, nowMs - finishedAtMs);
-    if (ageMs < RUN_LOG_MAX_AGE_MS) continue;
-    candidates.push({
-      path: runDir,
-      displayPath: shortenHomePath(runDir),
-      sizeBytes: readDirSize(runDir),
       ageMs,
     });
   }
@@ -739,43 +550,6 @@ export async function checkOldTempMedia(
       }),
       buildCleanupFix({
         summary: `Delete ${candidates.length} managed temp media ${pluralize(candidates.length, 'entry', 'entries')}`,
-        candidates,
-        requiresApproval: critical,
-      }),
-    ),
-  ];
-}
-
-export async function checkOldRunLogs(
-  ctx: HygieneRunContext = new HygieneRunContext(),
-): Promise<DiagResult[]> {
-  const candidates = listFinishedEvalRunCandidates();
-  if (candidates.length === 0) {
-    return [
-      makeResult(
-        'disk',
-        'Old run logs',
-        'ok',
-        `No finished run logs older than ${formatAge(RUN_LOG_MAX_AGE_MS)}`,
-      ),
-    ];
-  }
-
-  const { freeBytes, critical } = ctx.getDiskState();
-  return [
-    makeResult(
-      'disk',
-      'Old run logs',
-      critical ? 'error' : 'warn',
-      formatCleanupMessage({
-        count: candidates.length,
-        totalBytes: sumCandidateBytes(candidates),
-        oldestAgeMs: maxCandidateAgeMs(candidates),
-        freeBytes,
-        note: 'finished eval run directories are safe to prune',
-      }),
-      buildCleanupFix({
-        summary: `Prune ${candidates.length} finished run log ${pluralize(candidates.length, 'directory', 'directories')}`,
         candidates,
         requiresApproval: critical,
       }),
@@ -1082,97 +856,9 @@ export async function checkEmptySessions(
         summary: `Delete ${stale.length} unstarted ${pluralize(stale.length, 'session', 'sessions')}`,
         requiresApproval: false,
         apply: async () => {
-          for (const session of stale) {
-            deleteSessionData(session.id);
-          }
-        },
-      },
-    ),
-  ];
-}
-
-export async function checkEphemeralEvalArtifacts(
-  ctx: HygieneRunContext = new HygieneRunContext(),
-): Promise<DiagResult[]> {
-  let snapshot: SessionDatabaseSnapshot;
-  try {
-    snapshot = ctx.getSnapshot();
-  } catch (error) {
-    return [
-      makeResult(
-        'database',
-        'Ephemeral eval artifacts',
-        'error',
-        `Cannot inspect eval sessions without ${shortenHomePath(DB_PATH)} (${errorMessage(error)})`,
-      ),
-    ];
-  }
-
-  const nowMs = Date.now();
-  const staleSessions = snapshot.ephemeralEvalSessions.filter(
-    (session) =>
-      session.lastActiveMs != null &&
-      nowMs - session.lastActiveMs >= EMPTY_SESSION_MAX_AGE_MS,
-  );
-  const directoryCandidates = listEphemeralEvalDirectoryCandidates(
-    new Set(staleSessions.map((session) => sessionDirectoryName(session.id))),
-    nowMs,
-  );
-
-  if (staleSessions.length === 0 && directoryCandidates.length === 0) {
-    return [
-      makeResult(
-        'database',
-        'Ephemeral eval artifacts',
-        'ok',
-        `No eval/locomo sessions or directories older than ${formatAge(EMPTY_SESSION_MAX_AGE_MS)}`,
-      ),
-    ];
-  }
-
-  const oldestSession =
-    staleSessions.reduce<EphemeralEvalSessionSnapshot | null>(
-      (oldest, session) => {
-        if (session.lastActiveMs == null) return oldest;
-        if (
-          oldest == null ||
-          oldest.lastActiveMs == null ||
-          session.lastActiveMs < oldest.lastActiveMs
-        ) {
-          return session;
-        }
-        return oldest;
-      },
-      null,
-    );
-  const oldestDirectoryAgeMs =
-    directoryCandidates.length > 0 ? maxCandidateAgeMs(directoryCandidates) : 0;
-  const oldestAgeMs = Math.max(
-    oldestSession?.lastActiveMs != null
-      ? Math.max(0, nowMs - oldestSession.lastActiveMs)
-      : 0,
-    oldestDirectoryAgeMs,
-  );
-
-  return [
-    makeResult(
-      'database',
-      'Ephemeral eval artifacts',
-      'warn',
-      [
-        `${staleSessions.length} stale eval/locomo ${pluralize(staleSessions.length, 'session', 'sessions')}`,
-        `${directoryCandidates.length} matching ${pluralize(directoryCandidates.length, 'directory', 'directories')}`,
-        oldestAgeMs > 0 ? `oldest ${formatAge(oldestAgeMs)}` : null,
-      ]
-        .filter((part): part is string => Boolean(part))
-        .join(', '),
-      {
-        summary: `Delete ${staleSessions.length} eval/locomo ${pluralize(staleSessions.length, 'session', 'sessions')} and ${directoryCandidates.length} matching ${pluralize(directoryCandidates.length, 'directory', 'directories')}`,
-        requiresApproval: false,
-        apply: async () => {
-          deleteEphemeralEvalSessionData(staleSessions);
-          for (const candidate of directoryCandidates) {
-            removeCleanupPath(candidate.path);
+          for (const { id } of stale) {
+            // The list can be minutes old: compaction runs before this.
+            if (!sessionHasContent(id)) deleteSessionData(id);
           }
         },
       },
@@ -1194,11 +880,6 @@ export function resourceHygieneDoctorChecks(): DoctorCheck[] {
       run: () => checkOldTempMedia(ctx),
     },
     {
-      category: 'disk',
-      label: 'Old run logs',
-      run: () => checkOldRunLogs(ctx),
-    },
-    {
       category: 'database',
       label: 'Session compaction backlog',
       run: () => checkSessionCompactionBacklog(ctx),
@@ -1217,11 +898,6 @@ export function resourceHygieneDoctorChecks(): DoctorCheck[] {
       category: 'database',
       label: 'Unstarted sessions',
       run: () => checkEmptySessions(ctx),
-    },
-    {
-      category: 'database',
-      label: 'Ephemeral eval artifacts',
-      run: () => checkEphemeralEvalArtifacts(ctx),
     },
     { category: 'database', label: 'Database space', run: checkDatabaseSpace },
   ];

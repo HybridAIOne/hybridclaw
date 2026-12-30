@@ -35,7 +35,7 @@
     "@types/sanitize-html": "2.16.1",
     "@vitejs/plugin-react": "5.2.0",
     "jsdom": "26.1.0",
-    "typescript": "5.9.3",
+    "typescript": "7.1.2",
     "vite": "8.3.5"
   },
   "engines": {

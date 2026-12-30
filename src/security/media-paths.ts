@@ -25,6 +25,23 @@ function isWithinRoot(candidate: string, root: string): boolean {
   );
 }
 
+/**
+ * Whether `filePath` is an existing file that really lies inside `root`, with
+ * every link followed. Ask this before opening a path an agent named: it can
+ * write to its workspace, so a link there may point at any file on the host.
+ */
+export function isFileInsideRoot(filePath: string, root: string): boolean {
+  try {
+    const realPath = fs.realpathSync(filePath);
+    return (
+      isWithinRoot(realPath, fs.realpathSync(root)) &&
+      fs.statSync(realPath).isFile()
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function resolveCanonicalPath(filePath: string): Promise<string> {
   try {
     return await fs.promises.realpath(filePath);

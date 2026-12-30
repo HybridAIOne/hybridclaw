@@ -4,6 +4,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, expect, test, vi } from 'vitest';
 import { sessionDirectoryName } from '../src/utils/session-directory.js';
+import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
 
 const ORIGINAL_HOME = process.env.HOME;
 const tempDirs: string[] = [];
@@ -265,15 +266,22 @@ test('unstarted session check prunes stale sessions with no user messages', asyn
     'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
   ).run(
     assistantOnlySession.id,
-    'web',
-    'Web',
+    'assistant',
+    null,
     'assistant',
     'Opening message',
     'main',
   );
   db.prepare(
     'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(userSession.id, 'web', 'Web', 'assistant', 'Opening message', 'main');
+  ).run(
+    userSession.id,
+    'assistant',
+    null,
+    'assistant',
+    'Opening message',
+    'main',
+  );
   db.prepare(
     'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
   ).run(userSession.id, 'web', 'Web', 'user', 'Hello', 'main');
@@ -281,8 +289,8 @@ test('unstarted session check prunes stale sessions with no user messages', asyn
     'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
   ).run(
     recentAssistantOnlySession.id,
-    'web',
-    'Web',
+    'assistant',
+    null,
     'assistant',
     'Recent opening',
     'main',
@@ -331,7 +339,84 @@ test('unstarted session check prunes stale sessions with no user messages', asyn
   });
 });
 
-test('ephemeral eval artifact check removes stale eval sessions and directories', async () => {
+test('unstarted session check keeps a chat with a task, its result or a new message', async () => {
+  process.env.HOME = makeTempHome();
+  vi.resetModules();
+  const { initDatabase, getOrCreateSession } = await import(
+    '../src/memory/db.ts'
+  );
+  const { DB_PATH } = await import('../src/config/config.ts');
+  initDatabase({ quiet: true });
+  const ids = [
+    'session-with-task',
+    'session-with-result',
+    'session-started-later',
+    'session-empty',
+  ].map((id) => getOrCreateSession(id, null, 'web', 'main').id);
+  const db = new Database(DB_PATH);
+  db.prepare(
+    "INSERT INTO jobs (id, kind, session_id, schedule, action, delivery) VALUES ('job-1', 'scheduled_task', ?, '{}', '{}', '{}')",
+  ).run(ids[0]);
+  const addMessage = db.prepare(
+    "INSERT INTO messages (session_id, user_id, role, content, agent_id) VALUES (?, ?, ?, 'Weekly report', 'main')",
+  );
+  addMessage.run(ids[1], 'scheduler', 'assistant');
+  db.prepare(
+    "UPDATE sessions SET last_active = '2026-04-01T00:00:00.000Z'",
+  ).run();
+
+  const { checkEmptySessions } = await import(
+    '../src/doctor/checks/resource-hygiene.ts'
+  );
+  const [result] = await checkEmptySessions();
+  addMessage.run(ids[2], 'user_a', 'user');
+  await result.fix?.apply();
+
+  expect(
+    db.prepare('SELECT id FROM sessions ORDER BY id').pluck().all(),
+  ).toEqual([
+    'session-started-later',
+    'session-with-result',
+    'session-with-task',
+  ]);
+  expect(
+    db
+      .prepare("SELECT id FROM jobs WHERE kind = 'scheduled_task'")
+      .pluck()
+      .all(),
+  ).toEqual(['job-1']);
+  db.close();
+});
+
+test('unstarted session check reads a database from before the jobs table', async () => {
+  process.env.HOME = makeTempHome();
+  vi.resetModules();
+  const { initDatabase, getOrCreateSession } = await import(
+    '../src/memory/db.ts'
+  );
+  const { DB_PATH } = await import('../src/config/config.ts');
+  initDatabase({ quiet: true });
+  getOrCreateSession('session-with-task', null, 'web', 'main');
+  getOrCreateSession('session-empty', null, 'web', 'main');
+  const db = new Database(DB_PATH);
+  db.exec(`
+    DROP TABLE jobs;
+    CREATE TABLE tasks (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL);
+    INSERT INTO tasks (session_id) VALUES ('session-with-task');
+    UPDATE sessions SET last_active = '2026-04-01T00:00:00.000Z';
+  `);
+  db.close();
+
+  const { checkEmptySessions } = await import(
+    '../src/doctor/checks/resource-hygiene.ts'
+  );
+  const [result] = await checkEmptySessions();
+
+  expect(result.severity).toBe('warn');
+  expect(result.message).toMatch(/^1 /);
+});
+
+test('hygiene keeps old chats whose agent, session or channel id contains "eval"', async () => {
   const homeDir = makeTempHome();
   process.env.HOME = homeDir;
   vi.resetModules();
@@ -342,85 +427,39 @@ test('ephemeral eval artifact check removes stale eval sessions and directories'
   const { DATA_DIR, DB_PATH } = await import('../src/config/config.ts');
 
   initDatabase({ quiet: true });
-  const staleSession = getOrCreateSession(
-    'agent_eval-stale_channel_openai_chat_dm_peer_1',
-    null,
-    'openai_chat_dm_peer',
-    'eval-stale',
-  );
-  const recentSession = getOrCreateSession(
-    'agent_eval-recent_channel_openai_chat_dm_peer_1',
-    null,
-    'openai_chat_dm_peer',
-    'eval-recent',
-  );
+  const sessions = [
+    getOrCreateSession('session-agent', null, 'web', 'eval-assistant'),
+    getOrCreateSession('retrieval-notes', null, 'web', 'main'),
+    getOrCreateSession('session-mail', null, 'medieval@example.com', 'main'),
+  ];
   const db = new Database(DB_PATH);
-  db.prepare(
-    'UPDATE sessions SET message_count = ?, last_active = ? WHERE id = ?',
-  ).run(2, '2026-04-01T00:00:00.000Z', staleSession.id);
-  db.prepare(
-    'UPDATE sessions SET message_count = ?, last_active = ? WHERE id = ?',
-  ).run(2, new Date().toISOString(), recentSession.id);
-  db.prepare(
-    'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(staleSession.id, 'user', 'User', 'assistant', 'stale', 'eval-stale');
+  const auditDirs = sessions.map((session) => {
+    db.prepare(
+      'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(session.id, 'user_a', 'User', 'user', 'Hello', session.agent_id);
+    db.prepare(
+      'UPDATE sessions SET message_count = 1, last_active = ? WHERE id = ?',
+    ).run('2026-04-01T00:00:00.000Z', session.id);
+    const dir = path.join(DATA_DIR, 'audit', sessionDirectoryName(session.id));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'wire.jsonl'), '{}');
+    setOldMtime(dir, 3 * 24 * 60 * 60 * 1000);
+    return dir;
+  });
   db.close();
 
-  const staleSessionDir = path.join(
-    DATA_DIR,
-    'sessions',
-    sessionDirectoryName(staleSession.id),
+  const { runResourceHygieneMaintenance } = await import(
+    '../src/doctor/resource-hygiene.ts'
   );
-  const staleAuditDir = path.join(
-    DATA_DIR,
-    'audit',
-    sessionDirectoryName(staleSession.id),
-  );
-  const recentSessionDir = path.join(
-    DATA_DIR,
-    'sessions',
-    sessionDirectoryName(recentSession.id),
-  );
-  fs.mkdirSync(staleSessionDir, { recursive: true });
-  fs.mkdirSync(staleAuditDir, { recursive: true });
-  fs.mkdirSync(recentSessionDir, { recursive: true });
-  fs.writeFileSync(path.join(staleSessionDir, 'turn.jsonl'), 'stale');
-  fs.writeFileSync(path.join(staleAuditDir, 'wire.jsonl'), 'stale');
-  fs.writeFileSync(path.join(recentSessionDir, 'turn.jsonl'), 'recent');
-  setOldMtime(staleSessionDir, 3 * 24 * 60 * 60 * 1000);
-  setOldMtime(staleAuditDir, 3 * 24 * 60 * 60 * 1000);
-
-  const { checkEphemeralEvalArtifacts } = await import(
-    '../src/doctor/checks/resource-hygiene.ts'
-  );
-
-  const [result] = await checkEphemeralEvalArtifacts();
-
-  expect(result).toMatchObject({
-    label: 'Ephemeral eval artifacts',
-    severity: 'warn',
-  });
-  expect(result.message).toContain('1 stale eval/locomo session');
-  expect(result.message).toContain('2 matching directories');
-
-  await result.fix?.apply();
+  await runResourceHygieneMaintenance();
+  await cleanupGatewayRuntime();
 
   const verifyDb = new Database(DB_PATH);
-  const staleRow = verifyDb
-    .prepare('SELECT id FROM sessions WHERE id = ?')
-    .get(staleSession.id);
-  const recentRow = verifyDb
-    .prepare('SELECT id FROM sessions WHERE id = ?')
-    .get(recentSession.id);
-  const staleMessage = verifyDb
-    .prepare('SELECT id FROM messages WHERE session_id = ?')
-    .get(staleSession.id);
+  const kept = verifyDb
+    .prepare('SELECT session_id FROM messages ORDER BY id')
+    .pluck()
+    .all();
   verifyDb.close();
-
-  expect(staleRow).toBeUndefined();
-  expect(staleMessage).toBeUndefined();
-  expect(recentRow).toEqual({ id: recentSession.id });
-  expect(fs.existsSync(staleSessionDir)).toBe(false);
-  expect(fs.existsSync(staleAuditDir)).toBe(false);
-  expect(fs.existsSync(recentSessionDir)).toBe(true);
+  expect(kept).toEqual(sessions.map((session) => session.id));
+  expect(auditDirs.filter((dir) => fs.existsSync(dir))).toEqual(auditDirs);
 });

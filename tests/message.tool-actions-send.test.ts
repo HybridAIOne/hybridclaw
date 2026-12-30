@@ -1,5 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { fakeWhatsAppRegistration } from './helpers/fake-channel-transport.js';
+import { useTempDir } from './test-utils.js';
+
+const makeTempDir = useTempDir('hybridclaw-agent-workspace-');
 
 async function importFreshMessageToolActions(
   a2aLocalMode = false,
@@ -254,7 +259,18 @@ async function importFreshMessageToolActions(
       ? { id: 'assist', displayName: 'assist' }
       : { id: agentId, name: agentId === 'main' ? 'Main Agent' : agentId },
   );
-  const agentWorkspaceDir = vi.fn(() => '/tmp/hybridclaw-agent-workspace');
+  const workspaceDir = makeTempDir();
+  for (const file of [
+    'notes/image.png',
+    'notes/report.pdf',
+    '.browser-artifacts/hybridclaw-homepage.png',
+  ]) {
+    fs.mkdirSync(path.dirname(path.join(workspaceDir, file)), {
+      recursive: true,
+    });
+    fs.writeFileSync(path.join(workspaceDir, file), 'file');
+  }
+  const agentWorkspaceDir = vi.fn(() => workspaceDir);
 
   vi.doMock('../src/channels/plugin-channel/host.js', () => ({
     createChannelTransportHost: () => ({}),
@@ -344,6 +360,7 @@ async function importFreshMessageToolActions(
   }
   return {
     ...module,
+    agentWorkspaceDir,
     loaders,
     sendEmailAttachmentTo,
     sendToEmail,
@@ -642,7 +659,7 @@ test('send action routes Telegram uploads through Telegram media delivery', asyn
 
   expect(state.sendTelegramMediaToChat).toHaveBeenCalledWith({
     target: 'telegram:123456789',
-    filePath: '/tmp/hybridclaw-agent-workspace/notes/image.png',
+    filePath: path.join(state.agentWorkspaceDir(), 'notes/image.png'),
     caption: 'caption',
   });
   expect(state.sendToTelegramChat).not.toHaveBeenCalled();
@@ -668,7 +685,7 @@ test('send action routes WhatsApp uploads through WhatsApp media delivery', asyn
 
   expect(state.sendWhatsAppMediaToChat).toHaveBeenCalledWith({
     jid: '491234567890@s.whatsapp.net',
-    filePath: '/tmp/hybridclaw-agent-workspace/notes/image.png',
+    filePath: path.join(state.agentWorkspaceDir(), 'notes/image.png'),
     caption: 'caption',
   });
   expect(state.sendToWhatsAppChat).not.toHaveBeenCalled();
@@ -986,7 +1003,7 @@ test('send action routes email attachments through email delivery', async () => 
 
   expect(state.sendEmailAttachmentTo).toHaveBeenCalledWith({
     to: 'ops@example.com',
-    filePath: '/tmp/hybridclaw-agent-workspace/notes/report.pdf',
+    filePath: path.join(state.agentWorkspaceDir(), 'notes/report.pdf'),
     body: 'attached report',
     subject: 'Quarterly update',
     cc: ['finance@example.com'],
@@ -1025,8 +1042,10 @@ test('send action routes current Teams conversation uploads through Teams delive
   expect(state.sendToActiveMSTeamsSession).toHaveBeenCalledWith({
     sessionId: 'teams:dm:user-aad-id',
     text: 'attached screenshot',
-    filePath:
-      '/tmp/hybridclaw-agent-workspace/.browser-artifacts/hybridclaw-homepage.png',
+    filePath: path.join(
+      state.agentWorkspaceDir(),
+      '.browser-artifacts/hybridclaw-homepage.png',
+    ),
   });
   expect(state.runDiscordToolAction).not.toHaveBeenCalled();
   expect(result).toMatchObject({
@@ -1058,8 +1077,10 @@ test('send action prefers the active Teams conversation over accidental WhatsApp
   expect(state.sendToActiveMSTeamsSession).toHaveBeenCalledWith({
     sessionId: 'teams:dm:user-aad-id',
     text: '',
-    filePath:
-      '/tmp/hybridclaw-agent-workspace/.browser-artifacts/hybridclaw-homepage.png',
+    filePath: path.join(
+      state.agentWorkspaceDir(),
+      '.browser-artifacts/hybridclaw-homepage.png',
+    ),
   });
   expect(state.sendWhatsAppMediaToChat).not.toHaveBeenCalled();
   expect(state.sendToWhatsAppChat).not.toHaveBeenCalled();
@@ -1097,8 +1118,10 @@ test('send action resolves canonical msteams session keys for current Teams uplo
   expect(state.sendToActiveMSTeamsSession).toHaveBeenCalledWith({
     sessionId: canonicalSessionId,
     text: 'attached pdf',
-    filePath:
-      '/tmp/hybridclaw-agent-workspace/.browser-artifacts/hybridclaw-homepage.png',
+    filePath: path.join(
+      state.agentWorkspaceDir(),
+      '.browser-artifacts/hybridclaw-homepage.png',
+    ),
   });
   expect(state.runDiscordToolAction).not.toHaveBeenCalled();
   expect(result).toMatchObject({

@@ -233,6 +233,7 @@ export async function runIsolatedScheduledTask(params: {
       pinned: Boolean(
         params.approver || params.modelPinned || params.reasoningEffort,
       ),
+      scheduled: !task?.trigger_event,
     }),
   ).catch((error: unknown) => {
     onError(error);

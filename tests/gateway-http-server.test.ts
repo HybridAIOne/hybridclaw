@@ -7326,7 +7326,6 @@ describe('gateway HTTP server', () => {
     );
     fs.mkdirSync(path.dirname(avatarPath), { recursive: true });
     fs.writeFileSync(avatarPath, Buffer.from('89504e470d0a1a0a', 'hex'));
-    const statSyncSpy = vi.spyOn(fs, 'statSync');
 
     const req = makeRequest({ url: '/api/agent-avatar?agentId=charly' });
     const res = state.handler(req);
@@ -7336,7 +7335,15 @@ describe('gateway HTTP server', () => {
     expect(res.statusCode).toBe(200);
     expect(res.getHeader('Content-Type')).toBe('image/png');
     expect(res.body.length).toBeGreaterThan(0);
-    expect(statSyncSpy).not.toHaveBeenCalled();
+
+    // A link may point at any file on the host.
+    fs.renameSync(avatarPath, path.join(state.dataDir, 'outside.png'));
+    fs.symlinkSync(path.join(state.dataDir, 'outside.png'), avatarPath);
+    const linked = state.handler(
+      makeRequest({ url: '/api/agent-avatar?agentId=charly' }),
+    );
+    await waitForResponse(linked, (next) => next.writableEnded);
+    expect(linked.statusCode).toBe(404);
   });
 
   test('allows bearer auth for installed agent avatar assets', async () => {
@@ -17996,6 +18003,38 @@ describe('gateway HTTP server', () => {
     expect(res.getHeader('Content-Length')).toBe(String('docx payload'.length));
     expect(res.getHeader('X-Content-Type-Options')).toBe('nosniff');
     expect(res.body).toBe('docx payload');
+  });
+
+  test.each([
+    ['گزارش سالانه.pdf', '_____ ______.pdf'],
+    ['报告 “终稿”.pdf', '__ ____.pdf'],
+    ['line\nbreak "x" (1).pdf', 'line_break _x_ (1).pdf'],
+  ])('serves an artifact named %j', async (name, fallback) => {
+    const dataDir = makeTempDataDir();
+    const artifactPath = path.join(dataDir, 'agents/agent-1/workspace', name);
+    fs.mkdirSync(path.dirname(artifactPath), { recursive: true });
+    fs.writeFileSync(artifactPath, 'pdf payload', 'utf8');
+
+    const state = await importFreshHealth({
+      dataDir,
+      webApiToken: 'web-token',
+    });
+    const res = state.handler(
+      makeRequest({
+        url: `/api/artifact?path=${encodeURIComponent(artifactPath)}`,
+        headers: { authorization: 'Bearer web-token' },
+        remoteAddress: '203.0.113.10',
+      }),
+    );
+    await waitForResponse(res, (next) => next.writableEnded);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toBe('pdf payload');
+    const header = String(res.getHeader('Content-Disposition'));
+    const [, plain, encoded] =
+      /filename="([^"]*)"; filename\*=UTF-8''(\S+)$/.exec(header) ?? [];
+    expect(plain).toBe(fallback);
+    expect(decodeURIComponent(encoded)).toBe(name);
   });
 
   test('serves uploaded-media-cache artifacts by runtime display path', async () => {

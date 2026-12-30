@@ -24,7 +24,7 @@ import {
   getRuntimeConfig,
   type RuntimeConfig,
   runtimeConfigPath,
-  saveRuntimeConfig,
+  updateRuntimeConfig,
 } from '../config/runtime-config.js';
 import { logger } from '../logger.js';
 import {
@@ -486,7 +486,9 @@ async function rollbackPluginRuntimeConfigChange(
     reloadMessage: string;
   },
 ): Promise<string[]> {
-  saveRuntimeConfig(previousConfig);
+  updateRuntimeConfig((draft) => {
+    draft.plugins = structuredClone(previousConfig.plugins);
+  });
   const rollbackReloadResult = await reloadPluginRuntime();
   if (rollbackReloadResult.ok) {
     return ['Previous runtime config was restored.'];
@@ -698,7 +700,6 @@ export async function handlePluginGatewayCommand(params: {
         ].join('\n'),
       );
     } catch (error) {
-      saveRuntimeConfig(previousConfig);
       return badCommand('Plugin Config Failed', errorMessage(error));
     }
   }
@@ -834,7 +835,6 @@ export async function handlePluginGatewayCommand(params: {
         ].join('\n'),
       );
     } catch (error) {
-      saveRuntimeConfig(previousConfig);
       return badCommand(
         `Plugin ${enabled ? 'Enable' : 'Disable'} Failed`,
         errorMessage(error),

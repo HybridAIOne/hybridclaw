@@ -1331,12 +1331,15 @@ test('status command includes active sandbox session ids when present', async ()
   );
 
   initDatabase({ quiet: true });
-  const result = await handleGatewayCommand({
-    sessionId: 'session-status-sandbox',
-    guildId: null,
-    channelId: 'tui',
-    args: ['status'],
-  });
+  const status = (adminActions?: string[]) =>
+    handleGatewayCommand({
+      sessionId: 'session-status-sandbox',
+      guildId: null,
+      channelId: 'tui',
+      args: ['status'],
+      adminActions,
+    });
+  const result = await status();
 
   expect(result.kind).toBe('info');
   if (result.kind !== 'info') {
@@ -1346,6 +1349,11 @@ test('status command includes active sandbox session ids when present', async ()
   expect(result.text).toContain(
     'agent:main:channel:openai:chat:dm:peer:aaaabbbbccccdddd',
   );
+
+  // They are other people's chats to a phone that may only chat.
+  const phone = await status(['chat.send']);
+  expect(phone.kind).toBe('info');
+  expect(phone.text).not.toContain('channel:openai');
 });
 
 test('status command includes the configured container version when available', async () => {

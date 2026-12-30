@@ -1,7 +1,28 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
-import { expect, test, vi } from 'vitest';
+import {
+  isExportDeclaration,
+  isExpressionWithTypeArguments,
+  isHeritageClause,
+  isIdentifier,
+  isImportDeclaration,
+  isInterfaceDeclaration,
+  isNamedExports,
+  isNamedImports,
+  isNamespaceImport,
+  isPropertyAccessExpression,
+  isTypeAliasDeclaration,
+  isTypeNode,
+  type Node,
+  type SourceFile,
+  type StringLiteral,
+  SyntaxKind,
+} from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, expect, test, vi } from 'vitest';
+
+const tsApi = new API();
+afterAll(() => tsApi.close());
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const GATEWAY_ENTRY = path.join(ROOT, 'src/gateway/gateway.ts');
@@ -58,30 +79,32 @@ function resolveLocal(fromFile: string, specifier: string): string | null {
   return null;
 }
 
-function valueIdentifiers(sourceFile: ts.SourceFile): Set<string> {
+function valueIdentifiers(sourceFile: SourceFile): Set<string> {
   const names = new Set<string>();
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     // `extends` takes a runtime value although TS models it as a type node.
-    if (ts.isHeritageClause(node)) {
-      if (node.token === ts.SyntaxKind.ExtendsKeyword) {
-        for (const type of node.types) visit(type.expression);
+    if (isHeritageClause(node)) {
+      if (node.token === SyntaxKind.ExtendsKeyword) {
+        for (const type of node.types) {
+          visit(isExpressionWithTypeArguments(type) ? type.expression : type);
+        }
       }
       return;
     }
     if (
-      ts.isImportDeclaration(node) ||
-      ts.isTypeNode(node) ||
-      ts.isInterfaceDeclaration(node) ||
-      ts.isTypeAliasDeclaration(node)
+      isImportDeclaration(node) ||
+      isTypeNode(node) ||
+      isInterfaceDeclaration(node) ||
+      isTypeAliasDeclaration(node)
     ) {
       return;
     }
-    if (ts.isPropertyAccessExpression(node)) {
+    if (isPropertyAccessExpression(node)) {
       visit(node.expression);
       return;
     }
-    if (ts.isIdentifier(node)) names.add(node.text);
-    ts.forEachChild(node, visit);
+    if (isIdentifier(node)) names.add(node.text);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return names;
@@ -90,24 +113,31 @@ function valueIdentifiers(sourceFile: ts.SourceFile): Set<string> {
 // Mirrors tsc's import elision: a TS import survives only if one of its
 // bindings is used outside type positions. Over-counting only fails loudly.
 function runtimeImportSpecifiers(file: string, source: string): string[] {
-  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.ES2022);
-  const elides = file.endsWith('.ts');
+  const parsed = tsApi.createSourceFile(file, source);
+  try {
+    return importSpecifiers(parsed.sourceFile, file.endsWith('.ts'));
+  } finally {
+    parsed.dispose();
+  }
+}
+
+function importSpecifiers(sourceFile: SourceFile, elides: boolean): string[] {
   const used = elides ? valueIdentifiers(sourceFile) : new Set<string>();
   const specifiers: string[] = [];
   for (const statement of sourceFile.statements) {
-    if (ts.isImportDeclaration(statement)) {
-      const specifier = (statement.moduleSpecifier as ts.StringLiteral).text;
+    if (isImportDeclaration(statement)) {
+      const specifier = (statement.moduleSpecifier as StringLiteral).text;
       const clause = statement.importClause;
       if (!clause || !elides) {
         specifiers.push(specifier);
         continue;
       }
-      if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
+      if (clause.phaseModifier === SyntaxKind.TypeKeyword) continue;
       const bindings: string[] = [];
       if (clause.name) bindings.push(clause.name.text);
       const named = clause.namedBindings;
-      if (named && ts.isNamespaceImport(named)) bindings.push(named.name.text);
-      if (named && ts.isNamedImports(named)) {
+      if (named && isNamespaceImport(named)) bindings.push(named.name.text);
+      if (named && isNamedImports(named)) {
         for (const element of named.elements) {
           if (!element.isTypeOnly) bindings.push(element.name.text);
         }
@@ -116,16 +146,16 @@ function runtimeImportSpecifiers(file: string, source: string): string[] {
         specifiers.push(specifier);
       }
     } else if (
-      ts.isExportDeclaration(statement) &&
+      isExportDeclaration(statement) &&
       statement.moduleSpecifier &&
       !statement.isTypeOnly
     ) {
       const elements =
-        statement.exportClause && ts.isNamedExports(statement.exportClause)
+        statement.exportClause && isNamedExports(statement.exportClause)
           ? statement.exportClause.elements
           : null;
       if (!elements || elements.some((element) => !element.isTypeOnly)) {
-        specifiers.push((statement.moduleSpecifier as ts.StringLiteral).text);
+        specifiers.push((statement.moduleSpecifier as StringLiteral).text);
       }
     }
   }

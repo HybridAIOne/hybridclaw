@@ -62,6 +62,22 @@ checkoutTest(
         }),
       );
       await page.goto(url);
+      expect(
+        await page.evaluate(
+          wooCheckoutScript({ label: 'Confirm', guessed: true }),
+        ),
+      ).toEqual({ status: 'unsupported' });
+      expect(await page.evaluate(wooCheckoutScript({ guessed: true }))).toEqual(
+        { status: 'unsupported' },
+      );
+      expect(
+        await page.evaluate(wooCheckoutScript({ label: 'Buy now' })),
+      ).toEqual({ status: 'unavailable' });
+      expect(
+        await page.evaluate(
+          wooCheckoutScript({ label: 'Place order', guessed: true }),
+        ),
+      ).toMatchObject({ status: 'ready' });
       const target = { label: 'Place order' };
       const review = await page.evaluate(wooCheckoutScript(target));
       expect(review).toMatchObject({

@@ -23,6 +23,12 @@ function project(source: string, baseline: Baseline) {
       include: ['tests/*.ts'],
     }),
   );
+  const writeCompiler = (typescript: string) =>
+    writeFileSync(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({ devDependencies: { typescript } }),
+    );
+  writeCompiler('1.0.0');
   const baselineFile = path.join(cwd, 'scripts/test-type-baseline.json');
   const writeBaseline = (entries: Baseline) =>
     writeFileSync(baselineFile, JSON.stringify(entries));
@@ -32,13 +38,16 @@ function project(source: string, baseline: Baseline) {
   writeSource(source);
   return {
     writeBaseline,
+    writeCompiler,
+    writeConfig: (text: string) =>
+      writeFileSync(path.join(cwd, 'tsconfig.tests.json'), text),
     writeSource,
     readBaseline: () => readFileSync(baselineFile, 'utf8'),
     snapshot() {
       const git = (...args: string[]) =>
         execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
       git('init', '-q');
-      git('add', 'scripts/test-type-baseline.json');
+      git('add', 'package.json', 'scripts', 'tests');
       return git('write-tree');
     },
     run: (...args: string[]) =>
@@ -95,6 +104,51 @@ it.each<[string, Baseline]>([
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(`${file} ${missing}`);
   expect(fixture.readBaseline()).toBe(before);
+});
+
+it('accepts reworded diagnostics in untouched files after a compiler change', () => {
+  const fixture = project('missing;\nmissing;', { [file]: [other, other] });
+  const base = fixture.snapshot();
+  fixture.writeBaseline({ [file]: [missing, missing] });
+  expect(fixture.run('--base', base).status).toBe(1);
+  fixture.writeCompiler('2.0.0');
+  expect(fixture.run('--base', base).status).toBe(0);
+});
+
+it.each<[string, string, Baseline]>([
+  ['a swapped error in an edited file', 'other;', { [file]: [other] }],
+  ['an extra error', 'missing;\nmissing;', { [file]: [missing, missing] }],
+])('rejects %s despite a compiler change', (_, source, submitted) => {
+  const fixture = project('missing;', { [file]: [missing] });
+  const base = fixture.snapshot();
+  fixture.writeCompiler('2.0.0');
+  fixture.writeSource(source);
+  fixture.writeBaseline(submitted);
+  expect(fixture.run().status).toBe(0);
+  expect(fixture.run('--base', base).status).toBe(1);
+});
+
+it('rejects a newly listed file despite a compiler change', () => {
+  const fixture = project('missing;', {});
+  const base = fixture.snapshot();
+  fixture.writeCompiler('2.0.0');
+  fixture.writeBaseline({ [file]: [missing] });
+  expect(fixture.run().status).toBe(0);
+  expect(fixture.run('--base', base).status).toBe(1);
+});
+
+it('reports a syntax error in the project config', () => {
+  const fixture = project('', {});
+  expect(fixture.run().status).toBe(0);
+  fixture.writeConfig('{ "include": ["tests/*.ts"] "compilerOptions": {} }');
+  const result = fixture.run();
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('tsconfig.tests.json');
+});
+
+it('fingerprints a file with a byte order mark by its real token', () => {
+  const fixture = project('\uFEFFmissing;', { [file]: [missing] });
+  expect(fixture.run().status).toBe(0);
 });
 
 it('checks additions against the base before pruning stale entries', () => {

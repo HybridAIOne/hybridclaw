@@ -5,12 +5,13 @@
  *
  * The child gets a sanitized copy of the gateway env, the stored runtime env
  * and the allowed roots its path guard enforces; host mode has no OS-level
- * isolation.
+ * isolation, except that a root worker cannot read the gateway's process.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { protectParentProcess } from '@hybridclaw/shared/protected-spawn';
 import { buildSanitizedEnv } from '@hybridclaw/shared/sensitive-env';
 import { ensureBrowserProfileHostDir } from '../browser/profile-dir.js';
 import { CONTAINER_BINDS } from '../config/config.js';
@@ -128,6 +129,7 @@ function spawnHostProcess(spawnRequest: WorkerSpawnRequest) {
   if (!runtime) {
     throw new Error('Host runtime unexpectedly unavailable.');
   }
+  const worker = protectParentProcess('worker', runtime.command, runtime.args);
   const agentBrowserBin = resolveHostAgentBrowserBinary();
   const storedRuntimeEnv = spawnRequest.runtimeEnv ?? {};
   const env: NodeJS.ProcessEnv = {
@@ -169,7 +171,7 @@ function spawnHostProcess(spawnRequest: WorkerSpawnRequest) {
     'Spawning host agent process',
   );
   return {
-    process: spawn(runtime.command, runtime.args, {
+    process: spawn(worker.command, worker.args, {
       stdio: ['pipe', 'pipe', 'pipe'],
       cwd: workspacePath,
       env,
