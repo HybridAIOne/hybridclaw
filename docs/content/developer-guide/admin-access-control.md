@@ -198,9 +198,11 @@ An agent-scoped token works on two routes only:
 Every other route returns `403`, including `/api/command`, `/api/agents`,
 `/v1/*`, voice token minting, media, and artifact downloads.
 
-Config reads never contain secret values, whatever the caller's role: the admin
-API and `/config` replace them with a marker (see
-[Configuration](../reference/configuration.md)).
+Config reads hide secrets, whatever the caller's role: the admin API and
+`/config` show the tokens, passwords, API keys, webhook URLs, and MCP `env` and
+`headers` values of the config as a marker (see
+[Configuration](../reference/configuration.md)). Plugin settings, and the URLs
+and arguments of MCP servers, are shown as they are.
 
 ## Role Bundles
 

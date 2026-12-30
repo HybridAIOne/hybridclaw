@@ -131,7 +131,10 @@ async function load() {
     ...gateway,
     command,
     getRuntimeConfig: runtimeConfig.getRuntimeConfig,
+    updateRuntimeConfig: runtimeConfig.updateRuntimeConfig,
     readConfigFile: () => fs.readFileSync(configPath, 'utf-8'),
+    writeConfigFile: (config: unknown) =>
+      fs.writeFileSync(configPath, JSON.stringify(config)),
   };
 }
 
@@ -224,16 +227,73 @@ test('a secret can be changed, cleared and follows its entry in a list', async (
   const { config } = gateway.getGatewayAdminConfig();
   config.imessage.password = 'new-imessage';
   config.threema.secret = '';
+  config.email.password = ` ${config.email.password}\n`;
   config.email.accounts.shift();
   gateway.saveGatewayAdminConfig(config);
 
   const saved = gateway.getRuntimeConfig();
   expect(saved.imessage.password).toBe('new-imessage');
   expect(saved.threema.secret).toBe('');
+  expect(saved.email.password).toBe('secret-email');
   expect(saved.email.accounts[0]).toMatchObject({
     address: 'support@example.com',
     password: 'secret-support-mailbox',
   });
+});
+
+test('a list that changed since it was shown keeps each secret at its entry', async () => {
+  const gateway = await load();
+  const { config } = gateway.getGatewayAdminConfig();
+  gateway.updateRuntimeConfig((draft) => {
+    draft.email.accounts.shift();
+    draft.email.accounts[0].password = 'secret-support-new';
+    draft.media.audio.models.unshift({
+      type: 'provider',
+      provider: 'groq',
+      headers: { 'X-Key': 'secret-other-header' },
+    });
+  });
+
+  // The mailbox that is gone comes back in this save, without its password.
+  expect(() => gateway.saveGatewayAdminConfig(config)).toThrow(
+    /email\.accounts\.sales sales@example\.com\.password: enter the value/,
+  );
+  config.email.accounts[0].password = 'typed-again';
+  gateway.saveGatewayAdminConfig(config);
+
+  const { email, media } = gateway.getRuntimeConfig();
+  expect(email.accounts.map(({ password }) => password)).toEqual([
+    'typed-again',
+    'secret-support-new',
+    'secret-team-mailbox',
+  ]);
+  expect(media.audio.models).toMatchObject([
+    { headers: { 'X-Key': 'secret-audio-header' } },
+  ]);
+});
+
+test('a marker in a setting is judged by the file as it is now', async () => {
+  const gateway = await load();
+  const file = JSON.parse(gateway.readConfigFile());
+  file.mcpServers.files.env.KEY = 'secret-env-new';
+  // Odd, but the owner's own value: it must not block other settings.
+  file.imessage.password = '(hidden: odd';
+  gateway.writeConfigFile(file);
+
+  const files = gateway
+    .getGatewayAdminMcp()
+    .servers.find((server) => server.name === 'files');
+  gateway.upsertGatewayAdminMcpServer({
+    name: 'files',
+    config: { ...files?.config, command: 'files-v2' },
+  });
+
+  const saved = gateway.getRuntimeConfig();
+  expect(saved.mcpServers.files).toMatchObject({
+    command: 'files-v2',
+    env: { KEY: 'secret-env-new' },
+  });
+  expect(saved.imessage.password).toBe('(hidden: odd');
 });
 
 test('an MCP server can be edited or renamed without entering its secrets again', async () => {
@@ -287,5 +347,12 @@ test('a marker only stands for a stored secret of the same setting', async () =>
       },
     }),
   ).toThrow(/mcpServers\.files\.env\.OTHER: enter the value/);
+  const added = structuredClone(config);
+  added.mcpServers.remote.headers = {
+    Authorization: `Bearer ${config.mcpServers.remote.headers?.Authorization}`,
+  };
+  expect(() => gateway.saveGatewayAdminConfig(added)).toThrow(
+    /headers\.Authorization: enter the value/,
+  );
   expect(gateway.readConfigFile()).toBe(before);
 });

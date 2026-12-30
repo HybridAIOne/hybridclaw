@@ -34,10 +34,21 @@ const SECRET_PATHS = [
   'mcpServers.*.headers.*',
 ].map((secretPath) => secretPath.split('.'));
 
+// A list entry goes by what tells it apart, not by its place: the list may have
+// changed between the read and the save.
+function entryName(container: object, key: string): string {
+  if (!Array.isArray(container)) return key;
+  const { name, agentId, address, provider, model, baseUrl } = Object(
+    container[Number(key)],
+  );
+  const parts = [agentId, address, provider, model, baseUrl].filter(Boolean);
+  return name || parts.join(' ') || key;
+}
+
 function replaceSecrets(
   value: unknown,
   segments: string[],
-  replace: (secret: string, marker: string, path: string) => string,
+  replace: (value: string, marker: string) => string,
   trail: string[] = [],
 ): void {
   if (value === null || typeof value !== 'object') return;
@@ -47,12 +58,14 @@ function replaceSecrets(
   for (const key of keys) {
     if (!Object.hasOwn(container, key)) continue;
     const entry = container[key];
-    const entryTrail = [...trail, key];
+    const entryTrail = [...trail, entryName(container, key)];
     if (rest.length > 0) {
       replaceSecrets(entry, rest, replace, entryTrail);
     } else if (typeof entry === 'string' && entry) {
-      const path = entryTrail.join('.');
-      container[key] = replace(entry, `${HIDDEN_PREFIX}${path})`, path);
+      container[key] = replace(
+        entry,
+        `${HIDDEN_PREFIX}${entryTrail.join('.')})`,
+      );
     }
   }
 }
@@ -75,17 +88,21 @@ export function restoreHiddenConfigSecrets<T>(next: T, stored: unknown): T {
   const source = clone(stored);
   for (const segments of SECRET_PATHS) {
     // Per path pattern, so a marker cannot move a secret to another setting.
-    const secrets = new Map<string, string>();
+    const secrets = new Map<string, string | null>();
     replaceSecrets(source, segments, (secret, marker) => {
-      secrets.set(marker, secret);
+      // Two entries of one name: the marker stands for neither.
+      const isOther = secrets.has(marker) && secrets.get(marker) !== secret;
+      secrets.set(marker, isOther ? null : secret);
       return secret;
     });
-    replaceSecrets(restored, segments, (value, _marker, path) => {
-      if (!value.startsWith(HIDDEN_PREFIX)) return value;
-      const secret = secrets.get(value);
-      if (secret !== undefined) return secret;
+    replaceSecrets(restored, segments, (value, marker) => {
+      if (!value.includes(HIDDEN_PREFIX)) return value;
+      if (value === secrets.get(marker)) return value;
+      const secret = secrets.get(value.trim());
+      if (secret) return secret;
+      const path = marker.slice(HIDDEN_PREFIX.length, -1);
       throw new Error(
-        `${path}: enter the value. "${value}" does not stand for a stored one.`,
+        `${path}: enter the value. The "${HIDDEN_PREFIX}…)" in it does not stand for a stored one.`,
       );
     });
   }

@@ -8327,9 +8327,10 @@ function validateRoutingForSave(config: RuntimeConfig): void {
 export function saveRuntimeConfig(
   next: RuntimeConfig,
   meta?: RuntimeConfigChangeMeta,
+  stored: RuntimeConfig = currentConfig,
 ): RuntimeConfig {
   const normalized = normalizeRuntimeConfig(
-    restoreHiddenConfigSecrets(next, currentConfig),
+    restoreHiddenConfigSecrets(next, stored),
   );
   validateRoutingForSave(normalized);
   const sandboxModeExplicit =
@@ -8435,7 +8436,7 @@ export function updateRuntimeConfig(
   );
   const draft = cloneConfig(baseConfig);
   mutator(draft);
-  return saveRuntimeConfig(draft, meta);
+  return saveRuntimeConfig(draft, meta, baseConfig);
 }
 
 export function migrateLegacySchedulerJobsFromRuntimeConfig(
