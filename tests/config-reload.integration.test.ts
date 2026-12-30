@@ -358,6 +358,92 @@ describe('config reload integration', () => {
     expect(() => configMod.reloadRuntimeConfig('test')).toThrow();
   });
 
+  it.each([
+    ['invalid JSON', '{ "telegram": { "allowFrom": ["42"] }, }'],
+    [
+      'a missing secret',
+      JSON.stringify({
+        telegram: {
+          enabled: true,
+          botToken: { source: 'store', id: 'TELEGRAM_BOT_TOKEN' },
+        },
+      }),
+    ],
+    [
+      'an invalid value',
+      JSON.stringify({
+        telegram: { allowFrom: ['42'], botToken: { source: 'unknown' } },
+      }),
+    ],
+  ])('a settings change leaves a config with %s as it is', async (_name, raw) => {
+    fs.writeFileSync(configPath, raw, 'utf-8');
+    vi.resetModules();
+    const config = await import('../src/config/runtime-config.js');
+    expect(config.getRuntimeConfigLoadError()).not.toBeNull();
+
+    expect(() =>
+      config.updateRuntimeConfig((draft) => {
+        draft.ops.logLevel = 'debug';
+      }),
+    ).toThrow(configPath);
+    expect(() =>
+      config.setRuntimeConfigSecretInput('telegram.botToken', ''),
+    ).toThrow(configPath);
+    const { setPluginEnabled } = await import('../src/plugins/plugin-config.js');
+    await expect(setPluginEnabled('demo-plugin', false)).rejects.toThrow(
+      configPath,
+    );
+    expect(fs.readFileSync(configPath, 'utf-8')).toBe(raw);
+  });
+
+  it.each([
+    [
+      'slack',
+      { SLACK_BOT_TOKEN: 'test-bot', SLACK_APP_TOKEN: 'test-app' },
+      { slack: { enabled: true } },
+    ],
+    [
+      'msteams',
+      { MSTEAMS_APP_PASSWORD: 'test-password' },
+      { msteams: { enabled: true, appId: 'app', tenantId: 'tenant' } },
+    ],
+    [
+      'local',
+      { VLLM_API_KEY: 'test-key' },
+      {
+        local: {
+          backends: {
+            vllm: {
+              enabled: true,
+              apiKey: { source: 'store', id: 'VLLM_API_KEY' },
+            },
+          },
+        },
+      },
+    ],
+  ])('auth logout %s leaves a config that still loads, or changes nothing', async (channel, secrets, settings) => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const store = await import('../src/security/runtime-secrets.js');
+    const { handleAuthCommand } = await import('../src/cli/auth-command.js');
+    const names = Object.keys(secrets);
+    const stored = () => names.map((name) => store.readStoredRuntimeSecret(name));
+    store.saveRuntimeSecrets(secrets);
+
+    const broken = `${JSON.stringify(settings)},`;
+    fs.writeFileSync(configPath, broken, 'utf-8');
+    await expect(handleAuthCommand(['logout', channel])).rejects.toThrow(
+      configPath,
+    );
+    expect(fs.readFileSync(configPath, 'utf-8')).toBe(broken);
+    expect(stored()).toEqual(Object.values(secrets));
+
+    writeConfig({ ...settings, ops: { logLevel: 'debug' } });
+    await handleAuthCommand(['logout', channel]);
+    expect(stored()).toEqual(names.map(() => null));
+    expect(configMod.reloadRuntimeConfig('test').ops.logLevel).toBe('debug');
+    vi.restoreAllMocks();
+  });
+
   it('updateRuntimeConfig writes changes atomically', () => {
     // Ensure a base config exists.
     configMod.ensureRuntimeConfigFile();

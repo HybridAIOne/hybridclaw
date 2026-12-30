@@ -216,6 +216,7 @@ import {
   parseRuntimeConfigCommandValue,
   setRuntimeConfigValueAtPath,
 } from '../config/runtime-config-edit.js';
+import { hideConfigSecrets } from '../config/runtime-config-secrets.js';
 import {
   readStoredRuntimeEnv,
   readStoredRuntimeEnvValue,
@@ -503,6 +504,7 @@ import {
   normalizePlaceholderToolReply,
   normalizeSilentMessageSendReply,
 } from './chat-result.js';
+import { scopedCommandAction } from './command-access.js';
 import { buildContextUsageSnapshot } from './context-usage.js';
 import { getCoworkerLivenessSummary } from './coworker-liveness.js';
 import {
@@ -5240,7 +5242,7 @@ function redactGatewayAdminConfigSecrets(config: RuntimeConfig): RuntimeConfig {
     webhook.webhookUrl = '';
   }
   preserveGatewayAdminEmailAccountPasswordRefs(redacted);
-  return redacted;
+  return hideConfigSecrets(redacted);
 }
 
 function preserveGatewayAdminEmailAccountPasswordRefs(config: RuntimeConfig) {
@@ -6250,7 +6252,9 @@ export async function saveGatewayAdminModels(input: {
 }
 
 export function getGatewayAdminMcp(): GatewayAdminMcpResponse {
-  const servers = Object.entries(getRuntimeConfig().mcpServers)
+  const servers = Object.entries(
+    hideConfigSecrets(getRuntimeConfig()).mcpServers,
+  )
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([name, config]) => ({
       name,
@@ -8661,7 +8665,6 @@ export async function cleanupGatewayNoUserChatSessions(params: {
       continue;
     }
     if (isProtectedNoUserChatCleanupSession(session)) continue;
-    if (sessionHasUserMessages(session.id)) continue;
     const result = await deleteGatewayAdminSession(session.id, {
       onlyWithoutUserMessages: true,
     });
@@ -8991,7 +8994,7 @@ export async function handleGatewayCommand(
   }
 
   function formatRuntimeConfigJson(config: RuntimeConfig): string {
-    return JSON.stringify(config, null, 2);
+    return JSON.stringify(hideConfigSecrets(config), null, 2);
   }
 
   async function runRuntimeConfigCheck(): Promise<{
@@ -9015,7 +9018,19 @@ export async function handleGatewayCommand(
     };
   }
 
+  function refuseWithout(action: AdminRbacAction): GatewayCommandResult | null {
+    if (isAdminActionClaimed(req.adminActions, action)) return null;
+    return badCommand(
+      'Command Restricted',
+      `This \`${cmd}\` command needs the \`${action}\` permission, which this sign-in does not have.`,
+    );
+  }
+
   const result = await (async (): Promise<GatewayCommandResult> => {
+    const action = scopedCommandAction(req.args);
+    const restricted = action && refuseWithout(action);
+    if (restricted) return restricted;
+
     switch (cmd) {
       case 'help': {
         const help = buildLocalSessionSlashHelpEntries('web').map(
@@ -10722,7 +10737,10 @@ export async function handleGatewayCommand(
             );
           }
           try {
-            const value = getRuntimeConfigValueAtPath(getRuntimeConfig(), key);
+            const value = getRuntimeConfigValueAtPath(
+              hideConfigSecrets(getRuntimeConfig()),
+              key,
+            );
             return infoCommand(
               'Runtime Config Value',
               [
@@ -11496,7 +11514,9 @@ export async function handleGatewayCommand(
               : 'n/a';
         const sandboxMode = status.sandbox?.mode || 'container';
         const sandboxLabel = `${sandboxMode} (${status.sandbox?.activeSessions ?? status.activeContainers} active)`;
-        const activeSandboxSessionIds = status.sandbox?.activeSessionIds || [];
+        const activeSandboxSessionIds = refuseWithout('admin.sessions.read')
+          ? []
+          : status.sandbox?.activeSessionIds || [];
         const fullAutoState = getFullAutoRuntimeState(session.id);
         const fullAutoLabel = isFullAutoEnabled(session)
           ? `on (${fullAutoState?.turns ?? 0} turns, ${fullAutoState?.consecutiveErrors ?? 0} errors)`
@@ -11929,6 +11949,15 @@ export async function handleGatewayCommand(
               : 'Usage: `export session [sessionId]`',
           );
         }
+        // Who may read a chat's history may export it, but no other chat.
+        const refused =
+          refuseWithout('admin.sessions.read') &&
+          refuseWithout(
+            targetSessionId === session.id
+              ? 'chat.history'
+              : 'admin.sessions.read',
+          );
+        if (refused) return refused;
         // A scoped chat exports only its scope's chats.
         if (
           session.scope &&

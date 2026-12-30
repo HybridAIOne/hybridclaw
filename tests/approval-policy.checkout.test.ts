@@ -9,6 +9,8 @@ import {
   isPurchaseLabel,
   recordBrowserPage,
   recordBrowserSnapshotRefs,
+  recordPaymentFields,
+  recordPaymentPage,
   resetBrowserPage,
 } from '../container/src/browser-checkout.js';
 import type { ChatMessage } from '../container/src/types.js';
@@ -80,6 +82,39 @@ describe('purchase labels', () => {
     'Kostenpflichtig wechseln',
     'Zahlungspflichtig abschließen',
     'Wechsel jetzt verbindlich beauftragen',
+    '🔒 Pay now',
+    'Pay EUR 23.99',
+    'Order now',
+    'Order and pay',
+    'Authorize payment',
+    'Send payment',
+    'Verbindlich bestellen',
+    'Bestellen und bezahlen',
+    'Bestellung aufgeben',
+    'Mit PayPal bezahlen',
+    'Kaufen für 9,99 €',
+    '49,90 € bezahlen',
+    'Jetzt für 49,90 € kaufen',
+    'Überweisung ausführen',
+    'Confirmer et payer',
+    'Comprar ahora',
+    'Acquista ora',
+    'Nu kopen',
+    'Passer la commande',
+    'Realizar el pedido',
+    'Effettua ordine',
+    'Conferma e paga',
+    'Bestelling plaatsen',
+    'Betaal nu',
+    'Payer 23,99 €',
+    'Order with an obligation to pay',
+    'Agree and pay',
+    'Pay US$20',
+    'Jetzt vorbestellen',
+    'Jetzt zahlen mit PayPal',
+    'Jetzt zahlen: 49,90 €',
+    'Jetzt zahlen (49,90 €)',
+    'Jetzt zahlen und bestellen',
   ])('%s buys', (label) => {
     expect(isPurchaseLabel(label)).toBe(true);
   });
@@ -92,19 +127,44 @@ describe('purchase labels', () => {
     'Zur Kasse',
     'Payment methods',
     'Buying guide',
+    'Zahlen und Fakten',
+    'Jetzt Zahlen ansehen',
+    'Jetzt sollen alle mehr zahlen',
+    'Jetzt Termin buchen',
+    'Bezahlen mit dem Handy: So geht es',
+    'Order history',
     'Weiter',
     '',
   ])('%s does not buy', (label) => {
     expect(isPurchaseLabel(label)).toBe(false);
   });
 
-  test('recognises checkout pages by their path', () => {
-    expect(isCheckoutPage('https://shop.example/checkout/payment')).toBe(true);
-    expect(isCheckoutPage('https://shop.example/kasse')).toBe(true);
-    expect(isCheckoutPage('https://shop.example/products/checkout-mug')).toBe(
-      false,
-    );
-    expect(isCheckoutPage('https://shop.example/cart')).toBe(false);
+  test.each([
+    'https://shop.example/checkout/payment',
+    'https://shop.example/checkouts/cn/abc',
+    'https://shop.example/onestepcheckout/',
+    'https://shop.example/order/confirm',
+    'https://shop.example/buchung/zahlungsdaten',
+    'https://shop.example/kasse',
+    'https://wallet.example/checkoutnow?token=abc',
+    'https://checkout.psp.example/c/abc',
+    'https://shop.example/#/checkout/payment',
+    'https://shop.example/index.php?route=checkout/checkout',
+    'https://shop.example/fr/commande',
+    'https://shop.example/afrekenen/',
+    'https://shop.example/checkout_confirmation.php',
+  ])('%s is a checkout page', (url) => {
+    expect(isCheckoutPage(url)).toBe(true);
+  });
+
+  test.each([
+    'https://shop.example/products/checkout-mug',
+    'https://shop.example/cart',
+    'https://shop.example/orders/123',
+    'https://code.example/blob/main/src/checkout.ts',
+    'https://docs.example/guide#payment',
+  ])('%s is not a checkout page', (url) => {
+    expect(isCheckoutPage(url)).toBe(false);
   });
 });
 
@@ -181,6 +241,167 @@ describe('browser checkout classification', () => {
     ).toMatchObject({ kind: 'purchase', label: 'Buy now' });
   });
 
+  // No list knows every word a shop puts on its last button.
+  test.each([
+    ['button', 'Confirm'],
+    ['button', 'Agree'],
+    ['button', 'Start free trial'],
+    ['button', 'Rechnung bezahlen'],
+    ['button', 'Apply voucher and pay'],
+    ['button', 'Valider'],
+    ['', 'Finish'],
+    ['link', 'Rechnung bezahlen'],
+    ['link', 'Finaliser'],
+  ])('on a checkout page, the %s "%s" asks', (role, name) => {
+    onCheckout();
+    recordBrowserSnapshotRefs({ e1: { role, name } });
+    expect(classifyBrowserCheckout('browser_click', { ref: 'e1' })).toEqual({
+      kind: 'purchase',
+      host: 'shop.example',
+      label: name,
+      url: 'https://www.shop.example/checkout/review?session=abc',
+    });
+    expect(
+      classifyBrowserCheckout('browser_click', { text: name }),
+    ).toMatchObject({ label: name });
+  });
+
+  test.each([
+    ['button', '+'],
+    ['button', 'Continue'],
+    ['button', 'Weiter zur Zahlung'],
+    ['button', 'Proceed to checkout'],
+    ['button', 'Als Gast bestellen'],
+    ['button', 'Apply discount code'],
+    ['button', 'Change payment method'],
+    ['button', 'Menge ändern'],
+    ['button', 'Accept all cookies'],
+    ['link', 'Terms and conditions'],
+    ['button', 'Continuer'],
+    ['button', 'Next step'],
+    ['button', 'Show order summary'],
+    ['button', 'No thanks'],
+    ['link', 'Continue'],
+    ['radio', 'Mit PayPal bezahlen'],
+    ['checkbox', 'I accept the terms'],
+    ['textbox', 'First name'],
+  ])('on a checkout page, the %s "%s" does not ask', (role, name) => {
+    onCheckout();
+    recordBrowserSnapshotRefs({ e1: { role, name } });
+    expect(classifyBrowserCheckout('browser_click', { ref: 'e1' })).toBeNull();
+    expect(classifyBrowserCheckout('browser_click', { text: name })).toBeNull();
+  });
+
+  test('a click by text is judged by every element it may land on', () => {
+    onCheckout();
+    recordBrowserSnapshotRefs({
+      e1: { role: 'heading', name: 'Confirm' },
+      e2: { role: 'button', name: 'Confirm' },
+      e3: { role: 'button', name: 'Continue and pay' },
+      e4: { role: 'button', name: 'Edit address' },
+    });
+    const click = (args: Record<string, unknown>) =>
+      classifyBrowserCheckout('browser_click', args);
+    expect(click({ text: 'Confirm' })).toMatchObject({ label: 'Confirm' });
+    expect(click({ text: 'continue' })).toMatchObject({
+      label: 'Continue and pay',
+    });
+    expect(click({ text: 'Continue', exact: true })).toBeNull();
+    expect(click({ text: 'Edit' })).toBeNull();
+  });
+
+  test('what a snapshot has shown does not hide a button it has not', () => {
+    onCheckout();
+    recordBrowserSnapshotRefs({
+      e1: { role: 'heading', name: 'Place order' },
+      e2: { role: 'heading', name: 'Shipping address' },
+      e3: { role: 'checkbox', name: 'I confirm that I have read the terms' },
+      e4: { role: 'link', name: 'Terms and conditions' },
+      e5: { role: 'button', name: 'Continue shopping' },
+    });
+    for (const text of ['Place order', 'Confirm', 'Order']) {
+      expect(classifyBrowserCheckout('browser_click', { text })).toMatchObject({
+        kind: 'purchase',
+        label: text,
+      });
+    }
+    for (const text of ['Shipping address', 'conditions', 'Continue']) {
+      expect(classifyBrowserCheckout('browser_click', { text })).toBeNull();
+    }
+    recordPaymentPage();
+    expect(
+      classifyBrowserCheckout('browser_click', { text: 'Continue' }),
+    ).toMatchObject({ kind: 'purchase', label: 'Continue' });
+  });
+
+  test.each(['Security code', 'Insurance card number', 'Membership card number'])(
+    'a page that asks for the "%s" is no checkout',
+    (name) => {
+      recordBrowserPage({ url: 'https://login.example/challenge' });
+      recordBrowserSnapshotRefs({
+        e1: { role: 'textbox', name },
+        e2: { role: 'button', name: 'Continue' },
+      });
+      expect(classifyBrowserCheckout('browser_click', { ref: 'e2' })).toBeNull();
+      expect(
+        classifyBrowserCheckout('browser_press', { key: 'Enter' }),
+      ).toBeNull();
+    },
+  );
+
+  test('harmless words in a selector do not stop the question', () => {
+    onCheckout();
+    for (const selector of [
+      'form[data-context="edit"] button',
+      'form:has-text("Details") button[type="submit"]',
+    ]) {
+      expect(
+        classifyBrowserCheckout('browser_click', { selector }),
+      ).toMatchObject({ kind: 'purchase', label: '' });
+    }
+    expect(
+      classifyBrowserCheckout('browser_click', {
+        selector: 'button:has-text("Buy now")',
+      }),
+    ).toMatchObject({ kind: 'purchase', label: 'Buy now' });
+  });
+
+  test.each([
+    ['a field', () => recordBrowserSnapshotRefs({
+      e1: { role: 'textbox', name: 'Card number' },
+      e2: { role: 'button', name: 'Continue' },
+    })],
+    ['a number field', () => recordBrowserSnapshotRefs({
+      e1: { role: 'spinbutton', name: 'Credit card number' },
+      e2: { role: 'button', name: 'Continue' },
+    })],
+    ['a frame', () => {
+      recordPaymentFields([null, 'Secure payment input frame']);
+      recordBrowserSnapshotRefs({ e2: { role: 'button', name: 'Continue' } });
+    }],
+    ['unlabelled fields', () => {
+      recordPaymentPage();
+      recordBrowserSnapshotRefs({ e2: { role: 'button', name: 'Continue' } });
+    }],
+  ])('a page that takes a card in %s counts as a checkout', (_name, show) => {
+    recordBrowserPage({ url: 'https://school.example/enrol' });
+    show();
+    expect(
+      classifyBrowserCheckout('browser_click', { ref: 'e2' }),
+    ).toMatchObject({ kind: 'purchase', label: 'Continue' });
+    for (const text of ['Checkout', 'Proceed to payment']) {
+      expect(classifyBrowserCheckout('browser_click', { text })).toMatchObject({
+        kind: 'purchase',
+      });
+    }
+    expect(
+      classifyBrowserCheckout('browser_press', { key: 'Enter' }),
+    ).toMatchObject({ kind: 'purchase' });
+    recordBrowserPage({ url: 'https://school.example/courses' });
+    recordBrowserSnapshotRefs({ e2: { role: 'button', name: 'Continue' } });
+    expect(classifyBrowserCheckout('browser_click', { ref: 'e2' })).toBeNull();
+  });
+
   test('on a checkout page, unnamed clicks and Enter ask first', () => {
     onCheckout();
     expect(
@@ -189,7 +410,14 @@ describe('browser checkout classification', () => {
     expect(
       classifyBrowserCheckout('browser_press', { key: 'Enter' }),
     ).toMatchObject({ host: 'shop.example' });
-    expect(classifyBrowserCheckout('browser_press', { key: 'Tab' })).toBeNull();
+    for (const key of [' ', 'Shift+Enter', 'Control+Space']) {
+      expect(classifyBrowserCheckout('browser_press', { key })).toMatchObject({
+        host: 'shop.example',
+      });
+    }
+    for (const key of ['Tab', 'Control+a', '+', 'Control++']) {
+      expect(classifyBrowserCheckout('browser_press', { key })).toBeNull();
+    }
   });
 
   test('on a checkout page, a page script asks first', () => {

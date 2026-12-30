@@ -49,6 +49,9 @@ export const TAKE_OVER_STREAM_PATH = '/api/browser/take-over/stream';
 
 // A recording of how the user does a task runs for up to 10 minutes.
 const TAKE_OVER_TTL_MS = 10 * 60_000;
+// Closing the browser on the phone is no hand-back, so the agent still waits:
+// this long, enough to fetch a code from another app and come back.
+const AWAY_TTL_MS = 3 * 60_000;
 const STREAM_TOKEN_TTL_MS = 60_000;
 const MAX_TAKE_OVERS = 8;
 // How long an ended take-over's reason waits for the worker's next status
@@ -68,6 +71,8 @@ interface TakeOver {
   port: number;
   reason: string;
   expiresAt: number;
+  /** When the phone closed the browser without handing it back. */
+  awaySince: number | null;
   state: TakeOverState;
   remember: boolean;
   client: WebSocket | null;
@@ -93,7 +98,13 @@ function text(value: unknown, max: number): string {
 function prune(): void {
   const now = Date.now();
   for (const takeOver of takeOvers.values()) {
-    if (takeOver.expiresAt <= now) end(takeOver, 'timed_out');
+    const { awaySince } = takeOver;
+    if (
+      takeOver.expiresAt <= now ||
+      (awaySince !== null && awaySince + AWAY_TTL_MS <= now)
+    ) {
+      end(takeOver, 'timed_out');
+    }
   }
   for (const [id, ended] of endedTakeOvers) {
     if (ended.expiresAt <= now) endedTakeOvers.delete(id);
@@ -229,6 +240,7 @@ export async function handleApiTakeOverRuntime(
       port,
       reason: text(body.reason, 300),
       expiresAt: Date.now() + TAKE_OVER_TTL_MS,
+      awaySince: null,
       state: 'waiting',
       remember: false,
       client: null,
@@ -278,6 +290,8 @@ export async function handleApiTakeOver(
       id: takeOver.id,
       expiresAt: Date.now() + STREAM_TOKEN_TTL_MS,
     });
+    // The phone is on its way back: its token outlives the check in between.
+    if (takeOver.awaySince !== null) takeOver.awaySince = Date.now();
     if (takeOver.state === 'waiting')
       audit('browser.take_over_started', takeOver, context);
     sendJson(res, 200, {
@@ -343,6 +357,10 @@ export function handleTakeOverUpgrade(
   id: string,
 ): void {
   wss.handleUpgrade(req, socket, head, (client: WebSocket) => {
+    // Unheard, a broken or oversized message would stop the gateway.
+    client.on('error', (err) => {
+      logger.debug({ err, takeOverId: id }, 'Take-over client failed');
+    });
     const takeOver = takeOvers.get(id);
     if (!takeOver) {
       client.close(1008, 'Take-over ended');
@@ -352,6 +370,7 @@ export function handleTakeOverUpgrade(
     takeOver.client?.close(1000, 'Replaced');
     takeOver.upstream?.close();
     takeOver.client = client;
+    takeOver.awaySince = null;
     takeOver.state = 'active';
     const upstream = new WebSocket(`ws://127.0.0.1:${takeOver.port}`, {
       maxPayload: MAX_FRAME_BYTES * 2,
@@ -387,6 +406,7 @@ export function handleTakeOverUpgrade(
     client.on('close', () => {
       if (takeOver.client === client) {
         takeOver.client = null;
+        takeOver.awaySince = Date.now();
         upstream.close();
       }
     });

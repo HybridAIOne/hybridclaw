@@ -4643,12 +4643,14 @@ describe('CLI hybridai commands', () => {
   });
 
   it('disables local backends through auth logout local', async () => {
-    const { cli, updateRuntimeConfig } = await importFreshCli();
+    const { cli, saveRuntimeSecrets, updateRuntimeConfig } =
+      await importFreshCli();
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
     await cli.main(['auth', 'logout', 'local']);
 
-    expect(updateRuntimeConfig).toHaveBeenCalled();
+    // The other way round the config names a secret that is gone and cannot load.
+    expect(updateRuntimeConfig).toHaveBeenCalledBefore(saveRuntimeSecrets);
     expect(logSpy).toHaveBeenCalledWith(
       'Disabled local backends: ollama, lmstudio, llamacpp, mlx, vllm.',
     );

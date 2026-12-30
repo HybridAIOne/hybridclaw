@@ -1,12 +1,12 @@
 import { expect, test, vi } from 'vitest';
 
-const { manager, reloadPluginManagerMock, saveRuntimeConfigMock } = vi.hoisted(
+const { manager, reloadPluginManagerMock, updateRuntimeConfigMock } = vi.hoisted(
   () => {
     const manager = { listPluginSummary: vi.fn() };
     return {
       manager,
       reloadPluginManagerMock: vi.fn(async () => manager),
-      saveRuntimeConfigMock: vi.fn(),
+      updateRuntimeConfigMock: vi.fn(),
     };
   },
 );
@@ -31,7 +31,7 @@ vi.mock('../src/plugins/plugin-config.js', async (importOriginal) => ({
 
 vi.mock('../src/config/runtime-config.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  saveRuntimeConfig: saveRuntimeConfigMock,
+  updateRuntimeConfig: updateRuntimeConfigMock,
 }));
 
 function summary(error?: string) {
@@ -88,8 +88,15 @@ test.each([
   if (rolledBack) {
     expect(result.text).toContain(`Plugin failed to load with this config: ${after}`);
     expect(result.text).toContain('Previous runtime config was restored.');
-    expect(saveRuntimeConfigMock).toHaveBeenCalledTimes(1);
+    // Only the plugin settings go back, onto the file as it is by then.
+    expect(updateRuntimeConfigMock).toHaveBeenCalledTimes(1);
+    const draft = { plugins: null, ops: { logLevel: 'debug' } };
+    updateRuntimeConfigMock.mock.calls[0]?.[0](draft);
+    expect(draft).toEqual({
+      plugins: { list: expect.any(Array) },
+      ops: { logLevel: 'debug' },
+    });
   } else {
-    expect(saveRuntimeConfigMock).not.toHaveBeenCalled();
+    expect(updateRuntimeConfigMock).not.toHaveBeenCalled();
   }
 });

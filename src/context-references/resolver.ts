@@ -3,6 +3,7 @@ import type { Stats } from 'node:fs';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { fetchPublicHttps } from '../security/public-https-fetch.js';
 import type { ContextReference } from './parser.js';
 import {
   isBinaryFile,
@@ -16,11 +17,8 @@ const URL_FETCH_TIMEOUT_MS = 10_000;
 const URL_FETCH_MAX_BYTES = 512 * 1024;
 const execFileAsync = promisify(execFile);
 
-export type ContextReferenceUrlFetcher = (url: string) => Promise<string>;
-
 export interface ExpandReferenceOptions {
   allowedRoot?: string;
-  urlFetcher?: ContextReferenceUrlFetcher;
 }
 
 type ResolvedContextPath =
@@ -179,49 +177,6 @@ async function listFolderEntries(folderPath: string): Promise<{
   }
 }
 
-async function readResponseTextLimited(
-  response: Response,
-  maxBytes: number,
-): Promise<string> {
-  const contentLengthHeader = response.headers.get('content-length');
-  const contentLength = Number.parseInt(contentLengthHeader || '', 10);
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    throw new Error(`response body exceeds ${maxBytes} bytes`);
-  }
-
-  if (!response.body) {
-    const text = await response.text();
-    if (Buffer.byteLength(text, 'utf8') > maxBytes) {
-      throw new Error(`response body exceeds ${maxBytes} bytes`);
-    }
-    return text;
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let totalBytes = 0;
-  let text = '';
-
-  try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-
-      totalBytes += chunk.value.byteLength;
-      if (totalBytes > maxBytes) {
-        throw new Error(`response body exceeds ${maxBytes} bytes`);
-      }
-
-      text += decoder.decode(chunk.value, { stream: true });
-    }
-
-    return `${text}${decoder.decode()}`;
-  } catch (error) {
-    await reader.cancel().catch(() => undefined);
-    throw error;
-  }
-}
-
 async function resolveContextPath(
   ref: ContextReference,
   cwd: string,
@@ -265,39 +220,6 @@ async function resolveContextPath(
     realPath,
     pathStats,
   };
-}
-
-async function defaultUrlFetcher(url: string): Promise<string> {
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(URL_FETCH_TIMEOUT_MS),
-    });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.name === 'TimeoutError' || error.name === 'AbortError')
-    ) {
-      throw new Error(`URL fetch timed out after ${URL_FETCH_TIMEOUT_MS}ms`);
-    }
-    throw error;
-  }
-
-  if (
-    response.type === 'opaqueredirect' ||
-    response.status === 301 ||
-    response.status === 302 ||
-    response.status === 303 ||
-    response.status === 307 ||
-    response.status === 308
-  ) {
-    throw new Error('redirects are blocked for URL references');
-  }
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
-  }
-  return readResponseTextLimited(response, URL_FETCH_MAX_BYTES);
 }
 
 export async function expandFileReference(
@@ -424,7 +346,6 @@ export async function expandGitReference(
 
 export async function expandUrlReference(
   ref: ContextReference,
-  options: ExpandReferenceOptions,
 ): Promise<[string | null, string | null]> {
   if (!ref.url) {
     return [formatWarning(ref, 'invalid URL'), null];
@@ -437,20 +358,39 @@ export async function expandUrlReference(
     return [formatWarning(ref, 'invalid URL'), null];
   }
 
-  if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-    return [formatWarning(ref, 'only http and https URLs are supported'), null];
+  if (parsedUrl.protocol !== 'https:') {
+    return [formatWarning(ref, 'only https URLs are supported'), null];
   }
 
-  const fetcher = options.urlFetcher ?? defaultUrlFetcher;
+  const signal = AbortSignal.timeout(URL_FETCH_TIMEOUT_MS);
   try {
-    const body = await fetcher(parsedUrl.toString());
+    const response = await fetchPublicHttps(parsedUrl, {
+      headers: { 'User-Agent': 'HybridClaw', 'Accept-Encoding': 'identity' },
+      signal,
+      maxBytes: URL_FETCH_MAX_BYTES,
+    });
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error('redirects are blocked for URL references');
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    // Some servers name a charset or `none` here; only compression matters.
+    const encoding = response.headers.get('content-encoding') ?? '';
+    if (/\b(?:gzip|deflate|br|zstd|compress)\b/i.test(encoding)) {
+      throw new Error(`the server only sends ${encoding} data`);
+    }
+    const text = await response.text();
     const language = codeFenceLanguage(parsedUrl.pathname);
     return [
       null,
-      formatFencedBlock(`URL: ${parsedUrl.toString()}`, body, language),
+      formatFencedBlock(`URL: ${parsedUrl.toString()}`, text, language),
     ];
   } catch (error) {
-    const message = toErrorMessage(error, 'failed to fetch URL');
+    let message = toErrorMessage(error, 'failed to fetch URL');
+    if (signal.aborted) {
+      message = `URL fetch timed out after ${URL_FETCH_TIMEOUT_MS}ms`;
+    } else if (message.startsWith('too_large_')) {
+      message = `the page is larger than ${URL_FETCH_MAX_BYTES / 1024} KB`;
+    }
     return [formatWarning(ref, message), null];
   }
 }
@@ -470,7 +410,7 @@ export async function expandReference(
     case 'staged':
       return expandGitReference(ref, cwd);
     case 'url':
-      return expandUrlReference(ref, options);
+      return expandUrlReference(ref);
     default:
       return [formatWarning(ref, 'unsupported reference type'), null];
   }

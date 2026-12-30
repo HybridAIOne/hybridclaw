@@ -87,6 +87,8 @@ import {
   DELETE_RE,
   deletesFiles,
   deletionTargets,
+  mentionsRemoteOverwrite,
+  overwritesRemote,
   scriptCommands,
   shellCommandsRun,
 } from './bash-commands.js';
@@ -549,7 +551,6 @@ const DEFAULT_PINNED_PATH_RULES = new Set(
 
 const CRITICAL_BASH_RE =
   /\b(sudo|mkfs(?:\.[a-z0-9_+-]+)?|shutdown|reboot|poweroff)\b|:\(\)\s*\{.*\};\s*:|\bchmod\s+777\b/i;
-const FORCE_PUSH_RE = /\bgit\s+push\s+--force(?:-with-lease)?\b/i;
 const INSTALL_RE =
   /\b(?:npm|pnpm|yarn|bun)\s+(?:install|add)\b|\b(?:pip|pip3)\s+install\b|\bpython(?:3)?\s+-m\s+pip\s+install\b|\buv\s+pip\s+install\b/i;
 const GIT_WRITE_RE =
@@ -3734,6 +3735,8 @@ export class TrustedAgentApprovalRuntime {
     const shellCommands =
       quotedPythonStdinCommands(command) ?? scriptCommands(shellScript);
     const commandsRun = shellCommandsRun(shellCommands);
+    const forcePush =
+      mentionsRemoteOverwrite(command) || commandsRun.some(overwritesRemote);
     const pinnedReach = findBashPinnedReach(
       shellCommands,
       shellScript,
@@ -3788,10 +3791,11 @@ export class TrustedAgentApprovalRuntime {
         promotableRed: false,
         stickyYellow: true,
         explicitApprovalRequired: true,
+        pinned: forcePush,
       };
     }
 
-    if (CRITICAL_BASH_RE.test(command) || FORCE_PUSH_RE.test(command)) {
+    if (CRITICAL_BASH_RE.test(command) || forcePush) {
       return {
         tier: 'red',
         actionKey: 'bash:critical',
@@ -3805,6 +3809,7 @@ export class TrustedAgentApprovalRuntime {
         writeIntent,
         promotableRed: false,
         stickyYellow: true,
+        pinned: forcePush,
       };
     }
 

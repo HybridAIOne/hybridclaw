@@ -1,16 +1,15 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline/promises';
+import { pipeline } from 'node:stream/promises';
 import { errorMessage } from '@hybridclaw/shared/errors';
 import Database from 'better-sqlite3';
 import * as yauzl from 'yauzl';
 import * as yazl from 'yazl';
-import {
-  resolveArchiveEntryDestination,
-  safeExtractZip,
-} from '../agents/claw-security.js';
+import { safeExtractZip } from '../agents/claw-security.js';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 
 function normalizeArgs(args: string[]): string[] {
@@ -20,26 +19,23 @@ function normalizeArgs(args: string[]): string[] {
 const BACKUP_MANIFEST_FILE = 'hybridclaw-backup.json';
 const BACKUP_PAYLOAD_ROOT = 'hybridclaw';
 const BACKUP_FORMAT_VERSION = 1;
-const BACKUP_MARKER_FILES = [
-  `${BACKUP_PAYLOAD_ROOT}/config.json`,
-  `${BACKUP_PAYLOAD_ROOT}/credentials.json`,
-];
 
-const EXCLUDED_DIRECTORY_NAMES = new Set([
-  'node_modules',
-  '.git',
-  'cache',
-  'container-image-state',
-  'evals',
-  'migration-backups',
-]);
+// By place, not by name: an agent's workspace may hold a folder called `evals`
+// or `cache`, which is the user's work.
+const EXCLUDED_DIRECTORIES = [
+  /^(\.git|cache|container-image-state|migration-backups)$/,
+  /^(data\/)?evals$/,
+  /\/\.hybridclaw-runtime\/(cache|npm-cache|ms-playwright)$/,
+  /(^|\/)node_modules$/,
+];
 const EXCLUDED_BASENAMES = new Set([
   '.DS_Store',
   'Thumbs.db',
   'gateway.pid',
   'cron.pid',
 ]);
-const EXCLUDED_SUFFIXES = ['-shm', '-wal', '-journal'];
+const SQLITE_SIDECAR_RE = /\.(db|sqlite3?)-(shm|wal|journal)$/i;
+const MAX_LISTED_SKIPPED = 10;
 const SQLITE_SUFFIXES = ['.db', '.sqlite', '.sqlite3'];
 
 interface BackupManifest {
@@ -56,6 +52,14 @@ interface CollectedFile {
   absolutePath: string;
   relativePath: string;
   isSqlite: boolean;
+  mode: number;
+  mtime: Date;
+}
+
+interface CollectedHome {
+  files: CollectedFile[];
+  directories: string[];
+  skipped: string[];
 }
 
 function isSqliteFile(name: string): boolean {
@@ -63,15 +67,10 @@ function isSqliteFile(name: string): boolean {
   return SQLITE_SUFFIXES.some((suffix) => lower.endsWith(suffix));
 }
 
-function shouldExcludeBasename(name: string): boolean {
-  if (EXCLUDED_BASENAMES.has(name)) return true;
-  if (name.startsWith('.tmp-')) return true;
-  if (EXCLUDED_SUFFIXES.some((suffix) => name.endsWith(suffix))) return true;
-  return false;
-}
-
-function collectBackupFiles(rootDir: string): CollectedFile[] {
+function collectBackupFiles(rootDir: string): CollectedHome {
   const files: CollectedFile[] = [];
+  const directories: string[] = [];
+  const skipped: string[] = [];
   const stack: string[] = [''];
 
   while (stack.length > 0) {
@@ -85,26 +84,41 @@ function collectBackupFiles(rootDir: string): CollectedFile[] {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw error;
     }
+    if (relativeDir) directories.push(relativeDir);
     entries.sort((left, right) => left.name.localeCompare(right.name));
 
     for (const entry of entries) {
-      if (shouldExcludeBasename(entry.name)) continue;
+      if (EXCLUDED_BASENAMES.has(entry.name) || entry.name.startsWith('.tmp-'))
+        continue;
       const relativePath = relativeDir
         ? path.posix.join(relativeDir, entry.name)
         : entry.name;
       const absolutePath = path.join(absoluteDir, entry.name);
-      const stats = fs.lstatSync(absolutePath);
-      if (stats.isSymbolicLink()) continue;
-      if (stats.isDirectory()) {
-        if (EXCLUDED_DIRECTORY_NAMES.has(entry.name)) continue;
-        stack.push(relativePath);
+      const stats = fs.lstatSync(absolutePath, { throwIfNoEntry: false });
+      if (!stats) {
+        // Deleted since the listing, or a name that is no UTF-8.
+        if (entry.name.includes('\uFFFD')) skipped.push(relativePath);
         continue;
       }
-      if (!stats.isFile()) continue;
+      if (stats.isSymbolicLink()) {
+        skipped.push(relativePath);
+        continue;
+      }
+      if (stats.isDirectory()) {
+        if (EXCLUDED_DIRECTORIES.some((place) => place.test(relativePath))) {
+          skipped.push(`${relativePath}/`);
+        } else {
+          stack.push(relativePath);
+        }
+        continue;
+      }
+      if (!stats.isFile() || SQLITE_SIDECAR_RE.test(entry.name)) continue;
       files.push({
         absolutePath,
         relativePath,
         isSqlite: isSqliteFile(entry.name),
+        mode: stats.mode,
+        mtime: stats.mtime,
       });
     }
   }
@@ -112,7 +126,7 @@ function collectBackupFiles(rootDir: string): CollectedFile[] {
   files.sort((left, right) =>
     left.relativePath.localeCompare(right.relativePath),
   );
-  return files;
+  return { files, directories, skipped: skipped.sort() };
 }
 
 function timestampSuffix(now: Date): string {
@@ -134,64 +148,81 @@ async function snapshotSqliteDatabase(
 ): Promise<void> {
   const db = new Database(sourcePath, { readonly: true, fileMustExist: true });
   try {
-    await db.backup(destinationPath);
+    // All pages at once: a copy in steps starts over at every write.
+    await db.backup(destinationPath, { progress: () => 0x7fffffff });
   } finally {
     db.close();
   }
+  if (!fs.existsSync(destinationPath)) {
+    throw new Error(
+      `${sourcePath} is locked by another program. Close it and try again.`,
+    );
+  }
 }
 
-function writeZipArchive(
+async function writeZipArchive(
   outputPath: string,
   manifest: BackupManifest,
-  files: CollectedFile[],
+  { files, directories }: CollectedHome,
   sqliteSnapshots: Map<string, string>,
 ): Promise<void> {
-  return new Promise((resolve, reject) => {
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-    const zipFile = new yazl.ZipFile();
-    const output = fs.createWriteStream(outputPath);
-    let settled = false;
-
-    const fail = (error: unknown) => {
-      if (settled) return;
-      settled = true;
-      output.destroy();
-      try {
-        fs.rmSync(outputPath, { force: true });
-      } catch {
-        // Best-effort cleanup: preserve the original archive/stream failure.
-      }
-      reject(error);
-    };
-
-    output.on('error', fail);
-    output.on('close', () => {
-      if (settled) return;
-      settled = true;
-      resolve();
-    });
-    zipFile.outputStream.on('error', fail).pipe(output);
-
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  // It holds every secret and the key to them. An older file at this path
+  // stays until the new one is complete, then goes with its permissions.
+  const partialPath = `${outputPath}.partial-${randomUUID().slice(0, 8)}`;
+  const zipFile = new yazl.ZipFile();
+  const stop = new AbortController();
+  const written = pipeline(
+    zipFile.outputStream,
+    fs.createWriteStream(partialPath, { flags: 'wx', mode: 0o600 }),
+    { signal: stop.signal },
+  );
+  // It may fail while a file below is being opened; the loop awaits it next.
+  written.catch(() => {});
+  let input: fs.ReadStream | null = null;
+  try {
     zipFile.addBuffer(
       Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf-8'),
       BACKUP_MANIFEST_FILE,
     );
-
-    for (const file of files) {
-      const archivePath = path.posix.join(
-        BACKUP_PAYLOAD_ROOT,
-        file.relativePath,
+    for (const directory of directories) {
+      zipFile.addEmptyDirectory(
+        path.posix.join(BACKUP_PAYLOAD_ROOT, directory),
       );
-      const snapshot = sqliteSnapshots.get(file.relativePath);
-      if (snapshot) {
-        zipFile.addFile(snapshot, archivePath);
-      } else {
-        zipFile.addFile(file.absolutePath, archivePath);
-      }
     }
-
+    // One at a time and without a size: a running gateway appends to its logs
+    // and deletes files meanwhile.
+    for (const { absolutePath, relativePath, mode, mtime } of files) {
+      input = await openIfPresent(
+        sqliteSnapshots.get(relativePath) ?? absolutePath,
+      );
+      if (!input) continue;
+      zipFile.addReadStream(
+        input,
+        path.posix.join(BACKUP_PAYLOAD_ROOT, relativePath),
+        { mode, mtime },
+      );
+      await Promise.race([written, once(input, 'close')]);
+    }
     zipFile.end();
-  });
+    await written;
+    fs.renameSync(partialPath, outputPath);
+  } catch (error) {
+    input?.destroy();
+    stop.abort();
+    await written.catch(() => {});
+    fs.rmSync(partialPath, { force: true });
+    throw error;
+  }
+}
+
+async function openIfPresent(filePath: string): Promise<fs.ReadStream | null> {
+  try {
+    return (await fs.promises.open(filePath)).createReadStream();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
 }
 
 export interface CreateBackupOptions {
@@ -205,6 +236,8 @@ export interface CreateBackupResult {
   manifest: BackupManifest;
   entryCount: number;
   sqliteSnapshots: string[];
+  /** Links and folders left out, relative to the runtime home. */
+  skipped: string[];
 }
 
 export async function createBackupArchive(
@@ -225,7 +258,8 @@ export async function createBackupArchive(
     options.outputPath ?? path.join(process.cwd(), defaultName),
   );
 
-  const files = collectBackupFiles(sourceDir);
+  const home = collectBackupFiles(sourceDir);
+  const { files, skipped } = home;
   if (files.length === 0) {
     throw new Error(
       `HybridClaw runtime home at ${sourceDir} contained no files to back up.`,
@@ -241,7 +275,16 @@ export async function createBackupArchive(
       if (!file.isSqlite) continue;
       const snapshotName = `${file.relativePath.replace(/[\\/]/g, '_')}-${randomUUID().slice(0, 8)}.db`;
       const snapshotPath = path.join(snapshotDir, snapshotName);
-      await snapshotSqliteDatabase(file.absolutePath, snapshotPath);
+      try {
+        await snapshotSqliteDatabase(file.absolutePath, snapshotPath);
+      } catch (error) {
+        // Another program's `.db` file and a damaged database are copied as
+        // they are; one deleted since the listing is left out.
+        const code = String((error as { code?: unknown }).code);
+        if (/^SQLITE_(NOTADB|CORRUPT)/.test(code)) continue;
+        if (!fs.existsSync(file.absolutePath)) continue;
+        throw error;
+      }
       sqliteSnapshots.set(file.relativePath, snapshotPath);
     }
 
@@ -257,13 +300,14 @@ export async function createBackupArchive(
       ),
     };
 
-    await writeZipArchive(archivePath, manifest, files, sqliteSnapshots);
+    await writeZipArchive(archivePath, manifest, home, sqliteSnapshots);
 
     return {
       archivePath,
       manifest,
       entryCount: files.length,
       sqliteSnapshots: manifest.sqliteSnapshots,
+      skipped,
     };
   } finally {
     fs.rmSync(snapshotDir, { recursive: true, force: true });
@@ -454,7 +498,7 @@ export async function restoreBackupArchive(
 
   try {
     const extractionDir = path.join(stagingDir, 'extract');
-    await safeExtractZip(archivePath, extractionDir);
+    await safeExtractZip(archivePath, extractionDir, { ownBackup: true });
 
     const extractedPayloadDir = path.join(extractionDir, BACKUP_PAYLOAD_ROOT);
     if (!fs.existsSync(extractedPayloadDir)) {
@@ -462,14 +506,8 @@ export async function restoreBackupArchive(
         `Backup archive is missing the ${BACKUP_PAYLOAD_ROOT}/ payload directory.`,
       );
     }
-    for (const marker of BACKUP_MARKER_FILES) {
-      const markerPath = resolveArchiveEntryDestination(extractionDir, marker);
-      if (!fs.existsSync(markerPath)) {
-        throw new Error(
-          `Backup archive is missing required marker file ${marker}.`,
-        );
-      }
-    }
+
+    fs.chmodSync(extractedPayloadDir, 0o700);
 
     let backupOfExisting = '';
     if (targetExists) {
@@ -620,4 +658,10 @@ export async function handleBackupCommand(args: string[]): Promise<void> {
     `Entries: ${result.entryCount} (${result.sqliteSnapshots.length} SQLite snapshot${result.sqliteSnapshots.length === 1 ? '' : 's'}).`,
   );
   console.log(`Source: ${result.manifest.sourceRoot}`);
+  if (result.skipped.length > 0) {
+    const shown = result.skipped.slice(0, MAX_LISTED_SKIPPED).join(', ');
+    const more = result.skipped.length - MAX_LISTED_SKIPPED;
+    console.log(`Left out: ${shown}${more > 0 ? ` and ${more} more` : ''}.`);
+  }
+  console.log('The archive holds your secrets. Keep it private.');
 }
