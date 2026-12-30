@@ -272,6 +272,71 @@ test('a list that changed since it was shown keeps each secret at its entry', as
   ]);
 });
 
+test('entries of one name in a list keep their secrets', async () => {
+  const gateway = await load();
+  const models = ['one', 'two', 'three'].map((name) => ({
+    type: 'provider' as const,
+    provider: 'openai' as const,
+    headers: { 'X-Key': `secret-${name}` },
+  }));
+  gateway.updateRuntimeConfig((draft) => {
+    draft.media.audio.models = structuredClone(models);
+  });
+  const { config } = gateway.getGatewayAdminConfig();
+  config.media.audio.models.shift();
+  gateway.saveGatewayAdminConfig(config);
+
+  expect(gateway.getRuntimeConfig().media.audio.models).toMatchObject(
+    models.slice(1),
+  );
+});
+
+test.each<[string, (gateway: Awaited<ReturnType<typeof load>>) => void]>([
+  [
+    'removed by the gateway',
+    (gateway) =>
+      gateway.updateRuntimeConfig((draft) => {
+        draft.email.accounts.shift();
+      }),
+  ],
+  [
+    'removed in the console',
+    (gateway) => {
+      const { config } = gateway.getGatewayAdminConfig();
+      config.email.accounts.shift();
+      gateway.saveGatewayAdminConfig(config);
+    },
+  ],
+  [
+    'sorted in the console',
+    (gateway) => {
+      const { config } = gateway.getGatewayAdminConfig();
+      config.email.accounts.reverse();
+      gateway.saveGatewayAdminConfig(config);
+    },
+  ],
+  [
+    'given to another agent',
+    (gateway) =>
+      gateway.updateRuntimeConfig((draft) => {
+        draft.email.accounts[2].agentId = 'other';
+      }),
+  ],
+])('the file keeps the password of each mailbox: %s', async (_name, change) => {
+  const gateway = await load();
+  change(gateway);
+
+  const { accounts } = JSON.parse(gateway.readConfigFile()).email;
+  expect(accounts.length).toBeGreaterThan(1);
+  for (const { address, password } of accounts) {
+    expect(password, address).toEqual(
+      address === 'team@example.com'
+        ? ref('TEAM_MAILBOX_PASSWORD')
+        : `secret-${address.split('@')[0]}-mailbox`,
+    );
+  }
+});
+
 test('a marker in a setting is judged by the file as it is now', async () => {
   const gateway = await load();
   const file = JSON.parse(gateway.readConfigFile());

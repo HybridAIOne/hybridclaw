@@ -34,15 +34,20 @@ const SECRET_PATHS = [
   'mcpServers.*.headers.*',
 ].map((secretPath) => secretPath.split('.'));
 
+function describeEntry(entry: unknown): string {
+  const { name, agentId, address, provider, model, baseUrl } = Object(entry);
+  const parts = [agentId, address, provider, model, baseUrl].filter(Boolean);
+  return name || parts.join(' ');
+}
+
 // A list entry goes by what tells it apart, not by its place: the list may have
-// changed between the read and the save.
+// changed between the read and the save. Entries of one name are counted.
 function entryName(container: object, key: string): string {
   if (!Array.isArray(container)) return key;
-  const { name, agentId, address, provider, model, baseUrl } = Object(
-    container[Number(key)],
-  );
-  const parts = [agentId, address, provider, model, baseUrl].filter(Boolean);
-  return name || parts.join(' ') || key;
+  const names = container.slice(0, Number(key) + 1).map(describeEntry);
+  const name = names.at(-1);
+  const count = names.filter((other) => other === name).length;
+  return count > 1 ? `${name} #${count}` : name || key;
 }
 
 function replaceSecrets(
@@ -90,7 +95,7 @@ export function restoreHiddenConfigSecrets<T>(next: T, stored: unknown): T {
     // Per path pattern, so a marker cannot move a secret to another setting.
     const secrets = new Map<string, string | null>();
     replaceSecrets(source, segments, (secret, marker) => {
-      // Two entries of one name: the marker stands for neither.
+      // Dots in names can give two secrets one marker: it stands for neither.
       const isOther = secrets.has(marker) && secrets.get(marker) !== secret;
       secrets.set(marker, isOther ? null : secret);
       return secret;
