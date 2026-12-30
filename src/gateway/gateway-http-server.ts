@@ -477,7 +477,10 @@ import type {
   GatewayCommandRequest,
 } from './gateway-types.js';
 import { GATEWAY_PROACTIVE_PATH } from './gateway-types.js';
-import { normalizeHttpOrigin } from './gateway-url-utils.js';
+import {
+  normalizeHttpOrigin,
+  resolveForwardedRequestOrigin,
+} from './gateway-url-utils.js';
 import {
   extensionToMimeType,
   resolveWorkspaceRelativePath,
@@ -2277,15 +2280,6 @@ function isLoopbackWebRequest(req: IncomingMessage): boolean {
   );
 }
 
-function requestUsesHttps(req: IncomingMessage): boolean {
-  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
-    .split(',')[0]
-    ?.trim()
-    .toLowerCase();
-  if (forwardedProto) return forwardedProto === 'https';
-  return (req.socket as { encrypted?: boolean }).encrypted === true;
-}
-
 function hasSameGatewayOrigin(req: IncomingMessage): boolean {
   const origin = String(req.headers.origin || '').trim();
   if (!origin) return false;
@@ -2721,12 +2715,7 @@ function resolveRequestOrigin(
   );
   if (activeTunnelUrl) return activeTunnelUrl;
 
-  const forwardedHost = String(req.headers['x-forwarded-host'] || '')
-    .split(',')[0]
-    ?.trim();
-  const proto = requestUsesHttps(req) ? 'https' : 'http';
-  const host = forwardedHost || req.headers.host || `127.0.0.1:${HEALTH_PORT}`;
-  return `${proto}://${host}`;
+  return resolveForwardedRequestOrigin(req, `127.0.0.1:${HEALTH_PORT}`);
 }
 
 function resolveA2AAgentCardOrigin(req: IncomingMessage): string | null {
@@ -10099,7 +10088,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
   const activeSseResponses = new Set<ServerResponse>();
   const server = http.createServer((req, res) => {
     const method = req.method || 'GET';
-    const url = new URL(req.url || '/', 'http://localhost');
+    const url = URL.parse(req.url || '/', 'http://localhost');
+    if (!url) {
+      sendJson(res, 400, { error: 'Invalid request URL' });
+      return;
+    }
     const pathname = url.pathname;
     const a2aLocalMode = isA2ALocalModeEnabled(getRuntimeConfig());
     const localRequest = isLoopbackWebRequest(req);
@@ -11806,7 +11799,11 @@ export function startGatewayHttpServer(): GatewayHttpServer {
 
   server.on('upgrade', (req, socket, head) => {
     const host = String(req.headers.host || 'localhost');
-    const url = new URL(req.url || '/', `http://${host}`);
+    const url = URL.parse(req.url || '/', `http://${host}`);
+    if (!url) {
+      writeUpgradeError(socket, 400, 'Bad Request');
+      return;
+    }
 
     if (
       isA2ALocalModeEnabled(getRuntimeConfig()) &&
