@@ -56,6 +56,8 @@ const GIT_VALUE_OPTION_RE =
 // git also takes short options in one word (`-uf`) and shortened long ones
 // (`--del`). A lone `:` pushes matching branches without force.
 const GIT_PUSH_OVERWRITE_RE = /^(?:--(?:force|de|m|pru)|-[46nquv]*[df]|\+|:.)/;
+// `git -c remote.origin.push=+main push` forces without a flag.
+const GIT_PUSH_CONFIG_RE = /^(?:-c)?remote\..+\.(?:mirror|push)=/;
 const RG_PROGRAM_OPTION_RE = /^--(?:pre|hostname-bin)(?:=|$)/;
 const FIND_WRITE_ACTIONS = new Set(['-fls', '-fprint', '-fprint0', '-fprintf']);
 const OPERAND_DELETERS = new Set(['rm', 'unlink']);
@@ -454,15 +456,33 @@ function gitSubcommandIndex(args: string[]): number {
 }
 
 // A `git push` that can drop commits or branches the remote has: --force and
-// --force-with-lease, --mirror, --prune, --delete, `+ref` and `:ref`.
+// --force-with-lease, --mirror, --prune, --delete, `+ref` and `:ref`. git may
+// stand anywhere in the words, so a wrapper (`docker exec box git push -f`)
+// hides nothing.
 export function overwritesRemote(words: string[]): boolean {
-  const { program, args } = commandProgram(words);
-  if (program !== 'git') return false;
-  const start = gitSubcommandIndex(args);
-  return (
-    args[start] === 'push' &&
-    args.slice(start + 1).some((arg) => GIT_PUSH_OVERWRITE_RE.test(arg))
-  );
+  const argv = commandArguments(words);
+  const flags = argv.map((word) => GIT_PUSH_OVERWRITE_RE.test(word));
+  const lastFlag = flags.lastIndexOf(true);
+  return argv.some((word, index) => {
+    const program = path.posix.basename(word).replace(/\.exe$/i, '');
+    if (/^git-(?:push|send-pack)$/.test(program)) return index < lastFlag;
+    if (program !== 'git') return false;
+    const args = argv.slice(index + 1);
+    const start = gitSubcommandIndex(args);
+    if (!/^(?:push|send-pack)$/.test(args[start] ?? '')) return false;
+    return (
+      index + 1 + start < lastFlag ||
+      args.slice(0, start).some((arg) => GIT_PUSH_CONFIG_RE.test(arg))
+    );
+  });
+}
+
+// Text fallback beside overwritesRemote(): a force push in a script the parser
+// does not open, such as `ssh host 'git push -f'`, a heredoc, or `python3 -c`.
+export function mentionsRemoteOverwrite(command: string): boolean {
+  return command
+    .split(/[\n;|&]+/)
+    .some((part) => overwritesRemote(part.split(/[\s'"`,()[\]{}\\]+/)));
 }
 
 // rm and unlink delete their operands, `find -delete` what it matches, and
