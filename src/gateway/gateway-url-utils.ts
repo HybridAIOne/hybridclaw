@@ -40,7 +40,8 @@ export function requestUsesHttps(req: IncomingMessage): boolean {
  * Reconstruct the public origin a request arrived on, honoring the
  * `X-Forwarded-Host`/`X-Forwarded-Proto` headers a TLS-terminating tunnel adds.
  * This mirrors how the Agent Card advertises its own origin so that inbound
- * audience checks agree with the URL senders sign against.
+ * audience checks agree with the URL senders sign against. The headers may hold
+ * any text; one that names no host counts as missing.
  */
 export function resolveForwardedRequestOrigin(
   req: IncomingMessage,
@@ -50,8 +51,11 @@ export function resolveForwardedRequestOrigin(
     .split(',')[0]
     ?.trim();
   const proto = requestUsesHttps(req) ? 'https' : 'http';
-  const host = forwardedHost || req.headers.host || fallbackHost;
-  return `${proto}://${host}`;
+  return (
+    normalizeHttpOrigin(`${proto}://${forwardedHost || ''}`) ??
+    normalizeHttpOrigin(`${proto}://${req.headers.host || ''}`) ??
+    `${proto}://${fallbackHost}`
+  );
 }
 
 /**
