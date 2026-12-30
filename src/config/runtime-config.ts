@@ -8421,7 +8421,7 @@ function refreshBeforeConfigUpdate(route: string): RuntimeConfig {
     )
       throw err;
     throw new Error(
-      `Nothing was changed because ${CONFIG_PATH} cannot be loaded: ${errorMessage(err)}. Fix the file, or restore a saved version with \`hybridclaw config revisions\`.`,
+      `${CONFIG_PATH} was left as it is because it cannot be loaded: ${errorMessage(err)}. Set a missing secret with \`hybridclaw secret set <name> <value>\`, fix the file, or restore a saved version with \`hybridclaw config revisions\`.`,
       { cause: err },
     );
   }
@@ -8490,10 +8490,7 @@ export function configureRuntimeLocalEndpoint(
   defaultModel: string | undefined,
   meta?: RuntimeConfigChangeMeta,
 ): RuntimeConfig {
-  loadRuntimeConfigFromSources({
-    route: 'runtime-config.local-setup-refresh',
-    source: 'external',
-  });
+  refreshBeforeConfigUpdate('runtime-config.local-setup-refresh');
   const source = cloneConfig(currentConfigSource);
   const local = isRecord(source.local) ? source.local : {};
   const endpoints = Array.isArray(local.endpoints) ? local.endpoints : [];

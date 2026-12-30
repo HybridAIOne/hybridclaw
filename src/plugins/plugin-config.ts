@@ -5,7 +5,7 @@ import type {
 import {
   getRuntimeConfig,
   runtimeConfigPath,
-  saveRuntimeConfig,
+  updateRuntimeConfig,
 } from '../config/runtime-config.js';
 import { DEFAULT_RUNTIME_HOME_DIR } from '../config/runtime-paths.js';
 import {
@@ -80,6 +80,14 @@ function ensurePluginEntry(
   };
   config.plugins.list.push(entry);
   return entry;
+}
+
+// Only the plugin settings: the rest of the in-memory config is the defaults
+// when config.json could not be loaded.
+function savePlugins({ plugins }: RuntimeConfig): void {
+  updateRuntimeConfig((draft) => {
+    draft.plugins = structuredClone(plugins);
+  });
 }
 
 // A bare enabled entry is redundant for a plugin discovered from the runtime
@@ -227,7 +235,7 @@ export async function writePluginConfigValue(
     runtime,
     normalizedKey,
   );
-  saveRuntimeConfig(nextConfig);
+  savePlugins(nextConfig);
   return {
     pluginId: normalizedPluginId,
     key: normalizedKey,
@@ -252,7 +260,7 @@ export async function unsetPluginConfigValue(
   delete entry.config[normalizedKey];
   await cleanupPluginEntry(nextConfig, normalizedPluginId, entry, runtime);
   await validatePluginOverride(normalizedPluginId, nextConfig, runtime);
-  saveRuntimeConfig(nextConfig);
+  savePlugins(nextConfig);
   return {
     pluginId: normalizedPluginId,
     key: normalizedKey,
@@ -316,7 +324,7 @@ export async function setPluginEnabled(
   if (enabled) {
     await validatePluginOverride(normalizedPluginId, nextConfig);
   }
-  saveRuntimeConfig(nextConfig);
+  savePlugins(nextConfig);
   return {
     pluginId: normalizedPluginId,
     enabled,

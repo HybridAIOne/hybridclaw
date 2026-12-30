@@ -12,10 +12,12 @@ async function importOutputGuardAdmin(
   } = {},
 ) {
   let currentConfig = structuredClone(config);
-  const saveRuntimeConfig = vi.fn((next: RuntimeConfig) => {
-    currentConfig = structuredClone(next);
-    return structuredClone(next);
-  });
+  const updateRuntimeConfig = vi.fn(
+    (mutate: (draft: RuntimeConfig) => void) => {
+      mutate(currentConfig);
+      return structuredClone(currentConfig);
+    },
+  );
   const reloadResults = [...(options.reloadResults ?? [])];
   const reloadPluginRuntime = vi.fn(
     async () =>
@@ -40,7 +42,7 @@ async function importOutputGuardAdmin(
   vi.doMock('../src/config/runtime-config.js', () => ({
     getRuntimeConfig: () => structuredClone(currentConfig),
     runtimeConfigPath: () => '/tmp/hybridclaw/config.json',
-    saveRuntimeConfig,
+    updateRuntimeConfig,
   }));
   vi.doMock('../src/config/runtime-config-revisions.js', () => ({
     listRuntimeConfigRevisions: () => [
@@ -89,7 +91,7 @@ async function importOutputGuardAdmin(
     loggerWarn,
     callAuxiliaryModel,
     reloadPluginRuntime,
-    saveRuntimeConfig,
+    updateRuntimeConfig,
   };
 }
 
@@ -558,7 +560,7 @@ describe('output guard admin API helpers', () => {
       }),
     ).rejects.toThrow('Plugin runtime reload failed.');
 
-    expect(admin.saveRuntimeConfig).toHaveBeenCalledTimes(2);
+    expect(admin.updateRuntimeConfig).toHaveBeenCalledTimes(2);
     expect(admin.reloadPluginRuntime).toHaveBeenCalledTimes(2);
     expect(admin.loggerWarn).toHaveBeenCalledWith(
       expect.objectContaining({
