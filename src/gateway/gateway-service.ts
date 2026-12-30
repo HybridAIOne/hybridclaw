@@ -8662,7 +8662,6 @@ export async function cleanupGatewayNoUserChatSessions(params: {
       continue;
     }
     if (isProtectedNoUserChatCleanupSession(session)) continue;
-    if (sessionHasUserMessages(session.id)) continue;
     const result = await deleteGatewayAdminSession(session.id, {
       onlyWithoutUserMessages: true,
     });

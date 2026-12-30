@@ -12,8 +12,9 @@ import { agentWorkspaceDir } from '../infra/ipc.js';
 import { logger } from '../logger.js';
 import { deleteArchives } from '../memory/compaction-archive.js';
 import { withMemoryDatabase } from '../memory/database.js';
-import { deleteSessionData, sessionHasUserMessages } from '../memory/db.js';
+import { deleteSessionData } from '../memory/db.js';
 import { memoryService } from '../memory/memory-service.js';
+import { sessionHasContent } from '../memory/session-content.js';
 import { ensurePluginManagerInitialized } from '../plugins/plugin-manager.js';
 import { scopeWorkspaceDir } from '../scopes/scope-paths.js';
 import { sessionDirectoryName } from '../utils/session-directory.js';
@@ -37,7 +38,7 @@ export async function deleteGatewayAdminSession(
     deletedStructuredAuditEntries: 0,
     deletedApprovalEntries: 0,
   };
-  if (options?.onlyWithoutUserMessages && sessionHasUserMessages(sessionId)) {
+  if (options?.onlyWithoutUserMessages && sessionHasContent(sessionId)) {
     return skippedResult;
   }
   const session = memoryService.getSessionById(sessionId);
@@ -71,7 +72,7 @@ export async function deleteGatewayAdminSession(
   }
   if (
     options?.onlyWithoutUserMessages &&
-    sessionHasUserMessages(resolvedSessionId)
+    sessionHasContent(resolvedSessionId)
   ) {
     return skippedResult;
   }
