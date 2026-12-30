@@ -15,7 +15,13 @@ export type WooCheckout =
 
 // Kept self-contained so the same reader runs in either browser provider.
 async function readCheckout(
-  target: { selector?: boolean; label?: string; replay?: boolean },
+  target: {
+    selector?: boolean;
+    label?: string;
+    /** The label is no known wording of the last button, so it may be another. */
+    guessed?: boolean;
+    replay?: boolean;
+  },
   expected?: string,
 ): Promise<WooCheckout> {
   // Method shorthand keeps transpilers from inserting out-of-scope function
@@ -53,6 +59,11 @@ async function readCheckout(
       const button = form.querySelector<HTMLButtonElement>(
         'button#place_order[type="submit"][name="woocommerce_checkout_place_order"]',
       );
+      const label = text(button?.innerText);
+      const clicksButton = target.label?.toLowerCase() === label.toLowerCase();
+      if (target.guessed && !clicksButton) {
+        return { status: 'unsupported' } as const;
+      }
       if (
         !table ||
         !button ||
@@ -64,11 +75,10 @@ async function readCheckout(
       ) {
         return { status: 'unavailable' } as const;
       }
-      const label = text(button.innerText);
       if (
         !target.replay &&
         !target.selector &&
-        (!target.label || target.label.toLowerCase() !== label.toLowerCase())
+        !(target.label && clicksButton)
       ) {
         return { status: 'unavailable' } as const;
       }

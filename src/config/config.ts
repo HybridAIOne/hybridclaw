@@ -482,6 +482,7 @@ const GATEWAY_API_TOKEN_LOCK_RETRY_MS = 25;
 let internalGatewayApiToken = '';
 let internalGatewayApiTokenPersisted = false;
 let gatewayApiTokenUsesGeneratedFallback = false;
+let gatewayApiTokenWarned = false;
 function getInternalGatewayApiToken(): string {
   if (!internalGatewayApiToken) {
     internalGatewayApiToken = randomBytes(24).toString('hex');
@@ -604,7 +605,10 @@ export function ensureGatewayApiTokenPersisted(): string {
     GATEWAY_API_TOKEN = internalGatewayApiToken;
     internalGatewayApiTokenPersisted = true;
   } catch (err) {
-    logger.warn(
+    // Every worker start tries again, in case the cause is gone.
+    const level = gatewayApiTokenWarned ? 'debug' : 'warn';
+    gatewayApiTokenWarned = true;
+    logger[level](
       { err },
       'Failed to persist generated gateway API token; local gateway clients in other processes may need an explicit GATEWAY_API_TOKEN.',
     );

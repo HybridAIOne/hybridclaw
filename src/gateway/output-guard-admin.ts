@@ -5,7 +5,7 @@ import {
   type RuntimeConfig,
   type RuntimePluginConfigEntry,
   runtimeConfigPath,
-  saveRuntimeConfig,
+  updateRuntimeConfig,
 } from '../config/runtime-config.js';
 import { listRuntimeConfigRevisions } from '../config/runtime-config-revisions.js';
 import { logger } from '../logger.js';
@@ -632,27 +632,30 @@ export async function updateGatewayAdminOutputGuardProfile(
   body: unknown,
 ): Promise<GatewayAdminOutputGuardProfileUpdateResponse> {
   const previousConfig = getRuntimeConfig();
-  const nextConfig = structuredClone(previousConfig);
   const previousProfile = readProfileFromConfig(previousConfig);
   const profile = normalizeProfile(isRecord(body) ? body.profile : body);
   assertValidBannedPatterns(profile);
   assertValidModelConfig(profile.classifier, 'classifier');
   assertValidModelConfig(profile.rewriter, 'rewriter');
-  applyProfileToConfig(nextConfig, profile);
 
   const changed = !profilesEqual(previousProfile, profile);
   if (changed) {
-    saveRuntimeConfig(nextConfig, {
-      route: OUTPUT_GUARD_REVISION_ROUTE,
-      source: 'admin-console',
-    });
+    const nextConfig = updateRuntimeConfig(
+      (draft) => applyProfileToConfig(draft, profile),
+      { route: OUTPUT_GUARD_REVISION_ROUTE, source: 'admin-console' },
+    );
     const reloadResult = await reloadPluginRuntime();
     if (!reloadResult.ok) {
       try {
-        saveRuntimeConfig(previousConfig, {
-          route: `${OUTPUT_GUARD_REVISION_ROUTE}.rollback`,
-          source: 'admin-console',
-        });
+        updateRuntimeConfig(
+          (draft) => {
+            draft.plugins = structuredClone(previousConfig.plugins);
+          },
+          {
+            route: `${OUTPUT_GUARD_REVISION_ROUTE}.rollback`,
+            source: 'admin-console',
+          },
+        );
         const rollbackReloadResult = await reloadPluginRuntime();
         if (!rollbackReloadResult.ok) {
           logger.warn(

@@ -629,7 +629,8 @@ one-time approval in every mode; see [Browser checkout](./approvals.md#action-re
 
 A take-over (`browser_take_over`) lives in gateway memory and in the waiting
 tool call. The worker restores its viewport when the take-over ends; a worker
-replaced mid-take-over loses it, and the gateway drops it after 10 minutes.
+replaced mid-take-over loses it, and the gateway drops it after 10 minutes, or
+3 minutes after the phone closed the browser without handing it back.
 
 ### Shell Execution
 

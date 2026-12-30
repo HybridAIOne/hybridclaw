@@ -96,6 +96,10 @@ interface SecretStoreReadResult {
   keySourceSignature: string | null;
   metadata: RuntimeSecretStoreMetadata;
   secrets: RuntimeSecrets;
+  /** Entries this master key does not open. A write keeps them as they are. */
+  unreadable?: EncryptedSecretStore['entries'];
+  /** Why the file is `invalid`, without any of its content. */
+  reason?: string;
   status: SecretStoreReadStatus;
 }
 
@@ -424,10 +428,12 @@ function decryptSecretValue(
 function decryptEncryptedSecretStore(
   key: Buffer,
   store: EncryptedSecretStore,
-): { metadata: RuntimeSecretStoreMetadata; secrets: RuntimeSecrets } {
+): Required<
+  Pick<SecretStoreReadResult, 'metadata' | 'secrets' | 'unreadable'>
+> {
   const metadata: RuntimeSecretStoreMetadata = {};
   const secrets: RuntimeSecrets = {};
-  let decryptFailures = 0;
+  const unreadable: EncryptedSecretStore['entries'] = {};
   let lastDecryptError: Error | null = null;
   for (const [secretKey, entry] of Object.entries(store.entries)) {
     if (!entry) continue;
@@ -454,7 +460,7 @@ function decryptEncryptedSecretStore(
     try {
       decrypted = decryptSecretValue(key, secretKey, entry).trim();
     } catch (error) {
-      decryptFailures += 1;
+      unreadable[secretKey] = entry;
       lastDecryptError =
         error instanceof Error ? error : new Error(String(error));
       console.warn(
@@ -465,14 +471,10 @@ function decryptEncryptedSecretStore(
     if (!decrypted) continue;
     secrets[secretKey] = decrypted;
   }
-  if (
-    decryptFailures > 0 &&
-    Object.keys(secrets).length === 0 &&
-    Object.keys(store.entries).length > 0
-  ) {
-    throw lastDecryptError || new Error('failed to decrypt encrypted store');
+  if (lastDecryptError && Object.keys(secrets).length === 0) {
+    throw lastDecryptError;
   }
-  return { metadata, secrets };
+  return { metadata, secrets, unreadable };
 }
 
 function buildEncryptedSecretStore(
@@ -557,6 +559,13 @@ function readEncryptedSecretStoreFile(
   return decryptEncryptedSecretStore(key, parsed).secrets;
 }
 
+// A parse error quotes the file, so the secrets in it.
+function readErrorReason(error: unknown): string {
+  return error instanceof SyntaxError
+    ? 'it is not valid JSON'
+    : errorMessage(error);
+}
+
 function haveEqualRuntimeSecrets(
   left: RuntimeSecrets,
   right: RuntimeSecrets,
@@ -609,22 +618,29 @@ class SecretStore {
     }
 
     try {
-      const raw = fs.readFileSync(this.filePath, 'utf-8');
-      const parsed = JSON.parse(raw) as unknown;
+      const raw = fs.readFileSync(this.filePath, 'utf-8').trim();
+      const parsed = JSON.parse(raw || '{}') as unknown;
+
+      const entries = isEncryptedSecretStore(parsed) ? parsed.entries : parsed;
+      if (isRecord(entries) && Object.keys(entries).length === 0) {
+        return cacheSecretStoreRead({
+          fileSignature,
+          fileModifiedAt,
+          keySourceSignature: null,
+          metadata: {},
+          secrets: {},
+          status: 'missing',
+        });
+      }
 
       if (isEncryptedSecretStore(parsed)) {
         try {
           const { key } = resolveMasterKey();
-          const { metadata, secrets } = decryptEncryptedSecretStore(
-            key,
-            parsed,
-          );
           return cacheSecretStoreRead({
             fileSignature,
             fileModifiedAt,
             keySourceSignature,
-            metadata,
-            secrets,
+            ...decryptEncryptedSecretStore(key, parsed),
             status: 'encrypted',
           });
         } catch (error) {
@@ -637,6 +653,7 @@ class SecretStore {
             keySourceSignature,
             metadata: {},
             secrets: {},
+            unreadable: parsed.entries,
             status: 'encrypted-unreadable',
           });
         }
@@ -648,11 +665,13 @@ class SecretStore {
         keySourceSignature: null,
         metadata: {},
         secrets: {},
+        reason: 'it is not a HybridClaw secrets file',
         status: 'invalid',
       });
     } catch (err) {
+      const reason = readErrorReason(err);
       console.warn(
-        `[runtime-secrets] failed to read ${this.filePath}: ${errorMessage(err)}`,
+        `[runtime-secrets] failed to read ${this.filePath}: ${reason}`,
       );
       return cacheSecretStoreRead({
         fileSignature,
@@ -660,6 +679,7 @@ class SecretStore {
         keySourceSignature: null,
         metadata: {},
         secrets: {},
+        reason,
         status: 'invalid',
       });
     }
@@ -721,12 +741,31 @@ class SecretStore {
     });
   }
 
-  writeAll(secrets: RuntimeSecrets): void {
+  /** `changed` names the secrets the caller set or removed on purpose. */
+  writeAll(secrets: RuntimeSecrets, changed: string[]): void {
     const sanitizedSecrets = sanitizeRuntimeSecrets(secrets);
+    const hasSecrets = Object.keys(sanitizedSecrets).length > 0;
     const previous = this.readAllResult();
+    // A gateway started without its key saves a new token on its own. Writing
+    // here would mix entries of two keys. Removing one by name needs no key.
+    if (previous.status === 'encrypted-unreadable' && hasSecrets) {
+      throw new Error(
+        `Nothing was saved because the master key does not open the stored secrets at ${this.filePath}. Restore the key (${RUNTIME_MASTER_KEY_ENV}, ${RUNTIME_MASTER_KEY_SECRET_PATH} or ${runtimeMasterKeyPath()}). To give up those secrets, remove each with \`hybridclaw secret unset <name>\` or delete the file. It holds: ${Object.keys(previous.unreadable ?? {}).join(', ')}.`,
+      );
+    }
+    if (previous.status === 'invalid') {
+      throw new Error(
+        `Nothing was saved because the stored secrets at ${this.filePath} cannot be read: ${previous.reason}. Fix that, or restore the file from a backup.`,
+      );
+    }
+    const unreadable = Object.fromEntries(
+      Object.entries(previous.unreadable ?? {}).filter(
+        ([name]) => !changed.includes(name),
+      ),
+    );
     ensureRuntimeHomeDir();
 
-    if (Object.keys(sanitizedSecrets).length === 0) {
+    if (!hasSecrets && Object.keys(unreadable).length === 0) {
       fs.rmSync(this.filePath, { force: true });
       cachedSecretStoreRead = {
         fileSignature: null,
@@ -739,16 +778,20 @@ class SecretStore {
       return;
     }
 
-    const { key } = resolveMasterKey({ allowCreateLocalFallback: true });
-    const payload = buildEncryptedSecretStore(
-      key,
-      sanitizedSecrets,
-      {
-        metadata: previous.metadata,
-        secrets: previous.secrets,
-      },
-      new Date().toISOString(),
-    );
+    const payload: EncryptedSecretStore = {
+      version: SECRET_STORE_VERSION,
+      entries: { ...unreadable },
+    };
+    if (hasSecrets) {
+      const { key } = resolveMasterKey({ allowCreateLocalFallback: true });
+      const { entries } = buildEncryptedSecretStore(
+        key,
+        sanitizedSecrets,
+        previous,
+        new Date().toISOString(),
+      );
+      Object.assign(payload.entries, entries);
+    }
     writeEncryptedSecretStoreFileAtomically(this.filePath, payload);
     const metadata = Object.fromEntries(
       Object.entries(payload.entries).map(([secretKey, entry]) => [
@@ -766,7 +809,8 @@ class SecretStore {
       keySourceSignature: currentMasterKeySourceSignature(),
       metadata,
       secrets: { ...sanitizedSecrets },
-      status: 'encrypted',
+      unreadable,
+      status: hasSecrets ? 'encrypted' : 'encrypted-unreadable',
     };
   }
 }
@@ -875,7 +919,7 @@ export function migrateLegacyRuntimeSecretsFile(): boolean {
     return true;
   } catch (err) {
     console.warn(
-      `[runtime-secrets] failed to migrate legacy plaintext credentials at ${filePath}: ${errorMessage(err)}`,
+      `[runtime-secrets] failed to migrate legacy plaintext credentials at ${filePath}: ${readErrorReason(err)}`,
     );
     return false;
   }
@@ -935,15 +979,15 @@ export function listRuntimeSecretMetadata(options?: {
 
 export function loadRuntimeSecrets(cwd: string = process.cwd()): void {
   const store = new SecretStore();
-  const { secrets, status } = store.readAllResult();
-  if (status === 'encrypted-unreadable') {
+  const { secrets, status, unreadable } = store.readAllResult();
+  if (status === 'encrypted-unreadable' || status === 'invalid') {
     return;
   }
   const legacySecrets = readLegacyEnvSecrets(cwd);
   const migratedSecrets: RuntimeSecrets = {};
 
   for (const key of SECRET_KEYS) {
-    if (secrets[key] || !legacySecrets[key]) continue;
+    if (secrets[key] || unreadable?.[key] || !legacySecrets[key]) continue;
     migratedSecrets[key] = legacySecrets[key];
   }
 
@@ -951,7 +995,10 @@ export function loadRuntimeSecrets(cwd: string = process.cwd()): void {
     const destination = runtimeSecretsPath();
     console.info(`Migrating .env to ${destination}`);
     try {
-      store.writeAll({ ...secrets, ...migratedSecrets });
+      store.writeAll(
+        { ...secrets, ...migratedSecrets },
+        Object.keys(migratedSecrets),
+      );
     } catch (err) {
       console.warn(
         `[runtime-secrets] failed to migrate legacy .env secrets to ${destination}: ${errorMessage(err)}`,
@@ -992,6 +1039,6 @@ export function saveNamedRuntimeSecrets(
     }
   }
 
-  store.writeAll(next);
+  store.writeAll(next, Object.keys(updates));
   return filePath;
 }

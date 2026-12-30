@@ -57,6 +57,11 @@ state. If `./.env` exists, supported secrets are imported once for
 compatibility.
 Headless or containerized deployments should prefer `HYBRIDCLAW_MASTER_KEY` or
 `/run/secrets/hybridclaw_master_key` instead of the local fallback key file.
+If the key is missing or wrong, HybridClaw runs without the stored secrets and
+leaves `credentials.json` alone: saving a secret fails until the key is back,
+and the gateway does not start while a setting refers to a stored secret. To
+give up a secret, run `hybridclaw secret unset <name>`. To start over without
+any of them, delete `credentials.json`.
 Set `HYBRIDCLAW_DATA_DIR` to an absolute path when you want to relocate the
 entire runtime home, including config, credentials, SQLite data, browser
 profiles, and agent workspaces.
@@ -767,6 +772,10 @@ credential checks run.
   per-agent `agents.list[].webSearch.searxngBearerTokenRef`
 - `mcpServers.*.env` and `mcpServers.*.headers` are currently stored in plain
   text in `config.json`
+- the admin console, the admin API and `/config` show a set secret, including
+  every value in those two maps, as a marker such as
+  `(hidden: telegram.botToken)`. Saving the marker keeps the stored value.
+  Server URLs and arguments are shown as they are, so keep keys out of them
 - In `host` sandbox mode, the agent can access the user home directory, the
   gateway working directory, `/tmp`, and any host paths explicitly added
   through `container.binds`

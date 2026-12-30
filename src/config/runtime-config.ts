@@ -203,6 +203,10 @@ import {
   syncRuntimeAssetRevisionState as syncTrackedRuntimeAssetRevisionState,
 } from './runtime-config-revisions.js';
 import {
+  restoreHiddenConfigSecrets,
+  SECRET_INPUT_PATHS,
+} from './runtime-config-secrets.js';
+import {
   normalizeBaseUrl,
   normalizeString,
   normalizeStringArray,
@@ -2042,16 +2046,6 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   },
 };
 
-const SECRET_INPUT_PATHS = [
-  'ops.webApiToken',
-  'ops.gatewayApiToken',
-  'email.password',
-  'imessage.password',
-  'telegram.botToken',
-  'threema.secret',
-  'voice.twilio.authToken',
-  'local.backends.vllm.apiKey',
-] as const;
 type RuntimeConfigSecretInputPath = (typeof SECRET_INPUT_PATHS)[number];
 
 let currentConfig: RuntimeConfig = cloneConfig(DEFAULT_RUNTIME_CONFIG);
@@ -5535,55 +5529,31 @@ function preserveSecretInputs(
   preserveLocalEndpointSecretInputs(serializable, source);
 }
 
+function emailAccountsOf(config: unknown): Record<string, unknown>[] {
+  const email = isRecord(config) ? config.email : null;
+  const accounts = isRecord(email) ? email.accounts : null;
+  return Array.isArray(accounts) ? accounts.filter(isRecord) : [];
+}
+
+// By address: the two lists may differ in length and order, and a mailbox may
+// have moved to another agent.
 function preserveEmailAccountSecretInputs(
   serializable: Record<string, unknown>,
   source: Record<string, unknown>,
 ): void {
-  const sourceEmail = isRecord(source.email) ? source.email : null;
-  const sourceAccounts =
-    sourceEmail && Array.isArray(sourceEmail.accounts)
-      ? sourceEmail.accounts
-      : null;
-  if (!sourceAccounts) return;
-
-  const serializableEmail = isRecord(serializable.email)
-    ? serializable.email
-    : {};
-  serializable.email = serializableEmail;
-  const serializableAccounts = Array.isArray(serializableEmail.accounts)
-    ? serializableEmail.accounts
-    : [];
-  serializableEmail.accounts = serializableAccounts;
-
-  copyEmailAccountPasswordSecretRefs(sourceAccounts, serializableAccounts);
-}
-
-function copyEmailAccountPasswordSecretRefs(
-  sourceAccounts: unknown[],
-  targetAccounts: unknown[],
-  options: {
-    cloneExistingTarget?: boolean;
-    createMissingTarget?: boolean;
-  } = {},
-): void {
-  for (let index = 0; index < sourceAccounts.length; index += 1) {
-    const sourceAccount = sourceAccounts[index];
-    if (!isRecord(sourceAccount) || !isSecretRefInput(sourceAccount.password)) {
-      continue;
-    }
-
-    const target = targetAccounts[index];
-    if (!isRecord(target)) {
-      if (!options.createMissingTarget) continue;
-      targetAccounts[index] = {
-        password: cloneConfig(sourceAccount.password),
-      };
-      continue;
-    }
-
-    const nextTarget = options.cloneExistingTarget ? { ...target } : target;
-    nextTarget.password = cloneConfig(sourceAccount.password);
-    targetAccounts[index] = nextTarget;
+  const text = (value: unknown) =>
+    String(value ?? '')
+      .trim()
+      .toLowerCase();
+  for (const account of emailAccountsOf(serializable)) {
+    const sameAddress = emailAccountsOf(source).filter(
+      ({ address, password }) =>
+        isSecretRefInput(password) && text(address) === text(account.address),
+    );
+    const stored =
+      sameAddress.find((s) => text(s.agentId) === text(account.agentId)) ??
+      sameAddress[0];
+    if (stored) account.password = cloneConfig(stored.password);
   }
 }
 
@@ -5604,25 +5574,10 @@ function mergeSubmittedSecretInputs(
     );
   }
 
-  const submittedEmail = isRecord(submitted.email) ? submitted.email : null;
-  const submittedAccounts =
-    submittedEmail && Array.isArray(submittedEmail.accounts)
-      ? submittedEmail.accounts
-      : null;
-  if (!submittedAccounts) return merged;
-
-  const mergedEmail = isRecord(merged.email) ? merged.email : {};
-  merged.email = mergedEmail;
-  const mergedAccounts = Array.isArray(mergedEmail.accounts)
-    ? [...mergedEmail.accounts]
-    : [];
-  mergedEmail.accounts = mergedAccounts;
-
-  copyEmailAccountPasswordSecretRefs(submittedAccounts, mergedAccounts, {
-    cloneExistingTarget: true,
-    createMissingTarget: true,
-  });
-
+  merged.email = {
+    ...(isRecord(merged.email) ? merged.email : {}),
+    accounts: [...emailAccountsOf(submitted), ...emailAccountsOf(merged)],
+  };
   return merged;
 }
 
@@ -8290,8 +8245,11 @@ function validateRoutingForSave(config: RuntimeConfig): void {
 export function saveRuntimeConfig(
   next: RuntimeConfig,
   meta?: RuntimeConfigChangeMeta,
+  stored: RuntimeConfig = currentConfig,
 ): RuntimeConfig {
-  const normalized = normalizeRuntimeConfig(next);
+  const normalized = normalizeRuntimeConfig(
+    restoreHiddenConfigSecrets(next, stored),
+  );
   validateRoutingForSave(normalized);
   const sandboxModeExplicit =
     currentConfigMetadata.containerSandboxModeExplicit ||
@@ -8365,12 +8323,10 @@ function saveRuntimeConfigSource(
   return cloneConfig(normalized);
 }
 
-// Partial updates must never overwrite an invalid disk config with stale memory.
+// Partial updates start from the file on disk. When it cannot be loaded they
+// stop: saving memory over it would replace every setting the file still holds.
 // Full Admin saves and revision restores validate their replacement independently.
-function refreshBeforeConfigUpdate(
-  route: string,
-  operation: string,
-): RuntimeConfig {
+function refreshBeforeConfigUpdate(route: string): RuntimeConfig {
   try {
     return loadRuntimeConfigFromSources({ route, source: 'external' });
   } catch (err) {
@@ -8379,10 +8335,10 @@ function refreshBeforeConfigUpdate(
       err instanceof UnsupportedConfigSchemaError
     )
       throw err;
-    console.warn(
-      `[runtime-config] ${operation} using in-memory config after reload failure: ${errorMessage(err)}`,
+    throw new Error(
+      `${CONFIG_PATH} was left as it is because it cannot be loaded: ${errorMessage(err)}. Set a missing secret with \`hybridclaw secret set <name> <value>\`, fix the file, or restore a saved version with \`hybridclaw config revisions\`.`,
+      { cause: err },
     );
-    return currentConfig;
   }
 }
 
@@ -8392,11 +8348,10 @@ export function updateRuntimeConfig(
 ): RuntimeConfig {
   const baseConfig = refreshBeforeConfigUpdate(
     'runtime-config.refresh-before-save',
-    'update',
   );
   const draft = cloneConfig(baseConfig);
   mutator(draft);
-  return saveRuntimeConfig(draft, meta);
+  return saveRuntimeConfig(draft, meta, baseConfig);
 }
 
 export function migrateLegacySchedulerJobsFromRuntimeConfig(
@@ -8404,7 +8359,6 @@ export function migrateLegacySchedulerJobsFromRuntimeConfig(
 ): RuntimeSchedulerJob[] {
   refreshBeforeConfigUpdate(
     'runtime-config.refresh-before-scheduler-job-migration',
-    'scheduler job migration',
   );
   const baseSource = currentConfigSource;
 
@@ -8437,10 +8391,7 @@ export function setRuntimeConfigSecretInput(
   value: SecretInput | '',
   meta?: RuntimeConfigChangeMeta,
 ): RuntimeConfig {
-  refreshBeforeConfigUpdate(
-    'runtime-config.refresh-before-secret-save',
-    'secret input update',
-  );
+  refreshBeforeConfigUpdate('runtime-config.refresh-before-secret-save');
   const baseSource = currentConfigSource;
 
   const draftSource = cloneConfig(baseSource);
@@ -8454,10 +8405,7 @@ export function configureRuntimeLocalEndpoint(
   defaultModel: string | undefined,
   meta?: RuntimeConfigChangeMeta,
 ): RuntimeConfig {
-  loadRuntimeConfigFromSources({
-    route: 'runtime-config.local-setup-refresh',
-    source: 'external',
-  });
+  refreshBeforeConfigUpdate('runtime-config.local-setup-refresh');
   const source = cloneConfig(currentConfigSource);
   const local = isRecord(source.local) ? source.local : {};
   const endpoints = Array.isArray(local.endpoints) ? local.endpoints : [];
@@ -8496,7 +8444,6 @@ export function setRuntimeConfigLocalEndpointSecretInput(
 
   refreshBeforeConfigUpdate(
     'runtime-config.refresh-before-local-endpoint-secret-save',
-    'local endpoint secret input update',
   );
   const baseSource = currentConfigSource;
 
@@ -8527,7 +8474,6 @@ export function setRuntimeConfigSlackWebhookSecretInput(
 
   refreshBeforeConfigUpdate(
     'runtime-config.refresh-before-slack-webhook-secret-save',
-    'Slack webhook secret input update',
   );
   const baseSource = currentConfigSource;
 
@@ -8559,7 +8505,6 @@ export function setRuntimeConfigDiscordWebhookSecretInput(
 
   refreshBeforeConfigUpdate(
     'runtime-config.refresh-before-discord-webhook-secret-save',
-    'Discord webhook secret input update',
   );
   const baseSource = currentConfigSource;
 

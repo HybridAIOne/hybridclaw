@@ -113,7 +113,7 @@ function resolveMessageToolSendFilePath(
       );
     }
     throw new Error(
-      'filePath must stay within the current session workspace or /discord-media-cache.',
+      'filePath must be a file in the current session workspace or /discord-media-cache.',
     );
   }
   return resolvedPath;
