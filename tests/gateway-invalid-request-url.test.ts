@@ -16,11 +16,15 @@ useCleanMocks({
 
 const UPGRADE = 'Connection: Upgrade\r\nUpgrade: websocket\r\n';
 
+const AGENT_CARD = 'GET /.well-known/agent.json HTTP/1.1\r\n';
+
 test.each([
-  ['a request', 'GET // HTTP/1.1\r\nHost: localhost\r\n'],
-  ['an upgrade', `GET // HTTP/1.1\r\nHost: localhost\r\n${UPGRADE}`],
-  ['an upgrade host', `GET / HTTP/1.1\r\nHost: a b\r\n${UPGRADE}`],
-])('answers 400 to %s that is not a URL', async (_name, head) => {
+  [400, 'a request target', 'GET // HTTP/1.1\r\nHost: localhost\r\n'],
+  [400, 'an upgrade', `GET // HTTP/1.1\r\nHost: localhost\r\n${UPGRADE}`],
+  [400, 'an upgrade host', `GET / HTTP/1.1\r\nHost: a b\r\n${UPGRADE}`],
+  [200, 'a host', `${AGENT_CARD}Host: a b\r\n`],
+  [200, 'a proxy host', `${AGENT_CARD}Host: a.example\r\nX-Forwarded-Host: a b\r\n`],
+])('answers %i to %s that is not a URL', async (status, _name, head) => {
   vi.resetModules();
   vi.stubEnv('HOME', makeTempHome());
   vi.stubEnv('HYBRIDCLAW_DISABLE_CONFIG_WATCHER', '1');
@@ -39,13 +43,16 @@ test.each([
   const { startGatewayHttpServer } = await import(
     '../src/gateway/gateway-http-server.js'
   );
-  startGatewayHttpServer();
+  const gateway = startGatewayHttpServer();
   if (!server) throw new Error('Gateway HTTP server did not start.');
   const started = server;
-  onTestFinished(() => void started.close());
+  onTestFinished(() => {
+    gateway.broadcastShutdown();
+    started.close();
+  });
   if (!started.listening) await once(started, 'listening');
 
   const socket = net.connect((started.address() as AddressInfo).port);
   socket.end(`${head}\r\n`);
-  expect(await text(socket)).toMatch(/^HTTP\/1\.1 400 /);
+  expect(await text(socket)).toMatch(new RegExp(`^HTTP/1\\.1 ${status} `));
 });

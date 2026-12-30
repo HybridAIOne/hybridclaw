@@ -2724,8 +2724,11 @@ function resolveRequestOrigin(
     .split(',')[0]
     ?.trim();
   const proto = requestUsesHttps(req) ? 'https' : 'http';
-  const host = forwardedHost || req.headers.host || `127.0.0.1:${HEALTH_PORT}`;
-  return `${proto}://${host}`;
+  // The headers may hold any text; callers build URLs from the result.
+  const origin = [forwardedHost, req.headers.host]
+    .map((host) => `${proto}://${host}`)
+    .find(normalizeHttpOrigin);
+  return origin ?? `${proto}://127.0.0.1:${HEALTH_PORT}`;
 }
 
 function resolveA2AAgentCardOrigin(req: IncomingMessage): string | null {
