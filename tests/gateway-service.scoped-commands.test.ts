@@ -143,6 +143,22 @@ const BEYOND_OWN_CHAT: Array<
   [['bot', 'clear'], 'admin.config.write'],
   [['channel', 'policy', 'open'], 'admin.channels.write', GUILD],
   [['channel', 'mode', 'free'], 'admin.channels.write', GUILD],
+  [['agent', 'install'], 'admin.agents.write'],
+  [['plugin'], 'admin.plugins.read'],
+  [['plugin', 'config', 'demo-plugin'], 'admin.config.read'],
+  [['plugin', 'config', 'demo-plugin', 'key'], 'admin.config.read'],
+  [['plugin', 'config', 'demo-plugin', 'key', 'x'], 'admin.config.write'],
+  [['plugin', 'uninstall', 'demo-plugin'], 'admin.config.write'],
+  [['plugin', 'reload'], 'admin.config.write'],
+  [['skill', 'runs', 'demo-skill'], 'admin.skills.read'],
+  [['skill', 'disable', 'demo-skill'], 'admin.skills.write'],
+  [['skill', 'learn', 'demo-skill', '--apply'], 'admin.skills.write'],
+  [['skill', 'import'], 'admin.skills.write'],
+  [['skill', 'sync'], 'admin.skills.write'],
+  [['usage', 'daily'], 'admin.statistics.read'],
+  [['usage', 'model'], 'admin.statistics.read'],
+  [['reset'], 'admin.agents.delete'],
+  [['reset', 'yes'], 'admin.agents.delete'],
 ];
 
 async function loadWithOtherChat() {
@@ -200,6 +216,9 @@ test('a phone that may only chat stays within its own chat', async () => {
     ['ralph'],
     ['dream', 'status'],
     ['bot', 'info'],
+    ['usage'],
+    ['skill', 'list'],
+    ['reset', 'no'],
   ]) {
     const result = await run(command, [...DEVICE_TOKEN_ACTIONS]);
     expect(result.kind, command.join(' ')).not.toBe('error');
@@ -210,7 +229,9 @@ test('a chat may be exported by who may read its history', async () => {
   const { run, DEVICE_TOKEN_ACTIONS, OWNER_DEVICE_TOKEN_ACTIONS } =
     await loadWithOtherChat();
 
-  expect((await run(['export'], [...DEVICE_TOKEN_ACTIONS])).kind).toBe('error');
+  expect((await run(['export'], [...DEVICE_TOKEN_ACTIONS])).text).toContain(
+    'chat.history',
+  );
   expect((await run(['export'], [...OWNER_DEVICE_TOKEN_ACTIONS])).kind).toBe(
     'info',
   );
@@ -223,8 +244,12 @@ test('the action a command asks for is enough to run it', async () => {
   const { run, readState } = await loadWithOtherChat();
 
   for (const [command, action, chat] of BEYOND_OWN_CHAT) {
-    const result = await run(command, ['chat.send', action], chat);
-    expect(result.title, command.join(' ')).not.toBe('Command Restricted');
+    // Some fail for another reason, `/skill import` with an error of its own.
+    const outcome = await run(command, ['chat.send', action], chat).then(
+      ({ title }) => title,
+      (error: Error) => error.message,
+    );
+    expect(outcome, command.join(' ')).not.toBe('Command Restricted');
   }
   const after = readState();
   expect(after.otherChat).toBeUndefined();

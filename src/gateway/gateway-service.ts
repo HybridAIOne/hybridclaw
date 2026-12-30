@@ -11509,7 +11509,9 @@ export async function handleGatewayCommand(
               : 'n/a';
         const sandboxMode = status.sandbox?.mode || 'container';
         const sandboxLabel = `${sandboxMode} (${status.sandbox?.activeSessions ?? status.activeContainers} active)`;
-        const activeSandboxSessionIds = status.sandbox?.activeSessionIds || [];
+        const activeSandboxSessionIds = refuseWithout('admin.sessions.read')
+          ? []
+          : status.sandbox?.activeSessionIds || [];
         const fullAutoState = getFullAutoRuntimeState(session.id);
         const fullAutoLabel = isFullAutoEnabled(session)
           ? `on (${fullAutoState?.turns ?? 0} turns, ${fullAutoState?.consecutiveErrors ?? 0} errors)`
@@ -11943,13 +11945,14 @@ export async function handleGatewayCommand(
           );
         }
         // Who may read a chat's history may export it, but no other chat.
-        const refused = refuseWithout('admin.sessions.read');
-        if (
-          refused &&
-          (targetSessionId !== session.id || refuseWithout('chat.history'))
-        ) {
-          return refused;
-        }
+        const refused =
+          refuseWithout('admin.sessions.read') &&
+          refuseWithout(
+            targetSessionId === session.id
+              ? 'chat.history'
+              : 'admin.sessions.read',
+          );
+        if (refused) return refused;
         // A scoped chat exports only its scope's chats.
         if (
           session.scope &&

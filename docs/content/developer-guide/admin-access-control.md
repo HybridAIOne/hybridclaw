@@ -164,13 +164,12 @@ no claims and may run them all.
 | `/speech provider\|model\|voice` | `admin.config.write` |
 | `/voice` (info) | `admin.config.read` |
 | `/voice call` | `admin.channels.write` |
-| `/plugin config\|enable\|disable` | `admin.config.write` |
+| `/plugin config <id> <key> <value>`, `/plugin enable\|disable\|install\|check` | `admin.config.write` |
 | `/policy ...` | `admin.policy.write` |
 | `/memory inspect\|query` | `admin.sessions.read` |
 | `/auth status <provider>` | `admin.models.read` |
 | `/skill unblock` | `admin.skills.unblock` |
 | `/skill install\|setup\|upgrade\|uninstall\|rollback` | `admin.skills.write` |
-| `/agent install <local path>` | `admin.agents.write` |
 | `/agent create`, `/agent model <name>` | `admin.agents.write` |
 | `/model default <name>` | `admin.models.write` |
 
@@ -188,9 +187,18 @@ caller needs:
 | `/export session\|trace` of another chat, `/export trace all` | `admin.sessions.read` |
 | `/ralph on\|off\|set`, `/dream on\|off\|now`, `/bot clear` | `admin.config.write` |
 | `/channel mode <mode>`, `/channel policy <policy>` | `admin.channels.write` |
+| `/agent install` | `admin.agents.write` |
+| `/reset`, which deletes the agent's workspace | `admin.agents.delete` |
+| `/plugin`, `/plugin list` | `admin.plugins.read` |
+| `/plugin config <id> [key]` | `admin.config.read` |
+| `/plugin uninstall\|reload` | `admin.config.write` |
+| `/skill inspect\|runs\|history\|revisions` | `admin.skills.read` |
+| `/skill enable\|disable\|learn\|import\|sync` | `admin.skills.write` |
+| `/usage daily\|monthly\|model`, which cover every agent | `admin.statistics.read` |
 
-`/sessions list` and `/sessions switch` stay within the caller's own chat and
-need no admin action.
+`/sessions list`, `/sessions switch`, `/clear`, `/new`, `/skill list` and
+`/usage` need no admin action. `/status` names the chats at work only to a caller
+with `admin.sessions.read`.
 
 The gateway takes these actions from the verified credential, never from the
 request body. A device token holds none of them.
