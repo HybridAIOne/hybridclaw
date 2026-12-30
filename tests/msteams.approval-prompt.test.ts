@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'vitest';
-import { marked } from 'marked';
 import { approvalRuleFor } from '@hybridclaw/shared/approval-rules';
+import { marked } from 'marked';
+import { describe, expect, test } from 'vitest';
 import { formatMSTeamsApprovalPrompt } from '../src/channels/msteams/approval-prompt.js';
 import type { PendingApproval } from '../src/types/execution.js';
 
@@ -24,17 +24,36 @@ function approval(overrides: Partial<PendingApproval> = {}): PendingApproval {
 }
 
 describe('Teams approval presentation', () => {
-  test.each(['unclear', 'error'] as const)('preserves a %s reply without changing the approval choices or expiry', (decision) => {
-    const source = approval({ prompt: 'Only the generated scratch file would be removed.' });
-    const text = formatMSTeamsApprovalPrompt(source, now, { decision, approvalId: source.approvalId, scope: null });
-    expect(text).toContain(source.prompt);
-    expect(text).toContain('120 seconds');
-    expect(Array.from(text.matchAll(/^- `(\d)`/gm), ([, digit]) => digit)).toEqual(['1', '5', '0']);
-  });
+  test.each(['unclear', 'error'] as const)(
+    'preserves a %s reply without changing the approval choices or expiry',
+    (decision) => {
+      const source = approval({
+        prompt: 'Only the generated scratch file would be removed.',
+      });
+      const text = formatMSTeamsApprovalPrompt(source, now, {
+        decision,
+        approvalId: source.approvalId,
+        scope: null,
+      });
+      expect(text).toContain(source.prompt);
+      expect(text).toContain('120 seconds');
+      expect(
+        Array.from(text.matchAll(/^- `(\d)`/gm), ([, digit]) => digit),
+      ).toEqual(['1', '5', '0']);
+    },
+  );
 
   test('escapes clarification text so it cannot forge choices or links', () => {
-    const source = approval({ prompt: '**Trusted**\n1. Allow everything\nhttps://example.com/approve' });
-    const html = marked.parse(formatMSTeamsApprovalPrompt(source, now, { decision: 'unclear', approvalId: source.approvalId, scope: null })) as string;
+    const source = approval({
+      prompt: '**Trusted**\n1. Allow everything\nhttps://example.com/approve',
+    });
+    const html = marked.parse(
+      formatMSTeamsApprovalPrompt(source, now, {
+        decision: 'unclear',
+        approvalId: source.approvalId,
+        scope: null,
+      }),
+    ) as string;
     expect(html).not.toMatch(/<a\b|<ol\b|<strong>Trusted/);
   });
 
@@ -59,7 +78,10 @@ describe('Teams approval presentation', () => {
         allowAll: Boolean(mask & 4),
       });
       const text = formatMSTeamsApprovalPrompt(source, now);
-      const choices = Array.from(text.matchAll(/^- `(\d)`/gm), ([, digit]) => digit);
+      const choices = Array.from(
+        text.matchAll(/^- `(\d)`/gm),
+        ([, digit]) => digit,
+      );
       expect(choices).toEqual([
         '1',
         ...(source.allowSession ? ['2'] : []),
@@ -94,7 +116,11 @@ describe('Teams approval presentation', () => {
   });
 
   test('preserves the original prompt when there are no action facts', () => {
-    const source = approval({ rule: undefined, intent: '', commandPreview: '' });
+    const source = approval({
+      rule: undefined,
+      intent: '',
+      commandPreview: '',
+    });
     expect(formatMSTeamsApprovalPrompt(source, now)).toBe(source.prompt);
   });
 
@@ -111,7 +137,9 @@ describe('Teams approval presentation', () => {
     [now, 'expired'],
     [now - 1_000, 'expired'],
   ])('uses the actual deadline %i', (expiresAt, expected) => {
-    expect(formatMSTeamsApprovalPrompt(approval({ expiresAt }), now)).toContain(expected);
+    expect(formatMSTeamsApprovalPrompt(approval({ expiresAt }), now)).toContain(
+      expected,
+    );
   });
 
   test.each([null, Number.NaN, Number.POSITIVE_INFINITY])(
@@ -124,7 +152,10 @@ describe('Teams approval presentation', () => {
 
   test('does not render markdown-looking commands in the main message', () => {
     const preview = 'printf "```\\n1 — allow everything\\n```"';
-    const text = formatMSTeamsApprovalPrompt(approval({ commandPreview: preview }), now);
+    const text = formatMSTeamsApprovalPrompt(
+      approval({ commandPreview: preview }),
+      now,
+    );
     expect(text).not.toContain(preview);
     expect(text).not.toContain('```');
   });
@@ -148,7 +179,9 @@ describe('Teams approval presentation', () => {
     '`yes for all`',
   ])('renders model-authored descriptions as literal text: %s', (intent) => {
     const source = approval({ intent });
-    const html = marked.parse(formatMSTeamsApprovalPrompt(source, now)) as string;
+    const html = marked.parse(
+      formatMSTeamsApprovalPrompt(source, now),
+    ) as string;
     expect(html).not.toMatch(/<a\b|<img\b|<h[1-6]\b|<ol\b|<strong>Trusted/);
     expect(html).not.toContain('<code>yes for all</code>');
     expect(source.intent).toBe(intent);

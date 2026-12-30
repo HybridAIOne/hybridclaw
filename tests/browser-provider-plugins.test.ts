@@ -38,9 +38,7 @@ function runtimeConfig(
   return config;
 }
 
-async function loadBundledPlugins(
-  plugins: RuntimeConfig['plugins']['list'],
-) {
+async function loadBundledPlugins(plugins: RuntimeConfig['plugins']['list']) {
   const { PluginManager } = await import('../src/plugins/plugin-manager.js');
   const config = runtimeConfig(plugins);
   const manager = new PluginManager({
@@ -68,9 +66,9 @@ const ALL_BROWSER_PLUGINS = [
 test('bundled browser plugins register their provider kinds and unregister on shutdown', async () => {
   const { manager, create } = await loadBundledPlugins(ALL_BROWSER_PLUGINS);
 
-  expect(
-    manager.listPluginSummary().filter((plugin) => plugin.error),
-  ).toEqual([]);
+  expect(manager.listPluginSummary().filter((plugin) => plugin.error)).toEqual(
+    [],
+  );
   expect(create('camofox').constructor.name).toBe('CamofoxProvider');
   expect(create('browser-use-cloud').constructor.name).toBe(
     'BrowserUseCloudProvider',
@@ -114,9 +112,7 @@ test('managed-cloud browser-pool doctor reads the pool health with the declared 
       }),
     );
   });
-  await new Promise<void>((resolve) =>
-    server?.listen(0, '127.0.0.1', resolve),
-  );
+  await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as { port: number };
   const { manager } = await loadBundledPlugins([
     {

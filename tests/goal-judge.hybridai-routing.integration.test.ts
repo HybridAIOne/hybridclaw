@@ -103,13 +103,15 @@ test.each([
         username: 'User A',
         ...req,
       },
-      result: { status: 'success', result: 'Drafted two sections.', toolsUsed: [] },
+      result: {
+        status: 'success',
+        result: 'Drafted two sections.',
+        toolsUsed: [],
+      },
     });
     clearScheduledGoalContinuation(session.id);
 
-    expect(judgeRequestBodies()).toEqual([
-      expect.objectContaining(expected),
-    ]);
+    expect(judgeRequestBodies()).toEqual([expect.objectContaining(expected)]);
     expect(getThreadGoal(turnSession.main_session_key)).toMatchObject({
       status: 'active',
       turnsUsed: 1,

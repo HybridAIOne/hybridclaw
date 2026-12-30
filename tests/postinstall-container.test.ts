@@ -82,10 +82,13 @@ test('a dependency only in the outer package node_modules still counts as missin
   // counted as present and the container bootstrap was silently skipped.
   const outerRoot = makeTempDir();
   const packageRoot = path.join(outerRoot, 'node_modules', 'hybridclaw');
-  writeJson(path.join(outerRoot, 'node_modules', 'playwright', 'package.json'), {
-    name: 'playwright',
-    version: '1.58.2',
-  });
+  writeJson(
+    path.join(outerRoot, 'node_modules', 'playwright', 'package.json'),
+    {
+      name: 'playwright',
+      version: '1.58.2',
+    },
+  );
   writeJson(path.join(packageRoot, 'container', 'package.json'), {
     dependencies: {
       playwright: '^1.58.2',
@@ -131,7 +134,11 @@ test('falls back to npm when npm_execpath is the npm shell wrapper', () => {
   // process.execPath would make node throw a SyntaxError and fail the install.
   const packageRoot = makeTempDir();
   const npmWrapperPath = path.join(packageRoot, 'npm');
-  fs.writeFileSync(npmWrapperPath, '#!/bin/sh\nexec npm-cli.js "$@"\n', 'utf-8');
+  fs.writeFileSync(
+    npmWrapperPath,
+    '#!/bin/sh\nexec npm-cli.js "$@"\n',
+    'utf-8',
+  );
 
   expect(
     resolveNpmCommand('/tmp/hybridclaw-container', {

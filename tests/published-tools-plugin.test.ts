@@ -7,8 +7,9 @@ import type {
 } from '../src/plugins/plugin-sdk.js';
 import { useTempDir } from './test-utils.js';
 
-vi.mock('@hybridaione/hybridclaw/plugin-sdk', () =>
-  import('../src/plugins/plugin-sdk.ts'),
+vi.mock(
+  '@hybridaione/hybridclaw/plugin-sdk',
+  () => import('../src/plugins/plugin-sdk.ts'),
 );
 
 const TOKEN = 'test-token-0123456789';
@@ -53,7 +54,10 @@ async function startPlugin(
   );
   const api = {
     config: {
-      agents: { defaultAgentId: 'main', list: [{ id: 'main' }, { id: 'sales' }] },
+      agents: {
+        defaultAgentId: 'main',
+        list: [{ id: 'main' }, { id: 'sales' }],
+      },
     },
     pluginConfig: {
       instructions: '',
@@ -172,31 +176,36 @@ test.each([
 test.each([
   ['a missing token', { authorization: undefined }, 401],
   ['a wrong token', { authorization: 'Bearer nope' }, 401],
-  [
-    'a wrong X-Api-Key',
-    { authorization: undefined, 'x-api-key': 'nope' },
-    401,
-  ],
+  ['a wrong X-Api-Key', { authorization: undefined, 'x-api-key': 'nope' }, 401],
   ['a foreign browser origin', { origin: 'https://evil.example.com' }, 403],
-])('%s is rejected before the body is read', async (_label, headers, status) => {
-  const { url, dispatch } = await startPlugin();
-  const response = await post(
-    url,
-    rpcBody('tools/call', { name: 'ask_anything', arguments: { question: 'x' } }),
-    headers,
-  );
-  expect(response.status).toBe(status);
-  expect(dispatch).not.toHaveBeenCalled();
-  if (status === 401) {
-    expect(response.headers.get('www-authenticate')).toBe('Bearer');
-  }
-});
+])(
+  '%s is rejected before the body is read',
+  async (_label, headers, status) => {
+    const { url, dispatch } = await startPlugin();
+    const response = await post(
+      url,
+      rpcBody('tools/call', {
+        name: 'ask_anything',
+        arguments: { question: 'x' },
+      }),
+      headers,
+    );
+    expect(response.status).toBe(status);
+    expect(dispatch).not.toHaveBeenCalled();
+    if (status === 401) {
+      expect(response.headers.get('www-authenticate')).toBe('Bearer');
+    }
+  },
+);
 
 test('the token is also accepted as X-Api-Key for hosts that reserve Authorization', async () => {
   const { url, dispatch } = await startPlugin();
   const response = await post(
     url,
-    rpcBody('tools/call', { name: 'ask_anything', arguments: { question: 'x' } }),
+    rpcBody('tools/call', {
+      name: 'ask_anything',
+      arguments: { question: 'x' },
+    }),
     { authorization: undefined, 'x-api-key': TOKEN },
   );
   expect(response.status).toBe(200);
@@ -235,13 +244,24 @@ test.each([
   ],
   [
     'missing client capabilities',
-    { jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': VERSION } } },
+    {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/list',
+      params: { _meta: { 'io.modelcontextprotocol/protocolVersion': VERSION } },
+    },
     {},
     400,
     -32602,
   ],
   ['an unknown method', rpcBody('prompts/list'), {}, 404, -32601],
-  ['malformed JSON', '{"jsonrpc":', { 'mcp-method': 'tools/list' }, 400, -32700],
+  [
+    'malformed JSON',
+    '{"jsonrpc":',
+    { 'mcp-method': 'tools/list' },
+    400,
+    -32700,
+  ],
 ])(
   'a request with %s gets the spec error',
   async (_label, body, headers, status, code) => {
@@ -283,27 +303,30 @@ function legacyBody(method: string, params?: Record<string, unknown>) {
 test.each([
   ['a version this server knows', '2025-06-18', '2025-06-18'],
   ['an unknown version', '2024-11-05', '2025-11-25'],
-])('a legacy initialize with %s negotiates a legacy version', async (_label, requested, negotiated) => {
-  const { url } = await startPlugin({
-    pluginConfig: { instructions: 'Company data tools.' },
-  });
-  const response = await post(
-    url,
-    legacyBody('initialize', {
-      protocolVersion: requested,
-      capabilities: {},
-      clientInfo: { name: 'legacy', version: '1' },
-    }),
-    LEGACY_HEADERS,
-  );
-  expect(response.status).toBe(200);
-  expect(response.json.result).toEqual({
-    protocolVersion: negotiated,
-    capabilities: { tools: { listChanged: false } },
-    serverInfo: { name: 'hybridclaw-published-tools', version: '0.1.0' },
-    instructions: 'Company data tools.',
-  });
-});
+])(
+  'a legacy initialize with %s negotiates a legacy version',
+  async (_label, requested, negotiated) => {
+    const { url } = await startPlugin({
+      pluginConfig: { instructions: 'Company data tools.' },
+    });
+    const response = await post(
+      url,
+      legacyBody('initialize', {
+        protocolVersion: requested,
+        capabilities: {},
+        clientInfo: { name: 'legacy', version: '1' },
+      }),
+      LEGACY_HEADERS,
+    );
+    expect(response.status).toBe(200);
+    expect(response.json.result).toEqual({
+      protocolVersion: negotiated,
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: { name: 'hybridclaw-published-tools', version: '0.1.0' },
+      instructions: 'Company data tools.',
+    });
+  },
+);
 
 test('a legacy client lists and calls tools without a handshake or session', async () => {
   const { url, dispatch } = await startPlugin();
@@ -313,7 +336,9 @@ test('a legacy client lists and calls tools without a handshake or session', asy
   });
   expect(list.status).toBe(200);
   expect(
-    (list.json.result.tools as Array<{ name: string }>).map((tool) => tool.name),
+    (list.json.result.tools as Array<{ name: string }>).map(
+      (tool) => tool.name,
+    ),
   ).toContain('ask_sales_pipeline');
 
   const call = await post(
@@ -351,12 +376,15 @@ test.each([
     (json: { error?: { code: number } }) => json.error?.code,
     -32602,
   ],
-])('a legacy %s is answered with HTTP 200', async (_label, body, pick, expected) => {
-  const { url } = await startPlugin();
-  const response = await post(url, body, LEGACY_HEADERS);
-  expect(response.status).toBe(200);
-  expect(pick(response.json)).toEqual(expected);
-});
+])(
+  'a legacy %s is answered with HTTP 200',
+  async (_label, body, pick, expected) => {
+    const { url } = await startPlugin();
+    const response = await post(url, body, LEGACY_HEADERS);
+    expect(response.status).toBe(200);
+    expect(pick(response.json)).toEqual(expected);
+  },
+);
 
 test.each([
   ['accepted when the operator opted in', true, TOKEN, 200],
@@ -584,7 +612,10 @@ test('a turn that stops at an approval retires its conversation, across restarts
   expect(first.json.result.content[0].text).toContain('send an email');
 
   const sessionConversation = decodeURIComponent(
-    String((dispatch.mock.calls[0]?.[0] as { sessionId: string }).sessionId),
+    String(
+      (dispatch.mock.calls[0]?.[0] as { sessionId: string } | undefined)
+        ?.sessionId,
+    ),
   )
     .split('.')
     .pop();
@@ -592,7 +623,13 @@ test('a turn that stops at an approval retires its conversation, across restarts
     '../plugins/published-tools/src/conversation-store.js'
   );
   const reloaded = new ConversationStore(
-    path.join(homeDir, 'data', 'plugins', 'published-tools', 'conversations.json'),
+    path.join(
+      homeDir,
+      'data',
+      'plugins',
+      'published-tools',
+      'conversations.json',
+    ),
   );
   expect(reloaded.get(String(sessionConversation))?.retiredAt).toEqual(
     expect.any(Number),

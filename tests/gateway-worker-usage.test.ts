@@ -1,9 +1,9 @@
-import { expect, test, vi } from 'vitest';
 import type { ModelCallUsage } from '@hybridclaw/contracts/token-usage';
 import {
   createTokenUsageStats,
   finalizeTokenUsage,
 } from '@hybridclaw/shared/token-usage';
+import { expect, test, vi } from 'vitest';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
 const { runAgent } = vi.hoisted(() => ({ runAgent: vi.fn() }));

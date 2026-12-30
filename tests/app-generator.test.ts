@@ -5,7 +5,8 @@ import {
 } from '../src/apps/app-generator.ts';
 
 test('extractHtmlDocument returns a clean full document as-is', () => {
-  const doc = '<!DOCTYPE html><html><head><title>X</title></head><body>1</body></html>';
+  const doc =
+    '<!DOCTYPE html><html><head><title>X</title></head><body>1</body></html>';
   expect(extractHtmlDocument(doc)).toBe(doc);
 });
 

@@ -1,10 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { isSharedAuthStatusTarget } from '../src/auth/auth-status.js';
-import {
-  AUTH_STATUS_TARGETS,
-  AUTH_TARGETS,
-} from '../src/auth/auth-targets.js';
+import { AUTH_STATUS_TARGETS, AUTH_TARGETS } from '../src/auth/auth-targets.js';
 import { GENERIC_PROVIDER_AUTH_DEFS } from '../src/auth/generic-provider-auth.js';
 import { handleAuthCommand } from '../src/cli/auth-command.js';
 import { printAuthUsage } from '../src/cli/help.js';
@@ -30,22 +27,23 @@ const SHARED_STATUS_TARGETS = AUTH_STATUS_TARGETS.filter(
 );
 
 describe('hybridclaw auth usage', () => {
-  it.each([
-    'login',
-    'status',
-    'logout',
-  ])('`auth %s` lists every auth target', (command) => {
-    const logs = captureLogs();
+  it.each(['login', 'status', 'logout'])(
+    '`auth %s` lists every auth target',
+    (command) => {
+      const logs = captureLogs();
 
-    printAuthUsage();
+      printAuthUsage();
 
-    const line = logs
-      .flat()
-      .join('\n')
-      .split('\n')
-      .find((entry) => entry.trim().startsWith(`hybridclaw auth ${command} <`));
-    expect(line?.match(/<([^>]+)>/)?.[1].split('|')).toEqual(AUTH_TARGETS);
-  });
+      const line = logs
+        .flat()
+        .join('\n')
+        .split('\n')
+        .find((entry) =>
+          entry.trim().startsWith(`hybridclaw auth ${command} <`),
+        );
+      expect(line?.match(/<([^>]+)>/)?.[1].split('|')).toEqual(AUTH_TARGETS);
+    },
+  );
 });
 
 describe('TUI /auth status menu', () => {
@@ -89,40 +87,45 @@ describe('gateway auth status', () => {
     expect(result.text).not.toContain('Path:');
   });
 
-  it.each(
-    CLI_ONLY_STATUS_TARGETS,
-  )('answers CLI-only %s with a usage line naming every served target', async (target) => {
-    const result = await authStatus(target);
+  it.each(CLI_ONLY_STATUS_TARGETS)(
+    'answers CLI-only %s with a usage line naming every served target',
+    async (target) => {
+      const result = await authStatus(target);
 
-    expect(result).toMatchObject({ kind: 'error', title: 'Usage' });
-    expect(result.text).toContain(
-      `auth status <${AUTH_STATUS_TARGETS.join('|')}>`,
-    );
-  });
+      expect(result).toMatchObject({ kind: 'error', title: 'Usage' });
+      expect(result.text).toContain(
+        `auth status <${AUTH_STATUS_TARGETS.join('|')}>`,
+      );
+    },
+  );
 
-  it.each(
-    SHARED_STATUS_TARGETS,
-  )('reports %s with the lines `hybridclaw auth status` prints after the secrets path', async (target) => {
-    const logs = captureLogs();
-    await handleAuthCommand(['status', target]);
-    const cliText = logs.flat().join('\n');
+  it.each(SHARED_STATUS_TARGETS)(
+    'reports %s with the lines `hybridclaw auth status` prints after the secrets path',
+    async (target) => {
+      const logs = captureLogs();
+      await handleAuthCommand(['status', target]);
+      const cliText = logs.flat().join('\n');
 
-    const result = await authStatus(target);
+      const result = await authStatus(target);
 
-    expect(cliText).toBe(`Path: ${runtimeSecretsPath()}\n${result.text}`);
-  });
+      expect(cliText).toBe(`Path: ${runtimeSecretsPath()}\n${result.text}`);
+    },
+  );
 
   it.each(
     GENERIC_PROVIDER_AUTH_DEFS.map((def) => [def.id, def.envVarNames[0]]),
-  )('reports %s configured from %s without printing the key', async (target, envVar) => {
-    vi.stubEnv(envVar, 'test-key-value');
+  )(
+    'reports %s configured from %s without printing the key',
+    async (target, envVar) => {
+      vi.stubEnv(envVar, 'test-key-value');
 
-    const result = await authStatus(target);
+      const result = await authStatus(target);
 
-    expect(result.text).toContain('Source: env');
-    expect(result.text).toContain('API key: configured');
-    expect(result.text).not.toContain('test-key-value');
-  });
+      expect(result.text).toContain('Source: env');
+      expect(result.text).toContain('API key: configured');
+      expect(result.text).not.toContain('test-key-value');
+    },
+  );
 
   it('reports the stored secret as the source when the env differs', async () => {
     saveNamedRuntimeSecrets({ GEMINI_API_KEY: 'test-stored-key' });

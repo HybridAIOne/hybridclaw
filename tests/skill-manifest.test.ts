@@ -16,16 +16,19 @@ test.each(CHANNEL_KINDS)('default skill channel support for %s', (kind) => {
   );
 });
 
-test.each(['threema', 'imessage'])('preserves an explicit %s restriction', (kind) => {
-  const manifest = parseSkillManifestFromMarkdown(
-    `---\nname: restricted-skill\nsupported_channels: [${kind}]\n---\nUse the skill.\n`,
-    { name: 'restricted-skill' },
-  );
+test.each(['threema', 'imessage'])(
+  'preserves an explicit %s restriction',
+  (kind) => {
+    const manifest = parseSkillManifestFromMarkdown(
+      `---\nname: restricted-skill\nsupported_channels: [${kind}]\n---\nUse the skill.\n`,
+      { name: 'restricted-skill' },
+    );
 
-  expect(manifest.supportedChannels).toEqual([kind]);
-  expect(isSkillSupportedOnChannel(manifest, kind)).toBe(true);
-  expect(isSkillSupportedOnChannel(manifest, 'slack')).toBe(false);
-});
+    expect(manifest.supportedChannels).toEqual([kind]);
+    expect(isSkillSupportedOnChannel(manifest, kind)).toBe(true);
+    expect(isSkillSupportedOnChannel(manifest, 'slack')).toBe(false);
+  },
+);
 
 test('parses manifest fields using the documented source priority', () => {
   const manifest = parseSkillManifestFromMarkdown(

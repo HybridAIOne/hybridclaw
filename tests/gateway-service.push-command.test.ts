@@ -34,7 +34,12 @@ test('/push registers a phone for the web chat operator through the gateway', as
   expect(registered.kind).toBe('plain');
   expect(JSON.parse(registered.text)).toMatchObject({ registered: true });
   expect(store.readMobilePushDevices(operator)).toEqual([
-    { token: TOKEN, environment: 'production', kinds: ['proactive'], app: 'hy' },
+    {
+      token: TOKEN,
+      environment: 'production',
+      kinds: ['proactive'],
+      app: 'hy',
+    },
   ]);
 
   const elsewhere = await handleGatewayCommand({
@@ -45,14 +50,17 @@ test('/push registers a phone for the web chat operator through the gateway', as
   });
   expect(JSON.parse(elsewhere.text)).toHaveProperty('error');
 
-  await handleGatewayCommand({ ...request, args: ['push', 'unregister', TOKEN] });
+  await handleGatewayCommand({
+    ...request,
+    args: ['push', 'unregister', TOKEN],
+  });
   expect(store.readMobilePushDevices(operator)).toEqual([]);
 });
 
 test('/push register answers a phone bound to another account with taken', async () => {
   setupHome();
   vi.stubEnv('HYBRIDAI_API_KEY', 'hai-test-key');
-  const platform = vi.fn(async (url: string, init: RequestInit) =>
+  const platform = vi.fn(async (_url: string, init: RequestInit) =>
     init.method === 'DELETE'
       ? new Response('{"status":"removed"}')
       : new Response('{"status":"taken"}', { status: 409 }),

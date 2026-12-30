@@ -3,13 +3,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { expect, test, vi } from 'vitest';
-
 import {
   closedSteerInboxDirName,
   decodeSteerNote,
   steerInboxDirName,
 } from '@hybridclaw/shared/steer-inbox';
+import { expect, test, vi } from 'vitest';
 import type { ExecutorRequest } from '../src/agent/executor-types.js';
 import type { ContainerOutput } from '../src/types/container.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
@@ -79,7 +78,11 @@ async function setup() {
     operatorId: string | null = OPERATOR,
   ): Promise<{ status: number; body: Record<string, unknown> }> => {
     const res = fakeResponse();
-    await handleChatSteerRoute(post(body), res as unknown as ServerResponse, operatorId);
+    await handleChatSteerRoute(
+      post(body),
+      res as unknown as ServerResponse,
+      operatorId,
+    );
     return { status: res.statusCode, body: JSON.parse(res.body) };
   };
   const turn = (content: string, source?: string) =>

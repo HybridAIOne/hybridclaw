@@ -3,6 +3,7 @@ import {
   computeWorkerSignature,
   type WorkerSignatureInput,
 } from '../src/infra/worker-signature.js';
+
 const base = {
   agentId: 'main',
   provider: 'hybridai',

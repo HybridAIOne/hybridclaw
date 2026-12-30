@@ -26,7 +26,10 @@ async function connectedManager() {
   cleanups.push(server.close);
   const manager = new McpClientManager();
   cleanups.push(() => manager.shutdown());
-  await manager.replaceClient('weather', { transport: 'http', url: server.url });
+  await manager.replaceClient('weather', {
+    transport: 'http',
+    url: server.url,
+  });
   return { manager, server };
 }
 

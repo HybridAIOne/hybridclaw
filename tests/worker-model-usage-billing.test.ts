@@ -1,10 +1,10 @@
-import { beforeEach, expect, test, vi } from 'vitest';
 import type { ModelCallUsage } from '@hybridclaw/contracts/token-usage';
 import {
   createTokenUsageStats,
   finalizeTokenUsage,
   primaryTokenUsage,
 } from '@hybridclaw/shared/token-usage';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { withChatRoutingTrace } from '../src/gateway/chat-routing-trace.js';
 import type { GatewayChatRequest } from '../src/gateway/gateway-types.js';
 import {

@@ -94,7 +94,8 @@ function platform(
       )
     ) {
       refusedCalls.push(`${req.method} ${url}`);
-      return json(res, 403, {});
+      json(res, 403, {});
+      return;
     }
     const activity = JSON.parse(body || '{}') as {
       type?: string;
@@ -110,27 +111,32 @@ function platform(
     if (/\/attachments\//.test(url)) {
       // A file Teams serves only to the bot, fetched by the relay for the gateway.
       if (req.headers.authorization !== `Bearer ${PLATFORM_KEY}`) {
-        return json(res, 401, {});
+        json(res, 401, {});
+        return;
       }
       res.writeHead(200, { 'content-type': 'image/png' });
-      return res.end(PNG);
+      res.end(PNG);
+      return;
     }
     if (/\/members\//.test(url)) {
-      return json(res, 200, {
+      json(res, 200, {
         id: '29:1erika-teams-id',
         name: 'Erika Example',
         email: 'erika@example.com',
       });
+      return;
     }
-    return json(res, 200, { id: `bot-activity-${connectorCalls.length}` });
+    json(res, 200, { id: `bot-activity-${connectorCalls.length}` });
+    return;
   }
   if (req.method === 'GET' && url.endsWith('/models')) {
-    return json(res, 200, { object: 'list', data: [{ id: 'fake-model' }] });
+    json(res, 200, { object: 'list', data: [{ id: 'fake-model' }] });
+    return;
   }
   if (req.method === 'POST' && url.endsWith('/chat/completions')) {
     const content = 'Hello from the fake model.';
     if (!(JSON.parse(body) as { stream?: boolean }).stream) {
-      return json(res, 200, {
+      json(res, 200, {
         id: 'c1',
         object: 'chat.completion',
         model: 'fake-model',
@@ -143,6 +149,7 @@ function platform(
         ],
         usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
       });
+      return;
     }
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     for (const chunk of [
@@ -153,7 +160,8 @@ function platform(
         `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'fake-model', ...chunk })}\n\n`,
       );
     }
-    return res.end('data: [DONE]\n\n');
+    res.end('data: [DONE]\n\n');
+    return;
   }
   json(res, 404, {});
 }
@@ -274,9 +282,9 @@ describe.runIf(RUN)('Teams through a relay that owns the bot', () => {
       expect(await relay(`${platformUrl}${RELAY_PATH}/`, null)).toBe(401);
       // The platform credential only ever goes to the platform.
       expect(await relay(`${strangerUrl}/`)).toBe(400);
-      expect(await relay(`${platformUrl}${RELAY_PATH}/`, WEB_API_TOKEN, 'a/../x')).toBe(
-        400,
-      );
+      expect(
+        await relay(`${platformUrl}${RELAY_PATH}/`, WEB_API_TOKEN, 'a/../x'),
+      ).toBe(400);
       // Only the relay's own surface of the platform counts as the relay.
       for (const elsewhere of [
         `${platformUrl}/v1/`,
@@ -287,9 +295,14 @@ describe.runIf(RUN)('Teams through a relay that owns the bot', () => {
       }
       for (const id of ['..', 'x/y', 'x?y']) {
         expect(
-          await relay(`${platformUrl}${RELAY_PATH}/`, WEB_API_TOKEN, CONVERSATION, {
-            replyToId: id,
-          }),
+          await relay(
+            `${platformUrl}${RELAY_PATH}/`,
+            WEB_API_TOKEN,
+            CONVERSATION,
+            {
+              replyToId: id,
+            },
+          ),
           id,
         ).toBe(400);
       }
@@ -323,18 +336,29 @@ describe.runIf(RUN)('Teams through a relay that owns the bot', () => {
       // with the platform credential.
       const image = `${RELAY_PATH}/v3/conversations/${CONVERSATION}/attachments/att-1/views/original`;
       expect(
-        await relay(`${platformUrl}${RELAY_PATH}/`, WEB_API_TOKEN, CONVERSATION, {
-          attachments: [
-            { contentType: 'image/png', contentUrl: `${platformUrl}${image}` },
-          ],
-        }),
+        await relay(
+          `${platformUrl}${RELAY_PATH}/`,
+          WEB_API_TOKEN,
+          CONVERSATION,
+          {
+            attachments: [
+              {
+                contentType: 'image/png',
+                contentUrl: `${platformUrl}${image}`,
+              },
+            ],
+          },
+        ),
       ).toBe(202);
       await expect
         .poll(() => connectorCalls.find((call) => call.url === image), {
           timeout: TURN_TIMEOUT_MS,
           message: gatewayLog.slice(-4000),
         })
-        .toMatchObject({ method: 'GET', authorization: `Bearer ${PLATFORM_KEY}` });
+        .toMatchObject({
+          method: 'GET',
+          authorization: `Bearer ${PLATFORM_KEY}`,
+        });
 
       // Once the turn is over, a later message for this chat uses the stored
       // reply address, which is still the relay.

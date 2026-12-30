@@ -102,9 +102,9 @@ test('a scoped caller runs what its admin role allows', async () => {
   expect((await run(['env', 'list'], secretManager)).kind).toBe('error');
   expect((await run(['env', 'list'], owner)).kind).not.toBe('error');
   expect((await run(['config'], viewer)).kind).not.toBe('error');
-  expect((await run(['config', 'set', 'voice.enabled', 'true'], viewer)).kind).toBe(
-    'error',
-  );
+  expect(
+    (await run(['config', 'set', 'voice.enabled', 'true'], viewer)).kind,
+  ).toBe('error');
   // A wildcard claim is the local operator's equal.
   expect((await run(['env', 'list'], ['*'])).kind).not.toBe('error');
 });
@@ -236,9 +236,9 @@ test('a chat may be exported by who may read its history', async () => {
   expect((await run(['export'], [...OWNER_DEVICE_TOKEN_ACTIONS])).kind).toBe(
     'info',
   );
-  expect((await run(['export'], ['chat.send', 'admin.sessions.read'])).kind).toBe(
-    'info',
-  );
+  expect(
+    (await run(['export'], ['chat.send', 'admin.sessions.read'])).kind,
+  ).toBe('info');
 });
 
 test('the action a command asks for is enough to run it', async () => {
@@ -264,7 +264,10 @@ test('the action a command asks for is enough to run it', async () => {
 test('a channel user, who carries no claims, is not affected', async () => {
   const { run } = await loadWithOtherChat();
 
-  for (const command of [['mcp', 'list'], ['channel', 'policy', 'open']]) {
+  for (const command of [
+    ['mcp', 'list'],
+    ['channel', 'policy', 'open'],
+  ]) {
     const result = await run(command, undefined, GUILD);
     expect(result.kind, command.join(' ')).not.toBe('error');
   }

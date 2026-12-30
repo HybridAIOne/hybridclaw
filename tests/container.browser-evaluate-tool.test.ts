@@ -70,7 +70,10 @@ async function loadTools(pageUrl = 'https://fair.example/exhibitors') {
       .readFileSync(logPath, 'utf-8')
       .trim()
       .split('\n')
-      .map((line) => JSON.parse(line) as { command: string; commandArgs: string[] })
+      .map(
+        (line) =>
+          JSON.parse(line) as { command: string; commandArgs: string[] },
+      )
       .filter((entry) => entry.command === 'eval')
       .map((entry) => entry.commandArgs[0]);
   return { tools, root, evaluate, pageScripts };
@@ -107,13 +110,20 @@ test('a large result is truncated inline and says how to get all of it', async (
 test('with a path the whole result is saved to the workspace', async () => {
   const { evaluate, root } = await loadTools();
 
-  const json = await evaluate({ expression: EXHIBITORS, path: 'exports/exhibitors.json' });
+  const json = await evaluate({
+    expression: EXHIBITORS,
+    path: 'exports/exhibitors.json',
+  });
   const csv = await evaluate({
     expression: `${EXHIBITORS}.then(rows => rows.map(r => r.name + ',' + r.booth).join('\\n'))`,
     path: 'exports/exhibitors.csv',
   });
 
-  expect(json).toMatchObject({ success: true, path: 'exports/exhibitors.json', count: 2000 });
+  expect(json).toMatchObject({
+    success: true,
+    path: 'exports/exhibitors.json',
+    count: 2000,
+  });
   const saved = JSON.parse(
     fs.readFileSync(path.join(root, 'exports/exhibitors.json'), 'utf-8'),
   ) as unknown[];
@@ -131,7 +141,9 @@ test('an exception in the page comes back as a tool error with its message', asy
 
   const output = await tools.executeTool(
     'browser_evaluate',
-    JSON.stringify({ expression: "Promise.reject(new Error('list not loaded'))" }),
+    JSON.stringify({
+      expression: "Promise.reject(new Error('list not loaded'))",
+    }),
   );
 
   expect(output).toMatch(/^Error: .*list not loaded/s);
@@ -142,22 +154,25 @@ test.each([
   ['missing match', '[].find(() => true).parentElement', 'undefined'],
   ['missing element', 'null.textContent', 'null'],
   ['past the root', '({ parentElement: null }).parentElement.tagName', 'null'],
-])('gives recovery guidance for %s without replaying or saving', async (_, expression, missing) => {
-  const { tools, root, pageScripts } = await loadTools();
-  const savedPath = path.join(root, 'result.json');
-  fs.writeFileSync(savedPath, 'previous result');
+])(
+  'gives recovery guidance for %s without replaying or saving',
+  async (_, expression, missing) => {
+    const { tools, root, pageScripts } = await loadTools();
+    const savedPath = path.join(root, 'result.json');
+    fs.writeFileSync(savedPath, 'previous result');
 
-  const output = await tools.executeTool(
-    'browser_evaluate',
-    JSON.stringify({ expression, path: 'result.json' }),
-  );
+    const output = await tools.executeTool(
+      'browser_evaluate',
+      JSON.stringify({ expression, path: 'result.json' }),
+    );
 
-  expect(output).toMatch(/^Error:/);
-  expect(output).toContain(`TypeError: Cannot read properties of ${missing}`);
-  expect(output).toContain('browser_snapshot');
-  expect(pageScripts()).toEqual(['location.href', expression]);
-  expect(fs.readFileSync(savedPath, 'utf-8')).toBe('previous result');
-});
+    expect(output).toMatch(/^Error:/);
+    expect(output).toContain(`TypeError: Cannot read properties of ${missing}`);
+    expect(output).toContain('browser_snapshot');
+    expect(pageScripts()).toEqual(['location.href', expression]);
+    expect(fs.readFileSync(savedPath, 'utf-8')).toBe('previous result');
+  },
+);
 
 test('unrelated TypeErrors retain their original diagnostic', async () => {
   const { tools } = await loadTools();
@@ -174,8 +189,11 @@ test('a secret typed into the page cannot be read back by a page script', async 
   const { tools, pageScripts } = await loadTools();
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () =>
-      new Response(JSON.stringify({ ok: true, value: 'pw-cleartext-secret' })),
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ ok: true, value: 'pw-cleartext-secret' }),
+        ),
     ),
   );
   await tools.executeTool(
@@ -213,14 +231,19 @@ async function loadGatewayTools(evaluationError?: string) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+      const body = JSON.parse(String(init?.body || '{}')) as Record<
+        string,
+        unknown
+      >;
       if (String(input) !== 'http://gateway.test/api/browser/tool') {
         return new Response('{}', { status: 404 });
       }
       calls.push(body);
       const args = body.args as Record<string, unknown>;
       if (evaluationError && args.expression !== 'location.href') {
-        return new Response(JSON.stringify({ success: false, error: evaluationError }));
+        return new Response(
+          JSON.stringify({ success: false, error: evaluationError }),
+        );
       }
       const result =
         args.expression === 'location.href'
@@ -246,7 +269,8 @@ async function loadGatewayTools(evaluationError?: string) {
 }
 
 test('gateway evaluation failures get the same guidance without replaying', async () => {
-  const error = "TypeError: Cannot read properties of undefined (reading 'parentElement')";
+  const error =
+    "TypeError: Cannot read properties of undefined (reading 'parentElement')";
   const { tools, evaluateCalls } = await loadGatewayTools(error);
   const expression = '[].find(() => true).parentElement';
 

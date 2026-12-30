@@ -27,21 +27,16 @@ test.each([
   expect(isGpt5ModelId(modelId)).toBe(true);
 });
 
-test.each([
-  '',
-  '  ',
-  'gpt-5.2',
-  'gpt-5.3-codex',
-  'gpt-5.5-pro',
-])('isGpt5ModelId rejects non-overlay GPT-5 family input %s', (modelId) => {
-  expect(isGpt5ModelId(modelId)).toBe(false);
-});
+test.each(['', '  ', 'gpt-5.2', 'gpt-5.3-codex', 'gpt-5.5-pro'])(
+  'isGpt5ModelId rejects non-overlay GPT-5 family input %s',
+  (modelId) => {
+    expect(isGpt5ModelId(modelId)).toBe(false);
+  },
+);
 
 test('Claude Sonnet 5 has current context and output limits', () => {
   expect(
-    resolveStaticModelCatalogMetadata(
-      'hybridai/anthropic/claude-sonnet-5',
-    ),
+    resolveStaticModelCatalogMetadata('hybridai/anthropic/claude-sonnet-5'),
   ).toMatchObject({
     known: true,
     contextWindow: 1_000_000,
@@ -59,16 +54,19 @@ test.each([
   ['openai/gpt-5.6-sol', 1_050_000],
   ['openai/gpt-5.6-terra', 1_050_000],
   ['openai/gpt-5.6-luna', 400_000],
-])('%s has current OpenAI context and output limits', (model, contextWindow) => {
-  expect(resolveStaticModelCatalogMetadata(model)).toMatchObject({
-    known: true,
-    contextWindow,
-    maxTokens: 128_000,
-    capabilities: {
-      vision: true,
-      tools: true,
-      jsonMode: true,
-      reasoning: true,
-    },
-  });
-});
+])(
+  '%s has current OpenAI context and output limits',
+  (model, contextWindow) => {
+    expect(resolveStaticModelCatalogMetadata(model)).toMatchObject({
+      known: true,
+      contextWindow,
+      maxTokens: 128_000,
+      capabilities: {
+        vision: true,
+        tools: true,
+        jsonMode: true,
+        reasoning: true,
+      },
+    });
+  },
+);

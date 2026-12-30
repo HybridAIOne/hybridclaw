@@ -167,8 +167,7 @@ function createGatewayMainTestState(options?: {
       imessage: {
         enabled: options?.imessageEnabled ?? false,
         backend: 'bluebubbles',
-        serverUrl:
-          options?.imessageServerUrl ?? 'https://bluebubbles.test',
+        serverUrl: options?.imessageServerUrl ?? 'https://bluebubbles.test',
         webhookPath: '/api/imessage/webhook',
       },
       whatsapp: {
@@ -571,7 +570,9 @@ async function importFreshGatewayMain(options?: {
   // registrations below stand in for the installed WhatsApp and LINE plugins.
   vi.doMock('../src/channels/plugin-channel/runtime.js', () => ({
     initPluginChannel: (kind: string, handler: never) =>
-      kind === 'whatsapp' ? state.initWhatsApp(handler) : state.initLine(handler),
+      kind === 'whatsapp'
+        ? state.initWhatsApp(handler)
+        : state.initLine(handler),
     shutdownPluginChannel: (kind: string) =>
       kind === 'whatsapp' ? state.shutdownWhatsApp() : state.shutdownLine(),
     sendPluginChannelText: (kind: string, chatId: string, text: string) =>
@@ -1209,7 +1210,9 @@ describe('gateway bootstrap', () => {
     expect(state.shutdownWhatsApp).toHaveBeenCalledTimes(1);
     expect(state.initWhatsApp).toHaveBeenCalledTimes(1);
     expect(state.whatsappMessageHandler).not.toBeNull();
-    expectInfoLog(state, 'Config changed, restarting channel integration', { channel: 'whatsapp' });
+    expectInfoLog(state, 'Config changed, restarting channel integration', {
+      channel: 'whatsapp',
+    });
   });
 
   test('fails last-channel scheduled jobs when no deliverable channel exists', async () => {
@@ -1275,14 +1278,10 @@ describe('gateway bootstrap', () => {
 
   test('rejects scheduled runs when WhatsApp delivery fails', async () => {
     const state = await importFreshGatewayMain({ whatsappLinked: true });
-    state.sendToWhatsAppChat.mockRejectedValueOnce(
-      new Error('socket closed'),
-    );
+    state.sendToWhatsAppChat.mockRejectedValueOnce(new Error('socket closed'));
     state.runGatewayScheduledTask.mockImplementation(
       async (...args: unknown[]) => {
-        const onResult = args[4] as (result: {
-          text: string;
-        }) => Promise<void>;
+        const onResult = args[4] as (result: { text: string }) => Promise<void>;
         const onError = args[5] as (error: unknown) => void;
         try {
           await onResult({ text: 'Reminder: drink water' });
@@ -1342,9 +1341,7 @@ describe('gateway bootstrap', () => {
     const state = await importFreshGatewayMain();
     state.runGatewayScheduledTask.mockImplementation(
       async (...args: unknown[]) => {
-        const onResult = args[4] as (result: {
-          text: string;
-        }) => Promise<void>;
+        const onResult = args[4] as (result: { text: string }) => Promise<void>;
         await onResult({ text: 'HEARTBEAT_OK' });
       },
     );
@@ -1389,9 +1386,7 @@ describe('gateway bootstrap', () => {
       'Nothing to report. No pending tasks configured for this agent, no queued work, and no changes to act on. Idle — standing by.';
     state.runGatewayScheduledTask.mockImplementation(
       async (...args: unknown[]) => {
-        const onResult = args[4] as (result: {
-          text: string;
-        }) => Promise<void>;
+        const onResult = args[4] as (result: { text: string }) => Promise<void>;
         await onResult({ text: idleText });
       },
     );
@@ -1436,9 +1431,7 @@ describe('gateway bootstrap', () => {
       'Nothing to report. HEARTBEAT.md is empty — no periodic tasks configured.';
     state.runGatewayScheduledTask.mockImplementation(
       async (...args: unknown[]) => {
-        const onResult = args[4] as (result: {
-          text: string;
-        }) => Promise<void>;
+        const onResult = args[4] as (result: { text: string }) => Promise<void>;
         await onResult({ text: idleText });
       },
     );
@@ -1477,7 +1470,11 @@ describe('gateway bootstrap', () => {
       'Scheduled task completed',
     );
     expect(state.loggerInfo).toHaveBeenCalledWith(
-      expect.objectContaining({ channelId: 'tui', queued: 1, artifactCount: 0 }),
+      expect.objectContaining({
+        channelId: 'tui',
+        queued: 1,
+        artifactCount: 0,
+      }),
       'Proactive message queued for local channel delivery',
     );
   });
@@ -1524,7 +1521,11 @@ describe('gateway bootstrap', () => {
       'Scheduled task completed',
     );
     expect(state.loggerInfo).toHaveBeenCalledWith(
-      expect.objectContaining({ channelId: 'tui', queued: 1, artifactCount: 1 }),
+      expect.objectContaining({
+        channelId: 'tui',
+        queued: 1,
+        artifactCount: 1,
+      }),
       'Proactive message queued for local channel delivery',
     );
     expect(state.loggerInfo).not.toHaveBeenCalledWith(
@@ -1785,7 +1786,9 @@ describe('gateway bootstrap', () => {
     expect(state.initMSTeams).toHaveBeenCalledTimes(1);
     expect(state.teamsMessageHandler).toEqual(expect.any(Function));
     expect(state.teamsCommandHandler).toEqual(expect.any(Function));
-    expectInfoLog(state, 'Config changed, restarting channel integration', { channel: 'msteams' });
+    expectInfoLog(state, 'Config changed, restarting channel integration', {
+      channel: 'msteams',
+    });
   });
 
   test('formats command replies based on gateway command result kind', async () => {
@@ -2333,7 +2336,13 @@ describe('gateway bootstrap', () => {
       undefined,
       expect.any(Array),
     );
-    await pendingApprovals.clearPendingApproval('session', { ...pendingApprovals.getPendingApproval('session')! });
+    const current = pendingApprovals.getPendingApproval('session');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('session', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('stores Slack pending approvals via the transport notification hook', async () => {
@@ -2413,7 +2422,13 @@ describe('gateway bootstrap', () => {
       },
       disableButtons: cleanup.disableButtons,
     });
-    await pendingApprovals.clearPendingApproval('session-slack', { ...pendingApprovals.getPendingApproval('session-slack')! });
+    const current = pendingApprovals.getPendingApproval('session-slack');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('session-slack', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('routes Slack slash-text commands through the gateway command handler', async () => {
@@ -2513,57 +2528,72 @@ describe('gateway bootstrap', () => {
         }),
       );
     } finally {
-      await pendingApprovals.clearPendingApproval(sessionId, { ...pendingApprovals.getPendingApproval(sessionId)! });
+      const current = pendingApprovals.getPendingApproval(sessionId);
+      if (current) {
+        await pendingApprovals.clearPendingApproval(sessionId, {
+          approvalId: current.approvalId,
+          claimId: current.claimId,
+        });
+      }
     }
   });
 
-  test.each(['user-a', 'user-b'])('preserves Teams attribution and ownership on approved commands (%s)', async (userId) => {
-    const state = await importFreshGatewayMain();
-    const pendingApprovals = await import(
-      '../src/gateway/pending-approvals.js'
-    );
-    const sessionId = 'teams:group:command-approval';
-    await pendingApprovals.setPendingApproval(sessionId, {
-      approvalId: 'approve-command',
-      prompt: 'Approve the next command',
-      createdAt: Date.now(),
-      expiresAt: Date.now() + 60_000,
-      userId: 'user-a',
-      disableButtons: null,
-      disableTimeout: null,
-      commandAction: { approveArgs: ['second-opinion', 'validate'] },
-    });
-    try {
-      await state.teamsCommandHandler?.(
-        sessionId,
-        null,
-        '19:group-a',
-        userId,
-        'Example User',
-        ['approve', 'yes'],
-        vi.fn(async () => {}),
-        { agentId: 'sales', tenantId: 'tenant-a' },
+  test.each(['user-a', 'user-b'])(
+    'preserves Teams attribution and ownership on approved commands (%s)',
+    async (userId) => {
+      const state = await importFreshGatewayMain();
+      const pendingApprovals = await import(
+        '../src/gateway/pending-approvals.js'
       );
-      if (userId === 'user-a') {
-        expect(state.handleGatewayCommand).toHaveBeenCalledWith(
-          expect.objectContaining({
-            userId: 'user-a',
-            msteamsTenantId: 'tenant-a',
-            args: ['second-opinion', 'validate'],
-          }),
+      const sessionId = 'teams:group:command-approval';
+      await pendingApprovals.setPendingApproval(sessionId, {
+        approvalId: 'approve-command',
+        prompt: 'Approve the next command',
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 60_000,
+        userId: 'user-a',
+        disableButtons: null,
+        disableTimeout: null,
+        commandAction: { approveArgs: ['second-opinion', 'validate'] },
+      });
+      try {
+        await state.teamsCommandHandler?.(
+          sessionId,
+          null,
+          '19:group-a',
+          userId,
+          'Example User',
+          ['approve', 'yes'],
+          vi.fn(async () => {}),
+          { agentId: 'sales', tenantId: 'tenant-a' },
         );
-        expect(pendingApprovals.getPendingApproval(sessionId)).toBeNull();
-      } else {
-        expect(state.handleGatewayCommand).not.toHaveBeenCalled();
-        expect(state.handleGatewayMessage).not.toHaveBeenCalled();
-        expect(pendingApprovals.getPendingApproval(sessionId)?.userId).toBe(
-          'user-a',
-        );
+        if (userId === 'user-a') {
+          expect(state.handleGatewayCommand).toHaveBeenCalledWith(
+            expect.objectContaining({
+              userId: 'user-a',
+              msteamsTenantId: 'tenant-a',
+              args: ['second-opinion', 'validate'],
+            }),
+          );
+          expect(pendingApprovals.getPendingApproval(sessionId)).toBeNull();
+        } else {
+          expect(state.handleGatewayCommand).not.toHaveBeenCalled();
+          expect(state.handleGatewayMessage).not.toHaveBeenCalled();
+          expect(pendingApprovals.getPendingApproval(sessionId)?.userId).toBe(
+            'user-a',
+          );
+        }
+      } finally {
+        const current = pendingApprovals.getPendingApproval(sessionId);
+        if (current) {
+          await pendingApprovals.clearPendingApproval(sessionId, {
+            approvalId: current.approvalId,
+            claimId: current.claimId,
+          });
+        }
       }
-    } finally {
-      await pendingApprovals.clearPendingApproval(sessionId, { ...pendingApprovals.getPendingApproval(sessionId)! });
-    }
-  });
+    },
+  );
 
   test('stores Teams pending approvals and advertises numeric replies', async () => {
     const state = await importFreshGatewayMain();
@@ -2629,7 +2659,13 @@ describe('gateway bootstrap', () => {
     expect(stream.finalize).toHaveBeenCalledWith(
       expect.not.stringContaining('- `4`'),
     );
-    await pendingApprovals.clearPendingApproval('teams:dm:user-aad-id', { ...pendingApprovals.getPendingApproval('teams:dm:user-aad-id')! });
+    const current = pendingApprovals.getPendingApproval('teams:dm:user-aad-id');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('teams:dm:user-aad-id', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('routes bare Teams numeric approvals through the approval command flow', async () => {
@@ -2691,7 +2727,13 @@ describe('gateway bootstrap', () => {
       }),
     );
     expect(reply).toHaveBeenCalledWith('Approved.');
-    await pendingApprovals.clearPendingApproval('teams:dm:user-aad-id', { ...pendingApprovals.getPendingApproval('teams:dm:user-aad-id')! });
+    const current = pendingApprovals.getPendingApproval('teams:dm:user-aad-id');
+    if (current) {
+      await pendingApprovals.clearPendingApproval('teams:dm:user-aad-id', {
+        approvalId: current.approvalId,
+        claimId: current.claimId,
+      });
+    }
   });
 
   test('resolves Teams numeric approvals when the prompt is stored under the session instance id', async () => {
@@ -2759,7 +2801,13 @@ describe('gateway bootstrap', () => {
       expect(reply).toHaveBeenCalledWith('Approved.');
     } finally {
       state.currentSession.id = previousSessionId;
-      await pendingApprovals.clearPendingApproval(sessionInstanceId, { ...pendingApprovals.getPendingApproval(sessionInstanceId)! });
+      const current = pendingApprovals.getPendingApproval(sessionInstanceId);
+      if (current) {
+        await pendingApprovals.clearPendingApproval(sessionInstanceId, {
+          approvalId: current.approvalId,
+          claimId: current.claimId,
+        });
+      }
     }
   });
 
@@ -3111,7 +3159,9 @@ describe('gateway bootstrap', () => {
 
     expect(state.shutdownEmail).toHaveBeenCalledTimes(1);
     expect(state.initEmail).toHaveBeenCalledTimes(2);
-    expectInfoLog(state, 'Config changed, restarting channel integration', { channel: 'email' });
+    expectInfoLog(state, 'Config changed, restarting channel integration', {
+      channel: 'email',
+    });
   });
 
   test('does not restart Telegram integration when Telegram config values are unchanged', async () => {
@@ -3175,7 +3225,9 @@ describe('gateway bootstrap', () => {
 
     expect(state.shutdownTelegram).toHaveBeenCalledTimes(1);
     expect(state.initTelegram).toHaveBeenCalledTimes(2);
-    expectInfoLog(state, 'Config changed, restarting channel integration', { channel: 'telegram' });
+    expectInfoLog(state, 'Config changed, restarting channel integration', {
+      channel: 'telegram',
+    });
   });
 
   test('does not restart Slack integration when Slack allowlists only change order', async () => {
@@ -3233,7 +3285,9 @@ describe('gateway bootstrap', () => {
 
     expect(state.shutdownSlack).toHaveBeenCalledTimes(1);
     expect(state.initSlack).toHaveBeenCalledTimes(2);
-    expectInfoLog(state, 'Config changed, restarting channel integration', { channel: 'slack' });
+    expectInfoLog(state, 'Config changed, restarting channel integration', {
+      channel: 'slack',
+    });
   });
 
   test('SIGTERM shutdown drains in-flight turns before stopping executors and channels', async () => {

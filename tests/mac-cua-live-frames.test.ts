@@ -103,9 +103,9 @@ test('a mac-cua click returns the page and is followed by a live frame of the Sa
     url: 'https://hybridai.one/admin_workspace',
     title: 'HybridAI',
   });
-  expect(
-    fs.readFileSync(path.join(workspace, line.frame), 'utf8'),
-  ).toBe('jpeg-bytes');
+  expect(fs.readFileSync(path.join(workspace, line.frame), 'utf8')).toBe(
+    'jpeg-bytes',
+  );
 });
 
 test('a mac-cua preview keeps its last safe frame while a secret is on the page', async () => {

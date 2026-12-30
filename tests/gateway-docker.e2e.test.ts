@@ -1,8 +1,6 @@
 import { execFileSync, execSync } from 'node:child_process';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { writeZipArchive } from './helpers/zip-archive.js';
-import { useTempDir } from './test-utils.js';
 import {
   cleanupStaleContainers,
   dockerE2eGate,
@@ -11,6 +9,8 @@ import {
   startContainer,
   waitForHealth,
 } from './helpers/docker-test-setup.js';
+import { writeZipArchive } from './helpers/zip-archive.js';
+import { useTempDir } from './test-utils.js';
 
 /**
  * When HYBRIDAI_API_KEY is set (CI secret), the gateway uses a real key and
@@ -18,8 +18,9 @@ import {
  * a dummy key lets the gateway start for static-content and endpoint tests.
  */
 
-const { image: IMAGE, enabled: DOCKER_E2E } =
-  dockerE2eGate('HYBRIDCLAW_E2E_IMAGE');
+const { image: IMAGE, enabled: DOCKER_E2E } = dockerE2eGate(
+  'HYBRIDCLAW_E2E_IMAGE',
+);
 const CI_FALLBACK_KEY = 'hai-ci-placeholder-not-a-real-key';
 const API_KEY = process.env.HYBRIDAI_API_KEY || CI_FALLBACK_KEY;
 const HAS_REAL_KEY = !!process.env.HYBRIDAI_API_KEY;

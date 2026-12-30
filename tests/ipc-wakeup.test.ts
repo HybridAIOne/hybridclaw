@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, expect, test, vi } from 'vitest';
 import {
   createIpcWakeup,
   IPC_RECONCILE_INTERVAL_MS,
 } from '@hybridclaw/shared/ipc-wakeup';
+import { afterEach, expect, test, vi } from 'vitest';
 import { mockIpcWatcher } from './helpers/ipc-watcher.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 

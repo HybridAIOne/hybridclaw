@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { useContainerAgentHarness } from './helpers/container-agent.js';
+
 const run = useContainerAgentHarness();
 const call = () => ({
   role: 'assistant',

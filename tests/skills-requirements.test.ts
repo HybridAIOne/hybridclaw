@@ -89,9 +89,7 @@ describe('skill node_modules requirements', () => {
   });
 
   test('parses node_modules from an inline requires object', async () => {
-    await writeSkill('inline-deck', [
-      'requires: {"node_modules": ["yaml"]}',
-    ]);
+    await writeSkill('inline-deck', ['requires: {"node_modules": ["yaml"]}']);
     const skill = await findSkill('inline-deck');
     expect(skill?.requires).toEqual({
       bins: [],

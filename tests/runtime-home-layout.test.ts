@@ -613,9 +613,9 @@ describe('runtime secrets', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const locked = await importFreshRuntimeSecrets(homeDir);
     locked.saveRuntimeSecrets({ OPENAI_API_KEY: null });
-    expect(fs.existsSync(path.join(homeDir, '.hybridclaw/credentials.master.key'))).toBe(
-      false,
-    );
+    expect(
+      fs.existsSync(path.join(homeDir, '.hybridclaw/credentials.master.key')),
+    ).toBe(false);
 
     process.env.HYBRIDCLAW_MASTER_KEY = 'correct-master-key';
     expect(locked.readStoredRuntimeSecrets()).toEqual({
@@ -714,24 +714,22 @@ describe('runtime secrets', () => {
     expect(warn.mock.calls.join()).not.toContain('x-key');
   });
 
-  it.each([
-    '',
-    '\n',
-    '{}',
-    '{"version": 1, "entries": {}}',
-  ])('saves into a credentials file that holds only %j', async (content) => {
-    const homeDir = makeTempDir('hybridclaw-runtime-secrets-');
-    const runtimeSecrets = await importFreshRuntimeSecrets(homeDir);
-    const filePath = runtimeSecrets.runtimeSecretsPath();
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, content);
+  it.each(['', '\n', '{}', '{"version": 1, "entries": {}}'])(
+    'saves into a credentials file that holds only %j',
+    async (content) => {
+      const homeDir = makeTempDir('hybridclaw-runtime-secrets-');
+      const runtimeSecrets = await importFreshRuntimeSecrets(homeDir);
+      const filePath = runtimeSecrets.runtimeSecretsPath();
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, content);
 
-    runtimeSecrets.saveRuntimeSecrets({ GATEWAY_API_TOKEN: 'new-token' });
+      runtimeSecrets.saveRuntimeSecrets({ GATEWAY_API_TOKEN: 'new-token' });
 
-    expect(runtimeSecrets.readStoredRuntimeSecret('GATEWAY_API_TOKEN')).toBe(
-      'new-token',
-    );
-  });
+      expect(runtimeSecrets.readStoredRuntimeSecret('GATEWAY_API_TOKEN')).toBe(
+        'new-token',
+      );
+    },
+  );
 
   it('restores the legacy plaintext file when encrypted migration validation fails', async () => {
     const homeDir = makeTempDir('hybridclaw-runtime-secrets-');

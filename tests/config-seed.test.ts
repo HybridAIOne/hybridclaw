@@ -147,7 +147,10 @@ describe('config seed', () => {
     );
     vi.stubEnv(
       'HYBRIDCLAW_CONFIG_SEED',
-      JSON.stringify({ disabledSkills: ['demo-skill'], plugins: [pluginSource] }),
+      JSON.stringify({
+        disabledSkills: ['demo-skill'],
+        plugins: [pluginSource],
+      }),
     );
     const {
       applyConfigSeedFromEnv,
@@ -224,7 +227,9 @@ it('adds new cloud exclusions to an existing cloud sandbox on the next boot', as
     'hue',
   );
   await applyConfigSeed({ ...CLOUD_SEED, plugins: [] });
-  expect(getRuntimeSkillScopeDisabledNames(getRuntimeConfig())).toContain('hue');
+  expect(getRuntimeSkillScopeDisabledNames(getRuntimeConfig())).toContain(
+    'hue',
+  );
 });
 
 it('leaves local deployment skill choices intact', async () => {
@@ -240,7 +245,8 @@ it('leaves local deployment skill choices intact', async () => {
     plugins: [],
   });
   const disabled = getRuntimeSkillScopeDisabledNames(getRuntimeConfig());
-  for (const name of CLOUD_DISABLED_SKILLS) expect(disabled).not.toContain(name);
+  for (const name of CLOUD_DISABLED_SKILLS)
+    expect(disabled).not.toContain(name);
 });
 
 it('seeds installed plugin config while preserving other plugins and choices', async () => {

@@ -226,10 +226,15 @@ describe('PDF attachment preview', () => {
     const root = tempDir();
     await pdf(root);
     const installRoot = tempDir();
-    await fs.writeFile(path.join(installRoot, 'package.json'), JSON.stringify({ version: '0.0.0' }));
+    await fs.writeFile(
+      path.join(installRoot, 'package.json'),
+      JSON.stringify({ version: '0.0.0' }),
+    );
     vi.resetModules();
     vi.doMock('../src/infra/install-root.js', async (importOriginal) => ({
-      ...(await importOriginal<typeof import('../src/infra/install-root.js')>()),
+      ...(await importOriginal<
+        typeof import('../src/infra/install-root.js')
+      >()),
       resolveInstallRoot: () => installRoot,
       resolveInstallPath: (...segments: string[]) =>
         path.join(installRoot, ...segments),
@@ -251,7 +256,9 @@ describe('PDF attachment preview', () => {
       }
       expect(warn).toHaveBeenCalledOnce();
       const message = String(warn.mock.calls[0]?.[1]);
-      expect(message).toContain(path.join(installRoot, 'container', 'node_modules'));
+      expect(message).toContain(
+        path.join(installRoot, 'container', 'node_modules'),
+      );
       expect(message).toContain('--ignore-scripts');
     } finally {
       vi.doUnmock('../src/infra/install-root.js');

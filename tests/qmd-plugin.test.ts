@@ -6,7 +6,6 @@ import { parse as parseYaml } from 'yaml';
 import type { RuntimeConfig } from '../src/config/runtime-config.js';
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
-
 const makeTempDir = useTempDir();
 
 function loadRuntimeConfig(): RuntimeConfig {

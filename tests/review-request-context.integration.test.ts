@@ -1,11 +1,11 @@
-import { chatContentText } from '@hybridclaw/shared/message-text';
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from 'vitest';
+import { chatContentText } from '@hybridclaw/shared/message-text';
 import {
   encodeSteerNote,
   steerInboxDirName,
 } from '@hybridclaw/shared/steer-inbox';
+import { expect, test } from 'vitest';
 import type { PendingApproval } from '../container/src/pending-approval-store.js';
 import type { ChatMessage } from '../container/src/types.js';
 import { SteerInbox } from '../src/infra/steer-inbox.js';

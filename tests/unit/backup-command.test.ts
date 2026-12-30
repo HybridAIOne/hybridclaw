@@ -267,9 +267,9 @@ describe('a backup round trip', () => {
     expect(fs.readdirSync(targetDir).sort()).toEqual(['data', 'workspace']);
     const workspace = path.join(targetDir, 'workspace');
     expect(fs.readdirSync(path.join(workspace, 'refs'))).toEqual(['tags']);
-    expect(fs.readFileSync(path.join(workspace, 'travel-journal'), 'utf-8')).toBe(
-      'day 1',
-    );
+    expect(
+      fs.readFileSync(path.join(workspace, 'travel-journal'), 'utf-8'),
+    ).toBe('day 1');
     expect(fs.readFileSync(path.join(workspace, 'old.db'), 'utf-8')).toBe(
       'no database',
     );
@@ -343,7 +343,9 @@ describe('a backup round trip', () => {
     const outputPath = path.join(outputDir, 'backup.zip');
     fs.writeFileSync(outputPath, 'an older archive');
     const { createBackupArchive } = await loadBackupModule(homeDir);
-    vi.spyOn(fs.promises, 'open').mockRejectedValueOnce(new Error('disk failed'));
+    vi.spyOn(fs.promises, 'open').mockRejectedValueOnce(
+      new Error('disk failed'),
+    );
 
     await expect(
       createBackupArchive({ sourceDir: homeDir, outputPath }),

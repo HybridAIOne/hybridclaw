@@ -28,7 +28,9 @@ test('host workers execute in the task directory and keep their node modules and
   vi.stubEnv('HYBRIDCLAW_AGENT_STATE_ROOT', '/untrusted-inherited-root');
   fs.writeFileSync(path.join(task, 'input.txt'), 'input');
   const child = Object.assign(new EventEmitter(), {
-    stdin: Object.assign(new EventEmitter(), { write: vi.fn((_chunk: string) => true) }),
+    stdin: Object.assign(new EventEmitter(), {
+      write: vi.fn((_chunk: string) => true),
+    }),
     stderr: new EventEmitter(),
     killed: false,
     exitCode: null as number | null,
@@ -83,7 +85,10 @@ test('host workers execute in the task directory and keep their node modules and
   });
   expect(result.status).toBe('success');
   const input = JSON.parse(child.stdin.write.mock.calls[0][0]);
-  expect(input).toMatchObject({ visualMediaAllowed: true, primaryModelSupportsVisualMedia: false });
+  expect(input).toMatchObject({
+    visualMediaAllowed: true,
+    primaryModelSupportsVisualMedia: false,
+  });
   const options = spawn.mock.calls[0][2] as unknown as {
     cwd: string;
     env: NodeJS.ProcessEnv;

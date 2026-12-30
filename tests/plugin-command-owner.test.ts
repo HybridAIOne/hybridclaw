@@ -51,13 +51,16 @@ test.each([
     { plugins: { list: [{ id: 'managed-cloud', enabled: true }] } },
     /"managed-cloud" plugin, which did not load: run `hybridclaw plugin check managed-cloud`/,
   ],
-])('a command of %s names the plugin and the fix', async (_label, name, config, expected) => {
-  useHome(config);
-  const { describeMissingPluginCommand } = await import(
-    '../src/gateway/gateway-plugin-command-hint.js'
-  );
-  expect(await describeMissingPluginCommand(name)).toMatch(expected);
-});
+])(
+  'a command of %s names the plugin and the fix',
+  async (_label, name, config, expected) => {
+    useHome(config);
+    const { describeMissingPluginCommand } = await import(
+      '../src/gateway/gateway-plugin-command-hint.js'
+    );
+    expect(await describeMissingPluginCommand(name)).toMatch(expected);
+  },
+);
 
 test('a command no manifest declares gets no hint', async () => {
   useHome();

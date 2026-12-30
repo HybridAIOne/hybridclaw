@@ -22,12 +22,20 @@ test('the tool asks the gateway to call on its own session and returns the outco
   vi.stubGlobal('fetch', fetchMock);
 
   const answer = await runCallUserTool(
-    { reason: 'Your 7:00 brief', asked: true, sessionId: 'someone-else', extra: 1 },
+    {
+      reason: 'Your 7:00 brief',
+      asked: true,
+      sessionId: 'someone-else',
+      extra: 1,
+    },
     gateway,
   );
 
   expect(answer).toEqual({ ok: true, text: outcome });
-  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [
+    string,
+    RequestInit,
+  ];
   expect(url).toBe('http://gateway.example.com/api/call-user');
   expect(init.headers).toMatchObject({ Authorization: 'Bearer test-key' });
   expect(JSON.parse(String(init.body))).toEqual({
@@ -48,8 +56,12 @@ test('the schema asks for a reason and says when to call', () => {
   ]);
   // A named time or delay is a scheduled call, never one now, and asked.
   expect(description).toContain('never call now: add a one-shot cron task');
-  expect(description).toContain('Set asked to true whenever the user requested the call');
-  expect(description).toContain('the voice says the opening, then tells the notes');
+  expect(description).toContain(
+    'Set asked to true whenever the user requested the call',
+  );
+  expect(description).toContain(
+    'the voice says the opening, then tells the notes',
+  );
 });
 
 test('the schema stays small enough to be offered directly, not behind tool_catalog', () => {

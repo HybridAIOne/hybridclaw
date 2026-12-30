@@ -39,14 +39,17 @@ function check(
   );
 }
 
-test.each(COLLIDING)('a new agent %j is refused next to %j', (first, second) => {
-  expect(() => check({ id: second }, [{ id: first }])).toThrow(
-    'would share the workspace folder',
-  );
-  expect(() => check({ id: first }, [{ id: second }])).toThrow(
-    'would share the workspace folder',
-  );
-});
+test.each(COLLIDING)(
+  'a new agent %j is refused next to %j',
+  (first, second) => {
+    expect(() => check({ id: second }, [{ id: first }])).toThrow(
+      'would share the workspace folder',
+    );
+    expect(() => check({ id: first }, [{ id: second }])).toThrow(
+      'would share the workspace folder',
+    );
+  },
+);
 
 test.each([
   ['distinct folders', { id: 'sales-eu' }, [{ id: 'sales_eu' }]],

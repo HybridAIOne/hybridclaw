@@ -101,15 +101,16 @@ describe('app publication registry', () => {
 
   test('uses the shared scrypt verifier for password policies', async () => {
     const { db, publications } = await setupRegistry();
-    const policy = publications.createPasswordPublicationPolicy('correct horse');
+    const policy =
+      publications.createPasswordPublicationPolicy('correct horse');
     const result = publications.createPublication({
       appId: 'app-1',
       policy,
     });
 
-    expect(publications.isPublicationPasswordMatch(policy, 'correct horse')).toBe(
-      true,
-    );
+    expect(
+      publications.isPublicationPasswordMatch(policy, 'correct horse'),
+    ).toBe(true);
     expect(publications.isPublicationPasswordMatch(policy, 'wrong horse')).toBe(
       false,
     );

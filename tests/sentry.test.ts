@@ -80,10 +80,7 @@ describe('Sentry observability', () => {
         tracesSampleRate: 0.25,
       }),
     );
-    expect(sentrySetTag).toHaveBeenCalledWith(
-      'service',
-      'hybridclaw-gateway',
-    );
+    expect(sentrySetTag).toHaveBeenCalledWith('service', 'hybridclaw-gateway');
     expect(sentryGlobalScopeSetUser).not.toHaveBeenCalled();
   });
 

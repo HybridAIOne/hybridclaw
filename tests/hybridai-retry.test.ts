@@ -78,7 +78,8 @@ describe('shouldFallbackFromStreamError', () => {
           400,
           JSON.stringify({
             error: {
-              message: 'Your organization must be verified to stream this model.',
+              message:
+                'Your organization must be verified to stream this model.',
               type: 'invalid_request_error',
               param: 'stream',
               code: 'unsupported_value',

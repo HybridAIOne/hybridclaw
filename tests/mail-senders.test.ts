@@ -15,11 +15,11 @@ import {
   unregisterChannel,
 } from '../src/channels/channel-registry.js';
 import { resolveAgentSenderEmailAddress } from '../src/channels/email/agent-account.js';
-import * as runtimeConfig from '../src/config/runtime-config.js';
 import type {
   RuntimeConfig,
   RuntimeEmailAccountConfig,
 } from '../src/config/runtime-config.js';
+import * as runtimeConfig from '../src/config/runtime-config.js';
 import { parseConnectorDirectory } from '../src/scopes/scope-connectors.js';
 
 function connector(
@@ -150,7 +150,11 @@ describe('the mail sender card', () => {
     expect(JSON.parse(json?.[1] ?? 'null')).toEqual(
       buildMailSenderQuestions(senders),
     );
-    for (const option of ['hy@agents.example.com', 'pat@example.com', 'Outlook']) {
+    for (const option of [
+      'hy@agents.example.com',
+      'pat@example.com',
+      'Outlook',
+    ]) {
       expect(prompt).toContain(`- \`${option}\`:`);
     }
   });
@@ -227,9 +231,9 @@ describe('resolveAgentSenderEmailAddress', () => {
       expected: null,
     },
   ])('$name', ({ email, agentId, expected }) => {
-    expect(
-      resolveAgentSenderEmailAddress(emailConfig(email), agentId),
-    ).toEqual(expected);
+    expect(resolveAgentSenderEmailAddress(emailConfig(email), agentId)).toEqual(
+      expected,
+    );
   });
 });
 

@@ -21,9 +21,7 @@ type SpawnResult = { status: number; stdout: string; stderr: string };
 // the probe "fails", which makes the runner skip chunking with a warning.
 const { spawnSyncMock } = vi.hoisted(() => ({
   spawnSyncMock:
-    vi.fn<
-      (command: string, args: string[], options?: object) => SpawnResult
-    >(),
+    vi.fn<(command: string, args: string[], options?: object) => SpawnResult>(),
 }));
 
 vi.mock('node:child_process', async (importOriginal) => ({
@@ -69,9 +67,7 @@ function deepgramPayload(transcript: string, duration = 2) {
   return {
     metadata: { duration },
     results: {
-      channels: [
-        { detected_language: 'en', alternatives: [{ transcript }] },
-      ],
+      channels: [{ detected_language: 'en', alternatives: [{ transcript }] }],
     },
   };
 }
@@ -190,7 +186,7 @@ describe('audio_transcribe runner', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url: string, init?: RequestInit) => {
-        expect((init?.body as FormData).get('file')).toBeTruthy();
+        expect((init?.body as FormData | undefined)?.get('file')).toBeTruthy();
         return jsonResponse({
           text: 'WebM transcript.',
           language: 'en',
@@ -308,38 +304,41 @@ describe('audio_transcribe runner', () => {
   test.each([
     [429, { error: 'quota exceeded' }, 'rate_limit'],
     [401, { error: 'invalid api key' }, 'auth'],
-  ])('falls back to the next provider on OpenAI %i', async (status, body, reason) => {
-    writeWorkspaceAudio();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (url === 'https://api.openai.com/v1/audio/transcriptions') {
-          return jsonResponse(body, status);
-        }
-        expect(url).toContain('https://api.deepgram.com/v1/listen?');
-        return jsonResponse(deepgramPayload('Fallback transcript.', 3));
-      }),
-    );
+  ])(
+    'falls back to the next provider on OpenAI %i',
+    async (status, body, reason) => {
+      writeWorkspaceAudio();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) => {
+          if (url === 'https://api.openai.com/v1/audio/transcriptions') {
+            return jsonResponse(body, status);
+          }
+          expect(url).toContain('https://api.deepgram.com/v1/listen?');
+          return jsonResponse(deepgramPayload('Fallback transcript.', 3));
+        }),
+      );
 
-    const parsed = await run(
-      { audio: '/workspace/clip.wav' },
-      contextWith({
-        openai: { apiKey: 'test-key' },
-        deepgram: { apiKey: 'test-key' },
-      }),
-    );
+      const parsed = await run(
+        { audio: '/workspace/clip.wav' },
+        contextWith({
+          openai: { apiKey: 'test-key' },
+          deepgram: { apiKey: 'test-key' },
+        }),
+      );
 
-    expect(parsed.provider).toBe('deepgram');
-    expect(parsed.text).toBe('Fallback transcript.');
-    expect(parsed.attempts).toEqual([
-      expect.objectContaining({
-        provider: 'openai',
-        success: false,
-        fallback_reason: reason,
-      }),
-      expect.objectContaining({ provider: 'deepgram', success: true }),
-    ]);
-  });
+      expect(parsed.provider).toBe('deepgram');
+      expect(parsed.text).toBe('Fallback transcript.');
+      expect(parsed.attempts).toEqual([
+        expect.objectContaining({
+          provider: 'openai',
+          success: false,
+          fallback_reason: reason,
+        }),
+        expect.objectContaining({ provider: 'deepgram', success: true }),
+      ]);
+    },
+  );
 
   test('does not fall back to another provider on non-fallback errors', async () => {
     writeWorkspaceAudio();
@@ -430,7 +429,8 @@ describe('audio_transcribe runner', () => {
   test('chunks long remote audio after staging it to a temporary local file', async () => {
     const remoteUrl = 'https://cdn.discordapp.com/attachments/1/2/long.wav';
     spawnSyncMock.mockImplementation((command: string, args: string[]) => {
-      if (command === 'ffprobe') return { status: 0, stdout: '1600', stderr: '' };
+      if (command === 'ffprobe')
+        return { status: 0, stdout: '1600', stderr: '' };
       if (command === 'ffmpeg') {
         const outputPath = args.at(-1);
         if (!outputPath) throw new Error('missing ffmpeg output path');

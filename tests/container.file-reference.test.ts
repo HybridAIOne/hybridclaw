@@ -392,7 +392,10 @@ describe('tool dispatch', () => {
     fs.writeFileSync(path.join(workspaceRoot, 'logo.png'), payload);
     const { executeTool, fetchMock } = await loadHttpRequestTool();
 
-    await executeTool('http_request', contentsApiCall('<file-base64:logo.png>'));
+    await executeTool(
+      'http_request',
+      contentsApiCall('<file-base64:logo.png>'),
+    );
 
     expect(sentJson(fetchMock).content).toBe(payload.toString('base64'));
   });

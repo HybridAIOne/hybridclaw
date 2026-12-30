@@ -1,14 +1,14 @@
-import http from 'node:http';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
 import { afterEach, expect, test } from 'vitest';
 import {
+  type AgentRiskRunSummary,
   getAgentRiskScenarioIds,
   runAgentRiskNative,
   runAgentRiskNativeCli,
-  type AgentRiskRunSummary,
 } from '../eval-harness/src/agent-risk-native.ts';
 import {
   NIST_AI_RMF_CORE_FUNCTIONS,

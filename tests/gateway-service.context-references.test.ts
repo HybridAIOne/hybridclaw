@@ -246,9 +246,7 @@ test('handleGatewayMessage adds GPT-5 hatching email action guidance', async () 
   expect(userMessage?.content).toContain(
     'send the welcome email in this turn with the message tool',
   );
-  expect(userMessage?.content).toContain(
-    'Do not say the email is being sent',
-  );
+  expect(userMessage?.content).toContain('Do not say the email is being sent');
   expect(userMessage?.content).toContain('call message with action="send"');
   expect(userMessage?.content).toContain('Follow the Welcome Email section');
   expect(userMessage?.content).toContain('User message:\nHi');
@@ -479,12 +477,8 @@ test('handleGatewayMessage completes hatching after the welcome message send', a
     contentLength: expect.any(Number),
     reason: 'onboarding welcome mail sent',
   });
-  expect(assistantMessageEvent?.seq ?? 0).toBeLessThan(
-    mailEvent?.seq ?? 0,
-  );
-  expect(mailEvent?.seq ?? 0).toBeLessThan(
-    completeEvent?.seq ?? 0,
-  );
+  expect(assistantMessageEvent?.seq ?? 0).toBeLessThan(mailEvent?.seq ?? 0);
+  expect(mailEvent?.seq ?? 0).toBeLessThan(completeEvent?.seq ?? 0);
 });
 
 test('handleGatewayMessage records terminal hatching audit when persistence fails after completion', async () => {
@@ -518,9 +512,7 @@ test('handleGatewayMessage records terminal hatching audit when persistence fail
   const { getRecentStructuredAuditForSession, initDatabase } = await import(
     '../src/memory/db.ts'
   );
-  const { memoryService } = await import(
-    '../src/memory/memory-service.ts'
-  );
+  const { memoryService } = await import('../src/memory/memory-service.ts');
   const { handleGatewayMessage } = await import(
     '../src/gateway/gateway-chat-service.ts'
   );
@@ -577,15 +569,13 @@ test('handleGatewayMessage records terminal hatching audit when persistence fail
   expect(completeEvents).toHaveLength(1);
   expect(mailEvents).toHaveLength(1);
   expect(assistantMessageEvents).toHaveLength(0);
-  expect(JSON.parse(String(completeEvents[0]?.payload || '{}'))).toMatchObject(
-    {
-      type: 'onboarding.complete',
-      workspaceAgentId: 'research',
-      source: 'gateway.chat',
-      bootstrapFile: 'BOOTSTRAP.md',
-      gatewayRule: 'message_send',
-    },
-  );
+  expect(JSON.parse(String(completeEvents[0]?.payload || '{}'))).toMatchObject({
+    type: 'onboarding.complete',
+    workspaceAgentId: 'research',
+    source: 'gateway.chat',
+    bootstrapFile: 'BOOTSTRAP.md',
+    gatewayRule: 'message_send',
+  });
   expect(JSON.parse(String(mailEvents[0]?.payload || '{}'))).toMatchObject({
     type: 'onboarding.mail',
     workspaceAgentId: 'research',
@@ -769,15 +759,9 @@ test('handleGatewayMessage completes hatching when the agent deletes BOOTSTRAP.m
     bootstrapFile: 'BOOTSTRAP.md',
     gatewayRule: 'message_send',
   });
-  expect(assistantMessageEvent?.seq ?? 0).toBeLessThan(
-    filesEvent?.seq ?? 0,
-  );
-  expect(filesEvent?.seq ?? 0).toBeLessThan(
-    mailEvent?.seq ?? 0,
-  );
-  expect(mailEvent?.seq ?? 0).toBeLessThan(
-    completeEvent?.seq ?? 0,
-  );
+  expect(assistantMessageEvent?.seq ?? 0).toBeLessThan(filesEvent?.seq ?? 0);
+  expect(filesEvent?.seq ?? 0).toBeLessThan(mailEvent?.seq ?? 0);
+  expect(mailEvent?.seq ?? 0).toBeLessThan(completeEvent?.seq ?? 0);
 });
 
 test('handleGatewayMessage does not consume a hatching turn when the agent run fails', async () => {
@@ -884,7 +868,11 @@ test('handleGatewayMessage completes hatching after three turns without a messag
   );
   expect(fs.existsSync(bootstrapPath)).toBe(true);
 
-  for (const content of ['First hatching turn.', 'Second turn.', 'Third turn.']) {
+  for (const content of [
+    'First hatching turn.',
+    'Second turn.',
+    'Third turn.',
+  ]) {
     await handleGatewayMessage({
       sessionId: 'session-onboarding-no-message-fallback',
       guildId: null,

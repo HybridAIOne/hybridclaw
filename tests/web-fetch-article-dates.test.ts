@@ -91,7 +91,11 @@ test('reports publication and modification independently in cached tool output',
 
 test.each([
   ['masthead alone', '', ''],
-  ['sidebar story', '', `<aside>${jsonLd({ '@type': 'NewsArticle', datePublished: '2026-12-04' })}</aside>`],
+  [
+    'sidebar story',
+    '',
+    `<aside>${jsonLd({ '@type': 'NewsArticle', datePublished: '2026-12-04' })}</aside>`,
+  ],
   [
     'page and related story',
     jsonLd([

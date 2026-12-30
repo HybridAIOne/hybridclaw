@@ -1,6 +1,5 @@
-import { expect, test } from 'vitest';
-
 import { isPrivateNetworkAddress } from '@hybridclaw/shared/private-network';
+import { expect, test } from 'vitest';
 
 test.each([
   '0.0.0.0',

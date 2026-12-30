@@ -149,8 +149,7 @@ describe('A2A webhook outbound integration', () => {
       const body = await readRequestBody(request);
       const accepted = webhook.verifyWebhookSignature({
         header: String(
-          request.headers[webhook.WEBHOOK_SIGNATURE_HEADER.toLowerCase()] ||
-            '',
+          request.headers[webhook.WEBHOOK_SIGNATURE_HEADER.toLowerCase()] || '',
         ),
         body,
         secret: 'default-secret',

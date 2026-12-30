@@ -57,7 +57,10 @@ describe('resolveOpenAICompatibleAgentId', () => {
     resolveDefaultAgentId.mockReturnValue('docmoritz-hc');
 
     expect(
-      resolveOpenAICompatibleAgentId({ freshAgentId: '  ', profileAgentId: '' }),
+      resolveOpenAICompatibleAgentId({
+        freshAgentId: '  ',
+        profileAgentId: '',
+      }),
     ).toBe('docmoritz-hc');
   });
 });

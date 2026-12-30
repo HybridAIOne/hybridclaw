@@ -64,17 +64,21 @@ test.each([
   },
 );
 
-test.each([
-  { status: 'pending' },
-  { items: [], status: 'running' },
-  null,
-])('does not guard asynchronous status payloads: %j', (payload) => {
-  const history: ToolCallHistoryEntry[] = [];
-  for (let i = 0; i < 6; i++) {
-    recordToolCallOutcome(history, { ...request, result: response(payload, i) });
-  }
-  expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({ stuck: false });
-});
+test.each([{ status: 'pending' }, { items: [], status: 'running' }, null])(
+  'does not guard asynchronous status payloads: %j',
+  (payload) => {
+    const history: ToolCallHistoryEntry[] = [];
+    for (let i = 0; i < 6; i++) {
+      recordToolCallOutcome(history, {
+        ...request,
+        result: response(payload, i),
+      });
+    }
+    expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({
+      stuck: false,
+    });
+  },
+);
 
 test('new data and errors break the collection streak', () => {
   const history: ToolCallHistoryEntry[] = [];
@@ -86,14 +90,20 @@ test('new data and errors break the collection streak', () => {
     result: 'Error: HTTP 503',
     isError: true,
   });
-  expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({ stuck: false });
+  expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({
+    stuck: false,
+  });
   recordToolCallOutcome(history, { ...request, result: response([], 4) });
-  expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({ stuck: false });
+  expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({
+    stuck: false,
+  });
   recordToolCallOutcome(history, {
     ...request,
     result: response([{ id: 'item_a' }], 5),
   });
-  expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({ stuck: false });
+  expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({
+    stuck: false,
+  });
 });
 
 test('changing records remain progress even when the collection size stays fixed', () => {
@@ -103,32 +113,50 @@ test('changing records remain progress even when the collection size stays fixed
       ...request,
       result: response({ items: [{ id: `item_${i}` }], total: 1 }, i),
     });
-    expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({ stuck: false });
+    expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({
+      stuck: false,
+    });
   }
 });
 
-test.each([{ items: [] }, { items: [{ id: 'item_a' }] }])('a different HTTP operation permits a fresh collection read: %j', ({ items }) => {
-  const history: ToolCallHistoryEntry[] = [];
-  for (let i = 0; i < 3; i++) {
-    recordToolCallOutcome(history, { ...request, result: response(items, i) });
-  }
-  expect(detectToolCallLoop(history, 'http_request', ARGS).stuck).toBe(true);
-  recordToolCallOutcome(history, {
-    name: 'http_request',
-    arguments: JSON.stringify({ url: 'https://example.com/api/requests', method: 'POST' }),
-    result: response({ id: 'request_a' }, 4),
-  });
-  expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({ stuck: false });
-});
+test.each([{ items: [] }, { items: [{ id: 'item_a' }] }])(
+  'a different HTTP operation permits a fresh collection read: %j',
+  ({ items }) => {
+    const history: ToolCallHistoryEntry[] = [];
+    for (let i = 0; i < 3; i++) {
+      recordToolCallOutcome(history, {
+        ...request,
+        result: response(items, i),
+      });
+    }
+    expect(detectToolCallLoop(history, 'http_request', ARGS).stuck).toBe(true);
+    recordToolCallOutcome(history, {
+      name: 'http_request',
+      arguments: JSON.stringify({
+        url: 'https://example.com/api/requests',
+        method: 'POST',
+      }),
+      result: response({ id: 'request_a' }, 4),
+    });
+    expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({
+      stuck: false,
+    });
+  },
+);
 
 test.each([
   'not JSON',
   JSON.stringify({ ok: false, status: 503, json: { items: [] } }),
   JSON.stringify({ ok: true, status: 200, body: 'not JSON' }),
-])('does not classify malformed or unsuccessful responses as empty: %s', (output) => {
-  const history: ToolCallHistoryEntry[] = [];
-  for (let i = 0; i < 4; i++) {
-    recordToolCallOutcome(history, { ...request, result: output });
-  }
-  expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({ stuck: false });
-});
+])(
+  'does not classify malformed or unsuccessful responses as empty: %s',
+  (output) => {
+    const history: ToolCallHistoryEntry[] = [];
+    for (let i = 0; i < 4; i++) {
+      recordToolCallOutcome(history, { ...request, result: output });
+    }
+    expect(detectToolCallLoop(history, 'http_request', ARGS)).toEqual({
+      stuck: false,
+    });
+  },
+);

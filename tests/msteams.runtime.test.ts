@@ -5,11 +5,20 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const observeUserMock = vi.fn();
 const findUserEmailMock = vi.fn((_userId: string): string | null => null);
-const getMemberMock = vi.fn(async (..._args: unknown[]) => ({ email: 'user@example.com' }));
+const getMemberMock = vi.fn(async (..._args: unknown[]) => ({
+  email: 'user@example.com',
+}));
 const resolveUserAgentMock = vi.fn(() => 'main');
 const ensurePersonalAgentMock = vi.fn(() => null);
-const channelPolicyMock = vi.fn(() => ({ allowed: true, replyStyle: 'thread', requireMention: false, tools: [] }));
-const buildSessionIdMock = vi.fn((_activity?: unknown, _agentId?: string) => 'teams:dm:user');
+const channelPolicyMock = vi.fn(() => ({
+  allowed: true,
+  replyStyle: 'thread',
+  requireMention: false,
+  tools: [],
+}));
+const buildSessionIdMock = vi.fn(
+  (_activity?: unknown, _agentId?: string) => 'teams:dm:user',
+);
 const processMock = vi.fn();
 const authorizeRequestMock = vi.fn(async (_req, _res, next) => next());
 const authConfigMock = vi.fn();
@@ -135,7 +144,9 @@ async function importRuntime() {
     },
   }));
   vi.doMock('../src/channels/msteams/connector.js', () => ({
-    requireMSTeamsConnectorClient: () => ({ getConversationMember: getMemberMock }),
+    requireMSTeamsConnectorClient: () => ({
+      getConversationMember: getMemberMock,
+    }),
   }));
   vi.doMock('@microsoft/agents-activity', () => ({
     ActivityTypes: {
@@ -175,8 +186,14 @@ async function importRuntime() {
       setMemoryValue: setMemoryValueMock,
     };
   });
-  vi.doMock('../src/memory/channel-users.js', () => ({ observeChannelUser: observeUserMock, findChannelUserEmail: findUserEmailMock }));
-  vi.doMock('../src/channels/msteams/user-routing.js', () => ({ resolveMSTeamsUserAgent: resolveUserAgentMock, ensureMSTeamsPersonalAgent: ensurePersonalAgentMock }));
+  vi.doMock('../src/memory/channel-users.js', () => ({
+    observeChannelUser: observeUserMock,
+    findChannelUserEmail: findUserEmailMock,
+  }));
+  vi.doMock('../src/channels/msteams/user-routing.js', () => ({
+    resolveMSTeamsUserAgent: resolveUserAgentMock,
+    ensureMSTeamsPersonalAgent: ensurePersonalAgentMock,
+  }));
   vi.doMock('../src/channels/msteams/attachments.js', () => ({
     buildTeamsAttachmentContext: buildTeamsAttachmentContextMock,
     maybeHandleMSTeamsFileConsentInvoke:
@@ -226,7 +243,9 @@ async function importRuntime() {
 
 afterEach(() => {
   processMock.mockReset();
-  authorizeRequestMock.mockReset().mockImplementation(async (_req, _res, next) => next());
+  authorizeRequestMock
+    .mockReset()
+    .mockImplementation(async (_req, _res, next) => next());
   authConfigMock.mockReset();
   typingStartMock.mockReset();
   typingStopMock.mockReset();
@@ -263,7 +282,12 @@ afterEach(() => {
   getMemberMock.mockReset().mockResolvedValue({ email: 'user@example.com' });
   resolveUserAgentMock.mockReset().mockReturnValue('main');
   ensurePersonalAgentMock.mockReset().mockReturnValue(null);
-  channelPolicyMock.mockReset().mockReturnValue({ allowed: true, replyStyle: 'thread', requireMention: false, tools: [] });
+  channelPolicyMock.mockReset().mockReturnValue({
+    allowed: true,
+    replyStyle: 'thread',
+    requireMention: false,
+    tools: [],
+  });
   buildSessionIdMock.mockReset().mockReturnValue('teams:dm:user');
   msteamsAppPassword = 'teams-secret';
   msteamsEnabled = true;
@@ -275,146 +299,314 @@ afterEach(() => {
 describe('Microsoft Teams runtime webhook adapter', () => {
   test('rejects webhook traffic after an initialized channel is disabled', async () => {
     const runtime = await importRuntime();
-    runtime.initMSTeams(vi.fn(async () => {}), vi.fn(async () => {}));
+    runtime.initMSTeams(
+      vi.fn(async () => {}),
+      vi.fn(async () => {}),
+    );
     expect(cloudAdapters).toHaveLength(1);
 
     processMock.mockResolvedValue(undefined);
-    await runtime.handleMSTeamsWebhook(makeRequest({ type: 'message', text: 'hello' }), makeResponse());
+    await runtime.handleMSTeamsWebhook(
+      makeRequest({ type: 'message', text: 'hello' }),
+      makeResponse(),
+    );
     expect(processMock).toHaveBeenCalledOnce();
     processMock.mockClear();
 
     msteamsEnabled = false;
     const response = makeResponse();
-    await runtime.handleMSTeamsWebhook(makeRequest({ type: 'message', text: 'hello' }), response);
+    await runtime.handleMSTeamsWebhook(
+      makeRequest({ type: 'message', text: 'hello' }),
+      response,
+    );
     expect(response.statusCode).toBe(422);
     expect(processMock).not.toHaveBeenCalled();
   });
-  test.each(['message', 'command'])('routes an allowed %s to the selected agent', async (kind) => {
-    resolveUserAgentMock.mockReturnValue('sales');
-    if (kind === 'command') parseCommandMock.mockReturnValue({ isCommand: true, command: 'status', args: [] });
-    processMock.mockImplementation(async (_req, _res, logic) => logic({
-      activity: { type: 'message', text: 'Hi', conversation: { id: 'conversation-a' }, from: { id: '29:user-a' } },
-      turnState: new Map(),
-    }));
-    const runtime = await importRuntime();
-    const onMessage = vi.fn(async () => {});
-    const onCommand = vi.fn(async () => {});
-    runtime.initMSTeams(onMessage, onCommand);
-    await runtime.handleMSTeamsWebhook(makeRequest({}), makeResponse());
-    expect(resolveUserAgentMock).toHaveBeenCalledWith('teams-tenant-id', 'user-id', 'personal');
-    expect(ensurePersonalAgentMock).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'teams-tenant-id', userId: 'user-id', entraObjectId: 'User-AAD-ID', teamsUserId: '29:user-a' }));
-    expect(buildSessionIdMock).toHaveBeenCalledWith(expect.anything(), 'sales');
-    expect(getMemberMock).toHaveBeenCalledWith('29:user-a', 'conversation-a');
-    expect(observeUserMock).toHaveBeenCalledWith(expect.objectContaining({ channelKind: 'msteams', profile: { teamsUserId: '29:user-a', entraObjectId: 'user-aad-id' }, email: 'user@example.com', isMessage: kind === 'message' }));
-    if (kind === 'message') expect(onMessage.mock.calls[0]?.at(-1)).toMatchObject({ agentId: 'sales' });
-    else expect(onCommand.mock.calls[0]?.at(-1)).toEqual({ agentId: 'sales', tenantId: 'teams-tenant-id' });
-  });
+  test.each(['message', 'command'])(
+    'routes an allowed %s to the selected agent',
+    async (kind) => {
+      resolveUserAgentMock.mockReturnValue('sales');
+      if (kind === 'command')
+        parseCommandMock.mockReturnValue({
+          isCommand: true,
+          command: 'status',
+          args: [],
+        });
+      processMock.mockImplementation(async (_req, _res, logic) =>
+        logic({
+          activity: {
+            type: 'message',
+            text: 'Hi',
+            conversation: { id: 'conversation-a' },
+            from: { id: '29:user-a' },
+          },
+          turnState: new Map(),
+        }),
+      );
+      const runtime = await importRuntime();
+      const onMessage = vi.fn(async () => {});
+      const onCommand = vi.fn(async () => {});
+      runtime.initMSTeams(onMessage, onCommand);
+      await runtime.handleMSTeamsWebhook(makeRequest({}), makeResponse());
+      expect(resolveUserAgentMock).toHaveBeenCalledWith(
+        'teams-tenant-id',
+        'user-id',
+        'personal',
+      );
+      expect(ensurePersonalAgentMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tenantId: 'teams-tenant-id',
+          userId: 'user-id',
+          entraObjectId: 'User-AAD-ID',
+          teamsUserId: '29:user-a',
+        }),
+      );
+      expect(buildSessionIdMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'sales',
+      );
+      expect(getMemberMock).toHaveBeenCalledWith('29:user-a', 'conversation-a');
+      expect(observeUserMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channelKind: 'msteams',
+          profile: { teamsUserId: '29:user-a', entraObjectId: 'user-aad-id' },
+          email: 'user@example.com',
+          isMessage: kind === 'message',
+        }),
+      );
+      if (kind === 'message')
+        expect(onMessage.mock.calls[0]?.at(-1)).toMatchObject({
+          agentId: 'sales',
+        });
+      else
+        expect(onCommand.mock.calls[0]?.at(-1)).toEqual({
+          agentId: 'sales',
+          tenantId: 'teams-tenant-id',
+        });
+    },
+  );
 
   test('looks up team channel members in the team roster', async () => {
-    processMock.mockImplementation(async (_req, _res, logic) => logic({
-      activity: { type: 'message', text: 'Hi', conversation: { id: '19:channel@thread.tacv2;messageid=1' }, from: { id: '29:user-a' } },
-      turnState: new Map(),
-    }));
+    processMock.mockImplementation(async (_req, _res, logic) =>
+      logic({
+        activity: {
+          type: 'message',
+          text: 'Hi',
+          conversation: { id: '19:channel@thread.tacv2;messageid=1' },
+          from: { id: '29:user-a' },
+        },
+        turnState: new Map(),
+      }),
+    );
     const runtime = await importRuntime();
     const inbound = await import('../src/channels/msteams/inbound.js');
-    vi.mocked(inbound.extractTeamsTeamId).mockReturnValue('19:team@thread.tacv2');
+    vi.mocked(inbound.extractTeamsTeamId).mockReturnValue(
+      '19:team@thread.tacv2',
+    );
     vi.mocked(inbound.resolveTeamsConversationKind).mockReturnValue('channel');
-    runtime.initMSTeams(vi.fn(async () => {}), vi.fn(async () => {}));
+    runtime.initMSTeams(
+      vi.fn(async () => {}),
+      vi.fn(async () => {}),
+    );
     await runtime.handleMSTeamsWebhook(makeRequest({}), makeResponse());
-    expect(getMemberMock).toHaveBeenCalledWith('29:user-a', '19:team@thread.tacv2');
+    expect(getMemberMock).toHaveBeenCalledWith(
+      '29:user-a',
+      '19:team@thread.tacv2',
+    );
   });
 
-  test.each(['known', 'failed'])('records no email when the member lookup is %s', async (reason) => {
-    if (reason === 'known') findUserEmailMock.mockReturnValue('user@example.com');
-    else getMemberMock.mockRejectedValue(new Error('member not found'));
-    processMock.mockImplementation(async (_req, _res, logic) => logic({
-      activity: { type: 'message', text: 'Hi', conversation: { id: 'conversation-a' }, from: { id: '29:user-a' } },
-      turnState: new Map(),
-    }));
-    const runtime = await importRuntime();
-    const onMessage = vi.fn(async () => {});
-    runtime.initMSTeams(onMessage, vi.fn(async () => {}));
-    await runtime.handleMSTeamsWebhook(makeRequest({}), makeResponse());
-    expect(getMemberMock).toHaveBeenCalledTimes(reason === 'known' ? 0 : 1);
-    expect(observeUserMock).toHaveBeenCalledWith(expect.objectContaining({ email: null }));
-    expect(onMessage).toHaveBeenCalled();
-  });
+  test.each(['known', 'failed'])(
+    'records no email when the member lookup is %s',
+    async (reason) => {
+      if (reason === 'known')
+        findUserEmailMock.mockReturnValue('user@example.com');
+      else getMemberMock.mockRejectedValue(new Error('member not found'));
+      processMock.mockImplementation(async (_req, _res, logic) =>
+        logic({
+          activity: {
+            type: 'message',
+            text: 'Hi',
+            conversation: { id: 'conversation-a' },
+            from: { id: '29:user-a' },
+          },
+          turnState: new Map(),
+        }),
+      );
+      const runtime = await importRuntime();
+      const onMessage = vi.fn(async () => {});
+      runtime.initMSTeams(
+        onMessage,
+        vi.fn(async () => {}),
+      );
+      await runtime.handleMSTeamsWebhook(makeRequest({}), makeResponse());
+      expect(getMemberMock).toHaveBeenCalledTimes(reason === 'known' ? 0 : 1);
+      expect(observeUserMock).toHaveBeenCalledWith(
+        expect.objectContaining({ email: null }),
+      );
+      expect(onMessage).toHaveBeenCalled();
+    },
+  );
 
-  test.each(['denied', 'wrong-tenant', 'unmentioned'])('does not record or route a %s activity', async (reason) => {
-    if (reason === 'denied') channelPolicyMock.mockReturnValue({ allowed: false, replyStyle: 'thread', requireMention: false, tools: [] });
-    processMock.mockImplementation(async (_req, _res, logic) => logic({
-      activity: { type: 'message', text: 'Hi', conversation: { id: 'conversation-a' },
-        channelData: reason === 'wrong-tenant' ? { tenant: { id: 'another-tenant' } } : undefined },
-      turnState: new Map(),
-    }));
-    const runtime = await importRuntime();
-    if (reason === 'unmentioned') {
-      const inbound = await import('../src/channels/msteams/inbound.js');
-      vi.mocked(inbound.resolveTeamsConversationKind).mockReturnValue('group');
-      channelPolicyMock.mockReturnValue({ allowed: true, replyStyle: 'thread', requireMention: true, tools: [] });
-    }
-    const onMessage = vi.fn(async () => {});
-    runtime.initMSTeams(onMessage, vi.fn(async () => {}));
-    await runtime.handleMSTeamsWebhook(makeRequest({}), makeResponse());
-    expect(observeUserMock).not.toHaveBeenCalled();
-    expect(resolveUserAgentMock).not.toHaveBeenCalled();
-    expect(onMessage).not.toHaveBeenCalled();
-  });
+  test.each(['denied', 'wrong-tenant', 'unmentioned'])(
+    'does not record or route a %s activity',
+    async (reason) => {
+      if (reason === 'denied')
+        channelPolicyMock.mockReturnValue({
+          allowed: false,
+          replyStyle: 'thread',
+          requireMention: false,
+          tools: [],
+        });
+      processMock.mockImplementation(async (_req, _res, logic) =>
+        logic({
+          activity: {
+            type: 'message',
+            text: 'Hi',
+            conversation: { id: 'conversation-a' },
+            channelData:
+              reason === 'wrong-tenant'
+                ? { tenant: { id: 'another-tenant' } }
+                : undefined,
+          },
+          turnState: new Map(),
+        }),
+      );
+      const runtime = await importRuntime();
+      if (reason === 'unmentioned') {
+        const inbound = await import('../src/channels/msteams/inbound.js');
+        vi.mocked(inbound.resolveTeamsConversationKind).mockReturnValue(
+          'group',
+        );
+        channelPolicyMock.mockReturnValue({
+          allowed: true,
+          replyStyle: 'thread',
+          requireMention: true,
+          tools: [],
+        });
+      }
+      const onMessage = vi.fn(async () => {});
+      runtime.initMSTeams(
+        onMessage,
+        vi.fn(async () => {}),
+      );
+      await runtime.handleMSTeamsWebhook(makeRequest({}), makeResponse());
+      expect(observeUserMock).not.toHaveBeenCalled();
+      expect(resolveUserAgentMock).not.toHaveBeenCalled();
+      expect(onMessage).not.toHaveBeenCalled();
+    },
+  );
 
   test('without a configured tenant, activities are delivered but not recorded or routed', async () => {
     msteamsTenantId = '';
-    processMock.mockImplementation(async (_req, _res, logic) => logic({
-      activity: { type: 'message', text: 'Hi', conversation: { id: 'conversation-a', tenantId: 'real-tenant' },
-        from: { id: '29:user-a' }, channelData: { tenant: { id: 'real-tenant' } } },
-      turnState: new Map(),
-    }));
+    processMock.mockImplementation(async (_req, _res, logic) =>
+      logic({
+        activity: {
+          type: 'message',
+          text: 'Hi',
+          conversation: { id: 'conversation-a', tenantId: 'real-tenant' },
+          from: { id: '29:user-a' },
+          channelData: { tenant: { id: 'real-tenant' } },
+        },
+        turnState: new Map(),
+      }),
+    );
     const runtime = await importRuntime();
     const onMessage = vi.fn(async () => {});
-    runtime.initMSTeams(onMessage, vi.fn(async () => {}));
+    runtime.initMSTeams(
+      onMessage,
+      vi.fn(async () => {}),
+    );
     await runtime.handleMSTeamsWebhook(makeRequest({}), makeResponse());
-    expect(loggerWarnMock).not.toHaveBeenCalledWith('Ignored Teams activity from a different tenant.');
+    expect(loggerWarnMock).not.toHaveBeenCalledWith(
+      'Ignored Teams activity from a different tenant.',
+    );
     expect(observeUserMock).not.toHaveBeenCalled();
-    expect(resolveUserAgentMock).toHaveBeenCalledWith('', 'user-id', 'personal');
+    expect(resolveUserAgentMock).toHaveBeenCalledWith(
+      '',
+      'user-id',
+      'personal',
+    );
     expect(ensurePersonalAgentMock).not.toHaveBeenCalled();
     expect(onMessage).toHaveBeenCalledTimes(1);
-    expect(onMessage.mock.calls[0]?.at(-1)).toMatchObject({ agentId: 'main', tenantId: '' });
+    expect(onMessage.mock.calls[0]?.at(-1)).toMatchObject({
+      agentId: 'main',
+      tenantId: '',
+    });
   });
 
   test('group activities route with their conversation kind and never provision personal agents', async () => {
-    processMock.mockImplementation(async (_req, _res, logic) => logic({
-      activity: { type: 'message', text: 'Hi', conversation: { id: '19:group-a' }, from: { id: '29:user-a' } },
-      turnState: new Map(),
-    }));
+    processMock.mockImplementation(async (_req, _res, logic) =>
+      logic({
+        activity: {
+          type: 'message',
+          text: 'Hi',
+          conversation: { id: '19:group-a' },
+          from: { id: '29:user-a' },
+        },
+        turnState: new Map(),
+      }),
+    );
     const runtime = await importRuntime();
     const inbound = await import('../src/channels/msteams/inbound.js');
     vi.mocked(inbound.resolveTeamsConversationKind).mockReturnValue('group');
     const onMessage = vi.fn(async () => {});
-    runtime.initMSTeams(onMessage, vi.fn(async () => {}));
+    runtime.initMSTeams(
+      onMessage,
+      vi.fn(async () => {}),
+    );
     await runtime.handleMSTeamsWebhook(makeRequest({}), makeResponse());
-    expect(resolveUserAgentMock).toHaveBeenCalledWith('teams-tenant-id', 'user-id', 'group');
+    expect(resolveUserAgentMock).toHaveBeenCalledWith(
+      'teams-tenant-id',
+      'user-id',
+      'group',
+    );
     expect(ensurePersonalAgentMock).not.toHaveBeenCalled();
     expect(onMessage).toHaveBeenCalledTimes(1);
   });
 
   test('a failed personal agent provisioning is logged and the turn still runs', async () => {
-    ensurePersonalAgentMock.mockImplementation(() => { throw new Error('parent missing'); });
-    processMock.mockImplementation(async (_req, _res, logic) => logic({
-      activity: { type: 'message', text: 'Hi', conversation: { id: 'conversation-a' }, from: { id: '29:user-a' } },
-      turnState: new Map(),
-    }));
+    ensurePersonalAgentMock.mockImplementation(() => {
+      throw new Error('parent missing');
+    });
+    processMock.mockImplementation(async (_req, _res, logic) =>
+      logic({
+        activity: {
+          type: 'message',
+          text: 'Hi',
+          conversation: { id: 'conversation-a' },
+          from: { id: '29:user-a' },
+        },
+        turnState: new Map(),
+      }),
+    );
     const runtime = await importRuntime();
     const onMessage = vi.fn(async () => {});
-    runtime.initMSTeams(onMessage, vi.fn(async () => {}));
+    runtime.initMSTeams(
+      onMessage,
+      vi.fn(async () => {}),
+    );
     await runtime.handleMSTeamsWebhook(makeRequest({}), makeResponse());
-    expect(loggerWarnMock).toHaveBeenCalledWith(expect.anything(), 'Personal Teams agent provisioning failed');
+    expect(loggerWarnMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'Personal Teams agent provisioning failed',
+    );
     expect(onMessage).toHaveBeenCalledTimes(1);
   });
 
   test('an unavailable mapping fails without dispatching to the default agent', async () => {
-    resolveUserAgentMock.mockImplementation(() => { throw new Error('Assigned agent unavailable'); });
-    processMock.mockImplementation(async (_req, _res, logic) => logic({
-      activity: { type: 'message', text: 'Hi', conversation: { id: 'conversation-a' } }, turnState: new Map(),
-    }));
+    resolveUserAgentMock.mockImplementation(() => {
+      throw new Error('Assigned agent unavailable');
+    });
+    processMock.mockImplementation(async (_req, _res, logic) =>
+      logic({
+        activity: {
+          type: 'message',
+          text: 'Hi',
+          conversation: { id: 'conversation-a' },
+        },
+        turnState: new Map(),
+      }),
+    );
     const runtime = await importRuntime();
     const onMessage = vi.fn(async () => {});
     const onCommand = vi.fn(async () => {});
@@ -422,7 +614,9 @@ describe('Microsoft Teams runtime webhook adapter', () => {
     await runtime.handleMSTeamsWebhook(makeRequest({}), makeResponse());
     expect(onMessage).not.toHaveBeenCalled();
     expect(onCommand).not.toHaveBeenCalled();
-    expect(sendChunkedReplyMock).toHaveBeenCalledWith(expect.objectContaining({ text: 'Assigned agent unavailable' }));
+    expect(sendChunkedReplyMock).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Assigned agent unavailable' }),
+    );
   });
 
   test('rebuilds the adapter after the app password rotates', async () => {
@@ -441,12 +635,14 @@ describe('Microsoft Teams runtime webhook adapter', () => {
     );
 
     expect(cloudAdapters).toHaveLength(2);
-    expect(authConfigMock).toHaveBeenLastCalledWith(expect.objectContaining({
-      clientId: 'teams-app-id',
-      clientSecret: 'rotated-teams-secret',
-      tenantId: 'teams-tenant-id',
-      validateIssuer: true,
-    }));
+    expect(authConfigMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        clientId: 'teams-app-id',
+        clientSecret: 'rotated-teams-secret',
+        tenantId: 'teams-tenant-id',
+        validateIssuer: true,
+      }),
+    );
   });
 
   test('parses the raw request body and adapts the Node response for the Teams SDK', async () => {
@@ -498,16 +694,20 @@ describe('Microsoft Teams runtime webhook adapter', () => {
 
     await runtime.handleMSTeamsWebhook(req, res);
 
-    expect(authConfigMock).toHaveBeenCalledWith(expect.objectContaining({
-      clientId: 'teams-app-id',
-      clientSecret: 'teams-secret',
-      tenantId: 'teams-tenant-id',
-      validateIssuer: true,
-    }));
+    expect(authConfigMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientId: 'teams-app-id',
+        clientSecret: 'teams-secret',
+        tenantId: 'teams-tenant-id',
+        validateIssuer: true,
+      }),
+    );
   });
 
   test('does not process a webhook when JWT middleware refuses it', async () => {
-    authorizeRequestMock.mockImplementationOnce(async (_req, res) => { res.status(401).send({ error: 'unauthorized' }); });
+    authorizeRequestMock.mockImplementationOnce(async (_req, res) => {
+      res.status(401).send({ error: 'unauthorized' });
+    });
     const runtime = await importRuntime();
     const res = makeResponse();
     await runtime.handleMSTeamsWebhook(makeRequest({ type: 'message' }), res);
@@ -516,24 +716,44 @@ describe('Microsoft Teams runtime webhook adapter', () => {
     expect(processMock).not.toHaveBeenCalled();
     expect(maybeHandleMSTeamsFileConsentInvokeMock).not.toHaveBeenCalled();
     expect(getMemberMock).not.toHaveBeenCalled();
-    expect(loggerWarnMock).toHaveBeenCalledWith({ statusCode: 401 }, 'Rejected Teams webhook due to Teams authentication failure');
+    expect(loggerWarnMock).toHaveBeenCalledWith(
+      { statusCode: 401 },
+      'Rejected Teams webhook due to Teams authentication failure',
+    );
   });
 
   test('authenticates before processing the same request', async () => {
-    authorizeRequestMock.mockImplementationOnce(async (req, _res, next) => { req.user = { aud: 'teams-app-id' }; next(); });
-    processMock.mockImplementationOnce(async (req) => { expect(req.user).toEqual({ aud: 'teams-app-id' }); });
+    authorizeRequestMock.mockImplementationOnce(async (req, _res, next) => {
+      req.user = { aud: 'teams-app-id' };
+      next();
+    });
+    processMock.mockImplementationOnce(async (req) => {
+      expect(req.user).toEqual({ aud: 'teams-app-id' });
+    });
     const runtime = await importRuntime();
-    await runtime.handleMSTeamsWebhook(makeRequest({ type: 'message' }), makeResponse());
+    await runtime.handleMSTeamsWebhook(
+      makeRequest({ type: 'message' }),
+      makeResponse(),
+    );
     expect(authorizeRequestMock).toHaveBeenCalledOnce();
     expect(processMock).toHaveBeenCalledOnce();
-    expect(authorizeRequestMock.mock.invocationCallOrder[0]).toBeLessThan(processMock.mock.invocationCallOrder[0]);
+    expect(authorizeRequestMock.mock.invocationCallOrder[0]).toBeLessThan(
+      processMock.mock.invocationCallOrder[0],
+    );
   });
 
   test('propagates processing errors after successful authentication', async () => {
-    const error = Object.assign(new Error('processing failed'), { statusCode: 401 });
+    const error = Object.assign(new Error('processing failed'), {
+      statusCode: 401,
+    });
     processMock.mockRejectedValue(error);
     const runtime = await importRuntime();
-    await expect(runtime.handleMSTeamsWebhook(makeRequest({ type: 'message' }), makeResponse())).rejects.toBe(error);
+    await expect(
+      runtime.handleMSTeamsWebhook(
+        makeRequest({ type: 'message' }),
+        makeResponse(),
+      ),
+    ).rejects.toBe(error);
   });
 
   test('returns 400 for malformed webhook JSON bodies before adapter processing', async () => {
@@ -810,7 +1030,10 @@ describe('Microsoft Teams runtime webhook adapter', () => {
     );
 
     const runtime = await importRuntime();
-    runtime.initMSTeams(vi.fn(async () => {}), vi.fn(async () => {}));
+    runtime.initMSTeams(
+      vi.fn(async () => {}),
+      vi.fn(async () => {}),
+    );
 
     await runtime.handleMSTeamsWebhook(
       makeRequest({ type: 'message', text: 'Hello' }),
@@ -1174,7 +1397,10 @@ describe('Microsoft Teams runtime webhook adapter', () => {
               channelId: 'msteams',
               from: { id: 'user-id', name: 'User' },
               serviceUrl: 'https://smba.trafficmanager.net/de/tenant-id/',
-              conversation: { id: 'conversation-123', conversationType: 'personal' },
+              conversation: {
+                id: 'conversation-123',
+                conversationType: 'personal',
+              },
               recipient: { id: 'bot-id' },
             },
             sendActivity: vi.fn(async () => ({ id: 'reply-1' })),

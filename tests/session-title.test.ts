@@ -281,20 +281,23 @@ describe('startSessionTitle', () => {
       }),
       'debug',
     ],
-  ] as const)('logs %s and leaves the title unset', async (_label, error, level) => {
-    mockedAuxiliary.mockRejectedValueOnce(error);
+  ] as const)(
+    'logs %s and leaves the title unset',
+    async (_label, error, level) => {
+      mockedAuxiliary.mockRejectedValueOnce(error);
 
-    const request = startSessionTitle(firstTurn);
-    request?.persist();
-    await flushMicrotasks();
+      const request = startSessionTitle(firstTurn);
+      request?.persist();
+      await flushMicrotasks();
 
-    expect(request?.readyTitle()).toBeUndefined();
-    expect(mockedSetTitle).not.toHaveBeenCalled();
-    expect(mockedLogger[level]).toHaveBeenCalledWith(
-      expect.objectContaining({ sessionId: 's1', err: error }),
-      'Session title auto-update failed',
-    );
-    const other = level === 'warn' ? 'debug' : 'warn';
-    expect(mockedLogger[other]).not.toHaveBeenCalled();
-  });
+      expect(request?.readyTitle()).toBeUndefined();
+      expect(mockedSetTitle).not.toHaveBeenCalled();
+      expect(mockedLogger[level]).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 's1', err: error }),
+        'Session title auto-update failed',
+      );
+      const other = level === 'warn' ? 'debug' : 'warn';
+      expect(mockedLogger[other]).not.toHaveBeenCalled();
+    },
+  );
 });

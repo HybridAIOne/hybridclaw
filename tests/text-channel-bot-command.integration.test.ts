@@ -54,17 +54,17 @@ async function runTextCommand(content: string) {
   };
 }
 
-test.each([
-  '/bot research-bot',
-  '/bot Research Bot',
-])('%s answers with usage and keeps the session bot', async (content) => {
-  const { result, chatbotId, auditTypes } = await runTextCommand(content);
+test.each(['/bot research-bot', '/bot Research Bot'])(
+  '%s answers with usage and keeps the session bot',
+  async (content) => {
+    const { result, chatbotId, auditTypes } = await runTextCommand(content);
 
-  expect(result).toMatchObject({ kind: 'error', title: 'Usage' });
-  expect(chatbotId).toBeNull();
-  expect(auditTypes).not.toContain('bot.set');
-  expect(fetchHybridAIBotsMock).not.toHaveBeenCalled();
-});
+    expect(result).toMatchObject({ kind: 'error', title: 'Usage' });
+    expect(chatbotId).toBeNull();
+    expect(auditTypes).not.toContain('bot.set');
+    expect(fetchHybridAIBotsMock).not.toHaveBeenCalled();
+  },
+);
 
 test('/bot set selects the named bot for the session', async () => {
   const { result, chatbotId, auditTypes } = await runTextCommand(

@@ -58,13 +58,22 @@ describe('McpClientManager tool namespacing', () => {
     internals.rebuildToolIndex();
     const definitions = manager.getAllToolDefinitions();
     const deferred = new Set(['mail__lookup']);
-    const catalog = () => ToolCatalog.deferring(definitions, deferred, name => manager.getToolBehavior(name)?.parallelSafe === true)!;
+    const catalog = () =>
+      ToolCatalog.deferring(
+        definitions,
+        deferred,
+        (name) => manager.getToolBehavior(name)?.parallelSafe === true,
+      )!;
     const current = catalog();
     const offered = JSON.stringify(current.tools);
-    expect(current.tools.map(tool => tool.function.name)).toEqual(['mail__lookup']);
+    expect(current.tools.map((tool) => tool.function.name)).toEqual([
+      'mail__lookup',
+    ]);
     handle.healthy = false;
     internals.rebuildToolIndex();
-    expect(catalog().tools.map(tool => tool.function.name)).toEqual(['tool_catalog']);
+    expect(catalog().tools.map((tool) => tool.function.name)).toEqual([
+      'tool_catalog',
+    ]);
     expect(JSON.stringify(current.tools)).toBe(offered);
     handle.healthy = true;
     internals.rebuildToolIndex();
@@ -368,10 +377,14 @@ describe('McpClientManager boost handshake', () => {
 
     const result = await (
       managerWith(handle) as unknown as McpClientManager
-    ).callToolDetailed('hybridai__image_generate', {}, {
-      offer: 'offer1',
-      use: false,
-    });
+    ).callToolDetailed(
+      'hybridai__image_generate',
+      {},
+      {
+        offer: 'offer1',
+        use: false,
+      },
+    );
 
     expect(callTool.mock.calls[0]?.[0]._meta).toEqual({
       'hybridai/boostOffers': true,
@@ -386,65 +399,71 @@ describe('McpClientManager when the server answers with an error', () => {
     [true, 'NOT_FOUND', 'NOT_FOUND'],
     [true, 'not a code', undefined],
     [false, 'NOT_FOUND', undefined],
-  ])('a result with isError %s and code %s fails with %s', async (isError, code, expected) => {
-    const handle = makeHandle('hybridai', 'search');
-    handle.client = {
-      callTool: vi.fn().mockResolvedValue({
-        isError,
-        content: [{ type: 'text', text: 'Mailbox not found.' }],
-        _meta: { 'hybridai/errorCode': code },
-      }),
-    } as never;
+  ])(
+    'a result with isError %s and code %s fails with %s',
+    async (isError, code, expected) => {
+      const handle = makeHandle('hybridai', 'search');
+      handle.client = {
+        callTool: vi.fn().mockResolvedValue({
+          isError,
+          content: [{ type: 'text', text: 'Mailbox not found.' }],
+          _meta: { 'hybridai/errorCode': code },
+        }),
+      } as never;
 
-    const result = await managerWith(handle).callToolDetailed(
-      'hybridai__search',
-      {},
-    );
+      const result = await managerWith(handle).callToolDetailed(
+        'hybridai__search',
+        {},
+      );
 
-    expect(result.errorCode).toBe(expected);
-  });
+      expect(result.errorCode).toBe(expected);
+    },
+  );
 
   test.each([
     ErrorCode.InvalidParams,
     ErrorCode.InternalError,
     ErrorCode.MethodNotFound,
-  ])('keeps the server and does not resend after JSON-RPC error %i', async (code) => {
-    const callTool = vi
-      .fn()
-      .mockRejectedValue(new McpError(code, 'rejected by the server'));
-    const handle = makeHandle('mail', 'send');
-    handle.client = { callTool } as never;
-    const manager = managerWith(handle);
-    const rebuildClient = vi.fn(async () => {});
-    manager.rebuildClient = rebuildClient;
+  ])(
+    'keeps the server and does not resend after JSON-RPC error %i',
+    async (code) => {
+      const callTool = vi
+        .fn()
+        .mockRejectedValue(new McpError(code, 'rejected by the server'));
+      const handle = makeHandle('mail', 'send');
+      handle.client = { callTool } as never;
+      const manager = managerWith(handle);
+      const rebuildClient = vi.fn(async () => {});
+      manager.rebuildClient = rebuildClient;
 
-    await expect(manager.callToolDetailed('mail__send', {})).rejects.toThrow(
-      'rejected by the server',
-    );
-    expect(callTool).toHaveBeenCalledOnce();
-    expect(rebuildClient).not.toHaveBeenCalled();
-    expect(manager.isKnownTool('mail__send')).toBe(true);
-  });
+      await expect(manager.callToolDetailed('mail__send', {})).rejects.toThrow(
+        'rejected by the server',
+      );
+      expect(callTool).toHaveBeenCalledOnce();
+      expect(rebuildClient).not.toHaveBeenCalled();
+      expect(manager.isKnownTool('mail__send')).toBe(true);
+    },
+  );
 
-  test.each([
-    ErrorCode.RequestTimeout,
-    ErrorCode.ConnectionClosed,
-  ])('still reconnects after connection-level error %i', async (code) => {
-    const callTool = vi
-      .fn()
-      .mockRejectedValue(new McpError(code, 'connection lost'));
-    const handle = makeHandle('mail', 'send');
-    handle.client = { callTool } as never;
-    const manager = managerWith(handle);
-    const rebuildClient = vi.fn(async () => {});
-    manager.rebuildClient = rebuildClient;
+  test.each([ErrorCode.RequestTimeout, ErrorCode.ConnectionClosed])(
+    'still reconnects after connection-level error %i',
+    async (code) => {
+      const callTool = vi
+        .fn()
+        .mockRejectedValue(new McpError(code, 'connection lost'));
+      const handle = makeHandle('mail', 'send');
+      handle.client = { callTool } as never;
+      const manager = managerWith(handle);
+      const rebuildClient = vi.fn(async () => {});
+      manager.rebuildClient = rebuildClient;
 
-    await expect(manager.callToolDetailed('mail__send', {})).rejects.toThrow(
-      'connection lost',
-    );
-    expect(rebuildClient).toHaveBeenCalledOnce();
-    expect(callTool).toHaveBeenCalledOnce();
-  });
+      await expect(manager.callToolDetailed('mail__send', {})).rejects.toThrow(
+        'connection lost',
+      );
+      expect(rebuildClient).toHaveBeenCalledOnce();
+      expect(callTool).toHaveBeenCalledOnce();
+    },
+  );
 });
 
 describe('McpClientManager transport events', () => {
@@ -478,12 +497,14 @@ describe('McpClientManager per-server lock', () => {
   test('runs operations one at a time in call order, past a failure', async () => {
     const manager = managerWith(makeHandle('mail', 'send'));
     const events: string[] = [];
-    const step = (label: string, fail = false) => async () => {
-      events.push(`${label}:start`);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      events.push(`${label}:end`);
-      if (fail) throw new Error(`${label} failed`);
-    };
+    const step =
+      (label: string, fail = false) =>
+      async () => {
+        events.push(`${label}:start`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        events.push(`${label}:end`);
+        if (fail) throw new Error(`${label} failed`);
+      };
 
     const results = await Promise.allSettled([
       manager.runWithLock('mail', step('a', true)),
@@ -570,9 +591,7 @@ describe('McpClientManager deferred loading', () => {
             type: 'object',
             properties: { query: { type: 'string', description: '' } },
           },
-          ...(index >= count
-            ? { _meta: { [DEFER_LOADING_META]: true } }
-            : {}),
+          ...(index >= count ? { _meta: { [DEFER_LOADING_META]: true } } : {}),
         })),
         new Set(),
       );
@@ -675,8 +694,8 @@ describe('McpClientManager deferred loading', () => {
     ];
     const exposed = [servers, [...servers].reverse()].map((order) => {
       const manager = managerWithServers(order);
-      const tools = [bash, ...manager.getAllToolDefinitions()].sort(
-        (a, b) => a.function.name.localeCompare(b.function.name),
+      const tools = [bash, ...manager.getAllToolDefinitions()].sort((a, b) =>
+        a.function.name.localeCompare(b.function.name),
       );
       const catalog = ToolCatalog.deferring(
         tools,
@@ -719,13 +738,11 @@ test('only a configured broker can turn an error into a native approval; context
     arguments_preview: '{"content":"Example task"}',
     expires_at: Date.now() + 60_000,
   };
-  const callTool = vi
-    .fn()
-    .mockResolvedValue({
-      isError: true,
-      content: [{ type: 'text', text: 'Approval required' }],
-      _meta: { 'hybridai/approval': external },
-    });
+  const callTool = vi.fn().mockResolvedValue({
+    isError: true,
+    content: [{ type: 'text', text: 'Approval required' }],
+    _meta: { 'hybridai/approval': external },
+  });
   for (const trusted of [false, true]) {
     const handle = makeHandle('hybridai', 'update');
     handle.config.toolBehavior = { platformApprovals: trusted };
@@ -759,8 +776,13 @@ test('only a configured broker can turn an error into a native approval; context
     );
     if (trusted) {
       internals.configs.set('hybridai', makeConfig('node'));
-      expect(manager.getToolBehavior('hybridai__update')?.platformApproval).toBe(false);
-      expect((await manager.callToolDetailed('hybridai__update',{})).connectorApproval).toBeUndefined();
+      expect(
+        manager.getToolBehavior('hybridai__update')?.platformApproval,
+      ).toBe(false);
+      expect(
+        (await manager.callToolDetailed('hybridai__update', {}))
+          .connectorApproval,
+      ).toBeUndefined();
     }
   }
 });
@@ -799,7 +821,10 @@ test('the configured broker gets the session on every call, not only on gated to
       trusted
         ? {
             'hybridai/boostOffers': true,
-            'hybridai/approvalContext': { session_id: 'sess_1', agent_id: 'main' },
+            'hybridai/approvalContext': {
+              session_id: 'sess_1',
+              agent_id: 'main',
+            },
           }
         : { 'hybridai/boostOffers': true },
     );

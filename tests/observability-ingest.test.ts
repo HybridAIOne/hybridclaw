@@ -245,9 +245,7 @@ test('observability ingest repairs unsafe unicode before posting events', async 
       }
       if (url.endsWith('/api/v1/agent-observability/events:batch')) {
         ingestedBody =
-          typeof init?.body === 'string'
-            ? init.body
-            : String(init?.body ?? '');
+          typeof init?.body === 'string' ? init.body : String(init?.body ?? '');
         return new Response(
           JSON.stringify({
             status: 'ok',
@@ -336,8 +334,9 @@ test('observability ingest reuses an old cached token and rotates only after ing
         });
       }
       if (url.endsWith('/api/v1/agent-observability/events:batch')) {
-        const authorization = (init?.headers as Record<string, string>)
-          .Authorization;
+        const authorization = (
+          init?.headers as Record<string, string> | undefined
+        )?.Authorization;
         if (authorization === 'Bearer revoked-ingest-token') {
           return Response.json({ message: 'Invalid token' }, { status: 401 });
         }
@@ -648,7 +647,9 @@ test.each(['current', 'legacy', 'other-node'] as const)(
           }
         ).id,
     );
-    const { resolveLocalInstanceId } = await import('../src/identity/agent-id.ts');
+    const { resolveLocalInstanceId } = await import(
+      '../src/identity/agent-id.ts'
+    );
     const cursorSuffixes = {
       current: resolveLocalInstanceId(),
       legacy: 'bot-observability|agent_main',
@@ -663,7 +664,9 @@ test.each(['current', 'legacy', 'other-node'] as const)(
     startObservabilityIngest();
     await vi.waitFor(() => {
       expect(sentRunIds).toEqual(
-        cursorKind === 'current' ? ['run-new'] : ['run-already-sent', 'run-new'],
+        cursorKind === 'current'
+          ? ['run-new']
+          : ['run-already-sent', 'run-new'],
       );
     });
     stopObservabilityIngest();
@@ -849,7 +852,10 @@ test('observability ingest skips an event the server keeps failing to ingest', a
         }
         ingestedRunIds.push(...runIds);
         return new Response(
-          JSON.stringify({ status: 'accepted', inserted_events: runIds.length }),
+          JSON.stringify({
+            status: 'accepted',
+            inserted_events: runIds.length,
+          }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       },

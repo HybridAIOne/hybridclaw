@@ -152,7 +152,9 @@ describe.sequential('container delegate tool', () => {
           'delegate',
           JSON.stringify({ prompt: 'four', background: true }),
         );
-        expect(fourth).toBe('Error: delegation limit reached for this turn (3).');
+        expect(fourth).toBe(
+          'Error: delegation limit reached for this turn (3).',
+        );
       },
     );
   });

@@ -21,7 +21,11 @@ test.each([
   { name: 'allow', rule: sapRule('allow'), decision: 'allow' },
   { name: 'typed deny', rule: sapRule({ type: 'deny' }), decision: 'deny' },
   { name: 'block', rule: sapRule('block'), decision: 'deny' },
-  { name: 'typed " DENY "', rule: sapRule({ type: ' DENY ' }), decision: 'deny' },
+  {
+    name: 'typed " DENY "',
+    rule: sapRule({ type: ' DENY ' }),
+    decision: 'deny',
+  },
   { name: 'warn', rule: sapRule({ type: 'warn' }), decision: 'allow' },
   { name: 'confirm-each', rule: sapRule('confirm-each'), decision: 'allow' },
   { name: 'typed denny', rule: sapRule({ type: 'denny' }), decision: 'deny' },
@@ -70,9 +74,21 @@ test.each([
     rule: { when: { predicate: 'constructor' }, action: 'allow' },
     problem: '"constructor"',
   },
-  { name: 'a string when', rule: { when: 'always', action: 'allow' }, problem: '"always"' },
-  { name: 'an empty when', rule: { when: null, action: 'allow' }, problem: 'null' },
-  { name: 'an empty all list', rule: { when: { all: [] }, action: 'allow' }, problem: 'when.all' },
+  {
+    name: 'a string when',
+    rule: { when: 'always', action: 'allow' },
+    problem: '"always"',
+  },
+  {
+    name: 'an empty when',
+    rule: { when: null, action: 'allow' },
+    problem: 'null',
+  },
+  {
+    name: 'an empty all list',
+    rule: { when: { all: [] }, action: 'allow' },
+    problem: 'when.all',
+  },
   {
     name: 'any given as a mapping',
     rule: {
@@ -107,21 +123,21 @@ test.each([
     },
     problem: 'when.gte',
   },
-])('a skill rule with $name denies every skill and says why', ({
-  rule,
-  problem,
-}) => {
-  for (const skillName of ['pdf', 'docx']) {
-    expect(decide(rule, skillName)).toMatchObject({
-      decision: 'deny',
-      action: {
-        type: 'deny',
-        reason: expect.stringMatching(/^Unreadable skill rule #1\b/),
-      },
-    });
-    expect(decide(rule, skillName).action.reason).toContain(problem);
-  }
-});
+])(
+  'a skill rule with $name denies every skill and says why',
+  ({ rule, problem }) => {
+    for (const skillName of ['pdf', 'docx']) {
+      expect(decide(rule, skillName)).toMatchObject({
+        decision: 'deny',
+        action: {
+          type: 'deny',
+          reason: expect.stringMatching(/^Unreadable skill rule #1\b/),
+        },
+      });
+      expect(decide(rule, skillName).action.reason).toContain(problem);
+    }
+  },
+);
 
 test('rules before an unreadable skill rule still apply', () => {
   const { rules } = readSkillPolicyState({
@@ -146,7 +162,13 @@ test('rules before an unreadable skill rule still apply', () => {
 test.each([
   {
     name: 'a when that contains itself',
-    yaml: ['skill:', '  rules:', '    - action: allow', '      when: &loop', '        not: *loop'],
+    yaml: [
+      'skill:',
+      '  rules:',
+      '    - action: allow',
+      '      when: &loop',
+      '        not: *loop',
+    ],
     decision: 'deny',
   },
   {
@@ -170,9 +192,24 @@ test.each([
 });
 
 test.each([
-  { name: 'in', when: { predicate: 'skill.name', in: ['pdf', 'sap'] }, input: {}, decision: 'deny' },
-  { name: 'oneOf', when: { predicate: 'skill.name', oneOf: 'sap' }, input: {}, decision: 'deny' },
-  { name: 'matches', when: { predicate: 'skill.name', matches: '^s.p$' }, input: {}, decision: 'deny' },
+  {
+    name: 'in',
+    when: { predicate: 'skill.name', in: ['pdf', 'sap'] },
+    input: {},
+    decision: 'deny',
+  },
+  {
+    name: 'oneOf',
+    when: { predicate: 'skill.name', oneOf: 'sap' },
+    input: {},
+    decision: 'deny',
+  },
+  {
+    name: 'matches',
+    when: { predicate: 'skill.name', matches: '^s.p$' },
+    input: {},
+    decision: 'deny',
+  },
   {
     name: 'a bare predicate on an empty field',
     when: { predicate: 'skill.category' },
@@ -215,32 +252,31 @@ test.each([
     input: { tenantId: '42' },
     decision: 'deny',
   },
-])('an annotated deny rule with $name decides $decision', ({
-  when,
-  input,
-  decision,
-}) => {
-  const { rules } = readSkillPolicyState({
-    skill: {
-      rules: [
-        {
-          id: 'annotated',
-          description: 'readable rule',
-          comment: 'owner: platform',
-          managed_by_example: true,
-          when,
-          action: 'deny',
-        },
-      ],
-    },
-  });
+])(
+  'an annotated deny rule with $name decides $decision',
+  ({ when, input, decision }) => {
+    const { rules } = readSkillPolicyState({
+      skill: {
+        rules: [
+          {
+            id: 'annotated',
+            description: 'readable rule',
+            comment: 'owner: platform',
+            managed_by_example: true,
+            when,
+            action: 'deny',
+          },
+        ],
+      },
+    });
 
-  expect(
-    evaluateSkillPolicyAccess({
-      rules,
-      agentId: 'main',
-      skillName: 'sap',
-      ...input,
-    }).decision,
-  ).toBe(decision);
-});
+    expect(
+      evaluateSkillPolicyAccess({
+        rules,
+        agentId: 'main',
+        skillName: 'sap',
+        ...input,
+      }).decision,
+    ).toBe(decision);
+  },
+);

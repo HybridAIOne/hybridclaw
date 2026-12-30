@@ -1,9 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type {
+  ChannelTransportHost,
   ChannelTransportInstance,
   ChannelTransportRegistration,
   HybridClawPluginApi,
-  ChannelTransportHost,
 } from '../src/plugins/plugin-sdk.js';
 
 afterEach(() => {

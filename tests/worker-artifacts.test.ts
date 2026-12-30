@@ -45,20 +45,23 @@ test.each([
   // A display root of its own, and one below the default root.
   ['/app/output.pdf', '/app'],
   ['/workspace/sub/output.pdf', '/workspace/sub'],
-])('maps the artifact path %s with display root %s', (reported, displayRoot) => {
-  const workspace = makeWorkspace('output.pdf');
-  const output = outputWith(reported);
+])(
+  'maps the artifact path %s with display root %s',
+  (reported, displayRoot) => {
+    const workspace = makeWorkspace('output.pdf');
+    const output = outputWith(reported);
 
-  remapOutputArtifacts(output, workspace, displayRoot);
+    remapOutputArtifacts(output, workspace, displayRoot);
 
-  expect(output.artifacts).toEqual([
-    {
-      path: path.join(workspace, 'output.pdf'),
-      filename: 'output.pdf',
-      mimeType: 'application/pdf',
-    },
-  ]);
-});
+    expect(output.artifacts).toEqual([
+      {
+        path: path.join(workspace, 'output.pdf'),
+        filename: 'output.pdf',
+        mimeType: 'application/pdf',
+      },
+    ]);
+  },
+);
 
 test('keeps an artifact path that already is a host path', () => {
   // The display root is a parent of the workspace, as on a host whose data
@@ -75,19 +78,22 @@ test('keeps an artifact path that already is a host path', () => {
 test.each([
   ['a file link', 'report.pdf', 'output.pdf'],
   ['a folder link', 'linked/output.pdf', '.'],
-])('drops an artifact behind %s that leaves the workspace', (_name, reported, target) => {
-  const outside = makeWorkspace('output.pdf');
-  const workspace = makeWorkspace();
-  fs.symlinkSync(
-    path.join(outside, target),
-    path.join(workspace, reported.split('/')[0]),
-  );
-  const output = outputWith(`/workspace/${reported}`);
+])(
+  'drops an artifact behind %s that leaves the workspace',
+  (_name, reported, target) => {
+    const outside = makeWorkspace('output.pdf');
+    const workspace = makeWorkspace();
+    fs.symlinkSync(
+      path.join(outside, target),
+      path.join(workspace, reported.split('/')[0]),
+    );
+    const output = outputWith(`/workspace/${reported}`);
 
-  remapOutputArtifacts(output, workspace);
+    remapOutputArtifacts(output, workspace);
 
-  expect(output.artifacts).toBeUndefined();
-});
+    expect(output.artifacts).toBeUndefined();
+  },
+);
 
 test('attaches a browser frame, with its host path, to the next browser result', () => {
   const frame = '.browser-artifacts/frames/frame-1.jpg';
@@ -113,7 +119,7 @@ test('attaches a browser frame, with its host path, to the next browser result',
   expect(takeBrowserFrame(entry, 'browser_click', 'finish')).toBeUndefined();
 });
 
-test('carries a sign-in ask to the sign-in tool\'s finish event', () => {
+test("carries a sign-in ask to the sign-in tool's finish event", () => {
   const entry: BrowserFrameSink = {};
   expect(
     stashBrowserFrameLine(

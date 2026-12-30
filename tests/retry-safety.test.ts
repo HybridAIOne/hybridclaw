@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
 import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
+import { expect, test } from 'vitest';
 
 test.each([
   ...[
@@ -8,7 +8,12 @@ test.each([
     { toolHistory: [{}] },
     { toolHistoryForReplay: [{}] },
     { sideEffects: { delegations: [{}] } },
-  ].map(output => ({ label: 'evidence without executions', output, toolProgressReported: false, retrySafe: false })),
+  ].map((output) => ({
+    label: 'evidence without executions',
+    output,
+    toolProgressReported: false,
+    retrySafe: false,
+  })),
   {
     label: 'a thrown run that reported no tool',
     output: null,
@@ -45,10 +50,9 @@ test.each([
     toolProgressReported: false,
     retrySafe: false,
   },
-])('$label is retry-safe: $retrySafe', ({
-  output,
-  toolProgressReported,
-  retrySafe,
-}) => {
-  expect(isRetrySafeRun(output, toolProgressReported)).toBe(retrySafe);
-});
+])(
+  '$label is retry-safe: $retrySafe',
+  ({ output, toolProgressReported, retrySafe }) => {
+    expect(isRetrySafeRun(output, toolProgressReported)).toBe(retrySafe);
+  },
+);

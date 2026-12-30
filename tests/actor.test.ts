@@ -21,9 +21,9 @@ describe('polymorphic actors', () => {
   });
 
   test('rejects actors outside the existing user and agent id formats', () => {
-    expect(() =>
-      normalizeActor({ type: 'team', id: 'lena@hybridai' }),
-    ).toThrow(ActorValidationError);
+    expect(() => normalizeActor({ type: 'team', id: 'lena@hybridai' })).toThrow(
+      ActorValidationError,
+    );
     expect(() => createUserActor('legacy-user')).toThrow(ActorValidationError);
     expect(() => createAgentActor('legacy-agent')).toThrow(
       ActorValidationError,

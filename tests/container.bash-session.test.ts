@@ -33,17 +33,23 @@ test('persistent bash keeps command permissions and protects shell snapshots', a
       (await run('mkdir output && printf file > output/example')).result.status,
     ).toBe(0);
     expect(fs.statSync(path.join(dir, 'output')).mode & 0o777).toBe(0o755);
-    expect(fs.statSync(path.join(dir, 'output/example')).mode & 0o777).toBe(0o644);
+    expect(fs.statSync(path.join(dir, 'output/example')).mode & 0o777).toBe(
+      0o644,
+    );
     expect(
       (await run('umask 000; export CHECK_STATE=preserved')).result.status,
     ).toBe(0);
-    expect((await run('printf %s "$CHECK_STATE"')).result.stdout).toBe('preserved');
-    const directory = fs.readdirSync(dir).find((name) =>
-      name.startsWith('hybridclaw-shell-'),
+    expect((await run('printf %s "$CHECK_STATE"')).result.stdout).toBe(
+      'preserved',
     );
+    const directory = fs
+      .readdirSync(dir)
+      .find((name) => name.startsWith('hybridclaw-shell-'));
     const state = path.join(dir, directory ?? 'missing');
     expect(fs.statSync(state).mode & 0o777).toBe(0o700);
-    expect(fs.statSync(path.join(state, 'state.snapshot')).mode & 0o777).toBe(0o600);
+    expect(fs.statSync(path.join(state, 'state.snapshot')).mode & 0o777).toBe(
+      0o600,
+    );
   } finally {
     process.umask(mask);
   }

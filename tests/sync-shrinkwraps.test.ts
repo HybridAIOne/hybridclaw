@@ -13,8 +13,14 @@ describe('dependency lock synchronization', () => {
     fs.mkdirSync(path.join(dir, 'container'));
     for (const component of ['', 'container']) {
       const base = path.join(dir, component);
-      fs.writeFileSync(path.join(base, 'npm-shrinkwrap.json'), '{"version":"2.0.0"}\n');
-      fs.writeFileSync(path.join(base, 'package-lock.json'), '{"version":"1.0.0"}\n');
+      fs.writeFileSync(
+        path.join(base, 'npm-shrinkwrap.json'),
+        '{"version":"2.0.0"}\n',
+      );
+      fs.writeFileSync(
+        path.join(base, 'package-lock.json'),
+        '{"version":"1.0.0"}\n',
+      );
     }
 
     const result = spawnSync(process.execPath, [script], {
@@ -25,12 +31,12 @@ describe('dependency lock synchronization', () => {
     expect(result.status).toBe(0);
     for (const component of ['', 'container']) {
       const base = path.join(dir, component);
-      expect(fs.readFileSync(path.join(base, 'package-lock.json'), 'utf8')).toBe(
-        '{"version":"2.0.0"}\n',
-      );
-      expect(fs.readFileSync(path.join(base, 'npm-shrinkwrap.json'), 'utf8')).toBe(
-        '{"version":"2.0.0"}\n',
-      );
+      expect(
+        fs.readFileSync(path.join(base, 'package-lock.json'), 'utf8'),
+      ).toBe('{"version":"2.0.0"}\n');
+      expect(
+        fs.readFileSync(path.join(base, 'npm-shrinkwrap.json'), 'utf8'),
+      ).toBe('{"version":"2.0.0"}\n');
     }
   });
 

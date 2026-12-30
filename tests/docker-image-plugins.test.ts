@@ -46,13 +46,12 @@ test('the runtime stage copies plugins/ in one step', () => {
 // tier-router is enabled by routing.enabled, twilio-voice by the v0.39 voice
 // migration and distill by the admin console's install hint, all without an
 // npm download, so the package (and with it the image) must carry them.
-test.each([
-  'distill',
-  'tier-router',
-  'twilio-voice',
-])('the package ships plugins/%s', (pluginId) => {
-  expect(packagedPlugins()).toContain(pluginId);
-});
+test.each(['distill', 'tier-router', 'twilio-voice'])(
+  'the package ships plugins/%s',
+  (pluginId) => {
+    expect(packagedPlugins()).toContain(pluginId);
+  },
+);
 
 // An upgraded v0.39 config that selected a vendor browser provider enables the
 // bundled plugin of that id, so the package must carry every one of them.

@@ -93,9 +93,9 @@ describe.sequential('container ask_questions tool', () => {
       true,
     );
     expect(await refused([{ ...one, question: ' ' }])).toBe(true);
-    expect(await refused([{ ...one, options: ['Friday', 'x'.repeat(81)] }])).toBe(
-      true,
-    );
+    expect(
+      await refused([{ ...one, options: ['Friday', 'x'.repeat(81)] }]),
+    ).toBe(true);
     expect(fs.existsSync(path.join(workspaceRoot, 'questions'))).toBe(false);
   });
 });

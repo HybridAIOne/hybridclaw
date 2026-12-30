@@ -194,7 +194,10 @@ describe('generated media artifact recovery', () => {
       link: (workspacePath: string) =>
         `file://${workspacePath}/prospects/list.md`,
     },
-    { name: 'container workspace path', link: () => '/workspace/prospects/list.md' },
+    {
+      name: 'container workspace path',
+      link: () => '/workspace/prospects/list.md',
+    },
     { name: 'relative path', link: () => 'prospects/list.md' },
   ])('recovers a linked markdown document from a $name', ({ link }) => {
     const workspacePath = makeTempDir();

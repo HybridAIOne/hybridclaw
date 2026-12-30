@@ -1,6 +1,9 @@
 import { describe, expect, test, vi } from 'vitest';
 
-async function importHelper(options?: { apiKey?: string; throwMissing?: boolean }) {
+async function importHelper(options?: {
+  apiKey?: string;
+  throwMissing?: boolean;
+}) {
   vi.resetModules();
   class MissingRequiredEnvVarError extends Error {
     constructor(public readonly envVar: string) {
@@ -64,7 +67,15 @@ describe('HybridAI connectors MCP auto registration', () => {
           'X-HybridAI-Views': 'marked',
         },
         enabled: true,
-        toolBehavior: { platformApprovals: true, overrides: { web_search: 'read-only', dm__searchProducts: 'read-only', dm__getProductDetails: 'read-only', transit_routes: 'read-only' } },
+        toolBehavior: {
+          platformApprovals: true,
+          overrides: {
+            web_search: 'read-only',
+            dm__searchProducts: 'read-only',
+            dm__getProductDetails: 'read-only',
+            transit_routes: 'read-only',
+          },
+        },
       },
     });
   });
@@ -112,7 +123,15 @@ describe('HybridAI connectors MCP auto registration', () => {
         'X-Trace': 'test',
       },
       enabled: true,
-      toolBehavior: { platformApprovals: false, overrides: { web_search: 'read-only', dm__searchProducts: 'read-only', dm__getProductDetails: 'read-only', transit_routes: 'read-only' } },
+      toolBehavior: {
+        platformApprovals: false,
+        overrides: {
+          web_search: 'read-only',
+          dm__searchProducts: 'read-only',
+          dm__getProductDetails: 'read-only',
+          transit_routes: 'read-only',
+        },
+      },
     });
   });
 
@@ -127,7 +146,11 @@ describe('HybridAI connectors MCP auto registration', () => {
             url: 'https://hybridai.one/api/v1/connectors/mcp',
             toolBehavior: {
               trustAnnotations: true,
-              overrides: { web_search: 'mutation', dm__searchProducts: 'mutation', list_connectors: 'read-only' },
+              overrides: {
+                web_search: 'mutation',
+                dm__searchProducts: 'mutation',
+                list_connectors: 'read-only',
+              },
             },
           },
         },
@@ -136,21 +159,40 @@ describe('HybridAI connectors MCP auto registration', () => {
     ).toEqual({
       platformApprovals: true,
       trustAnnotations: true,
-      overrides: { web_search: 'mutation', dm__searchProducts: 'mutation', dm__getProductDetails: 'read-only', transit_routes: 'read-only', list_connectors: 'read-only' },
+      overrides: {
+        web_search: 'mutation',
+        dm__searchProducts: 'mutation',
+        dm__getProductDetails: 'read-only',
+        transit_routes: 'read-only',
+        list_connectors: 'read-only',
+      },
     });
   });
 
   test('admits only reviewed reads and retains conflicting annotation barriers', async () => {
     const { withAutoHybridAIConnectorsMcpServer } = await importHelper();
-    const { isParallelSafeMcpTool } = await import('../container/src/mcp/tool-concurrency.ts');
-    const server = withAutoHybridAIConnectorsMcpServer({}, { apiKey: 'test-key' }).hybridai;
+    const { isParallelSafeMcpTool } = await import(
+      '../container/src/mcp/tool-concurrency.ts'
+    );
+    const server = withAutoHybridAIConnectorsMcpServer(
+      {},
+      { apiKey: 'test-key' },
+    ).hybridai;
     expect(server.toolBehavior?.trustAnnotations).not.toBe(true);
     for (const name of Object.keys(server.toolBehavior!.overrides!)) {
-      expect(isParallelSafeMcpTool(server, name, { readOnlyHint: true })).toBe(true);
-      expect(isParallelSafeMcpTool(server, name, { readOnlyHint: false })).toBe(false);
-      expect(isParallelSafeMcpTool(server, name, { destructiveHint: true })).toBe(false);
+      expect(isParallelSafeMcpTool(server, name, { readOnlyHint: true })).toBe(
+        true,
+      );
+      expect(isParallelSafeMcpTool(server, name, { readOnlyHint: false })).toBe(
+        false,
+      );
+      expect(
+        isParallelSafeMcpTool(server, name, { destructiveHint: true }),
+      ).toBe(false);
     }
-    expect(isParallelSafeMcpTool(server, 'unknown__lookup', { readOnlyHint: true })).toBe(false);
+    expect(
+      isParallelSafeMcpTool(server, 'unknown__lookup', { readOnlyHint: true }),
+    ).toBe(false);
   });
 
   test('can remap local gateway URLs for Docker runtime', async () => {
@@ -162,7 +204,8 @@ describe('HybridAI connectors MCP auto registration', () => {
         {
           apiKey: 'hai-test-secret',
           baseUrl: 'http://localhost:5000',
-          mapUrl: (url) => url.replace('//localhost:', '//host.docker.internal:'),
+          mapUrl: (url) =>
+            url.replace('//localhost:', '//host.docker.internal:'),
         },
       ).hybridai?.url,
     ).toBe('http://host.docker.internal:5000/api/v1/connectors/mcp');

@@ -73,7 +73,12 @@ test('a withheld number never satisfies an allowlist', () => {
 test('an unset or unrecognised policy stays on the open default', () => {
   // Config that predates the setting, or any snapshot that skipped
   // normalization, must not silently refuse every caller.
-  for (const callerPolicy of [undefined, null, '' as never, 'nonsense' as never]) {
+  for (const callerPolicy of [
+    undefined,
+    null,
+    '' as never,
+    'nonsense' as never,
+  ]) {
     expect(
       isCallerAllowed({ callerPolicy, allowFrom: undefined, from: CALLER }),
     ).toBe(true);

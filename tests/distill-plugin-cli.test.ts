@@ -13,8 +13,9 @@ async function importCoworkerCli(homeDir: string) {
   vi.stubEnv('HOME', homeDir);
   vi.stubEnv('HYBRIDCLAW_DATA_DIR', '');
   vi.resetModules();
-  vi.doMock('@hybridaione/hybridclaw/plugin-sdk', () =>
-    import('../src/plugins/plugin-sdk.ts'),
+  vi.doMock(
+    '@hybridaione/hybridclaw/plugin-sdk',
+    () => import('../src/plugins/plugin-sdk.ts'),
   );
   const { initDatabase } = await import('../src/memory/db.js');
   initDatabase({ quiet: true });
@@ -66,7 +67,9 @@ test('coworker distill against a real person is blocked until consent is recorde
     source,
   ]);
   expect(process.exitCode).toBe(1);
-  const errorOutput = errorSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+  const errorOutput = errorSpy.mock.calls
+    .map((call) => call.join(' '))
+    .join('\n');
   expect(errorOutput).toContain('blocked');
   expect(errorOutput).toContain('coworker consent record');
   process.exitCode = 0;
@@ -148,7 +151,9 @@ test('coworker interview writes a gap-driven questionnaire and status reports co
 
   logSpy.mockClear();
   await cli.run(['status', '--alias', 'nova']);
-  const statusOutput = logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+  const statusOutput = logSpy.mock.calls
+    .map((call) => call.join(' '))
+    .join('\n');
   expect(statusOutput).toContain('Coworker: Nova');
   expect(statusOutput).toContain('fictional');
   expect(statusOutput).toContain('Corpus: 1 documents');
@@ -161,7 +166,7 @@ test('numeric flags fail fast on invalid values instead of propagating NaN', asy
   const source = writeSource(homeDir, 'memo.md', '# Memo\n\nNote.');
   await expect(
     cli.run([
-    'distill',
+      'distill',
       '--alias',
       'nova',
       '--fictional',
@@ -173,7 +178,7 @@ test('numeric flags fail fast on invalid values instead of propagating NaN', asy
   ).rejects.toThrow(/Invalid `--holdout` value/);
   await expect(
     cli.run([
-    'distill',
+      'distill',
       '--alias',
       'nova',
       '--fictional',
@@ -184,13 +189,7 @@ test('numeric flags fail fast on invalid values instead of propagating NaN', asy
     ]),
   ).rejects.toThrow(/Invalid `--holdout` value/);
   await expect(
-    cli.run([
-    'interview',
-      '--alias',
-      'nova',
-      '--count',
-      'many',
-    ]),
+    cli.run(['interview', '--alias', 'nova', '--count', 'many']),
   ).rejects.toThrow(/Invalid `--count` value/);
 });
 

@@ -143,42 +143,41 @@ afterEach(async () => {
   vi.resetModules();
 });
 
-test.each([
-  'HEARTBEAT_OK',
-  'HEARTBEAT_OK.',
-  'heartbeat ok',
-])('suppresses delivery for %s heartbeat acknowledgements', async (resultText) => {
-  vi.useFakeTimers();
-  mocks.runAgent.mockResolvedValue({
-    status: 'success',
-    result: resultText,
-    toolExecutions: [],
-  });
+test.each(['HEARTBEAT_OK', 'HEARTBEAT_OK.', 'heartbeat ok'])(
+  'suppresses delivery for %s heartbeat acknowledgements',
+  async (resultText) => {
+    vi.useFakeTimers();
+    mocks.runAgent.mockResolvedValue({
+      status: 'success',
+      result: resultText,
+      toolExecutions: [],
+    });
 
-  const { startHeartbeat, stopHeartbeat } = await import(
-    '../src/scheduler/heartbeat.ts'
-  );
-  const onMessage = vi.fn();
+    const { startHeartbeat, stopHeartbeat } = await import(
+      '../src/scheduler/heartbeat.ts'
+    );
+    const onMessage = vi.fn();
 
-  startHeartbeat('vllm', 1_000, onMessage);
-  await vi.advanceTimersByTimeAsync(1_000);
-  stopHeartbeat();
+    startHeartbeat('vllm', 1_000, onMessage);
+    await vi.advanceTimersByTimeAsync(1_000);
+    stopHeartbeat();
 
-  expect(onMessage).not.toHaveBeenCalled();
-  expect(mocks.memoryService.storeTurn).not.toHaveBeenCalled();
-  expect(mocks.appendSessionTranscript).not.toHaveBeenCalled();
-  expect(mocks.maybeCompactSession).not.toHaveBeenCalled();
-  expect(
-    mocks.recordAuditEvent.mock.calls.some(([entry]) => {
-      const event = (
-        entry as { event?: { type?: string; finishReason?: string } }
-      ).event;
-      return (
-        event?.type === 'turn.end' && event.finishReason === 'heartbeat_ok'
-      );
-    }),
-  ).toBe(true);
-});
+    expect(onMessage).not.toHaveBeenCalled();
+    expect(mocks.memoryService.storeTurn).not.toHaveBeenCalled();
+    expect(mocks.appendSessionTranscript).not.toHaveBeenCalled();
+    expect(mocks.maybeCompactSession).not.toHaveBeenCalled();
+    expect(
+      mocks.recordAuditEvent.mock.calls.some(([entry]) => {
+        const event = (
+          entry as { event?: { type?: string; finishReason?: string } }
+        ).event;
+        return (
+          event?.type === 'turn.end' && event.finishReason === 'heartbeat_ok'
+        );
+      }),
+    ).toBe(true);
+  },
+);
 
 test('skips the heartbeat agent when HEARTBEAT.md has no actionable tasks', async () => {
   vi.useFakeTimers();
@@ -233,34 +232,37 @@ const compactionError = new Error('Summary failed.');
 test.each<[string, () => Promise<void>, Error | null]>([
   ['is still running', () => new Promise<void>(() => {}), null],
   ['fails', () => Promise.reject(compactionError), compactionError],
-])('delivers the heartbeat message when compaction %s', async (_label, compaction, logged) => {
-  vi.useFakeTimers();
-  mocks.runAgent.mockResolvedValue({
-    status: 'success',
-    result: 'Review the queued tasks today.',
-    toolExecutions: [],
-  });
-  mocks.maybeCompactSession.mockImplementationOnce(compaction);
+])(
+  'delivers the heartbeat message when compaction %s',
+  async (_label, compaction, logged) => {
+    vi.useFakeTimers();
+    mocks.runAgent.mockResolvedValue({
+      status: 'success',
+      result: 'Review the queued tasks today.',
+      toolExecutions: [],
+    });
+    mocks.maybeCompactSession.mockImplementationOnce(compaction);
 
-  const { startHeartbeat, stopHeartbeat } = await import(
-    '../src/scheduler/heartbeat.ts'
-  );
-  const onMessage = vi.fn();
-
-  startHeartbeat('vllm', 1_000, onMessage);
-  await vi.advanceTimersByTimeAsync(1_000);
-  stopHeartbeat();
-
-  expect(mocks.maybeCompactSession).toHaveBeenCalledTimes(1);
-  expect(onMessage).toHaveBeenCalledWith('Review the queued tasks today.');
-  expect(mocks.logger.error).not.toHaveBeenCalled();
-  if (logged) {
-    expect(mocks.logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ err: logged }),
-      expect.any(String),
+    const { startHeartbeat, stopHeartbeat } = await import(
+      '../src/scheduler/heartbeat.ts'
     );
-  }
-});
+    const onMessage = vi.fn();
+
+    startHeartbeat('vllm', 1_000, onMessage);
+    await vi.advanceTimersByTimeAsync(1_000);
+    stopHeartbeat();
+
+    expect(mocks.maybeCompactSession).toHaveBeenCalledTimes(1);
+    expect(onMessage).toHaveBeenCalledWith('Review the queued tasks today.');
+    expect(mocks.logger.error).not.toHaveBeenCalled();
+    if (logged) {
+      expect(mocks.logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ err: logged }),
+        expect.any(String),
+      );
+    }
+  },
+);
 
 test('pages red agent liveness transitions through heartbeat delivery', async () => {
   vi.useFakeTimers();

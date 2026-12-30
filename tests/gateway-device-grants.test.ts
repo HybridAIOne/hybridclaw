@@ -16,7 +16,10 @@ async function importDeviceGrants() {
     recordAuditEvent,
   }));
   const db = await import('../src/memory/db.ts');
-  db.initDatabase({ quiet: true, dbPath: path.join(makeTempDir(), 'db.sqlite') });
+  db.initDatabase({
+    quiet: true,
+    dbPath: path.join(makeTempDir(), 'db.sqlite'),
+  });
   const grants = await import('../src/gateway/device-grants.ts');
   const registry = await import('../src/security/api-tokens.ts');
   const rbac = await import('../src/security/admin-rbac.ts');
@@ -171,9 +174,11 @@ describe('device authorization grants', () => {
         now: T0 + 600_000,
       }),
     ).toThrow(expect.objectContaining({ statusCode: 404 }));
-    expect(grants.pollDeviceGrant(late.device_code, T0 + 600_000).body).toEqual({
-      error: 'expired_token',
-    });
+    expect(grants.pollDeviceGrant(late.device_code, T0 + 600_000).body).toEqual(
+      {
+        error: 'expired_token',
+      },
+    );
     expect(grants.pollDeviceGrant('not-a-device-code').body).toEqual({
       error: 'expired_token',
     });
@@ -203,7 +208,13 @@ describe('device authorization grants', () => {
       { kind: 'session', payload: { actions: ['admin.tokens.read'] } },
     ]) {
       const res = fakeResponse();
-      await grants.handleAdminDeviceRoute(request, res as never, path, context, AUDIT);
+      await grants.handleAdminDeviceRoute(
+        request,
+        res as never,
+        path,
+        context,
+        AUDIT,
+      );
       expect(res.statusCode).toBe(403);
     }
     const res = fakeResponse();
@@ -215,7 +226,9 @@ describe('device authorization grants', () => {
       AUDIT,
     );
     expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body).device.clientName).toBe('HybridClaw for iPhone');
+    expect(JSON.parse(res.body).device.clientName).toBe(
+      'HybridClaw for iPhone',
+    );
     expect(JSON.parse(res.body).device).not.toHaveProperty('deviceCode');
   });
 
@@ -224,9 +237,9 @@ describe('device authorization grants', () => {
     expect(rbac.resolveAdminRbacAction('/api/artifact', 'GET')).toBe(
       'artifacts.read',
     );
-    expect(rbac.resolveAdminRbacAction('/api/admin/devices/bcdf-ghjk', 'GET')).toBe(
-      'admin.tokens.create',
-    );
+    expect(
+      rbac.resolveAdminRbacAction('/api/admin/devices/bcdf-ghjk', 'GET'),
+    ).toBe('admin.tokens.create');
     expect(
       rbac.resolveAdminRbacAction('/api/admin/devices/bcdf-ghjk', 'POST'),
     ).toBe('admin.tokens.create');
@@ -266,7 +279,11 @@ describe('device authorization grants', () => {
     ).toBe(true);
     expect(recordAuditEvent.mock.calls[0][0]).toMatchObject({
       sessionId: 'device-handoff:pass-1',
-      event: { type: 'token.created', actor: 'owner-1', sourceIp: '203.0.113.7' },
+      event: {
+        type: 'token.created',
+        actor: 'owner-1',
+        sourceIp: '203.0.113.7',
+      },
     });
     expect(JSON.stringify(recordAuditEvent.mock.calls)).not.toContain(token);
 
@@ -274,7 +291,15 @@ describe('device authorization grants', () => {
     for (const handoff of [
       pass(),
       pass({ jti: 'pass-2', typ: 'launch' }),
-      signPass({ sub: 'owner-1', jti: 'pass-3', typ: 'device-handoff', exp: Math.floor(Date.now() / 1000) + 60 }, 'other-secret'),
+      signPass(
+        {
+          sub: 'owner-1',
+          jti: 'pass-3',
+          typ: 'device-handoff',
+          exp: Math.floor(Date.now() / 1000) + 60,
+        },
+        'other-secret',
+      ),
       pass({ jti: 'pass-4', exp: Math.floor(Date.now() / 1000) - 1 }),
       42,
     ]) {

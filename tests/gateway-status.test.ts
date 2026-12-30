@@ -1,13 +1,12 @@
-import { getChannelPluginCatalogEntry } from '../src/channels/channel-plugin-catalog.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-
 import { afterEach, expect, test, vi } from 'vitest';
+import YAML from 'yaml';
+import { getChannelPluginCatalogEntry } from '../src/channels/channel-plugin-catalog.js';
+import type { RuntimeConfig } from '../src/config/runtime-config.js';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
 import { useTempDir } from './test-utils.js';
-import YAML from 'yaml';
-import type { RuntimeConfig } from '../src/config/runtime-config.js';
 
 const ORIGINAL_HOME = process.env.HOME;
 const ORIGINAL_CWD = process.cwd();
@@ -173,8 +172,9 @@ test('getGatewayStatus includes build/runtime diagnostics', async () => {
   const status = await getGatewayStatus({ refreshProviderHealth: false });
 
   expect(status.localModelsSupported).toBe(
-    process.platform === 'darwin' && process.arch === 'arm64' &&
-    Number.parseInt(os.release(), 10) >= 24,
+    process.platform === 'darwin' &&
+      process.arch === 'arm64' &&
+      Number.parseInt(os.release(), 10) >= 24,
   );
 
   expect(status.build).toMatchObject({
@@ -365,22 +365,20 @@ test('getGatewayStatus includes Codex auth state', async () => {
     chatgpt_account_id: 'acct_gateway',
   });
 
-  saveCodexAuthStore(
-    {
-      version: 1,
-      credentials: {
-        accessToken,
-        refreshToken: 'refresh_gateway',
-        accountId: 'acct_gateway',
-        expiresAt: extractExpiresAtFromJwt(accessToken),
-        provider: 'openai-codex',
-        authMethod: 'oauth',
-        source: 'device-code',
-        lastRefresh: new Date().toISOString(),
-      },
-      updatedAt: new Date().toISOString(),
+  saveCodexAuthStore({
+    version: 1,
+    credentials: {
+      accessToken,
+      refreshToken: 'refresh_gateway',
+      accountId: 'acct_gateway',
+      expiresAt: extractExpiresAtFromJwt(accessToken),
+      provider: 'openai-codex',
+      authMethod: 'oauth',
+      source: 'device-code',
+      lastRefresh: new Date().toISOString(),
     },
-  );
+    updatedAt: new Date().toISOString(),
+  });
   const fetchMock = vi.fn(async (input: string | URL, _init?: RequestInit) => {
     const url = new URL(String(input));
     if (
@@ -463,22 +461,20 @@ test('getGatewayAdminModels discovers Codex models from the models endpoint', as
     exp: Math.floor(Date.now() / 1000) + 600,
     chatgpt_account_id: 'acct_gateway_models',
   });
-  saveCodexAuthStore(
-    {
-      version: 1,
-      credentials: {
-        accessToken,
-        refreshToken: 'refresh_gateway_models',
-        accountId: 'acct_gateway_models',
-        expiresAt: extractExpiresAtFromJwt(accessToken),
-        provider: 'openai-codex',
-        authMethod: 'oauth',
-        source: 'device-code',
-        lastRefresh: new Date().toISOString(),
-      },
-      updatedAt: new Date().toISOString(),
+  saveCodexAuthStore({
+    version: 1,
+    credentials: {
+      accessToken,
+      refreshToken: 'refresh_gateway_models',
+      accountId: 'acct_gateway_models',
+      expiresAt: extractExpiresAtFromJwt(accessToken),
+      provider: 'openai-codex',
+      authMethod: 'oauth',
+      source: 'device-code',
+      lastRefresh: new Date().toISOString(),
     },
-  );
+    updatedAt: new Date().toISOString(),
+  });
   writeRuntimeConfig(homeDir, (config) => {
     config.hybridai.defaultModel = 'openai-codex/gpt-5-codex';
     config.openrouter.enabled = false;
@@ -572,22 +568,20 @@ test('model list codex uses the current Codex models payload shape', async () =>
     exp: Math.floor(Date.now() / 1000) + 600,
     chatgpt_account_id: 'acct_gateway_model_list_codex',
   });
-  saveCodexAuthStore(
-    {
-      version: 1,
-      credentials: {
-        accessToken,
-        refreshToken: 'refresh_gateway_model_list_codex',
-        accountId: 'acct_gateway_model_list_codex',
-        expiresAt: extractExpiresAtFromJwt(accessToken),
-        provider: 'openai-codex',
-        authMethod: 'oauth',
-        source: 'device-code',
-        lastRefresh: new Date().toISOString(),
-      },
-      updatedAt: new Date().toISOString(),
+  saveCodexAuthStore({
+    version: 1,
+    credentials: {
+      accessToken,
+      refreshToken: 'refresh_gateway_model_list_codex',
+      accountId: 'acct_gateway_model_list_codex',
+      expiresAt: extractExpiresAtFromJwt(accessToken),
+      provider: 'openai-codex',
+      authMethod: 'oauth',
+      source: 'device-code',
+      lastRefresh: new Date().toISOString(),
     },
-  );
+    updatedAt: new Date().toISOString(),
+  });
   writeRuntimeConfig(homeDir, (config) => {
     config.openrouter.enabled = false;
     config.local.backends.ollama.enabled = false;
@@ -1040,8 +1034,7 @@ test('getGatewayStatus reports plugin channels without their plugins as unlinked
   expect(status.channelPlugins).toContainEqual({
     channel: 'whatsapp',
     pluginId: 'whatsapp',
-    installSource:
-      getChannelPluginCatalogEntry('whatsapp')?.installSource,
+    installSource: getChannelPluginCatalogEntry('whatsapp')?.installSource,
     transportAvailable: false,
     loadFailed: false,
   });
@@ -1064,13 +1057,19 @@ test('getGatewayStatus includes the current WhatsApp pairing QR text', async () 
   const { getGatewayStatus } = await import(
     '../src/gateway/gateway-service.ts'
   );
-  const { fakeWhatsAppRegistration } = await import('./helpers/fake-channel-transport.js');
+  const { fakeWhatsAppRegistration } = await import(
+    './helpers/fake-channel-transport.js'
+  );
   const { registerChannelTransport } = await import(
     '../src/channels/channel-transport.ts'
   );
   registerChannelTransport({
     ...fakeWhatsAppRegistration(),
-    getPairingState: () => ({ pairingQrText: '▄▄\n██', updatedAt: '2026-04-08T10:00:00.000Z', error: null }),
+    getPairingState: () => ({
+      pairingQrText: '▄▄\n██',
+      updatedAt: '2026-04-08T10:00:00.000Z',
+      error: null,
+    }),
   });
 
   initDatabase({ quiet: true });
@@ -1932,9 +1931,7 @@ test('secret commands manage encrypted secrets and HTTP auth routes', async () =
     args: ['secret', 'set', 'QUOTED_SECRET', '"wrapped secret value"'],
   });
   expect(quotedSetResult.kind).toBe('plain');
-  expect(readStoredRuntimeSecret('QUOTED_SECRET')).toBe(
-    'wrapped secret value',
-  );
+  expect(readStoredRuntimeSecret('QUOTED_SECRET')).toBe('wrapped secret value');
 
   const routeResult = await handleGatewayCommand({
     sessionId: 'session-secret-route',
@@ -4394,7 +4391,10 @@ test('model info shows global, agent, and session scopes', async () => {
   // Switching a fresh agent starts onboarding in the background. This fixture
   // only needs an agent-scoped session, without work leaking into later tests.
   getOrCreateSession(
-    'session-model-scopes', null, 'channel-model-scopes', 'research',
+    'session-model-scopes',
+    null,
+    'channel-model-scopes',
+    'research',
   );
   await handleGatewayCommand({
     sessionId: 'session-model-scopes',
@@ -4419,9 +4419,7 @@ test('model info shows global, agent, and session scopes', async () => {
   expect(result.text).toContain('Agent model: hybridai/gpt-5-mini');
   expect(result.text).toContain('Session model: hybridai/gpt-5-nano');
   expect(result.text).toContain('Aux models:\n');
-  expect(result.text).toContain(
-    '- compression: haigpu2/google/gemma-4-e4b-it',
-  );
+  expect(result.text).toContain('- compression: haigpu2/google/gemma-4-e4b-it');
   expect(result.text).toContain(
     '- second_opinion: openai-codex/gpt-5.5 (max 1.2k)',
   );

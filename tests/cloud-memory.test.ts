@@ -122,7 +122,9 @@ test('syncCloudMemoryNow tolerates partial config mocks', async () => {
   }));
 
   try {
-    const { syncCloudMemoryNow } = await import('../src/memory/cloud-memory.js');
+    const { syncCloudMemoryNow } = await import(
+      '../src/memory/cloud-memory.js'
+    );
 
     await expect(
       syncCloudMemoryNow('partial-config-agent'),

@@ -22,9 +22,7 @@ test('parses comma separated KEY=VALUE pairs', () => {
     A: '1',
     B: 'x=y',
   });
-  expect(() => parseTuiMcpKeyValuePairs('no-separator')).toThrow(
-    /KEY=VALUE/,
-  );
+  expect(() => parseTuiMcpKeyValuePairs('no-separator')).toThrow(/KEY=VALUE/);
 });
 
 test('parses argument lines with quoted segments', () => {

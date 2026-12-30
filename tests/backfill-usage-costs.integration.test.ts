@@ -43,9 +43,7 @@ test('the source maintenance script runs without nested dist modules and default
       }),
     );
   });
-  await new Promise<void>((resolve) =>
-    catalog.listen(0, '127.0.0.1', resolve),
-  );
+  await new Promise<void>((resolve) => catalog.listen(0, '127.0.0.1', resolve));
   const { port } = catalog.address() as AddressInfo;
   fs.writeFileSync(
     path.join(data, 'config.json'),

@@ -64,8 +64,10 @@ describe('chunkMessage', () => {
       chunks.every((chunk) => {
         const first = chunk.charCodeAt(0);
         const last = chunk.charCodeAt(chunk.length - 1);
-        return !(first >= 0xdc00 && first <= 0xdfff) &&
-          !(last >= 0xd800 && last <= 0xdbff);
+        return (
+          !(first >= 0xdc00 && first <= 0xdfff) &&
+          !(last >= 0xd800 && last <= 0xdbff)
+        );
       }),
     ).toBe(true);
   });

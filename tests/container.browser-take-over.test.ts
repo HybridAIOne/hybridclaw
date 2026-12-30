@@ -141,11 +141,17 @@ test('a task shown once comes back as steps, with nothing secret in them', async
 
 test('handing the browser back tells the agent to carry on, without the steps', async () => {
   const { deps } = fakes({ remember: false });
-  const result = await runBrowserTakeOver('main-abc', { reason: 'Sign in' }, deps);
+  const result = await runBrowserTakeOver(
+    'main-abc',
+    { reason: 'Sign in' },
+    deps,
+  );
   expect(result).toMatchObject({ taken_over: true });
   expect(result.steps).toBeUndefined();
   expect(String(result.next)).toContain('continue the task');
-  expect(String(result.next)).toContain('wait for the user to request another handoff');
+  expect(String(result.next)).toContain(
+    'wait for the user to request another handoff',
+  );
 });
 
 test.each([
@@ -153,22 +159,31 @@ test.each([
   ['lost', 'gateway restarted'],
   ['replaced', 'newer take-over'],
   ['from-a-newer-gateway', 'gateway restarted'],
-])('a take-over that ended as %s is not reported as handed back', async (reason, says) => {
-  // remember: true must not leak steps out of a take-over the user never finished.
-  const { deps, gatewayCalls } = fakes({ remember: true, reason });
-  const result = await runBrowserTakeOver('main-abc', { reason: 'Sign in' }, deps);
-  expect(result).toMatchObject({
-    taken_over: true,
-    ended: reason === 'from-a-newer-gateway' ? 'lost' : reason,
-  });
-  expect(result.steps).toBeUndefined();
-  expect(String(result.next)).toContain(says);
-  expect(String(result.next)).not.toContain('handed the browser back');
-  expect(
-    gatewayCalls.filter((call) => call.path === '/api/browser/take-over/status'),
-  ).toHaveLength(2);
-  expect(gatewayCalls.at(-1)?.path).toBe('/api/browser/take-over/close');
-});
+])(
+  'a take-over that ended as %s is not reported as handed back',
+  async (reason, says) => {
+    // remember: true must not leak steps out of a take-over the user never finished.
+    const { deps, gatewayCalls } = fakes({ remember: true, reason });
+    const result = await runBrowserTakeOver(
+      'main-abc',
+      { reason: 'Sign in' },
+      deps,
+    );
+    expect(result).toMatchObject({
+      taken_over: true,
+      ended: reason === 'from-a-newer-gateway' ? 'lost' : reason,
+    });
+    expect(result.steps).toBeUndefined();
+    expect(String(result.next)).toContain(says);
+    expect(String(result.next)).not.toContain('handed the browser back');
+    expect(
+      gatewayCalls.filter(
+        (call) => call.path === '/api/browser/take-over/status',
+      ),
+    ).toHaveLength(2);
+    expect(gatewayCalls.at(-1)?.path).toBe('/api/browser/take-over/close');
+  },
+);
 
 test('past the gateway’s own limit the tool reports a time-out itself', async () => {
   const clock = { now: 0 };
@@ -179,7 +194,11 @@ test('past the gateway’s own limit the tool reports a time-out itself', async 
       clock.now += 60_000;
     },
   };
-  const result = await runBrowserTakeOver('main-abc', { reason: 'Sign in' }, slow);
+  const result = await runBrowserTakeOver(
+    'main-abc',
+    { reason: 'Sign in' },
+    slow,
+  );
   expect(result).toMatchObject({ taken_over: true, ended: 'timed_out' });
   expect(clock.now).toBeGreaterThan(600_000);
   expect(clock.now).toBeLessThanOrEqual(720_000);

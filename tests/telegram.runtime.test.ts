@@ -189,7 +189,12 @@ test('concurrent initTelegram calls start a single polling loop', async () => {
   const { callTelegramApi, runtime } = await importFreshTelegramRuntime();
   const getMe = deferred<typeof TEST_BOT_USER>();
   callTelegramApi.mockImplementation(
-    async (_token: string, method: string, _body?: unknown, signal?: AbortSignal) => {
+    async (
+      _token: string,
+      method: string,
+      _body?: unknown,
+      signal?: AbortSignal,
+    ) => {
       if (method === 'getMe') return getMe.promise;
       // Long poll that only ends on shutdown.
       return await new Promise((_resolve, reject) => {
@@ -206,7 +211,9 @@ test('concurrent initTelegram calls start a single polling loop', async () => {
   await Promise.all([first, second]);
   await vi.waitFor(() =>
     expect(
-      callTelegramApi.mock.calls.filter(([, method]) => method === 'getUpdates'),
+      callTelegramApi.mock.calls.filter(
+        ([, method]) => method === 'getUpdates',
+      ),
     ).toHaveLength(1),
   );
 

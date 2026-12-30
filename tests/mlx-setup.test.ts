@@ -5,8 +5,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { fetchMlx } from '../container/src/providers/mlx-transport.js';
 import {
-  estimateMacModels,
   estimateMacModelCacheBytes,
+  estimateMacModels,
   GIB,
   MAC_MODEL_CATALOG,
   parseMacAvailableMemory,
@@ -40,29 +40,32 @@ test.each([
   { model: 'qwen3-4b' },
   { repo: 'example/other-model' },
   { revision: '0'.repeat(40) },
-])('rejects installed artifacts outside the pinned shortlist before starting inference: %o', async (override) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mlx-pins-'));
-  directories.push(directory);
-  const model = MAC_MODEL_CATALOG[0];
-  fs.writeFileSync(
-    path.join(directory, 'installation.json'),
-    JSON.stringify({
-      version: 1,
-      model: model.id,
-      repo: model.repo,
-      revision: model.revision,
-      license: model.license,
-      port: 18323,
-      contextWindow: 2048,
-      memoryLimitBytes: 4 * GIB,
-      cacheBytes: GIB,
-      ...override,
-    }),
-  );
-  await expect(startMlxChild(directory)).rejects.toThrow(
-    'not in the supported shortlist',
-  );
-});
+])(
+  'rejects installed artifacts outside the pinned shortlist before starting inference: %o',
+  async (override) => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mlx-pins-'));
+    directories.push(directory);
+    const model = MAC_MODEL_CATALOG[0];
+    fs.writeFileSync(
+      path.join(directory, 'installation.json'),
+      JSON.stringify({
+        version: 1,
+        model: model.id,
+        repo: model.repo,
+        revision: model.revision,
+        license: model.license,
+        port: 18323,
+        contextWindow: 2048,
+        memoryLimitBytes: 4 * GIB,
+        cacheBytes: GIB,
+        ...override,
+      }),
+    );
+    await expect(startMlxChild(directory)).rejects.toThrow(
+      'not in the supported shortlist',
+    );
+  },
+);
 test('validates context ceilings before starting an installed model', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mlx-context-'));
   directories.push(directory);
@@ -110,25 +113,26 @@ test('validates context ceilings before starting an installed model', async () =
   }
 });
 describe('Mac memory admission', () => {
-  test.each([
-    8, 16, 24, 32, 64, 128, 256, 512,
-  ])('reserves system memory on a %i GiB Mac', (memory) => {
-    const result = estimateMacModels({
-      ...hardware,
-      memoryBytes: memory * GIB,
-    });
-    expect(result.reservedBytes).toBeGreaterThanOrEqual(4 * GIB);
-    for (const candidate of result.candidates.filter((entry) => entry.fits)) {
-      expect(candidate.requiredBytes).toBeLessThanOrEqual(
-        result.memoryLimitBytes,
-      );
-      expect(candidate.contextWindow).toBeLessThanOrEqual(
-        candidate.maxContextWindow,
-      );
-      expect(candidate.requiredBytes).toBeGreaterThan(candidate.weightBytes);
-    }
-    expect(result.recommended).toBeTruthy();
-  });
+  test.each([8, 16, 24, 32, 64, 128, 256, 512])(
+    'reserves system memory on a %i GiB Mac',
+    (memory) => {
+      const result = estimateMacModels({
+        ...hardware,
+        memoryBytes: memory * GIB,
+      });
+      expect(result.reservedBytes).toBeGreaterThanOrEqual(4 * GIB);
+      for (const candidate of result.candidates.filter((entry) => entry.fits)) {
+        expect(candidate.requiredBytes).toBeLessThanOrEqual(
+          result.memoryLimitBytes,
+        );
+        expect(candidate.contextWindow).toBeLessThanOrEqual(
+          candidate.maxContextWindow,
+        );
+        expect(candidate.requiredBytes).toBeGreaterThan(candidate.weightBytes);
+      }
+      expect(result.recommended).toBeTruthy();
+    },
+  );
   test('does not offer models that leave no system headroom', () => {
     expect(
       estimateMacModels({ ...hardware, memoryBytes: 4 * GIB }).recommended,
@@ -166,16 +170,15 @@ describe('Mac memory admission', () => {
       }).candidates[0].contextWindow,
     ).toBe(40960);
   });
-  test.each([
-    { platform: 'linux' },
-    { arch: 'x64' },
-    { release: '23.0.0' },
-  ])('does not apply unified-memory estimates to unsupported hardware: %o', (override) => {
-    expect(
-      estimateMacModels({ ...hardware, ...override, memoryBytes: 128 * GIB })
-        .recommended,
-    ).toBeNull();
-  });
+  test.each([{ platform: 'linux' }, { arch: 'x64' }, { release: '23.0.0' }])(
+    'does not apply unified-memory estimates to unsupported hardware: %o',
+    (override) => {
+      expect(
+        estimateMacModels({ ...hardware, ...override, memoryBytes: 128 * GIB })
+          .recommended,
+      ).toBeNull();
+    },
+  );
   test('ships only immutable MLX artifacts, without an invented 17B model', () => {
     for (const model of MAC_MODEL_CATALOG)
       expect(model.revision).toMatch(/^[a-f0-9]{40}$/);
@@ -189,12 +192,15 @@ describe('Mac memory admission', () => {
     [24, 'qwen3.8-27b'],
     [32, 'nex-n2.5-mini'],
     [64, 'nex-n2.5-mini'],
-  ])('chooses a supported shortlist model on an idle %i GiB Mac', (memory, model) => {
-    expect(
-      estimateMacModels({ ...hardware, memoryBytes: Number(memory) * GIB })
-        .recommended,
-    ).toBe(model);
-  });
+  ])(
+    'chooses a supported shortlist model on an idle %i GiB Mac',
+    (memory, model) => {
+      expect(
+        estimateMacModels({ ...hardware, memoryBytes: Number(memory) * GIB })
+          .recommended,
+      ).toBe(model);
+    },
+  );
   test('keeps unsupported current models visible without recommending them on a large Mac', () => {
     const result = estimateMacModels({ ...hardware, memoryBytes: 512 * GIB });
     expect(LOCAL_MODEL_SHORTLIST).toHaveLength(12);
@@ -395,7 +401,9 @@ test('installation lock refuses a competing live owner and releases cleanly', ()
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mlx-setup-lock-'));
   directories.push(directory);
   const release = claimSetupLock(directory, 'local model setup');
-  expect(() => claimSetupLock(directory, 'local model setup')).toThrow('Another local model setup');
+  expect(() => claimSetupLock(directory, 'local model setup')).toThrow(
+    'Another local model setup',
+  );
   release();
   claimSetupLock(directory, 'local model setup')();
 });
@@ -421,17 +429,31 @@ test('sandbox relay keeps progressing beyond its original deadline', async () =>
   let signal!: AbortSignal;
   let now = Date.now();
   vi.spyOn(Date, 'now').mockImplementation(() => now);
-  vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
-    signal = init.signal;
-    return new Response(new ReadableStream<Uint8Array>({
-      start(value) { controller = value; },
-    }), { headers: { 'content-type': 'text/event-stream' } });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url, init) => {
+      signal = init.signal;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(value) {
+            controller = value;
+          },
+        }),
+        { headers: { 'content-type': 'text/event-stream' } },
+      );
+    }),
+  );
   const { directory, relay } = relayFixture();
-  const response = await fetchMlx('http://mlx.invalid/v1/chat/completions', {
-    method: 'POST', headers: { 'X-HybridClaw-Relay': relay.id },
-    body: JSON.stringify({ model: 'test-model' }),
-  }, undefined, directory);
+  const response = await fetchMlx(
+    'http://mlx.invalid/v1/chat/completions',
+    {
+      method: 'POST',
+      headers: { 'X-HybridClaw-Relay': relay.id },
+      body: JSON.stringify({ model: 'test-model' }),
+    },
+    undefined,
+    directory,
+  );
   const reader = response.body!.getReader();
   for (let step = 0; step < 5; step++) {
     now += 120_000;
@@ -443,7 +465,6 @@ test('sandbox relay keeps progressing beyond its original deadline', async () =>
   expect((await reader.read()).done).toBe(true);
 });
 
-
 test.each([
   ['darwin', 'arm64', '24.0.0', true],
   ['darwin', 'arm64', '25.0.0', true],
@@ -453,8 +474,17 @@ test.each([
   ['win32', 'arm64', '24.0.0', false],
   ['linux', 'x64', '6.0.0', false],
   ['darwin', 'arm64', 'unknown', false],
-])('native local-model setup requires supported Apple silicon: %s/%s/%s', (platform, arch, release, supported) => {
-  const host = { ...hardware, platform, arch, release, memoryBytes: 32 * GIB };
-  expect(supportsMacLocalModels(host)).toBe(supported);
-  expect(estimateMacModels(host).supported).toBe(supported);
-});
+])(
+  'native local-model setup requires supported Apple silicon: %s/%s/%s',
+  (platform, arch, release, supported) => {
+    const host = {
+      ...hardware,
+      platform,
+      arch,
+      release,
+      memoryBytes: 32 * GIB,
+    };
+    expect(supportsMacLocalModels(host)).toBe(supported);
+    expect(estimateMacModels(host).supported).toBe(supported);
+  },
+);

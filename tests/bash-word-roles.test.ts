@@ -17,8 +17,9 @@ test.each([
   "find . -exec grep '<tag>' .env \\;",
   'sh -c "grep \'<tag>\' .env"',
 ])('literal input-like patterns retain their argument role: %s', (source) => {
-  const words = shellCommandsRun(scriptCommands(source))
-    .find((words) => commandProgram(words).program === 'grep');
+  const words = shellCommandsRun(scriptCommands(source)).find(
+    (words) => commandProgram(words).program === 'grep',
+  );
   expect(words).toBeDefined();
   const { args } = commandProgram(words!);
   expect(args).toEqual(['<tag>', '.env']);
@@ -35,14 +36,24 @@ test.each([
   ['printf x >"quoted>name"', ['quoted>name']],
   ['printf x 2>&1', []],
   ['printf x >&2', []],
-] as const)('only actual output redirects name write targets: %s', (source, expected) => {
-  const [{ words }] = scriptCommands(source);
-  expect(commandWriteTargets(words)).toEqual(expected);
-});
+] as const)(
+  'only actual output redirects name write targets: %s',
+  (source, expected) => {
+    const [{ words }] = scriptCommands(source);
+    expect(commandWriteTargets(words)).toEqual(expected);
+  },
+);
 
 test('a quoted output operator does not swallow a following pipeline', () => {
-  expect(scriptCommands("printf '%s' '>' | cat").map(({ program, piped }) => [program, piped]))
-    .toEqual([['printf', false], ['cat', true]]);
+  expect(
+    scriptCommands("printf '%s' '>' | cat").map(({ program, piped }) => [
+      program,
+      piped,
+    ]),
+  ).toEqual([
+    ['printf', false],
+    ['cat', true],
+  ]);
 });
 
 test('redirect targets do not swallow a following command separator', () => {

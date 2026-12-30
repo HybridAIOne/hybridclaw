@@ -49,7 +49,9 @@ test.each(['local', 'sandbox'])(
   'a %s write failure reports its mutation fence before another tool is called',
   async (mode) => {
     const runtime = await worker();
-    const { runFileWrite } = await import('../container/src/tools/file-write.js');
+    const { runFileWrite } = await import(
+      '../container/src/tools/file-write.js'
+    );
     let failure: unknown;
     try {
       await runFileWrite(
@@ -87,7 +89,7 @@ test.each([
   'cat report.md > report.md',
   'sed -i s/Original/Replacement/ report.md',
   'echo $(python3 generated.py)',
-  'find . -exec sh generated.sh \; ',
+  'find . -exec sh generated.sh ; ',
   'rm report.md && printf replacement > report.md',
   "python3 -c \"open('report.md', 'w').write('replacement')\"",
   'python3 generated.py',
@@ -128,22 +130,25 @@ test.each([
   "date -u '+%Y-%m-%d %H:%M:%S'",
   'date +%s | head -1',
   'ls report.md && date -u +%F',
-])('read-only diagnostic %s and a new deliverable stay available', async (command) => {
-  const runtime = await worker();
-  await expect(
-    runtime.write({ path: 'report.md', contents: 'replacement' }),
-  ).rejects.toThrow();
-  expect(runtime.call('bash', { command })).toMatchObject({
-    pinned: false,
-    decision: 'auto',
-  });
-  await expect(
-    runtime.write({ path: 'report-new.md', contents: 'New work' }),
-  ).resolves.toContain('Wrote');
-  expect(
-    runtime.call('bash', { command: 'printf replacement > report.md' }),
-  ).toMatchObject({ pinned: true, decision: 'required' });
-});
+])(
+  'read-only diagnostic %s and a new deliverable stay available',
+  async (command) => {
+    const runtime = await worker();
+    await expect(
+      runtime.write({ path: 'report.md', contents: 'replacement' }),
+    ).rejects.toThrow();
+    expect(runtime.call('bash', { command })).toMatchObject({
+      pinned: false,
+      decision: 'auto',
+    });
+    await expect(
+      runtime.write({ path: 'report-new.md', contents: 'New work' }),
+    ).resolves.toContain('Wrote');
+    expect(
+      runtime.call('bash', { command: 'printf replacement > report.md' }),
+    ).toMatchObject({ pinned: true, decision: 'required' });
+  },
+);
 
 test('a checked replacement resolves its conflict and restores normal shell policy', async () => {
   const runtime = await worker();
@@ -190,7 +195,9 @@ test('a fence from an earlier task lapses after an hour', async () => {
   await expect(
     runtime.write({ path: 'report.md', contents: 'replacement' }),
   ).rejects.toThrow();
-  const { sessionStatePath } = await import('../container/src/session-state.js');
+  const { sessionStatePath } = await import(
+    '../container/src/session-state.js'
+  );
   const state = sessionStatePath('session-a', 'file-write-conflicts.json');
   const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   fs.utimesSync(state, lastWeek, lastWeek);
@@ -205,9 +212,9 @@ test('a fence from an earlier task lapses after an hour', async () => {
     runtime.write({ path: 'other.md', contents: 'replacement' }),
   ).rejects.toThrow(/other\.md/);
   expect(fs.readFileSync(state, 'utf8')).not.toContain('report.md');
-  expect(
-    runtime.call('bash', { command: 'printf x > other.md' }).pinned,
-  ).toBe(true);
+  expect(runtime.call('bash', { command: 'printf x > other.md' }).pinned).toBe(
+    true,
+  );
 });
 
 test('deleting the conflicted file also requires one-time approval', async () => {
@@ -379,12 +386,13 @@ test('diagnostic fallbacks still require approval for pinned-sensitive paths', a
   ).toMatchObject({ pinned: true, decision: 'required' });
 });
 
-
 test('recovery diagnostics track every unresolved target across workers', async () => {
   fs.writeFileSync(path.join(workspace, 'notes.md'), 'Existing notes');
   const first = await worker();
   for (const file of ['report.md', 'notes.md']) {
-    await expect(first.write({ path: file, contents: 'replacement' })).rejects.toThrow();
+    await expect(
+      first.write({ path: file, contents: 'replacement' }),
+    ).rejects.toThrow();
   }
   vi.resetModules();
   const restarted = await worker();
@@ -395,12 +403,22 @@ test('recovery diagnostics track every unresolved target across workers', async 
   expect(pending.reason).toContain(shown('report.md'));
   expect(pending.reason).toContain(shown('notes.md'));
   expect(pending.reason).not.toContain(shown('draft.py'));
-  await restarted.write({ path: 'report.md', contents: 'Revised', overwrite: true, expected_content: 'Original work\n' });
+  await restarted.write({
+    path: 'report.md',
+    contents: 'Revised',
+    overwrite: true,
+    expected_content: 'Original work\n',
+  });
   const remaining = call();
   expect(remaining).toMatchObject({ pinned: true, decision: 'required' });
   expect(remaining.reason).not.toContain(shown('report.md'));
   expect(remaining.reason).toContain(shown('notes.md'));
-  await restarted.write({ path: 'notes.md', contents: 'Revised notes', overwrite: true, expected_content: 'Existing notes' });
+  await restarted.write({
+    path: 'notes.md',
+    contents: 'Revised notes',
+    overwrite: true,
+    expected_content: 'Existing notes',
+  });
   expect(call().pinned).toBe(false);
 });
 
@@ -408,7 +426,9 @@ test('a conflict path stays literal in approval diagnostics', async () => {
   const file = 'notes\narchive.md';
   fs.writeFileSync(path.join(workspace, file), 'existing');
   const runtime = await worker();
-  await expect(runtime.write({ path: file, contents: 'replacement' })).rejects.toThrow();
+  await expect(
+    runtime.write({ path: file, contents: 'replacement' }),
+  ).rejects.toThrow();
   const pending = runtime.call('bash', { command: 'python3 generated.py' });
   expect(pending).toMatchObject({ pinned: true, decision: 'required' });
   expect(pending.reason).toContain(shown(file));

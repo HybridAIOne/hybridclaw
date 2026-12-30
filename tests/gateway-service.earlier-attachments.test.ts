@@ -1,8 +1,10 @@
-import { expect, test, vi } from 'vitest';
-
 import { isDynamicContextMessageText } from '@hybridclaw/shared/dynamic-context';
+import { expect, test, vi } from 'vitest';
 import type { ChatMessage } from '../src/types/api.js';
-import type { ContainerOutput, ExecutorRequest } from '../src/types/container.js';
+import type {
+  ContainerOutput,
+  ExecutorRequest,
+} from '../src/types/container.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
 const { runAgentMock } = vi.hoisted(() => ({
@@ -149,75 +151,78 @@ function visionToolHistory(imagePath: string): ChatMessage[] {
 test.each([
   ['no tool history survives the stop', false],
   ['the stopped agent flushed its tool history', true],
-])('the next turn still sees the path after an interrupted tool-using turn (%s)', async (_label, flushed) => {
-  const { logo, request } = await setupUploadedLogo();
-  const { handleGatewayMessage } = await import(
-    '../src/gateway/gateway-chat-service.js'
-  );
-  const { abortActiveGatewayRequests } = await import(
-    '../src/gateway/gateway-request-runtime.js'
-  );
-  const { memoryService } = await import('../src/memory/memory-service.js');
-  const toolHistory = visionToolHistory(String(logo.path));
-  runAgentMock
-    .mockImplementationOnce(
-      async (params: ExecutorRequest): Promise<ContainerOutput> => {
-        params.onToolProgress?.({
-          sessionId: params.sessionId,
-          toolName: 'vision_analyze',
-          phase: 'start',
-          preview: JSON.stringify({ image_url: logo.path }),
-        });
-        params.onToolProgress?.({
-          sessionId: params.sessionId,
-          toolName: 'vision_analyze',
-          phase: 'finish',
-          preview: 'A blue wordmark on white.',
-          durationMs: 5,
-        });
-        abortActiveGatewayRequests(request.sessionId);
-        expect(params.abortSignal?.aborted).toBe(true);
-        // What the runner returns for an interrupt (see src/infra/ipc.ts).
-        return {
-          status: 'error',
-          result: null,
-          toolsUsed: [],
-          error: 'Interrupted by user.',
-          ...(flushed
-            ? { toolHistory, toolHistoryForReplay: toolHistory }
-            : {}),
-        };
-      },
-    )
-    .mockResolvedValue(SUCCESS);
+])(
+  'the next turn still sees the path after an interrupted tool-using turn (%s)',
+  async (_label, flushed) => {
+    const { logo, request } = await setupUploadedLogo();
+    const { handleGatewayMessage } = await import(
+      '../src/gateway/gateway-chat-service.js'
+    );
+    const { abortActiveGatewayRequests } = await import(
+      '../src/gateway/gateway-request-runtime.js'
+    );
+    const { memoryService } = await import('../src/memory/memory-service.js');
+    const toolHistory = visionToolHistory(String(logo.path));
+    runAgentMock
+      .mockImplementationOnce(
+        async (params: ExecutorRequest): Promise<ContainerOutput> => {
+          params.onToolProgress?.({
+            sessionId: params.sessionId,
+            toolName: 'vision_analyze',
+            phase: 'start',
+            preview: JSON.stringify({ image_url: logo.path }),
+          });
+          params.onToolProgress?.({
+            sessionId: params.sessionId,
+            toolName: 'vision_analyze',
+            phase: 'finish',
+            preview: 'A blue wordmark on white.',
+            durationMs: 5,
+          });
+          abortActiveGatewayRequests(request.sessionId);
+          expect(params.abortSignal?.aborted).toBe(true);
+          // What the runner returns for an interrupt (see src/infra/ipc.ts).
+          return {
+            status: 'error',
+            result: null,
+            toolsUsed: [],
+            error: 'Interrupted by user.',
+            ...(flushed
+              ? { toolHistory, toolHistoryForReplay: toolHistory }
+              : {}),
+          };
+        },
+      )
+      .mockResolvedValue(SUCCESS);
 
-  const interrupted = await handleGatewayMessage({
-    ...request,
-    content: 'Commit this logo to the repo.',
-    media: [logo],
-  });
-  await handleGatewayMessage({
-    ...request,
-    content: 'The image should only be committed.',
-  });
+    const interrupted = await handleGatewayMessage({
+      ...request,
+      content: 'Commit this logo to the repo.',
+      media: [logo],
+    });
+    await handleGatewayMessage({
+      ...request,
+      content: 'The image should only be committed.',
+    });
 
-  expect(interrupted.status).toBe('error');
-  const placeholder = memoryService
-    .getConversationHistory(request.sessionId, 10)
-    .find((message) => message.content.includes('Interrupted by user.'));
-  expect(placeholder?.content).toContain('- vision_analyze: completed');
-  expect(earlierAttachmentEntries(promptOfCall(1).dynamicContext)).toEqual([
-    expect.objectContaining({ status: 'available', path: logo.path }),
-  ]);
-  const replayed = (runAgentMock.mock.calls[1][0] as ExecutorRequest)
-    .messages as ChatMessage[];
-  if (flushed) {
-    expect(replayed).toEqual(expect.arrayContaining(toolHistory));
-  } else {
-    expect(placeholder?.tool_history_json ?? null).toBeNull();
-    expect(replayed.some((message) => message.role === 'tool')).toBe(false);
-  }
-});
+    expect(interrupted.status).toBe('error');
+    const placeholder = memoryService
+      .getConversationHistory(request.sessionId, 10)
+      .find((message) => message.content.includes('Interrupted by user.'));
+    expect(placeholder?.content).toContain('- vision_analyze: completed');
+    expect(earlierAttachmentEntries(promptOfCall(1).dynamicContext)).toEqual([
+      expect.objectContaining({ status: 'available', path: logo.path }),
+    ]);
+    const replayed = (runAgentMock.mock.calls[1][0] as ExecutorRequest)
+      .messages as ChatMessage[];
+    if (flushed) {
+      expect(replayed).toEqual(expect.arrayContaining(toolHistory));
+    } else {
+      expect(placeholder?.tool_history_json ?? null).toBeNull();
+      expect(replayed.some((message) => message.role === 'tool')).toBe(false);
+    }
+  },
+);
 
 test('an attachment removed by media cleanup reads as no longer available', async () => {
   const { logo, request } = await setupUploadedLogo();

@@ -223,7 +223,10 @@ test('Teams routes personal agents in direct chats only and provisions them on d
     createAdminMSTeamsPersonalAgent({ userId: 'nobody', parentAgentId: 'ams' }),
   ).toEqual({ status: 404, error: expect.stringContaining('not found') });
   expect(
-    createAdminMSTeamsPersonalAgent({ userId: 'entra-erika', parentAgentId: 'main' }),
+    createAdminMSTeamsPersonalAgent({
+      userId: 'entra-erika',
+      parentAgentId: 'main',
+    }),
   ).toMatchObject({ status: 200, agentId: 'main-erika-mustermann' });
   expect(
     getChannelUserMapping({
@@ -286,9 +289,9 @@ test('Teams routes personal agents in direct chats only and provisions them on d
       teamsUserId: null,
     }),
   ).toBeNull();
-  expect(registry.listAgents().some((agent) => agent.id.includes('ghost'))).toBe(
-    false,
-  );
+  expect(
+    registry.listAgents().some((agent) => agent.id.includes('ghost')),
+  ).toBe(false);
   expect(getAdminMSTeamsUsers().personalAgentParent).toBe('ams');
   expect(
     ensureMSTeamsPersonalAgent({

@@ -104,9 +104,7 @@ test('agent registry rejects non-HTTPS HybridAI proxy base URLs', async () => {
   setupHome();
 
   const { initDatabase } = await import('../src/memory/db.ts');
-  const { initAgentRegistry } = await import(
-    '../src/agents/agent-registry.ts'
-  );
+  const { initAgentRegistry } = await import('../src/agents/agent-registry.ts');
 
   initDatabase({ quiet: true });
   expect(() =>
@@ -148,9 +146,7 @@ test('handleGatewayMessage forwards proxy agents to HybridAI without running loc
   const { saveNamedRuntimeSecrets } = await import(
     '../src/security/runtime-secrets.ts'
   );
-  const { initAgentRegistry } = await import(
-    '../src/agents/agent-registry.ts'
-  );
+  const { initAgentRegistry } = await import('../src/agents/agent-registry.ts');
   const { handleGatewayMessage } = await import(
     '../src/gateway/gateway-chat-service.ts'
   );
@@ -210,9 +206,9 @@ test('handleGatewayMessage forwards proxy agents to HybridAI without running loc
     username: 'ben#1234',
     stream: true,
   });
-  expect(getSessionById(result.sessionId || 'session-proxy')?.message_count).toBe(
-    2,
-  );
+  expect(
+    getSessionById(result.sessionId || 'session-proxy')?.message_count,
+  ).toBe(2);
   expect(
     getConversationHistory(result.sessionId || 'session-proxy', 10).map(
       (message) => [message.role, message.agent_id, message.content],
@@ -250,9 +246,7 @@ test('handleGatewayMessage reads HybridAI plain text SSE proxy chunks', async ()
   const { saveNamedRuntimeSecrets } = await import(
     '../src/security/runtime-secrets.ts'
   );
-  const { initAgentRegistry } = await import(
-    '../src/agents/agent-registry.ts'
-  );
+  const { initAgentRegistry } = await import('../src/agents/agent-registry.ts');
   const { handleGatewayMessage } = await import(
     '../src/gateway/gateway-chat-service.ts'
   );
@@ -316,9 +310,7 @@ test('handleGatewayMessage hides upstream proxy auth failure bodies from the cha
   const { saveNamedRuntimeSecrets } = await import(
     '../src/security/runtime-secrets.ts'
   );
-  const { initAgentRegistry } = await import(
-    '../src/agents/agent-registry.ts'
-  );
+  const { initAgentRegistry } = await import('../src/agents/agent-registry.ts');
   const { handleGatewayMessage } = await import(
     '../src/gateway/gateway-chat-service.ts'
   );

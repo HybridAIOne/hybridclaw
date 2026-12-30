@@ -7,8 +7,8 @@ import {
 } from './helpers/docker-test-setup.js';
 import {
   pythonImportName,
-  readRuntimeToolInventory,
   RUNTIME_TOOLS_TARGET,
+  readRuntimeToolInventory,
 } from './helpers/runtime-tools-inventory.js';
 
 /**
@@ -93,12 +93,9 @@ trap '"$browser" --json close >/dev/null' EXIT
       'ps --version',
       'cc --version',
       'make --version',
-    ])(
-      'coding toolchain command `%s` runs',
-      (cmd) => {
-        expect(exec(cmd)).not.toBe('');
-      },
-    );
+    ])('coding toolchain command `%s` runs', (cmd) => {
+      expect(exec(cmd)).not.toBe('');
+    });
 
     test('HOME exists on the data volume', () => {
       const result = exec('test -d "$HOME" && echo "$HOME"');

@@ -42,9 +42,7 @@ vi.mock('../src/gateway/provider-fallback.js', async (importOriginal) => ({
   }) => params.invoke(params.primaryRuntime, params.primaryModel),
 }));
 vi.mock('../src/agents/agent-registry.js', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('../src/agents/agent-registry.js')
-  >()),
+  ...(await importOriginal<typeof import('../src/agents/agent-registry.js')>()),
   resolveAgentForRequest: () => ({
     agentId: 'main',
     model: 'openai-codex/gpt-test',
@@ -74,9 +72,7 @@ vi.mock('../src/agent/conversation.js', async (importOriginal) => ({
   }),
 }));
 vi.mock('../src/config/runtime-config.js', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('../src/config/runtime-config.js')
-  >()),
+  ...(await importOriginal<typeof import('../src/config/runtime-config.js')>()),
   resolveDefaultAgentId: () => 'main',
 }));
 vi.mock('../src/usage/token-usage-buffer.js', async (importOriginal) => ({
@@ -198,33 +194,36 @@ const endpointModes = [
   { mode: 'decision' as const },
 ];
 
-test.each(endpointModes)('a client user yields a stable, hashed prompt_cache_key ($mode)', async ({
-  mode,
-}) => {
-  const first = await sendEndpointRequest(mode, 'user_a');
-  const second = await sendEndpointRequest(mode, 'user_a');
+test.each(endpointModes)(
+  'a client user yields a stable, hashed prompt_cache_key ($mode)',
+  async ({ mode }) => {
+    const first = await sendEndpointRequest(mode, 'user_a');
+    const second = await sendEndpointRequest(mode, 'user_a');
 
-  expect(first.body.prompt_cache_key).toMatch(/^hybridclaw-[0-9a-f]{32}$/);
-  expect(second.body.prompt_cache_key).toBe(first.body.prompt_cache_key);
-  expect(first.raw).not.toContain('user_a');
-});
+    expect(first.body.prompt_cache_key).toMatch(/^hybridclaw-[0-9a-f]{32}$/);
+    expect(second.body.prompt_cache_key).toBe(first.body.prompt_cache_key);
+    expect(first.raw).not.toContain('user_a');
+  },
+);
 
-test.each(endpointModes)('different client users get different keys ($mode)', async ({
-  mode,
-}) => {
-  const a = await sendEndpointRequest(mode, 'user_a');
-  const b = await sendEndpointRequest(mode, 'user_b');
+test.each(endpointModes)(
+  'different client users get different keys ($mode)',
+  async ({ mode }) => {
+    const a = await sendEndpointRequest(mode, 'user_a');
+    const b = await sendEndpointRequest(mode, 'user_b');
 
-  expect(a.body.prompt_cache_key).not.toBe(b.body.prompt_cache_key);
-});
+    expect(a.body.prompt_cache_key).not.toBe(b.body.prompt_cache_key);
+  },
+);
 
-test.each(endpointModes)('no client user sends no prompt_cache_key ($mode)', async ({
-  mode,
-}) => {
-  const { body } = await sendEndpointRequest(mode);
+test.each(endpointModes)(
+  'no client user sends no prompt_cache_key ($mode)',
+  async ({ mode }) => {
+    const { body } = await sendEndpointRequest(mode);
 
-  expect(body).not.toHaveProperty('prompt_cache_key');
-});
+    expect(body).not.toHaveProperty('prompt_cache_key');
+  },
+);
 
 async function sendAuxiliaryRequest(
   task: 'compression' | 'session_search',

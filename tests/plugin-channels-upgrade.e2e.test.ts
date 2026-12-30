@@ -194,9 +194,12 @@ describe.skipIf(!RUN)('plugin channels after an upgrade from 0.39.1', () => {
     'whatsapp:+491701234567',
     'whatsapp:+49 170 1234567',
     '491701234567@s.whatsapp.net',
-  ])('WhatsApp target %s stays on WhatsApp and names the install command', async (channelId) => {
-    const { status, body } = await sendMessage(channelId);
-    expect(status).toBeGreaterThanOrEqual(400);
-    expect(body.error).toContain(INSTALL_WHATSAPP);
-  });
+  ])(
+    'WhatsApp target %s stays on WhatsApp and names the install command',
+    async (channelId) => {
+      const { status, body } = await sendMessage(channelId);
+      expect(status).toBeGreaterThanOrEqual(400);
+      expect(body.error).toContain(INSTALL_WHATSAPP);
+    },
+  );
 });

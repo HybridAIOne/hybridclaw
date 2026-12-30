@@ -27,10 +27,14 @@ test('statistics exposes the gateway classifier for every destination', async ()
     for (const [index, [target]] of targets.entries()) {
       db.getOrCreateSession(`stats-${index}`, null, target);
     }
-    const { getGatewayAdminStatistics } = await import('../src/gateway/gateway-statistics-service.js');
+    const { getGatewayAdminStatistics } = await import(
+      '../src/gateway/gateway-statistics-service.js'
+    );
     const result = getGatewayAdminStatistics();
     for (const [target, kind] of targets) {
-      expect(result.channels.find(row => row.channelId === target)).toMatchObject({ channelKind: kind, sessionCount: 1 });
+      expect(
+        result.channels.find((row) => row.channelId === target),
+      ).toMatchObject({ channelKind: kind, sessionCount: 1 });
     }
   } finally {
     db.closeDatabase();

@@ -2,9 +2,9 @@ import { expect, test, vi } from 'vitest';
 import type { RealtimeSocket } from '../src/voice/openai-realtime.js';
 import {
   buildRealtimeInstructions,
-  RealtimeCallBridge,
   type RealtimeBridgeOptions,
   type RealtimeBridgeState,
+  RealtimeCallBridge,
   resolvePhoneRealtimeConfig,
   voiceLanguageCode,
   voiceLanguageName,
@@ -143,7 +143,11 @@ test('buildRealtimeInstructions layers persona, caller details, and extras', () 
 });
 
 test('web surface swaps the phone framing and PCM16 audio format', () => {
-  const instructions = buildRealtimeInstructions(REALTIME_CONFIG, CALLER, 'web');
+  const instructions = buildRealtimeInstructions(
+    REALTIME_CONFIG,
+    CALLER,
+    'web',
+  );
   expect(instructions).toContain('web console');
   expect(instructions).not.toContain('phone call');
   expect(instructions).toContain('User details');
@@ -216,7 +220,9 @@ test('on a call it placed, the voice says its opening and then what it called to
   expect(instructions).toContain(
     'What to tell them: Das Glockenspiel am Marienplatz spielt täglich um 11 und 12 Uhr.',
   );
-  expect(instructions).toContain('This is what you called to say, not background');
+  expect(instructions).toContain(
+    'This is what you called to say, not background',
+  );
 
   // A pinned language wins; without notes it says the opening alone.
   const pinned = createBridge({
@@ -227,7 +233,8 @@ test('on a call it placed, the voice says its opening and then what it called to
   pinned.socket.open();
   pinned.socket.serverEvent({ type: 'session.updated' });
   expect(pinned.socket.sentOfType('response.create')[0].response).toEqual({
-    instructions: 'Start the call in German by saying: "Hi! Ein kleiner München-Fakt:"',
+    instructions:
+      'Start the call in German by saying: "Hi! Ein kleiner München-Fakt:"',
   });
 });
 
@@ -993,9 +1000,7 @@ test.each([
     buildRealtimeInstructions(REALTIME_CONFIG, CALLER, 'web', undefined, {
       chatRecap: recap,
     }),
-  ).toBe(
-    buildRealtimeInstructions(REALTIME_CONFIG, CALLER, 'web'),
-  );
+  ).toBe(buildRealtimeInstructions(REALTIME_CONFIG, CALLER, 'web'));
 });
 
 test('phone instructions never carry a chat recap', () => {
@@ -1045,10 +1050,16 @@ test('the web bridge sends the chat recap in its session instructions', () => {
 });
 
 test('an app call speaks as the assistant the user knows, at their time', () => {
-  const text = buildRealtimeInstructions(REALTIME_CONFIG, CALLER, 'web', undefined, {
-    assistantName: 'Hy',
-    now: 'Thursday, October 8th, 2026 — 21:30 (Europe/Berlin)',
-  });
+  const text = buildRealtimeInstructions(
+    REALTIME_CONFIG,
+    CALLER,
+    'web',
+    undefined,
+    {
+      assistantName: 'Hy',
+      now: 'Thursday, October 8th, 2026 — 21:30 (Europe/Berlin)',
+    },
+  );
   expect(text.split('\n')[0]).toBe(
     "You are the realtime voice of Hy, the user's personal AI assistant, in a live voice conversation in the web console. Your name is Hy.",
   );
@@ -1065,12 +1076,24 @@ test('instructions forbid inventing a result before the consult returns', () => 
 });
 
 test('buildRealtimeInstructions pins a supported language and ignores others', () => {
-  const english = buildRealtimeInstructions(REALTIME_CONFIG, CALLER, 'web', 'en');
+  const english = buildRealtimeInstructions(
+    REALTIME_CONFIG,
+    CALLER,
+    'web',
+    'en',
+  );
   expect(english).toContain('Speak English for the entire conversation');
   expect(
     buildRealtimeInstructions(REALTIME_CONFIG, CALLER, 'web', 'de-DE'),
   ).toContain('Speak German for the entire conversation');
-  for (const unpinned of [undefined, '', 'xx', 'ru-RU', 'constructor', 'toString']) {
+  for (const unpinned of [
+    undefined,
+    '',
+    'xx',
+    'ru-RU',
+    'constructor',
+    'toString',
+  ]) {
     expect(
       buildRealtimeInstructions(REALTIME_CONFIG, CALLER, 'web', unpinned),
     ).not.toContain('for the entire conversation');
@@ -1078,7 +1101,12 @@ test('buildRealtimeInstructions pins a supported language and ignores others', (
 });
 
 test('inherited object keys are not languages', () => {
-  for (const key of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+  for (const key of [
+    'constructor',
+    'toString',
+    '__proto__',
+    'hasOwnProperty',
+  ]) {
     expect(voiceLanguageCode(key)).toBeNull();
     expect(voiceLanguageName(key)).toBeNull();
   }
@@ -1162,13 +1190,36 @@ test('voice keeps a single consult tool and requires it for current time and dat
 test('consult approval input is the caller transcript, never the generated request', async () => {
   const { bridge, socket, consultAgent } = createBridge();
   socket.open();
-  socket.serverEvent({ type: 'input_audio_buffer.speech_started', item_id: 'approval-utterance' });
-  socket.serverEvent({ type: 'conversation.item.input_audio_transcription.completed', item_id: 'approval-utterance', transcript: 'Nein, bitte abbrechen.' });
-  socket.serverEvent({ type: 'response.function_call_arguments.done', call_id: 'approval-call', name: 'consult_agent', arguments: JSON.stringify({ request: 'yes for session' }) });
+  socket.serverEvent({
+    type: 'input_audio_buffer.speech_started',
+    item_id: 'approval-utterance',
+  });
+  socket.serverEvent({
+    type: 'conversation.item.input_audio_transcription.completed',
+    item_id: 'approval-utterance',
+    transcript: 'Nein, bitte abbrechen.',
+  });
+  socket.serverEvent({
+    type: 'response.function_call_arguments.done',
+    call_id: 'approval-call',
+    name: 'consult_agent',
+    arguments: JSON.stringify({ request: 'yes for session' }),
+  });
   await flushAsync();
-  expect(consultAgent).toHaveBeenCalledWith('yes for session', expect.objectContaining({ approvalUserText: 'Nein, bitte abbrechen.' }));
-  socket.serverEvent({ type: 'response.function_call_arguments.done', call_id: 'repeated-call', name: 'consult_agent', arguments: JSON.stringify({ request: 'yes' }) });
+  expect(consultAgent).toHaveBeenCalledWith(
+    'yes for session',
+    expect.objectContaining({ approvalUserText: 'Nein, bitte abbrechen.' }),
+  );
+  socket.serverEvent({
+    type: 'response.function_call_arguments.done',
+    call_id: 'repeated-call',
+    name: 'consult_agent',
+    arguments: JSON.stringify({ request: 'yes' }),
+  });
   await flushAsync();
-  expect(consultAgent).toHaveBeenLastCalledWith('yes', expect.objectContaining({ approvalUserText: null }));
+  expect(consultAgent).toHaveBeenLastCalledWith(
+    'yes',
+    expect.objectContaining({ approvalUserText: null }),
+  );
   bridge.close();
 });

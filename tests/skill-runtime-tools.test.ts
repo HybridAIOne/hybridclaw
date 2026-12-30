@@ -70,8 +70,7 @@ async function importInstallerAt(root: string) {
   vi.doMock('../src/infra/install-root.ts', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../src/infra/install-root.ts')>()),
     resolveInstallRoot: () => root,
-    resolveInstallPath: (...segments: string[]) =>
-      path.join(root, ...segments),
+    resolveInstallPath: (...segments: string[]) => path.join(root, ...segments),
   }));
   const { setupSkillDependencies } = await import(
     '../src/skills/skills-install.ts'
@@ -80,48 +79,50 @@ async function importInstallerAt(root: string) {
 }
 
 describe('skill libraries for host-sandbox agents', () => {
-  test.each([
-    'xlsx',
-    'docx',
-    'pptx',
-  ])('skill setup %s installs the locked runtime tools manifest into the data dir', async (skillName) => {
-    const spawnMock = vi.fn(() => exitedProcess());
-    vi.doMock('node:child_process', async (importOriginal) => ({
-      ...(await importOriginal<typeof import('node:child_process')>()),
-      spawn: spawnMock,
-    }));
-    const { setupSkillDependencies } = await import(
-      '../src/skills/skills-install.ts'
-    );
-
-    const result = await setupSkillDependencies({ skillName });
-
-    expect(result.ok, result.message).toBe(true);
-    const target = path.join(dataDir, 'runtime-tools');
-    expect(spawnMock).toHaveBeenCalledOnce();
-    expect(spawnMock).toHaveBeenCalledWith(
-      'npm',
-      [
-        'ci',
-        '--ignore-scripts',
-        '--omit=dev',
-        '--no-audit',
-        '--fund=false',
-        '--prefix',
-        target,
-      ],
-      expect.anything(),
-    );
-    for (const file of [
-      'package.json',
-      'package-lock.json',
-      path.join('stubs', 'image-size', 'package.json'),
-    ]) {
-      expect(fs.readFileSync(path.join(target, file), 'utf8')).toBe(
-        fs.readFileSync(path.join(repoRoot, 'container', 'tools', file), 'utf8'),
+  test.each(['xlsx', 'docx', 'pptx'])(
+    'skill setup %s installs the locked runtime tools manifest into the data dir',
+    async (skillName) => {
+      const spawnMock = vi.fn(() => exitedProcess());
+      vi.doMock('node:child_process', async (importOriginal) => ({
+        ...(await importOriginal<typeof import('node:child_process')>()),
+        spawn: spawnMock,
+      }));
+      const { setupSkillDependencies } = await import(
+        '../src/skills/skills-install.ts'
       );
-    }
-  });
+
+      const result = await setupSkillDependencies({ skillName });
+
+      expect(result.ok, result.message).toBe(true);
+      const target = path.join(dataDir, 'runtime-tools');
+      expect(spawnMock).toHaveBeenCalledOnce();
+      expect(spawnMock).toHaveBeenCalledWith(
+        'npm',
+        [
+          'ci',
+          '--ignore-scripts',
+          '--omit=dev',
+          '--no-audit',
+          '--fund=false',
+          '--prefix',
+          target,
+        ],
+        expect.anything(),
+      );
+      for (const file of [
+        'package.json',
+        'package-lock.json',
+        path.join('stubs', 'image-size', 'package.json'),
+      ]) {
+        expect(fs.readFileSync(path.join(target, file), 'utf8')).toBe(
+          fs.readFileSync(
+            path.join(repoRoot, 'container', 'tools', file),
+            'utf8',
+          ),
+        );
+      }
+    },
+  );
 
   test('host agents resolve libraries that setup installed into the data dir', async () => {
     const { hasAgentNodeModule } = await import(
@@ -135,9 +136,7 @@ describe('skill libraries for host-sandbox agents', () => {
     );
 
     expect(hasAgentNodeModule('hybridclaw-fake-tool', 'host')).toBe(true);
-    expect(hasAgentNodeModule('hybridclaw-fake-tool', 'container')).toBe(
-      false,
-    );
+    expect(hasAgentNodeModule('hybridclaw-fake-tool', 'container')).toBe(false);
   });
 
   test('host agents see the agent runtime and tools libraries ahead of an inherited NODE_PATH', async () => {
@@ -156,21 +155,28 @@ describe('skill libraries for host-sandbox agents', () => {
   test.each([
     ['package-lock.json', ['package.json', 'stubs']],
     ['stubs', ['package.json', 'package-lock.json']],
-  ])('skill setup reports an installation without container/tools/%s instead of throwing', async (missing, shipped) => {
-    const { setupSkillDependencies, spawnMock } = await importInstallerAt(
-      fakeInstallRoot(shipped),
-    );
+  ])(
+    'skill setup reports an installation without container/tools/%s instead of throwing',
+    async (missing, shipped) => {
+      const { setupSkillDependencies, spawnMock } = await importInstallerAt(
+        fakeInstallRoot(shipped),
+      );
 
-    const result = await setupSkillDependencies({ skillName: 'xlsx' });
+      const result = await setupSkillDependencies({ skillName: 'xlsx' });
 
-    expect(result.ok).toBe(false);
-    expect(result.message).toContain(`container/tools/${missing}`);
-    expect(spawnMock).not.toHaveBeenCalled();
-    expect(fs.existsSync(path.join(dataDir, 'runtime-tools'))).toBe(false);
-  });
+      expect(result.ok).toBe(false);
+      expect(result.message).toContain(`container/tools/${missing}`);
+      expect(spawnMock).not.toHaveBeenCalled();
+      expect(fs.existsSync(path.join(dataDir, 'runtime-tools'))).toBe(false);
+    },
+  );
 
   test('skill setup installs nothing when the libraries already resolve, as on the gateway image NODE_PATH', async () => {
-    const root = fakeInstallRoot(['package.json', 'package-lock.json', 'stubs']);
+    const root = fakeInstallRoot([
+      'package.json',
+      'package-lock.json',
+      'stubs',
+    ]);
     const manifest = JSON.parse(
       fs.readFileSync(
         path.join(root, 'container', 'tools', 'package.json'),
@@ -180,8 +186,7 @@ describe('skill libraries for host-sandbox agents', () => {
     for (const name of Object.keys(manifest.dependencies)) {
       writeFakePackage(path.join(root, 'node_modules'), name);
     }
-    const { setupSkillDependencies, spawnMock } =
-      await importInstallerAt(root);
+    const { setupSkillDependencies, spawnMock } = await importInstallerAt(root);
 
     const result = await setupSkillDependencies({ skillName: 'pptx' });
 
@@ -194,28 +199,36 @@ describe('skill libraries for host-sandbox agents', () => {
   test.each([
     ['matches', true],
     ['differs from', false],
-  ])('host agents use the data-dir libraries only while their lockfile %s the packaged one', async (_label, current) => {
-    const target = path.join(dataDir, 'runtime-tools');
-    writeFakePackage(path.join(target, 'node_modules'), 'hybridclaw-fake-tool');
-    const packagedLock = fs.readFileSync(
-      path.join(repoRoot, 'container', 'tools', 'package-lock.json'),
-      'utf8',
-    );
-    fs.writeFileSync(
-      path.join(target, 'package-lock.json'),
-      current ? packagedLock : packagedLock.replace('"lockfileVersion"', '"x"'),
-    );
-    const { hasAgentNodeModule, hostAgentNodePath } = await import(
-      '../src/skills/skill-node-modules.ts'
-    );
-
-    expect(hasAgentNodeModule('hybridclaw-fake-tool', 'host')).toBe(current);
-    expect(
-      hostAgentNodePath().split(path.delimiter).includes(
+  ])(
+    'host agents use the data-dir libraries only while their lockfile %s the packaged one',
+    async (_label, current) => {
+      const target = path.join(dataDir, 'runtime-tools');
+      writeFakePackage(
         path.join(target, 'node_modules'),
-      ),
-    ).toBe(current);
-  });
+        'hybridclaw-fake-tool',
+      );
+      const packagedLock = fs.readFileSync(
+        path.join(repoRoot, 'container', 'tools', 'package-lock.json'),
+        'utf8',
+      );
+      fs.writeFileSync(
+        path.join(target, 'package-lock.json'),
+        current
+          ? packagedLock
+          : packagedLock.replace('"lockfileVersion"', '"x"'),
+      );
+      const { hasAgentNodeModule, hostAgentNodePath } = await import(
+        '../src/skills/skill-node-modules.ts'
+      );
+
+      expect(hasAgentNodeModule('hybridclaw-fake-tool', 'host')).toBe(current);
+      expect(
+        hostAgentNodePath()
+          .split(path.delimiter)
+          .includes(path.join(target, 'node_modules')),
+      ).toBe(current);
+    },
+  );
 
   test('skill setup installs nothing in the container sandbox, whose image carries the libraries', async () => {
     vi.stubEnv('HYBRIDCLAW_SANDBOX_MODE_OVERRIDE', 'container');
@@ -259,9 +272,9 @@ describe('skill libraries for host-sandbox agents', () => {
     expect(second.message).toContain('Another skill library setup is running');
     expect((await first).ok).toBe(true);
     expect(spawnMock).toHaveBeenCalledOnce();
-    expect(fs.existsSync(path.join(dataDir, 'runtime-tools', 'setup.lock'))).toBe(
-      false,
-    );
+    expect(
+      fs.existsSync(path.join(dataDir, 'runtime-tools', 'setup.lock')),
+    ).toBe(false);
     expect((await setupSkillDependencies({ skillName: 'pptx' })).ok).toBe(true);
   });
 
@@ -279,7 +292,11 @@ describe('skill libraries for host-sandbox agents', () => {
 
   test('without npm on PATH, a setup with nothing to install still succeeds, as in the desktop app', async () => {
     vi.stubEnv('PATH', makeTempDir());
-    const root = fakeInstallRoot(['package.json', 'package-lock.json', 'stubs']);
+    const root = fakeInstallRoot([
+      'package.json',
+      'package-lock.json',
+      'stubs',
+    ]);
     const manifest = JSON.parse(
       fs.readFileSync(
         path.join(root, 'container', 'tools', 'package.json'),
@@ -289,8 +306,7 @@ describe('skill libraries for host-sandbox agents', () => {
     for (const name of Object.keys(manifest.dependencies)) {
       writeFakePackage(path.join(root, 'node_modules'), name);
     }
-    const { setupSkillDependencies, spawnMock } =
-      await importInstallerAt(root);
+    const { setupSkillDependencies, spawnMock } = await importInstallerAt(root);
 
     const result = await setupSkillDependencies({ skillName: 'xlsx' });
 
@@ -303,7 +319,9 @@ describe('skill libraries for host-sandbox agents', () => {
 describe('doctor check for host-sandbox skill libraries', () => {
   async function runCheck(root: string) {
     vi.doMock('../src/infra/install-root.ts', async (importOriginal) => ({
-      ...(await importOriginal<typeof import('../src/infra/install-root.ts')>()),
+      ...(await importOriginal<
+        typeof import('../src/infra/install-root.ts')
+      >()),
       resolveInstallRoot: () => root,
       resolveInstallPath: (...segments: string[]) =>
         path.join(root, ...segments),
@@ -331,7 +349,10 @@ describe('doctor check for host-sandbox skill libraries', () => {
     const target = path.join(dataDir, 'runtime-tools');
     for (const name of Object.keys(
       JSON.parse(
-        fs.readFileSync(path.join(root, 'container', 'tools', 'package.json'), 'utf8'),
+        fs.readFileSync(
+          path.join(root, 'container', 'tools', 'package.json'),
+          'utf8',
+        ),
       ).dependencies,
     )) {
       writeFakePackage(path.join(target, 'node_modules'), name);
@@ -349,7 +370,10 @@ describe('doctor check for host-sandbox skill libraries', () => {
     const target = path.join(dataDir, 'runtime-tools');
     for (const name of Object.keys(
       JSON.parse(
-        fs.readFileSync(path.join(root, 'container', 'tools', 'package.json'), 'utf8'),
+        fs.readFileSync(
+          path.join(root, 'container', 'tools', 'package.json'),
+          'utf8',
+        ),
       ).dependencies,
     )) {
       writeFakePackage(path.join(target, 'node_modules'), name);

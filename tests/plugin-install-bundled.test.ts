@@ -156,61 +156,71 @@ test.each([
   ['install', 'home copy', false],
   ['reinstall', 'bundled', true],
   ['reinstall', 'home copy', false],
-] as const)('%s of a %s plugin reports where it loads from', async (verb, _kind, inPlace) => {
-  const homeDir = makeTempDir();
-  const cwd = makeTempDir();
-  const state = runtimeConfigState();
-  const source = inPlace
-    ? 'distill'
-    : writeHomeCopyFixture(path.join(makeTempDir(), 'fixture-plugin'));
-  const { installPlugin, reinstallPlugin } = await import(
-    '../src/plugins/plugin-install.js'
-  );
-  const { formatPluginInstallGuidance } = await import(
-    '../src/plugins/plugin-formatting.js'
-  );
-  const run = verb === 'install' ? installPlugin : reinstallPlugin;
+] as const)(
+  '%s of a %s plugin reports where it loads from',
+  async (verb, _kind, inPlace) => {
+    const homeDir = makeTempDir();
+    const cwd = makeTempDir();
+    const state = runtimeConfigState();
+    const source = inPlace
+      ? 'distill'
+      : writeHomeCopyFixture(path.join(makeTempDir(), 'fixture-plugin'));
+    const { installPlugin, reinstallPlugin } = await import(
+      '../src/plugins/plugin-install.js'
+    );
+    const { formatPluginInstallGuidance } = await import(
+      '../src/plugins/plugin-formatting.js'
+    );
+    const run = verb === 'install' ? installPlugin : reinstallPlugin;
 
-  const result = await run(source, { homeDir, cwd, ...state });
-  const guidance = formatPluginInstallGuidance(result, '/cfg/config.json');
+    const result = await run(source, { homeDir, cwd, ...state });
+    const guidance = formatPluginInstallGuidance(result, '/cfg/config.json');
 
-  expect(result.enabledInPlace).toBe(inPlace);
-  expect(state.current().plugins.list.length > 0).toBe(inPlace);
-  expect(guidance.some((line) => line.includes(result.pluginDir))).toBe(true);
-  expect(
-    guidance.some((line) =>
-      line.includes(`hybridclaw plugin uninstall ${result.pluginId}`),
-    ),
-  ).toBe(inPlace);
-  if (inPlace) {
-    expect(guidance.join('\n')).not.toMatch(/no config entry is required/i);
-  }
-});
+    expect(result.enabledInPlace).toBe(inPlace);
+    expect(state.current().plugins.list.length > 0).toBe(inPlace);
+    expect(guidance.some((line) => line.includes(result.pluginDir))).toBe(true);
+    expect(
+      guidance.some((line) =>
+        line.includes(`hybridclaw plugin uninstall ${result.pluginId}`),
+      ),
+    ).toBe(inPlace);
+    if (inPlace) {
+      expect(guidance.join('\n')).not.toMatch(/no config entry is required/i);
+    }
+  },
+);
 
 test.each([
   [true, []],
   [true, ['apiKey']],
   [false, []],
   [false, ['apiKey']],
-] as const)('guidance with enabledInPlace=%s and required keys %j wraps paths and names every need', async (enabledInPlace, requiredConfigKeys) => {
-  const { formatPluginInstallGuidance } = await import(
-    '../src/plugins/plugin-formatting.js'
-  );
-  const lines = formatPluginInstallGuidance(
-    {
-      pluginId: 'example',
-      pluginDir: '/plugins/example',
-      enabledInPlace,
-      requiresEnv: ['EXAMPLE_TOKEN'],
-      requiredConfigKeys: [...requiredConfigKeys],
-    },
-    '/cfg/config.json',
-    (value) => `<${value}>`,
-  );
-  expect(lines.some((line) => line.includes('</plugins/example>'))).toBe(true);
-  expect(lines.some((line) => line.includes('EXAMPLE_TOKEN'))).toBe(true);
-  for (const key of requiredConfigKeys) {
-    expect(lines.some((line) => line.includes(key))).toBe(true);
-  }
-  expect(lines.some((line) => line.includes('</cfg/config.json>'))).toBe(true);
-});
+] as const)(
+  'guidance with enabledInPlace=%s and required keys %j wraps paths and names every need',
+  async (enabledInPlace, requiredConfigKeys) => {
+    const { formatPluginInstallGuidance } = await import(
+      '../src/plugins/plugin-formatting.js'
+    );
+    const lines = formatPluginInstallGuidance(
+      {
+        pluginId: 'example',
+        pluginDir: '/plugins/example',
+        enabledInPlace,
+        requiresEnv: ['EXAMPLE_TOKEN'],
+        requiredConfigKeys: [...requiredConfigKeys],
+      },
+      '/cfg/config.json',
+      (value) => `<${value}>`,
+    );
+    expect(lines.some((line) => line.includes('</plugins/example>'))).toBe(
+      true,
+    );
+    expect(lines.some((line) => line.includes('EXAMPLE_TOKEN'))).toBe(true);
+    for (const key of requiredConfigKeys) {
+      expect(lines.some((line) => line.includes(key))).toBe(true);
+    }
+    expect(lines.some((line) => line.includes('</cfg/config.json>'))).toBe(
+      true,
+    );
+  },
+);

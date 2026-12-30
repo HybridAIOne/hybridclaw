@@ -68,7 +68,11 @@ const TOOL_HISTORY: ChatMessage[] = [
       },
     ],
   },
-  { role: 'tool', tool_call_id: 'delegate-accepted', content: DELEGATE_ACCEPTED },
+  {
+    role: 'tool',
+    tool_call_id: 'delegate-accepted',
+    content: DELEGATE_ACCEPTED,
+  },
   {
     role: 'tool',
     tool_call_id: 'delegate-failed',
@@ -111,9 +115,7 @@ async function loadGateway() {
   const { getRecentMessages, initDatabase } = await import(
     '../src/memory/db.ts'
   );
-  const { getDelegationJob } = await import(
-    '../src/memory/delegation-jobs.ts'
-  );
+  const { getDelegationJob } = await import('../src/memory/delegation-jobs.ts');
   const { handleGatewayMessage } = await import(
     '../src/gateway/gateway-chat-service.ts'
   );
@@ -335,11 +337,14 @@ test.each([
   ['a failed', [{ name: 'delegate', outcome: 'failed' }], false],
   ['a blocked', [{ name: 'delegate', outcome: 'blocked' }], false],
   ['no', [{ name: 'read', outcome: 'completed' }], false],
-] as const)('%s delegate call decides the interrupted-turn note', async (_label, tools, noted) => {
-  const { INTERRUPTED_DELEGATIONS_NOTE, interruptedDelegationsNote } =
-    await import('../src/gateway/interrupted-delegations.ts');
+] as const)(
+  '%s delegate call decides the interrupted-turn note',
+  async (_label, tools, noted) => {
+    const { INTERRUPTED_DELEGATIONS_NOTE, interruptedDelegationsNote } =
+      await import('../src/gateway/interrupted-delegations.ts');
 
-  expect(interruptedDelegationsNote(tools)).toBe(
-    noted ? INTERRUPTED_DELEGATIONS_NOTE : null,
-  );
-});
+    expect(interruptedDelegationsNote(tools)).toBe(
+      noted ? INTERRUPTED_DELEGATIONS_NOTE : null,
+    );
+  },
+);

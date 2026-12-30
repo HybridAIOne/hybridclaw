@@ -229,15 +229,15 @@ test('slash menu placeholder arguments match concrete values', () => {
 test('slash menu argument matching works across command families', () => {
   const entries = buildTuiSlashMenuEntries();
 
-  expect(rankTuiSlashMenuEntries(entries, 'mcp reconnect datalion')[0]?.label).toBe(
-    '/mcp reconnect <name>',
-  );
+  expect(
+    rankTuiSlashMenuEntries(entries, 'mcp reconnect datalion')[0]?.label,
+  ).toBe('/mcp reconnect <name>');
   expect(
     rankTuiSlashMenuEntries(entries, 'policy allow example.com')[0]?.label,
   ).toBe('/policy allow <host>');
-  expect(rankTuiSlashMenuEntries(entries, 'model default gpt-5')[0]?.label).toBe(
-    '/model default [name]',
-  );
+  expect(
+    rankTuiSlashMenuEntries(entries, 'model default gpt-5')[0]?.label,
+  ).toBe('/model default [name]');
 });
 
 test('slash menu placeholder matching keeps choice groups literal', () => {

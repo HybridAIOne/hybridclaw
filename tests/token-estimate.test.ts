@@ -7,7 +7,10 @@ import {
 } from '@hybridclaw/shared/token-estimate';
 import { describe, expect, test } from 'vitest';
 
-const IMAGE = { type: 'image_url', image_url: { url: 'data:image/png;base64,AA' } };
+const IMAGE = {
+  type: 'image_url',
+  image_url: { url: 'data:image/png;base64,AA' },
+};
 
 describe('token estimate', () => {
   test('counts text at four characters per token', () => {
@@ -26,7 +29,9 @@ describe('token estimate', () => {
       estimateMessageTokens([
         { role: 'user', content: [{ type: 'text', text: 'hello' }, IMAGE] },
       ] as ChatMessage[]),
-    ).toBe(2 + 4 + estimateTextTokens('user') + estimateTextTokens('hello\n[image]'));
+    ).toBe(
+      2 + 4 + estimateTextTokens('user') + estimateTextTokens('hello\n[image]'),
+    );
   });
 
   test('counts tool results denser than prose', () => {
@@ -37,10 +42,27 @@ describe('token estimate', () => {
   });
 
   test.each([
-    ['tool_calls', { tool_calls: [{ id: 'c1', type: 'function', function: { name: 'read', arguments: '{}' } }] }],
+    [
+      'tool_calls',
+      {
+        tool_calls: [
+          {
+            id: 'c1',
+            type: 'function',
+            function: { name: 'read', arguments: '{}' },
+          },
+        ],
+      },
+    ],
     ['tool_call_id', { tool_call_id: 'call_1' }],
-    ['anthropic_content', { anthropic_content: [{ type: 'thinking', thinking: 'plan' }] }],
-    ['openai_response_items', { openai_response_items: [{ type: 'reasoning', summary: [] }] }],
+    [
+      'anthropic_content',
+      { anthropic_content: [{ type: 'thinking', thinking: 'plan' }] },
+    ],
+    [
+      'openai_response_items',
+      { openai_response_items: [{ type: 'reasoning', summary: [] }] },
+    ],
   ] as const)('counts %s, which can reach a provider', (_field, extra) => {
     const base: ChatMessage = { role: 'assistant', content: 'done' };
     expect(

@@ -121,9 +121,9 @@ async function bootLine() {
 
 test('an inbound LINE self-chat turn runs slash commands and agent replies through the generic integration', async () => {
   const line = await bootLine();
-  await expect(line.gateway.startPluginChannelIntegration('line')).resolves.toBe(
-    true,
-  );
+  await expect(
+    line.gateway.startPluginChannelIntegration('line'),
+  ).resolves.toBe(true);
   expect(line.connection.onMessage).toBeTypeOf('function');
 
   line.connection.onMessage?.(makeTalkMessage('/help'));
@@ -163,17 +163,21 @@ test('an inbound LINE self-chat turn runs slash commands and agent replies throu
 
 test('proactive LINE delivery and message-tool sends reach the linked self-chat', async () => {
   const line = await bootLine();
-  await expect(line.gateway.startPluginChannelIntegration('line')).resolves.toBe(
-    true,
-  );
-  const descriptor = line.descriptors.getChannelDescriptorForTarget(LINE_CHANNEL);
+  await expect(
+    line.gateway.startPluginChannelIntegration('line'),
+  ).resolves.toBe(true);
+  const descriptor =
+    line.descriptors.getChannelDescriptorForTarget(LINE_CHANNEL);
   expect(descriptor?.kind).toBe('line');
 
   await expect(
     descriptor?.sendProactive?.(LINE_CHANNEL, 'scheduled note', 'heartbeat'),
   ).resolves.toEqual({ status: 'delivered' });
   expect(line.sendMessage).toHaveBeenCalledWith(
-    expect.objectContaining({ to: SELF_MID, text: '[HybridClaw] scheduled note' }),
+    expect.objectContaining({
+      to: SELF_MID,
+      text: '[HybridClaw] scheduled note',
+    }),
   );
 
   const target = line.toolSend.resolvePluginChannelTarget(LINE_CHANNEL);
@@ -186,7 +190,11 @@ test('proactive LINE delivery and message-tool sends reach the linked self-chat'
       hasComponents: false,
       from: undefined,
     }),
-  ).resolves.toMatchObject({ ok: true, transport: 'line', channelId: LINE_CHANNEL });
+  ).resolves.toMatchObject({
+    ok: true,
+    transport: 'line',
+    channelId: LINE_CHANNEL,
+  });
   await expect(
     line.toolSend.sendPluginChannelToolMessage({
       ...(target as NonNullable<typeof target>),

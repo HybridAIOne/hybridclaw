@@ -107,29 +107,29 @@ function readStorage(storagePath: string): Record<string, unknown> {
 test.each([
   { args: [], resets: false },
   { args: ['--reset'], resets: true },
-])('channels line setup $args enables LINE and pairs through the plugin', async ({
-  args,
-  resets,
-}) => {
-  const run = await importCli();
+])(
+  'channels line setup $args enables LINE and pairs through the plugin',
+  async ({ args, resets }) => {
+    const run = await importCli();
 
-  await run.cli.main(['channels', 'line', 'setup', ...args]);
+    await run.cli.main(['channels', 'line', 'setup', ...args]);
 
-  const config = JSON.parse(
-    fs.readFileSync(path.join(run.dataDir, 'config.json'), 'utf-8'),
-  );
-  expect(config.line.enabled).toBe(true);
-  expect(run.pairing.start).toHaveBeenCalledTimes(1);
-  expect(run.pairing.stop).toHaveBeenCalledTimes(1);
-  expect(run.logged()).toContain(`LINE linked: ${SELF_MID}`);
-  expect(
-    run.logged().some((line) => line.startsWith('Reset LINE auth state at ')),
-  ).toBe(resets);
-  expect(readStorage(run.storagePath)['.hybridclaw:authToken']).toBe(
-    resets ? undefined : 'stale-token',
-  );
-  expect(process.exitCode ?? 0).toBe(0);
-});
+    const config = JSON.parse(
+      fs.readFileSync(path.join(run.dataDir, 'config.json'), 'utf-8'),
+    );
+    expect(config.line.enabled).toBe(true);
+    expect(run.pairing.start).toHaveBeenCalledTimes(1);
+    expect(run.pairing.stop).toHaveBeenCalledTimes(1);
+    expect(run.logged()).toContain(`LINE linked: ${SELF_MID}`);
+    expect(
+      run.logged().some((line) => line.startsWith('Reset LINE auth state at ')),
+    ).toBe(resets);
+    expect(readStorage(run.storagePath)['.hybridclaw:authToken']).toBe(
+      resets ? undefined : 'stale-token',
+    );
+    expect(process.exitCode ?? 0).toBe(0);
+  },
+);
 
 test('auth line reset clears the plugin credential store and stops plugins', async () => {
   const run = await importCli();

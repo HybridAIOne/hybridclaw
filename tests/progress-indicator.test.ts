@@ -27,7 +27,10 @@ describe('startProgressIndicator', () => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const { stream, writes } = fakeStream(false);
 
-    const indicator = startProgressIndicator('Setting up the agent runtime…', stream);
+    const indicator = startProgressIndicator(
+      'Setting up the agent runtime…',
+      stream,
+    );
     indicator.succeed('Agent runtime ready.');
 
     // No ANSI/animation is written to the stream...
@@ -44,7 +47,10 @@ describe('startProgressIndicator', () => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const { stream, writes } = fakeStream(true);
 
-    const indicator = startProgressIndicator('Updating the agent runtime…', stream);
+    const indicator = startProgressIndicator(
+      'Updating the agent runtime…',
+      stream,
+    );
     // The first frame renders synchronously on start.
     expect(writes.length).toBeGreaterThan(0);
     expect(writes[0]).toContain('Updating the agent runtime…');
@@ -73,7 +79,10 @@ describe('startProgressIndicator', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { stream } = fakeStream(false);
 
-    const indicator = startProgressIndicator('Setting up the agent runtime…', stream);
+    const indicator = startProgressIndicator(
+      'Setting up the agent runtime…',
+      stream,
+    );
     indicator.succeed('Agent runtime ready.');
     indicator.succeed('ignored');
     indicator.fail('ignored');

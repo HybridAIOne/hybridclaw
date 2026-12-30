@@ -11,13 +11,16 @@ const mocks = vi.hoisted(() => ({
   resolveCost: vi.fn(),
 }));
 
-vi.mock('../src/gateway/openai-compatible-model.js', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('../src/gateway/openai-compatible-model.js')
-  >()),
-  callOpenAICompatibleModel: mocks.callModel,
-  callOpenAICompatibleModelStream: mocks.callModelStream,
-}));
+vi.mock(
+  '../src/gateway/openai-compatible-model.js',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../src/gateway/openai-compatible-model.js')
+    >()),
+    callOpenAICompatibleModel: mocks.callModel,
+    callOpenAICompatibleModelStream: mocks.callModelStream,
+  }),
+);
 vi.mock('../src/gateway/provider-fallback.js', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('../src/gateway/provider-fallback.js')
@@ -51,9 +54,7 @@ vi.mock('../src/agent/conversation.js', async (importOriginal) => ({
   }),
 }));
 vi.mock('../src/config/runtime-config.js', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('../src/config/runtime-config.js')
-  >()),
+  ...(await importOriginal<typeof import('../src/config/runtime-config.js')>()),
   resolveDefaultAgentId: () => 'main',
 }));
 vi.mock('../src/usage/token-usage-buffer.js', async (importOriginal) => ({
@@ -152,71 +153,67 @@ function makeResponse(): ServerResponse & { statusCode?: number } {
   return res as unknown as ServerResponse & { statusCode?: number };
 }
 
-test.each([
-  { stream: false },
-  { stream: true },
-])('client-tools completion records one usage event (stream: $stream)', async ({
-  stream,
-}) => {
-  const res = makeResponse();
+test.each([{ stream: false }, { stream: true }])(
+  'client-tools completion records one usage event (stream: $stream)',
+  async ({ stream }) => {
+    const res = makeResponse();
 
-  await handleOpenAICompatibleChatCompletions(makeRequest(stream), res);
+    await handleOpenAICompatibleChatCompletions(makeRequest(stream), res);
 
-  expect(res.statusCode).toBe(200);
-  expect(mocks.enqueueTokenUsage).toHaveBeenCalledTimes(1);
-  expect(mocks.enqueueTokenUsage).toHaveBeenCalledWith({
-    sessionId: expect.stringContaining('main'),
-    agentId: 'main',
-    model: 'openai/gpt-test',
-    inputTokens: 120,
-    outputTokens: 30,
-    totalTokens: 150,
-    cacheReadTokens: 40,
-    cacheWriteTokens: 0,
-    costUsd: 0.25,
-  });
-  expect(mocks.resolveCost).toHaveBeenCalledWith(
-    expect.objectContaining({
+    expect(res.statusCode).toBe(200);
+    expect(mocks.enqueueTokenUsage).toHaveBeenCalledTimes(1);
+    expect(mocks.enqueueTokenUsage).toHaveBeenCalledWith({
+      sessionId: expect.stringContaining('main'),
+      agentId: 'main',
       model: 'openai/gpt-test',
-      usage: { promptTokens: 120, completionTokens: 30 },
-    }),
-  );
-});
+      inputTokens: 120,
+      outputTokens: 30,
+      totalTokens: 150,
+      cacheReadTokens: 40,
+      cacheWriteTokens: 0,
+      costUsd: 0.25,
+    });
+    expect(mocks.resolveCost).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: 'openai/gpt-test',
+        usage: { promptTokens: 120, completionTokens: 30 },
+      }),
+    );
+  },
+);
 
-test.each([
-  { stream: false },
-  { stream: true },
-])('usage names the fallback model that served the call (stream: $stream)', async ({
-  stream,
-}) => {
-  mocks.callWithProviderFallback.mockImplementation(
-    async (params: {
-      primaryRuntime: unknown;
-      primaryModel: string;
-      invoke: (runtime: unknown, model: string) => Promise<unknown>;
-    }) => {
-      await params.invoke(params.primaryRuntime, params.primaryModel).catch(
-        () => undefined,
-      );
-      return params.invoke(params.primaryRuntime, 'anthropic/fallback-test');
-    },
-  );
-  const call = stream ? mocks.callModelStream : mocks.callModel;
-  call.mockReset();
-  call
-    .mockRejectedValueOnce(new Error('rate limited'))
-    .mockResolvedValueOnce(modelResult);
+test.each([{ stream: false }, { stream: true }])(
+  'usage names the fallback model that served the call (stream: $stream)',
+  async ({ stream }) => {
+    mocks.callWithProviderFallback.mockImplementation(
+      async (params: {
+        primaryRuntime: unknown;
+        primaryModel: string;
+        invoke: (runtime: unknown, model: string) => Promise<unknown>;
+      }) => {
+        await params
+          .invoke(params.primaryRuntime, params.primaryModel)
+          .catch(() => undefined);
+        return params.invoke(params.primaryRuntime, 'anthropic/fallback-test');
+      },
+    );
+    const call = stream ? mocks.callModelStream : mocks.callModel;
+    call.mockReset();
+    call
+      .mockRejectedValueOnce(new Error('rate limited'))
+      .mockResolvedValueOnce(modelResult);
 
-  await handleOpenAICompatibleChatCompletions(
-    makeRequest(stream),
-    makeResponse(),
-  );
+    await handleOpenAICompatibleChatCompletions(
+      makeRequest(stream),
+      makeResponse(),
+    );
 
-  expect(mocks.enqueueTokenUsage).toHaveBeenCalledTimes(1);
-  expect(mocks.enqueueTokenUsage).toHaveBeenCalledWith(
-    expect.objectContaining({ model: 'anthropic/fallback-test' }),
-  );
-});
+    expect(mocks.enqueueTokenUsage).toHaveBeenCalledTimes(1);
+    expect(mocks.enqueueTokenUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'anthropic/fallback-test' }),
+    );
+  },
+);
 
 test('a streamed completion still records usage after the client disconnects', async () => {
   const res = makeResponse();

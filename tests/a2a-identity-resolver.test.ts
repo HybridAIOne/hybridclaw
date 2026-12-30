@@ -62,36 +62,38 @@ describe('A2A identity resolver', () => {
         trust.deleteA2ATrustedPublicKeyPeer('peer-instance'),
       expected: 'No A2A identity resolution found',
     },
-  ])('invalidates the cached trusted peer resolution on trust $mutation', async ({
-    mutate,
-    expected,
-  }) => {
-    const { initDatabase } = await import('../src/memory/db.ts');
-    const resolver = await import('../src/a2a/identity-resolver.ts');
-    const trust = await import('../src/a2a/trust-ledger.ts');
+  ])(
+    'invalidates the cached trusted peer resolution on trust $mutation',
+    async ({ mutate, expected }) => {
+      const { initDatabase } = await import('../src/memory/db.ts');
+      const resolver = await import('../src/a2a/identity-resolver.ts');
+      const trust = await import('../src/a2a/trust-ledger.ts');
 
-    initDatabase({ quiet: true });
-    trust.upsertA2ATrustedPublicKeyPeer({
-      peerId: 'peer-instance',
-      agentCardUrl: 'https://peer-a.example.com/.well-known/agent.json',
-      deliveryUrl: 'https://peer-a.example.com/a2a',
-      publicKeyFingerprint: 'A'.repeat(43),
-    });
+      initDatabase({ quiet: true });
+      trust.upsertA2ATrustedPublicKeyPeer({
+        peerId: 'peer-instance',
+        agentCardUrl: 'https://peer-a.example.com/.well-known/agent.json',
+        deliveryUrl: 'https://peer-a.example.com/a2a',
+        publicKeyFingerprint: 'A'.repeat(43),
+      });
 
-    await expect(
-      resolver.resolveA2AIdentity('remote@team@peer-instance'),
-    ).resolves.toMatchObject({
-      url: 'https://peer-a.example.com',
-      publicKey: 'A'.repeat(43),
-    });
+      await expect(
+        resolver.resolveA2AIdentity('remote@team@peer-instance'),
+      ).resolves.toMatchObject({
+        url: 'https://peer-a.example.com',
+        publicKey: 'A'.repeat(43),
+      });
 
-    mutate(trust);
+      mutate(trust);
 
-    const resolution = resolver.resolveA2AIdentity('remote@team@peer-instance');
-    if (typeof expected === 'string') {
-      await expect(resolution).rejects.toThrow(expected);
-    } else {
-      await expect(resolution).resolves.toMatchObject(expected);
-    }
-  });
+      const resolution = resolver.resolveA2AIdentity(
+        'remote@team@peer-instance',
+      );
+      if (typeof expected === 'string') {
+        await expect(resolution).rejects.toThrow(expected);
+      } else {
+        await expect(resolution).resolves.toMatchObject(expected);
+      }
+    },
+  );
 });

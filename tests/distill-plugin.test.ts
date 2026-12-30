@@ -17,8 +17,9 @@ let home = '';
 
 async function startDistillApi(): Promise<void> {
   vi.resetModules();
-  vi.doMock('@hybridaione/hybridclaw/plugin-sdk', () =>
-    import('../src/plugins/plugin-sdk.ts'),
+  vi.doMock(
+    '@hybridaione/hybridclaw/plugin-sdk',
+    () => import('../src/plugins/plugin-sdk.ts'),
   );
   const { initDatabase } = await import('../src/memory/db.js');
   initDatabase({ quiet: true });
@@ -59,7 +60,8 @@ async function startDistillApi(): Promise<void> {
         if (!handled) res.writeHead(404).end();
       },
       (error: Error) => {
-        const status = error instanceof WebhookHttpError ? error.statusCode : 500;
+        const status =
+          error instanceof WebhookHttpError ? error.statusCode : 500;
         res.writeHead(status).end(error.message);
       },
     );
@@ -68,18 +70,38 @@ async function startDistillApi(): Promise<void> {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
+type DistillApiJson = {
+  error?: string;
+  subject: {
+    consent: { valid: boolean };
+    corpus: Array<{ id: string }>;
+    corpusDocuments: number;
+    registeredAgent: boolean;
+  };
+  subjects: Array<{ alias: string }>;
+  run: {
+    runId: string;
+    status: string;
+    artifacts: { report: { content: string } };
+  };
+  [key: string]: unknown;
+};
+
 async function call(
   method: string,
   route: string,
   body?: unknown,
-): Promise<{ status: number; json: Record<string, any> }> {
+): Promise<{ status: number; json: DistillApiJson }> {
   const response = await fetch(`${base}/api/admin/distill${route}`, {
     method,
     headers: body ? { 'content-type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await response.text();
-  return { status: response.status, json: text ? JSON.parse(text) : {} };
+  return {
+    status: response.status,
+    json: (text ? JSON.parse(text) : {}) as DistillApiJson,
+  };
 }
 
 async function upload(alias: string, filename: string, content: string) {
@@ -246,8 +268,11 @@ test.each([
     'holdoutRatio',
   ],
   ['GET', '/corpus/not-a-doc?alias=maya', undefined, 404, 'No coworker'],
-])('%s %s rejects bad input with %s', async (method, route, body, status, error) => {
-  const response = await call(method, route, body);
-  expect(response.status).toBe(status);
-  expect(String(response.json.error)).toContain(error);
-});
+])(
+  '%s %s rejects bad input with %s',
+  async (method, route, body, status, error) => {
+    const response = await call(method, route, body);
+    expect(response.status).toBe(status);
+    expect(String(response.json.error)).toContain(error);
+  },
+);

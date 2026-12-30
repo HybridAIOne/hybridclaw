@@ -17,7 +17,12 @@ const gate = 'npm run eval:trace-judge:gate';
 const table = guide
   .split('\n')
   .filter((line) => line.startsWith('|'))
-  .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
+  .map((line) =>
+    line
+      .split('|')
+      .slice(1, -1)
+      .map((cell) => cell.trim()),
+  );
 const header = table.find(([label]) => label === 'Event') ?? [];
 const credentials = header.slice(2, 4).map((cell) => {
   const key = /^`(\w+)` only$/.exec(cell)?.[1];

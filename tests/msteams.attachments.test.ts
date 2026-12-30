@@ -56,7 +56,9 @@ test('buildTeamsUploadedFileAttachment uploads the file through Bot Framework', 
   const filePath = path.join(tempDir, 'hybridclaw-homepage.png');
   fs.writeFileSync(filePath, Buffer.from([1, 2, 3, 4]));
 
-  const uploadAttachment = vi.fn(async () => ({ data: { id: 'attachment-123' } }));
+  const uploadAttachment = vi.fn(async () => ({
+    data: { id: 'attachment-123' },
+  }));
   const connectorKey = Symbol('ConnectorClientKey');
   const turnContext = {
     activity: {
@@ -106,7 +108,9 @@ test('buildTeamsUploadedFileAttachment inlines small images for personal chats',
   const filePath = path.join(tempDir, 'hybridclaw-homepage.png');
   fs.writeFileSync(filePath, Buffer.from([1, 2, 3, 4]));
 
-  const uploadAttachment = vi.fn(async () => ({ data: { id: 'attachment-123' } }));
+  const uploadAttachment = vi.fn(async () => ({
+    data: { id: 'attachment-123' },
+  }));
   const connectorKey = Symbol('ConnectorClientKey');
   const turnContext = {
     activity: {
@@ -152,7 +156,9 @@ test('buildTeamsUploadedFileAttachment still inlines tall personal images under 
   const fileBuffer = Buffer.alloc(2_000_000, 1);
   fs.writeFileSync(filePath, fileBuffer);
 
-  const uploadAttachment = vi.fn(async () => ({ data: { id: 'attachment-123' } }));
+  const uploadAttachment = vi.fn(async () => ({
+    data: { id: 'attachment-123' },
+  }));
   const connectorKey = Symbol('ConnectorClientKey');
   const turnContext = {
     activity: {
@@ -195,7 +201,9 @@ test('buildTeamsUploadedFileAttachment uses a file consent card for personal non
   const filePath = path.join(tempDir, 'report.pdf');
   fs.writeFileSync(filePath, Buffer.from([1, 2, 3, 4]));
 
-  const uploadAttachment = vi.fn(async () => ({ data: { id: 'attachment-123' } }));
+  const uploadAttachment = vi.fn(async () => ({
+    data: { id: 'attachment-123' },
+  }));
   const connectorKey = Symbol('ConnectorClientKey');
   const turnContext = {
     activity: {
@@ -264,7 +272,9 @@ test('buildTeamsUploadedFileAttachment rejects non-image files outside personal 
       [
         connectorKey,
         {
-          httpClient: { request: vi.fn(async () => ({ data: { id: 'attachment-123' } })) },
+          httpClient: {
+            request: vi.fn(async () => ({ data: { id: 'attachment-123' } })),
+          },
         },
       ],
     ]),
@@ -294,7 +304,9 @@ test('buildTeamsUploadedFileAttachment infers personal chat when Teams omits con
   const filePath = path.join(tempDir, 'report.pdf');
   fs.writeFileSync(filePath, Buffer.from('%PDF-1.7'));
 
-  const uploadAttachment = vi.fn(async () => ({ data: { id: 'attachment-123' } }));
+  const uploadAttachment = vi.fn(async () => ({
+    data: { id: 'attachment-123' },
+  }));
   const connectorKey = Symbol('ConnectorClientKey');
   const turnContext = {
     activity: {
@@ -353,7 +365,9 @@ test('maybeHandleMSTeamsFileConsentInvoke uploads the pending file and sends a f
       [
         connectorKey,
         {
-          httpClient: { request: vi.fn(async () => ({ data: { id: 'attachment-123' } })) },
+          httpClient: {
+            request: vi.fn(async () => ({ data: { id: 'attachment-123' } })),
+          },
         },
       ],
     ]),
@@ -483,7 +497,10 @@ test('maybeHandleMSTeamsFileConsentInvoke clears the consent card when declined'
   expect(handled).toBe(true);
   expect(fetchMock).not.toHaveBeenCalled();
   expect(deleteActivity).toHaveBeenCalledWith('consent-card-1');
-  expect(sendActivity).toHaveBeenNthCalledWith(2, 'Skipped sending report.pdf.');
+  expect(sendActivity).toHaveBeenNthCalledWith(
+    2,
+    'Skipped sending report.pdf.',
+  );
 });
 
 test('buildTeamsAttachmentContext accepts direct Microsoft CDN image attachments', async () => {
@@ -807,7 +824,10 @@ test('buildTeamsAttachmentContext streams remote files and removes oversized par
     },
   });
   const arrayBufferSpy = vi.spyOn(response, 'arrayBuffer');
-  vi.stubGlobal('fetch', vi.fn(async () => response));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => response),
+  );
 
   const media = await buildTeamsAttachmentContext({
     activity: {
@@ -1481,7 +1501,7 @@ test('buildTeamsAttachmentContext does not retry an attachment that exceeds the 
       path: null,
       filename: 'original',
       unavailableReason:
-      'larger than the 20 MB Teams attachment limit; sending the same file again will not help',
+        'larger than the 20 MB Teams attachment limit; sending the same file again will not help',
     });
     expect(warnSpy).toHaveBeenCalledWith(
       expect.objectContaining({ filename: 'original' }),
@@ -1531,7 +1551,10 @@ test('buildTeamsAttachmentContext skips the download when Teams reports a size o
       'larger than the 1 MB Teams attachment limit; sending the same file again will not help',
   });
   expect(warnSpy).toHaveBeenCalledWith(
-    expect.objectContaining({ filename: 'huge.pdf', sizeBytes: 5 * 1024 * 1024 }),
+    expect.objectContaining({
+      filename: 'huge.pdf',
+      sizeBytes: 5 * 1024 * 1024,
+    }),
     'Skipping Teams attachment that exceeds configured media limit',
   );
 });
@@ -1588,26 +1611,51 @@ test('buildTeamsAttachmentContext does not fetch contentUrl after the download i
   }
 });
 
-
 test('channel image upload sends base64 through the real authenticated SDK client', async () => {
   const { ConnectorClient } = await import('@microsoft/agents-hosting');
   const { buildTeamsUploadedFileAttachment } = await importAttachmentsModule();
-  const filePath = path.join(makeTempDir('hybridclaw-teams-wire-'), 'example.png');
+  const filePath = path.join(
+    makeTempDir('hybridclaw-teams-wire-'),
+    'example.png',
+  );
   const bytes = Buffer.from([0, 1, 128, 255]);
   fs.writeFileSync(filePath, bytes);
-  const connector = ConnectorClient.createClientWithToken('https://smba.trafficmanager.net/example/', 'example-token');
+  const connector = ConnectorClient.createClientWithToken(
+    'https://smba.trafficmanager.net/example/',
+    'example-token',
+  );
   const key = Symbol('connector');
   const fetchMock = vi.fn(async (_url: unknown, init?: RequestInit) => {
-    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer example-token');
-    expect(JSON.parse(String(init?.body))).toEqual({ name: 'example.png', type: 'image/png', originalBase64: bytes.toString('base64'), thumbnailBase64: '' });
+    expect(new Headers(init?.headers).get('authorization')).toBe(
+      'Bearer example-token',
+    );
+    expect(JSON.parse(String(init?.body))).toEqual({
+      name: 'example.png',
+      type: 'image/png',
+      originalBase64: bytes.toString('base64'),
+      thumbnailBase64: '',
+    });
     return Response.json({ id: 'example-attachment' });
   });
   vi.stubGlobal('fetch', fetchMock);
   const attachment = await buildTeamsUploadedFileAttachment({
-    turnContext: { activity: { conversation: { id: 'conversation/with?query', conversationType: 'channel' }, serviceUrl: 'https://smba.trafficmanager.net/example/' }, adapter: { ConnectorClientKey: key }, turnState: new Map([[key, connector]]) } as never,
-    filePath, mimeType: 'image/png',
+    turnContext: {
+      activity: {
+        conversation: {
+          id: 'conversation/with?query',
+          conversationType: 'channel',
+        },
+        serviceUrl: 'https://smba.trafficmanager.net/example/',
+      },
+      adapter: { ConnectorClientKey: key },
+      turnState: new Map([[key, connector]]),
+    } as never,
+    filePath,
+    mimeType: 'image/png',
   });
-  expect(String(fetchMock.mock.calls[0][0])).toBe('https://smba.trafficmanager.net/example/v3/conversations/conversation%2Fwith%3Fquery/attachments');
+  expect(String(fetchMock.mock.calls[0][0])).toBe(
+    'https://smba.trafficmanager.net/example/v3/conversations/conversation%2Fwith%3Fquery/attachments',
+  );
   expect(attachment.contentUrl).toContain('example-attachment');
 });
 

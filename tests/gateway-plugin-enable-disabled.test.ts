@@ -43,7 +43,9 @@ test('/plugin enable re-enables a disabled home-installed plugin and reloads it'
     draft.plugins.list = [{ id: pluginId, enabled: false, config: {} }];
   });
   const plugins = await import('../src/plugins/plugin-manager.js');
-  const pluginService = await import('../src/gateway/gateway-plugin-service.js');
+  const pluginService = await import(
+    '../src/gateway/gateway-plugin-service.js'
+  );
   shutdown = plugins.shutdownPluginManager;
 
   const loaded = async () =>

@@ -4,9 +4,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { afterEach, expect, test } from 'vitest';
 import { AGENT_LIFECYCLE } from '@hybridclaw/contracts/agent-io';
 import { encodeWarmWorkerFrame } from '@hybridclaw/shared/warm-worker-frame';
+import { afterEach, expect, test } from 'vitest';
 import type {
   ChatMessage,
   ContainerInput,

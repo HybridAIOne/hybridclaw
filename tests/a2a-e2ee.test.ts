@@ -150,9 +150,7 @@ describe('A2A E2EE', () => {
 
   test('fails closed when a pinned peer record is corrupt', async () => {
     const { initDatabase } = await import('../src/memory/db.ts');
-    const revisions = await import(
-      '../src/config/runtime-config-revisions.ts'
-    );
+    const revisions = await import('../src/config/runtime-config-revisions.ts');
     const e2ee = await import('../src/a2a/e2ee.ts');
     initDatabase({ quiet: true });
     const assetPath = path.join(

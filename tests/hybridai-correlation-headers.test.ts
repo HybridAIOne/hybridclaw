@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
 import { withHybridAICorrelationHeaders } from '@hybridclaw/shared/hybridai-correlation-headers';
+import { expect, test } from 'vitest';
 
 const BASE = { 'User-Agent': 'hybridclaw-test' };
 

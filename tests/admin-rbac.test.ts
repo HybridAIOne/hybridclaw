@@ -63,7 +63,10 @@ describe('admin RBAC role bundles', () => {
 
   test('grants API token management only to security and full roles', () => {
     expect(
-      isAdminActionAllowed({ role: 'admin.security_manager' }, 'admin.tokens.create'),
+      isAdminActionAllowed(
+        { role: 'admin.security_manager' },
+        'admin.tokens.create',
+      ),
     ).toBe(true);
     expect(
       isAdminActionAllowed({ role: 'admin.viewer' }, 'admin.tokens.read'),
@@ -98,9 +101,7 @@ describe('admin RBAC role bundles', () => {
   test('expands auditor role claims into read-only actions', () => {
     const payload = { roles: ['admin:auditor'] };
 
-    expect(collectAdminRoleClaims(payload)).toEqual(
-      new Set(['admin:auditor']),
-    );
+    expect(collectAdminRoleClaims(payload)).toEqual(new Set(['admin:auditor']));
     expect(isAdminActionAllowed(payload, 'admin.audit.read')).toBe(true);
     expect(isAdminActionAllowed(payload, 'admin.config.write')).toBe(false);
   });
@@ -123,7 +124,10 @@ describe('admin RBAC role bundles', () => {
     expect(claims?.has('admin.config:*')).toBe(true);
     expect(claims?.has('secret.unset')).toBe(true);
     expect(
-      isAdminActionAllowed({ roles: 'admin:secret-manager' }, 'secret.overwrite'),
+      isAdminActionAllowed(
+        { roles: 'admin:secret-manager' },
+        'secret.overwrite',
+      ),
     ).toBe(true);
     expect(
       isAdminActionAllowed(
@@ -155,12 +159,12 @@ describe('admin RBAC role bundles', () => {
     expect(resolveAdminRbacAction('/api/admin/tunnel/stop', 'POST')).toBe(
       'admin.tunnel.stop',
     );
-    expect(
-      resolveAdminRbacAction('/api/admin/a2a/local-mode', 'PUT'),
-    ).toBe('admin.a2a.write');
-    expect(
-      resolveAdminRbacAction('/api/admin/a2a/e2ee-required', 'PUT'),
-    ).toBe('admin.a2a.write');
+    expect(resolveAdminRbacAction('/api/admin/a2a/local-mode', 'PUT')).toBe(
+      'admin.a2a.write',
+    );
+    expect(resolveAdminRbacAction('/api/admin/a2a/e2ee-required', 'PUT')).toBe(
+      'admin.a2a.write',
+    );
   });
 
   test('maps connector routes to read and secret mutation actions', () => {
@@ -176,9 +180,9 @@ describe('admin RBAC role bundles', () => {
     expect(resolveAdminRbacAction('/api/admin/connectors/test', 'POST')).toBe(
       'admin.connectors.read',
     );
-    expect(
-      resolveAdminRbacAction('/api/admin/connectors/logout', 'POST'),
-    ).toBe('secret.unset');
+    expect(resolveAdminRbacAction('/api/admin/connectors/logout', 'POST')).toBe(
+      'secret.unset',
+    );
   });
 
   test('maps MCP OAuth and A2A outbox status routes to scoped actions', () => {
@@ -206,14 +210,12 @@ describe('admin RBAC role bundles', () => {
     expect(resolveAdminRbacAction('/api/admin/tokens', 'POST')).toBe(
       'admin.tokens.create',
     );
-    expect(resolveAdminRbacAction('/api/admin/tokens/abc123abc123', 'DELETE')).toBe(
-      'admin.tokens.revoke',
-    );
+    expect(
+      resolveAdminRbacAction('/api/admin/tokens/abc123abc123', 'DELETE'),
+    ).toBe('admin.tokens.revoke');
     expect(resolveAdminRbacAction('/v1/models', 'GET')).toBe('openai.api');
     expect(resolveAdminRbacAction('/api/chat', 'POST')).toBe('chat.send');
-    expect(resolveAdminRbacAction('/api/chat/steer', 'POST')).toBe(
-      'chat.send',
-    );
+    expect(resolveAdminRbacAction('/api/chat/steer', 'POST')).toBe('chat.send');
     expect(resolveAdminRbacAction('/api/chat/steer', 'GET')).toBeNull();
     expect(resolveAdminRbacAction('/api/mcp-apps/request', 'POST')).toBe(
       'chat.send',
@@ -245,10 +247,12 @@ describe('admin RBAC role bundles', () => {
     expect(resolveAdminRbacAction('/api/sign-ins', 'POST')).toBe(
       'sign_ins.manage',
     );
+    expect(resolveAdminRbacAction('/api/sign-ins/hybridai.one', 'DELETE')).toBe(
+      'sign_ins.manage',
+    );
     expect(
-      resolveAdminRbacAction('/api/sign-ins/hybridai.one', 'DELETE'),
-    ).toBe('sign_ins.manage');
-    expect(resolveAdminRbacAction('/api/sign-ins/hybridai.one', 'GET')).toBeNull();
+      resolveAdminRbacAction('/api/sign-ins/hybridai.one', 'GET'),
+    ).toBeNull();
     // The agent's lookup is a runtime route, not a sign-in management one.
     expect(resolveAdminRbacAction('/api/browser/sign-in', 'POST')).toBe(
       'agent.runtime',
@@ -264,9 +268,9 @@ describe('admin RBAC role bundles', () => {
     expect(resolveAdminRbacAction('/api/apps/app-1', 'PATCH')).toBe(
       'apps.write',
     );
-    expect(
-      resolveAdminRbacAction('/api/apps/app-1/publications', 'POST'),
-    ).toBe('apps.write');
+    expect(resolveAdminRbacAction('/api/apps/app-1/publications', 'POST')).toBe(
+      'apps.write',
+    );
     expect(
       resolveAdminRbacAction('/api/apps/app-1/publications/pub-1', 'DELETE'),
     ).toBe('apps.write');
@@ -276,14 +280,24 @@ describe('admin RBAC role bundles', () => {
     expect(resolveAdminRbacAction('/api/apps/app-1/bridge/tool', 'POST')).toBe(
       'apps.bridge',
     );
-    expect(resolveAdminRbacAction('/api/apps/app-1/teams-manifest', 'GET')).toBe(
-      'apps.read',
+    expect(
+      resolveAdminRbacAction('/api/apps/app-1/teams-manifest', 'GET'),
+    ).toBe('apps.read');
+    expect(resolveAdminRbacAction('/api/admin/msteams/users', 'GET')).toBe(
+      'admin.channels.read',
     );
-    expect(resolveAdminRbacAction('/api/admin/msteams/users', 'GET')).toBe('admin.channels.read');
-    expect(resolveAdminRbacAction('/api/admin/msteams/users', 'PUT')).toBe('admin.channels.write');
-    expect(resolveAdminRbacAction('/api/admin/msteams/users', 'DELETE')).toBeNull();
-    expect(resolveAdminRbacAction('/api/admin/msteams/users/personal-agent', 'POST')).toBe('admin.agents.write');
-    expect(resolveAdminRbacAction('/api/admin/msteams/users/personal-agent', 'GET')).toBeNull();
+    expect(resolveAdminRbacAction('/api/admin/msteams/users', 'PUT')).toBe(
+      'admin.channels.write',
+    );
+    expect(
+      resolveAdminRbacAction('/api/admin/msteams/users', 'DELETE'),
+    ).toBeNull();
+    expect(
+      resolveAdminRbacAction('/api/admin/msteams/users/personal-agent', 'POST'),
+    ).toBe('admin.agents.write');
+    expect(
+      resolveAdminRbacAction('/api/admin/msteams/users/personal-agent', 'GET'),
+    ).toBeNull();
     expect(resolveAdminRbacAction('/api/admin/msteams/tab-status', 'GET')).toBe(
       'admin.config.read',
     );
@@ -297,19 +311,36 @@ describe('admin RBAC role bundles', () => {
 });
 
 test('local model installation requires its own management permission', () => {
-  expect(resolveAdminRbacAction('/api/admin/local-models', 'GET')).toBe('admin.models.read');
-  expect(resolveAdminRbacAction('/api/admin/local-models', 'POST')).toBe('admin.local_models.manage');
-  expect(isAdminActionAllowed({ role: 'admin.viewer' }, 'admin.local_models.manage')).toBe(false);
-  expect(isAdminActionAllowed({ actions: ['admin.models.write'] }, 'admin.local_models.manage')).toBe(false);
-  expect(isAdminActionAllowed({ role: 'admin.full' }, 'admin.local_models.manage')).toBe(true);
+  expect(resolveAdminRbacAction('/api/admin/local-models', 'GET')).toBe(
+    'admin.models.read',
+  );
+  expect(resolveAdminRbacAction('/api/admin/local-models', 'POST')).toBe(
+    'admin.local_models.manage',
+  );
+  expect(
+    isAdminActionAllowed({ role: 'admin.viewer' }, 'admin.local_models.manage'),
+  ).toBe(false);
+  expect(
+    isAdminActionAllowed(
+      { actions: ['admin.models.write'] },
+      'admin.local_models.manage',
+    ),
+  ).toBe(false);
+  expect(
+    isAdminActionAllowed({ role: 'admin.full' }, 'admin.local_models.manage'),
+  ).toBe(true);
 });
 
 test('commands carry the claims of a scoped caller and nothing for an unscoped one', () => {
   expect(adminActionClaimList(null)).toBeUndefined();
   expect(adminActionClaimList({ sub: 'owner' })).toBeUndefined();
-  expect(adminActionClaimList({ actions: ['chat.send'] })).toEqual(['chat.send']);
+  expect(adminActionClaimList({ actions: ['chat.send'] })).toEqual([
+    'chat.send',
+  ]);
   expect(isAdminActionClaimed(undefined, 'secret.overwrite')).toBe(true);
-  expect(isAdminActionClaimed(['chat.send'], 'secret.list_metadata')).toBe(false);
+  expect(isAdminActionClaimed(['chat.send'], 'secret.list_metadata')).toBe(
+    false,
+  );
   expect(
     isAdminActionClaimed(
       adminActionClaimList({ role: 'admin:secret-manager' }),
@@ -357,7 +388,11 @@ test.each([
 
 test('stored claims naming retired actions grant nothing', () => {
   const payload = {
-    actions: ['admin.channels.delete', 'admin.fleet.write', 'admin.fleet.delete'],
+    actions: [
+      'admin.channels.delete',
+      'admin.fleet.write',
+      'admin.fleet.delete',
+    ],
   };
   expect(isAdminActionAllowed(payload, 'admin.channels.read')).toBe(false);
   expect(isAdminActionAllowed(payload, 'admin.fleet.read')).toBe(false);

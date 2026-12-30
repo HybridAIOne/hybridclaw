@@ -275,13 +275,16 @@ test.each([
     1,
     ['HTTP 400', 'ALEXA_REFRESH_COOKIE has no csrf cookie'],
   ],
-])('Alexa writes fail when %s', async (_label, cookie, upstream, exitCode, stderrParts) => {
-  const { gatewayUrl } = await startGateway(cookie, upstream);
+])(
+  'Alexa writes fail when %s',
+  async (_label, cookie, upstream, exitCode, stderrParts) => {
+    const { gatewayUrl } = await startGateway(cookie, upstream);
 
-  const result = await runHelper(ANNOUNCE, gatewayUrl);
+    const result = await runHelper(ANNOUNCE, gatewayUrl);
 
-  expect(result.status).toBe(exitCode);
-  expect(result.stdout).toBe('');
-  for (const part of stderrParts) expect(result.stderr).toContain(part);
-  expect(result.stderr).not.toContain('session-1');
-});
+    expect(result.status).toBe(exitCode);
+    expect(result.stdout).toBe('');
+    for (const part of stderrParts) expect(result.stderr).toContain(part);
+    expect(result.stderr).not.toContain('session-1');
+  },
+);

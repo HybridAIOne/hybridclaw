@@ -398,7 +398,11 @@ test('a second prompt never overwrites a pending one in the same session', async
   expect(() =>
     escalation.createSuspendedSession(handoverInput('approval-a2a', 'push')),
   ).toThrow(escalation.SuspendedSessionConflictError);
-  expect(escalation.createSuspendedSessionIfFree(handoverInput('approval-a2a', 'push'))).toBeNull();
+  expect(
+    escalation.createSuspendedSessionIfFree(
+      handoverInput('approval-a2a', 'push'),
+    ),
+  ).toBeNull();
   expect(escalation.getSuspendedSession('chat-1')).toMatchObject({
     approvalId: 'approval-totp',
     status: 'pending',
@@ -419,7 +423,10 @@ test('an answer to one prompt cannot resolve another', async () => {
   escalation.createSuspendedSession(handoverInput('approval-totp', 'totp'));
 
   expect(() =>
-    escalation.resumeWith('chat-1', 'approval-a2a', { kind: 'code', value: '123456' }),
+    escalation.resumeWith('chat-1', 'approval-a2a', {
+      kind: 'code',
+      value: '123456',
+    }),
   ).toThrow(escalation.SuspendedSessionConflictError);
   expect(() =>
     escalation.resumeWithText('chat-1', 'approval-a2a', '123456'),
@@ -439,11 +446,17 @@ test('a new prompt does not inherit the previous prompt’s unconsumed answer', 
   const second = escalation.createSuspendedSession(
     handoverInput('approval-second', 'totp'),
   );
-  expect(second).toMatchObject({ approvalId: 'approval-second', status: 'pending' });
+  expect(second).toMatchObject({
+    approvalId: 'approval-second',
+    status: 'pending',
+  });
   expect(escalation.peekOperatorReturn('chat-1')).toBeNull();
   // The resolved first prompt can't be answered again into the second.
   expect(() =>
-    escalation.resumeWith('chat-1', 'approval-first', { kind: 'code', value: '111111' }),
+    escalation.resumeWith('chat-1', 'approval-first', {
+      kind: 'code',
+      value: '111111',
+    }),
   ).toThrow(escalation.SuspendedSessionConflictError);
 });
 

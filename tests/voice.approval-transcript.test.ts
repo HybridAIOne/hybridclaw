@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { ApprovalTranscript } from '../src/voice/approval-transcript.js';
+
 afterEach(() => vi.useRealTimers());
 
 test('only a fresh caller transcript can be consumed, once', async () => {
@@ -56,7 +57,6 @@ test('closing a call cancels its pending read', async () => {
   expect(await result).toBeNull();
   expect(vi.getTimerCount()).toBe(0);
 });
-
 
 test('unidentified speech cannot supply consent', async () => {
   const input = new ApprovalTranscript();

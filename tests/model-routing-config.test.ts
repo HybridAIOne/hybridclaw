@@ -10,7 +10,9 @@ const ORIGINAL_DISABLE_CONFIG_WATCHER =
 let homeDir = '';
 
 beforeEach(() => {
-  homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hybridclaw-routing-config-'));
+  homeDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'hybridclaw-routing-config-'),
+  );
   process.env.HOME = homeDir;
   process.env.HYBRIDCLAW_DISABLE_CONFIG_WATCHER = '1';
   vi.resetModules();
@@ -129,12 +131,14 @@ describe('model routing runtime config', () => {
   });
 });
 
- test('routing visibility is opt-in and survives normalization', async () => {
-   const config = await loadConfigModule();
-   expect(config.getRuntimeConfig().routing.showRoutingInfo).toBe(false);
-   const saved = config.updateRuntimeConfig((draft) => { draft.routing.showRoutingInfo = true; });
-   expect(saved.routing.showRoutingInfo).toBe(true);
- });
+test('routing visibility is opt-in and survives normalization', async () => {
+  const config = await loadConfigModule();
+  expect(config.getRuntimeConfig().routing.showRoutingInfo).toBe(false);
+  const saved = config.updateRuntimeConfig((draft) => {
+    draft.routing.showRoutingInfo = true;
+  });
+  expect(saved.routing.showRoutingInfo).toBe(true);
+});
 
 test('saves a newly discovered model when registered with its tier in the same update', async () => {
   const config = await loadConfigModule();
@@ -143,7 +147,9 @@ test('saves a newly discovered model when registered with its tier in the same u
   draft.routing.enabled = true;
   draft.routing.tiers = [{ name: 'cloud', models: [model] }];
   draft.routing.defaultStart = 'cloud';
-  expect(() => config.saveRuntimeConfig(draft)).toThrow('references unknown model');
+  expect(() => config.saveRuntimeConfig(draft)).toThrow(
+    'references unknown model',
+  );
   draft.anthropic.models.push(model);
   const saved = config.saveRuntimeConfig(draft);
   expect(saved.routing.tiers[0].models).toEqual([model]);
@@ -155,37 +161,62 @@ test('saves a newly discovered model when registered with its tier in the same u
 test('evaluator defaults off and preserves explicit shadow settings', async () => {
   const config = await loadConfigModule();
   expect(config.getRuntimeConfig().routing.evaluator.mode).toBe('off');
-  const saved = config.updateRuntimeConfig(draft => {
-    draft.routing.evaluator = { mode: 'shadow', model: 'jev-latest', timeoutMs: 1200, minConfidence: 0.9, publicPrompts: ['Explain photosynthesis.'] };
+  const saved = config.updateRuntimeConfig((draft) => {
+    draft.routing.evaluator = {
+      mode: 'shadow',
+      model: 'jev-latest',
+      timeoutMs: 1200,
+      minConfidence: 0.9,
+      publicPrompts: ['Explain photosynthesis.'],
+    };
   });
-  expect(saved.routing.evaluator.publicPrompts).toEqual(['Explain photosynthesis.']);
+  expect(saved.routing.evaluator.publicPrompts).toEqual([
+    'Explain photosynthesis.',
+  ]);
   config.reloadRuntimeConfig();
   expect(config.getRuntimeConfig().routing.evaluator.mode).toBe('shadow');
 });
 
 test('unified mode and preferences validate and discard profile model assignments', async () => {
- const { getRuntimeConfig, updateRuntimeConfig } = await loadConfigModule();
- updateRuntimeConfig(draft => { draft.routing.mode='cost';Object.assign(draft.routing,{preference:'no_hurry'});draft.routing.concierge={model:'jev/jev-latest'};});
- expect(getRuntimeConfig().routing).toMatchObject({mode:'cost',concierge:{model:'jev/jev-latest'}});
- expect(getRuntimeConfig().routing).not.toHaveProperty('preference');
- expect(getRuntimeConfig().routing.concierge).not.toHaveProperty('profiles');
- expect(() => updateRuntimeConfig(draft => { Object.assign(draft.routing,{mode:'arbitrary'}); })).toThrow('Invalid routing option');
+  const { getRuntimeConfig, updateRuntimeConfig } = await loadConfigModule();
+  updateRuntimeConfig((draft) => {
+    draft.routing.mode = 'cost';
+    Object.assign(draft.routing, { preference: 'no_hurry' });
+    draft.routing.concierge = { model: 'jev/jev-latest' };
+  });
+  expect(getRuntimeConfig().routing).toMatchObject({
+    mode: 'cost',
+    concierge: { model: 'jev/jev-latest' },
+  });
+  expect(getRuntimeConfig().routing).not.toHaveProperty('preference');
+  expect(getRuntimeConfig().routing.concierge).not.toHaveProperty('profiles');
+  expect(() =>
+    updateRuntimeConfig((draft) => {
+      Object.assign(draft.routing, { mode: 'arbitrary' });
+    }),
+  ).toThrow('Invalid routing option');
 });
 
 test('rejects saving Privacy without a local tier model and preserves saved config', async () => {
- const mod=await loadConfigModule();
- const before=mod.getRuntimeConfig();
- const draft=structuredClone(before);
- draft.routing.mode='privacy';draft.routing.maximumZone='local';draft.routing.concierge={model:'',comparisonModel:''};
- draft.routing.tiers=[];
- expect(()=>mod.saveRuntimeConfig(draft)).toThrow('Configure a local model first');
- expect(mod.getRuntimeConfig().routing.mode).toBe(before.routing.mode);
- draft.local.backends.ollama.enabled=true;
- draft.routing.tiers=[{name:'local',models:['ollama/test-model']}];
- draft.routing.defaultStart='local';
- expect(mod.saveRuntimeConfig(draft).routing.mode).toBe('privacy');
- draft.local.backends.ollama.enabled=false;
- expect(()=>mod.saveRuntimeConfig(draft)).toThrow('Configure a local model first');
+  const mod = await loadConfigModule();
+  const before = mod.getRuntimeConfig();
+  const draft = structuredClone(before);
+  draft.routing.mode = 'privacy';
+  draft.routing.maximumZone = 'local';
+  draft.routing.concierge = { model: '', comparisonModel: '' };
+  draft.routing.tiers = [];
+  expect(() => mod.saveRuntimeConfig(draft)).toThrow(
+    'Configure a local model first',
+  );
+  expect(mod.getRuntimeConfig().routing.mode).toBe(before.routing.mode);
+  draft.local.backends.ollama.enabled = true;
+  draft.routing.tiers = [{ name: 'local', models: ['ollama/test-model'] }];
+  draft.routing.defaultStart = 'local';
+  expect(mod.saveRuntimeConfig(draft).routing.mode).toBe('privacy');
+  draft.local.backends.ollama.enabled = false;
+  expect(() => mod.saveRuntimeConfig(draft)).toThrow(
+    'Configure a local model first',
+  );
 });
 
 test('rejects endpoint edits and unreachable privacy tiers without changing disk or active config', async () => {
@@ -200,15 +231,19 @@ test('rejects endpoint edits and unreachable privacy tiers without changing disk
   const stored = fs.readFileSync(configPath, 'utf8');
   const listener = vi.fn();
   const unsubscribe = mod.onRuntimeConfigChange(listener);
-  expect(() => mod.updateRuntimeConfig(next => {
-    next.local.backends.ollama.enabled = false;
-  })).toThrow('needs an enabled model');
+  expect(() =>
+    mod.updateRuntimeConfig((next) => {
+      next.local.backends.ollama.enabled = false;
+    }),
+  ).toThrow('needs an enabled model');
   const invalid = structuredClone(saved);
   invalid.routing.mode = 'privacy';
   invalid.routing.maximumZone = 'local';
-  invalid.routing.concierge={model:'',comparisonModel:''};
+  invalid.routing.concierge = { model: '', comparisonModel: '' };
   invalid.routing.tiers.push({ name: 'higher', models: ['hybridai/gpt-5'] });
-  expect(() => mod.saveRuntimeConfig(invalid)).toThrow('Configure a local model first');
+  expect(() => mod.saveRuntimeConfig(invalid)).toThrow(
+    'Configure a local model first',
+  );
   expect(fs.readFileSync(configPath, 'utf8')).toBe(stored);
   expect(mod.getRuntimeConfig()).toEqual(saved);
   expect(listener).not.toHaveBeenCalled();
@@ -227,7 +262,9 @@ test('rejects disabling a configured router endpoint', async () => {
   draft.routing.concierge.model = 'ollama/test-router';
   mod.saveRuntimeConfig(draft);
   draft.local.backends.ollama.enabled = false;
-  expect(() => mod.saveRuntimeConfig(draft)).toThrow('disabled or outside the selected privacy limit');
+  expect(() => mod.saveRuntimeConfig(draft)).toThrow(
+    'disabled or outside the selected privacy limit',
+  );
 });
 
 test('failed persistence leaves active values and explicit-setting metadata intact', async () => {
@@ -252,14 +289,22 @@ test('mode assignments persist and invalid inactive models cannot be saved', asy
   const mod = await loadConfigModule();
   const draft = mod.getRuntimeConfig();
   draft.routing.enabled = true;
-  draft.routing.tiers = [{ name: 'general', models: ['hybridai/gpt-5'], modelsByMode: { cost: ['hybridai/gpt-5-mini'] } }];
+  draft.routing.tiers = [
+    {
+      name: 'general',
+      models: ['hybridai/gpt-5'],
+      modelsByMode: { cost: ['hybridai/gpt-5-mini'] },
+    },
+  ];
   draft.routing.defaultStart = 'general';
   draft.routing.mode = 'cost';
   const saved = mod.saveRuntimeConfig(draft);
   mod.reloadRuntimeConfig();
   expect(mod.getRuntimeConfig().routing.tiers).toEqual(saved.routing.tiers);
   draft.routing.tiers[0].modelsByMode = { privacy: ['unknown/no-model'] };
-  expect(() => mod.saveRuntimeConfig(draft)).toThrow('Unknown privacy routing model');
+  expect(() => mod.saveRuntimeConfig(draft)).toThrow(
+    'Unknown privacy routing model',
+  );
   expect(mod.getRuntimeConfig().routing.tiers).toEqual(saved.routing.tiers);
 });
 
@@ -276,8 +321,14 @@ test('an explicit privacy boundary survives reload', async () => {
 test('rejects an unknown privacy limit without changing the saved configuration', async () => {
   const mod = await loadConfigModule();
   const before = mod.getRuntimeConfig();
-  expect(() => mod.updateRuntimeConfig(draft => { Object.assign(draft.routing, {maximumZone:'unknown'}); })).toThrow('Invalid routing option');
-  expect(mod.getRuntimeConfig().routing.maximumZone).toBe(before.routing.maximumZone);
+  expect(() =>
+    mod.updateRuntimeConfig((draft) => {
+      Object.assign(draft.routing, { maximumZone: 'unknown' });
+    }),
+  ).toThrow('Invalid routing option');
+  expect(mod.getRuntimeConfig().routing.maximumZone).toBe(
+    before.routing.maximumZone,
+  );
 });
 
 test('HybridAI OpenAI routes save under EU hosting but not EU-provider privacy', async () => {
@@ -285,9 +336,9 @@ test('HybridAI OpenAI routes save under EU hosting but not EU-provider privacy',
   const draft = mod.getRuntimeConfig();
   draft.routing.enabled = true;
   draft.routing.maximumZone = 'region';
-  draft.routing.tiers = [{name:'general',models:['hybridai/gpt-5']}];
+  draft.routing.tiers = [{ name: 'general', models: ['hybridai/gpt-5'] }];
   draft.routing.defaultStart = 'general';
-  draft.routing.concierge = {model:'hybridai/gpt-5',comparisonModel:''};
+  draft.routing.concierge = { model: 'hybridai/gpt-5', comparisonModel: '' };
   mod.saveRuntimeConfig(draft);
   draft.routing.maximumZone = 'eu-provider';
   expect(() => mod.saveRuntimeConfig(draft)).toThrow('selected privacy limit');
@@ -295,8 +346,16 @@ test('HybridAI OpenAI routes save under EU hosting but not EU-provider privacy',
 });
 
 test('upgrade preserves a disabled v1 concierge and leaves comparison opt-in', async () => {
- fs.mkdirSync(path.join(homeDir,'.hybridclaw'),{recursive:true});
- fs.writeFileSync(path.join(homeDir,'.hybridclaw/config.json'),JSON.stringify({routing:{concierge:{enabled:false,model:'gemini-3-flash'}}}));
- const {getRuntimeConfig}=await loadConfigModule();
- expect(getRuntimeConfig().routing.concierge).toEqual({model:'',comparisonModel:''});
+  fs.mkdirSync(path.join(homeDir, '.hybridclaw'), { recursive: true });
+  fs.writeFileSync(
+    path.join(homeDir, '.hybridclaw/config.json'),
+    JSON.stringify({
+      routing: { concierge: { enabled: false, model: 'gemini-3-flash' } },
+    }),
+  );
+  const { getRuntimeConfig } = await loadConfigModule();
+  expect(getRuntimeConfig().routing.concierge).toEqual({
+    model: '',
+    comparisonModel: '',
+  });
 });

@@ -7,14 +7,17 @@ test.each([
   { promptMode: 'full' as const },
   { promptMode: 'minimal' as const },
   { promptMode: 'full' as const, runtimeInfo: { client: 'mobile' as const } },
-])('includes the shared safety policy once in the static core: %j', (options) => {
-  const blocks = buildSystemPromptBlocksFromHooks({
-    agentId: 'safety-test',
-    skills: [],
-    ...options,
-  });
-  const policy = RUNTIME_SAFETY_LINES.join('\n');
-  expect(blocks[0]).toContain(policy);
-  expect(blocks.join('\n').split(policy)).toHaveLength(2);
-  expect(blocks.slice(1).join('\n')).not.toContain(policy);
-});
+])(
+  'includes the shared safety policy once in the static core: %j',
+  (options) => {
+    const blocks = buildSystemPromptBlocksFromHooks({
+      agentId: 'safety-test',
+      skills: [],
+      ...options,
+    });
+    const policy = RUNTIME_SAFETY_LINES.join('\n');
+    expect(blocks[0]).toContain(policy);
+    expect(blocks.join('\n').split(policy)).toHaveLength(2);
+    expect(blocks.slice(1).join('\n')).not.toContain(policy);
+  },
+);

@@ -2,13 +2,13 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { afterEach, expect, test, vi } from 'vitest';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
 import {
   checkpointOutput,
   readTurnCheckpoint,
   turnCheckpointPath,
 } from '@hybridclaw/shared/turn-checkpoint';
+import { afterEach, expect, test, vi } from 'vitest';
 import type {
   ChatMessage,
   ContainerInput,
@@ -120,9 +120,12 @@ test.each(['completed', 'uncertain', 'not_started', 'corrupt'] as const)(
       const child = spawn(
         process.execPath,
         [
-          '--import', 'tsx',
-          ...(boundary === 'not_started' && starts++ === 0 ? ['--import',
-            `data:text/javascript,${encodeURIComponent(`
+          '--import',
+          'tsx',
+          ...(boundary === 'not_started' && starts++ === 0
+            ? [
+                '--import',
+                `data:text/javascript,${encodeURIComponent(`
               import fs from 'node:fs';
               import path from 'node:path';
               const rename = fs.renameSync;
@@ -134,7 +137,9 @@ test.each(['completed', 'uncertain', 'not_started', 'corrupt'] as const)(
                 }
                 return rename(from, to);
               };
-            `)}`] : []),
+            `)}`,
+              ]
+            : []),
           'container/src/index.ts',
         ],
         {
@@ -163,13 +168,19 @@ test.each(['completed', 'uncertain', 'not_started', 'corrupt'] as const)(
     try {
       await vi.waitFor(
         () => {
-          expect(fs.existsSync(boundary === 'not_started' ? blockedStart : effect), stderr).toBe(true);
+          expect(
+            fs.existsSync(boundary === 'not_started' ? blockedStart : effect),
+            stderr,
+          ).toBe(true);
           const saved = readTurnCheckpoint(state, sessionId)!;
           if (boundary === 'completed' || boundary === 'corrupt')
             expect(saved.messages.some((entry) => entry.role === 'tool')).toBe(
               true,
             );
-          else expect(saved.started).toHaveLength(boundary === 'not_started' ? 0 : 1);
+          else
+            expect(saved.started).toHaveLength(
+              boundary === 'not_started' ? 0 : 1,
+            );
         },
         { timeout: 10_000 },
       );
@@ -192,7 +203,8 @@ test.each(['completed', 'uncertain', 'not_started', 'corrupt'] as const)(
       if (boundary === 'uncertain')
         expect(evidence.toolHistory[1].content).toContain('unknown');
       const callsBeforeRestart = calls;
-      if (boundary === 'corrupt') fs.writeFileSync(turnCheckpointPath(state, sessionId), '{');
+      if (boundary === 'corrupt')
+        fs.writeFileSync(turnCheckpointPath(state, sessionId), '{');
       // Unblock the orphaned shell after the kill; it must not be started again.
       fs.writeFileSync(path.join(root, 'release'), '');
       input.requestId = 'request-b';
@@ -215,7 +227,10 @@ test.each(['completed', 'uncertain', 'not_started', 'corrupt'] as const)(
       }
       expect(calls).toBe(callsBeforeRestart);
       if (boundary === 'not_started') expect(fs.existsSync(effect)).toBe(false);
-      else expect(fs.readFileSync(effect, 'utf8').trim().split('\n')).toEqual(['action']);
+      else
+        expect(fs.readFileSync(effect, 'utf8').trim().split('\n')).toEqual([
+          'action',
+        ]);
     } finally {
       fs.writeFileSync(path.join(root, 'release'), '');
       if (boundary === 'uncertain' && fs.existsSync(effect)) {

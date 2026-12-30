@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { callHybridAIProviderStream } from '../container/src/providers/hybridai.js';
 import { useCleanMocks } from './test-utils.js';
+
 useCleanMocks({ unstubAllGlobals: true });
 async function call(body: string) {
   vi.stubGlobal(

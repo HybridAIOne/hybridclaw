@@ -1,8 +1,7 @@
 import fs from 'node:fs';
-
+import { createTokenUsageStats } from '@hybridclaw/shared/token-usage';
 import Database from 'better-sqlite3';
 import { expect, test, vi } from 'vitest';
-import { createTokenUsageStats } from '@hybridclaw/shared/token-usage';
 import type { StructuredAuditEntry } from '../src/types/audit.js';
 import { setupGatewayTest } from './helpers/gateway-test-setup.js';
 
@@ -909,44 +908,45 @@ test.each([
   },
   {
     name: 'a provider 429',
-    error: "Provider API error 429: This account's usage allowance is exhausted.",
+    error:
+      "Provider API error 429: This account's usage allowance is exhausted.",
     stop: false,
   },
-])('handleGatewayMessage does not report $name to Sentry', async ({
-  error,
-  stop,
-}) => {
-  setupHome();
-  const controller = new AbortController();
-  runAgentMock.mockImplementation(async () => {
-    if (stop) controller.abort(new Error('Interrupted by user.'));
-    return { status: 'error', result: null, toolsUsed: [], error };
-  });
+])(
+  'handleGatewayMessage does not report $name to Sentry',
+  async ({ error, stop }) => {
+    setupHome();
+    const controller = new AbortController();
+    runAgentMock.mockImplementation(async () => {
+      if (stop) controller.abort(new Error('Interrupted by user.'));
+      return { status: 'error', result: null, toolsUsed: [], error };
+    });
 
-  const { initDatabase } = await import('../src/memory/db.ts');
-  const { handleGatewayMessage } = await import(
-    '../src/gateway/gateway-chat-service.ts'
-  );
+    const { initDatabase } = await import('../src/memory/db.ts');
+    const { handleGatewayMessage } = await import(
+      '../src/gateway/gateway-chat-service.ts'
+    );
 
-  initDatabase({ quiet: true });
-  const result = await handleGatewayMessage({
-    sessionId: 'session-expected-error',
-    guildId: null,
-    channelId: 'web',
-    userId: 'user-1',
-    username: 'alice',
-    content: 'hello',
-    model: 'vllm/Qwen/Qwen3.5-27B-FP8',
-    chatbotId: 'bot-1',
-    abortSignal: controller.signal,
-  });
+    initDatabase({ quiet: true });
+    const result = await handleGatewayMessage({
+      sessionId: 'session-expected-error',
+      guildId: null,
+      channelId: 'web',
+      userId: 'user-1',
+      username: 'alice',
+      content: 'hello',
+      model: 'vllm/Qwen/Qwen3.5-27B-FP8',
+      chatbotId: 'bot-1',
+      abortSignal: controller.signal,
+    });
 
-  expect(result.status).toBe('error');
-  expect(captureSentryExceptionMock).not.toHaveBeenCalledWith(
-    expect.anything(),
-    expect.objectContaining({ mechanism: 'gateway.chat_result' }),
-  );
-});
+    expect(result.status).toBe('error');
+    expect(captureSentryExceptionMock).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ mechanism: 'gateway.chat_result' }),
+    );
+  },
+);
 
 test.each([
   [
@@ -957,34 +957,37 @@ test.each([
     'Provider API error 429: You exceeded your current quota. Add token credits at https://hybridai.one/app/admin/account and try again.',
     'This agent is out of credit. [See plans](https://hybridai.one/app/admin/account) to keep going.',
   ],
-])('a message HybridAI refused for lack of credit says so, with the plans that keep it going: %s', async (error, reply) => {
-  setupHome();
-  runAgentMock.mockResolvedValue({
-    status: 'error',
-    result: null,
-    toolsUsed: [],
-    error,
-  });
+])(
+  'a message HybridAI refused for lack of credit says so, with the plans that keep it going: %s',
+  async (error, reply) => {
+    setupHome();
+    runAgentMock.mockResolvedValue({
+      status: 'error',
+      result: null,
+      toolsUsed: [],
+      error,
+    });
 
-  const { initDatabase } = await import('../src/memory/db.ts');
-  const { handleGatewayMessage } = await import(
-    '../src/gateway/gateway-chat-service.ts'
-  );
+    const { initDatabase } = await import('../src/memory/db.ts');
+    const { handleGatewayMessage } = await import(
+      '../src/gateway/gateway-chat-service.ts'
+    );
 
-  initDatabase({ quiet: true });
-  const result = await handleGatewayMessage({
-    sessionId: 'session-out-of-credit',
-    guildId: null,
-    channelId: 'web',
-    userId: 'user-1',
-    username: 'alice',
-    content: 'hello',
-    model: 'gpt-4o-mini',
-    chatbotId: 'bot-1',
-  });
+    initDatabase({ quiet: true });
+    const result = await handleGatewayMessage({
+      sessionId: 'session-out-of-credit',
+      guildId: null,
+      channelId: 'web',
+      userId: 'user-1',
+      username: 'alice',
+      content: 'hello',
+      model: 'gpt-4o-mini',
+      chatbotId: 'bot-1',
+    });
 
-  expect(result.error).toBe(reply);
-});
+    expect(result.error).toBe(reply);
+  },
+);
 
 test('handleGatewayMessage persists the user message and an assistant placeholder for error turns', async () => {
   setupHome();
@@ -1096,33 +1099,38 @@ test('handleGatewayMessage persists the user message and an assistant placeholde
 test('handleGatewayMessage records streamed tool calls when a timeout output carries no executions', async () => {
   setupHome();
 
-  runAgentMock.mockImplementation(async (params: any) => {
-    params.onToolProgress?.({
-      sessionId: params.sessionId,
-      toolName: 'send_email',
-      phase: 'start',
-      preview: 'to=bob@example.com',
-    });
-    params.onToolProgress?.({
-      sessionId: params.sessionId,
-      toolName: 'send_email',
-      phase: 'finish',
-      durationMs: 12,
-      preview: 'sent',
-    });
-    params.onToolProgress?.({
-      sessionId: params.sessionId,
-      toolName: 'bash',
-      phase: 'start',
-      preview: 'sleep 999',
-    });
-    return {
-      status: 'error',
-      result: null,
-      toolsUsed: [],
-      error: 'Timeout waiting for agent output after 300000ms',
-    };
-  });
+  runAgentMock.mockImplementation(
+    async (params: {
+      sessionId: string;
+      onToolProgress?: (event: Record<string, unknown>) => void;
+    }) => {
+      params.onToolProgress?.({
+        sessionId: params.sessionId,
+        toolName: 'send_email',
+        phase: 'start',
+        preview: 'to=bob@example.com',
+      });
+      params.onToolProgress?.({
+        sessionId: params.sessionId,
+        toolName: 'send_email',
+        phase: 'finish',
+        durationMs: 12,
+        preview: 'sent',
+      });
+      params.onToolProgress?.({
+        sessionId: params.sessionId,
+        toolName: 'bash',
+        phase: 'start',
+        preview: 'sleep 999',
+      });
+      return {
+        status: 'error',
+        result: null,
+        toolsUsed: [],
+        error: 'Timeout waiting for agent output after 300000ms',
+      };
+    },
+  );
 
   const { getRecentMessages, initDatabase } = await import(
     '../src/memory/db.ts'
@@ -1162,15 +1170,20 @@ test('handleGatewayMessage records streamed tool calls when a timeout output car
 test('handleGatewayMessage persists the user message when the agent run throws', async () => {
   setupHome();
 
-  runAgentMock.mockImplementation(async (params: any) => {
-    params.onToolProgress?.({
-      sessionId: params.sessionId,
-      toolName: 'write',
-      phase: 'start',
-      preview: 'notes.md',
-    });
-    throw new Error('container exited unexpectedly');
-  });
+  runAgentMock.mockImplementation(
+    async (params: {
+      sessionId: string;
+      onToolProgress?: (event: Record<string, unknown>) => void;
+    }) => {
+      params.onToolProgress?.({
+        sessionId: params.sessionId,
+        toolName: 'write',
+        phase: 'start',
+        preview: 'notes.md',
+      });
+      throw new Error('container exited unexpectedly');
+    },
+  );
 
   const {
     getRecentMessages,
@@ -1416,10 +1429,7 @@ test('handleGatewayMessage drops request logs past retention when it logs a turn
     .map((row) => (row as { session_id: string }).session_id);
   inspect.close();
 
-  expect(sessions).toEqual([
-    'session-recent',
-    'session-request-log-retention',
-  ]);
+  expect(sessions).toEqual(['session-recent', 'session-request-log-retention']);
 });
 
 test('handleGatewayMessage skips request logs when request logging is disabled', async () => {

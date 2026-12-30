@@ -2,9 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
-import { useTempDir } from './test-utils.js';
-
 import {
   addKnowledgeEntity,
   addKnowledgeRelation,
@@ -57,6 +54,8 @@ import {
 } from '../src/types/knowledge.js';
 import type { SemanticMemoryEntry } from '../src/types/memory.js';
 import type { Session, StoredMessage } from '../src/types/session.js';
+import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
+import { useTempDir } from './test-utils.js';
 
 const makeTempDir = useTempDir('hybridclaw-memory-');
 afterEach(async () => {
@@ -120,39 +119,39 @@ describe.sequential('semantic memory DB', () => {
     { configuredCutoff: 2, storedConfidence: 1 },
     { configuredCutoff: -1, storedConfidence: 0 },
     { configuredCutoff: 0.8, storedConfidence: 0.8 },
-  ])('prompt eligibility agrees with recall for confidence cutoff $configuredCutoff', ({
-    configuredCutoff,
-    storedConfidence,
-  }) => {
-    initDatabase({ quiet: true, dbPath: createTempDbPath() });
-    const session = getOrCreateSession('confidence-cutoff', null, 'web');
-    const memoryId = storeSemanticMemory({
-      sessionId: session.id,
-      role: 'assistant',
-      content: 'User prefers concise writing.',
-      confidence: storedConfidence,
-      embedding: [1, 0],
-    });
-    const service = new MemoryService(
-      undefined,
-      { semanticMinConfidence: configuredCutoff },
-      { embedQuery: () => [1, 0] },
-    );
-    const recalled = service.recallSemanticMemories({
-      sessionId: session.id,
-      query: 'writing',
-    });
-    const prompt = service.buildPromptMemoryContext({
-      session,
-      query: 'writing',
-    });
+  ])(
+    'prompt eligibility agrees with recall for confidence cutoff $configuredCutoff',
+    ({ configuredCutoff, storedConfidence }) => {
+      initDatabase({ quiet: true, dbPath: createTempDbPath() });
+      const session = getOrCreateSession('confidence-cutoff', null, 'web');
+      const memoryId = storeSemanticMemory({
+        sessionId: session.id,
+        role: 'assistant',
+        content: 'User prefers concise writing.',
+        confidence: storedConfidence,
+        embedding: [1, 0],
+      });
+      const service = new MemoryService(
+        undefined,
+        { semanticMinConfidence: configuredCutoff },
+        { embedQuery: () => [1, 0] },
+      );
+      const recalled = service.recallSemanticMemories({
+        sessionId: session.id,
+        query: 'writing',
+      });
+      const prompt = service.buildPromptMemoryContext({
+        session,
+        query: 'writing',
+      });
 
-    expect(recalled.map((memory) => memory.id)).toEqual([memoryId]);
-    expect(prompt.semanticRecallAttempted).toBe(true);
-    expect(prompt.semanticMemories.map((memory) => memory.id)).toEqual([
-      memoryId,
-    ]);
-  });
+      expect(recalled.map((memory) => memory.id)).toEqual([memoryId]);
+      expect(prompt.semanticRecallAttempted).toBe(true);
+      expect(prompt.semanticMemories.map((memory) => memory.id)).toEqual([
+        memoryId,
+      ]);
+    },
+  );
 
   test('prompt recall skips embedding and retrieval until the session has eligible memories', () => {
     initDatabase({ quiet: true, dbPath: createTempDbPath() });
@@ -164,9 +163,9 @@ describe.sequential('semantic memory DB', () => {
     const recall = vi.spyOn(service, 'recallSemanticMemories');
     const params = { session, query: 'writing', onMemoryAccess };
 
-    expect(service.buildPromptMemoryContext(params).semanticRecallAttempted).toBe(
-      false,
-    );
+    expect(
+      service.buildPromptMemoryContext(params).semanticRecallAttempted,
+    ).toBe(false);
     storeSemanticMemory({
       sessionId: 'other-session',
       role: 'assistant',
@@ -187,9 +186,9 @@ describe.sequential('semantic memory DB', () => {
     });
     forgetSemanticMemory(deletedId);
 
-    expect(service.buildPromptMemoryContext(params).semanticRecallAttempted).toBe(
-      false,
-    );
+    expect(
+      service.buildPromptMemoryContext(params).semanticRecallAttempted,
+    ).toBe(false);
     expect(recall).not.toHaveBeenCalled();
     expect(embedQuery).not.toHaveBeenCalled();
     expect(onMemoryAccess).not.toHaveBeenCalled();
@@ -211,9 +210,9 @@ describe.sequential('semantic memory DB', () => {
     expect(onMemoryAccess).toHaveBeenCalledOnce();
 
     forgetSemanticMemory(eligibleId);
-    expect(service.buildPromptMemoryContext(params).semanticRecallAttempted).toBe(
-      false,
-    );
+    expect(
+      service.buildPromptMemoryContext(params).semanticRecallAttempted,
+    ).toBe(false);
     expect(recall).toHaveBeenCalledOnce();
     expect(embedQuery).toHaveBeenCalledOnce();
     expect(onMemoryAccess).toHaveBeenCalledOnce();
@@ -777,7 +776,9 @@ describe.sequential('schema migrations', () => {
     inspect.close();
 
     expect(Number(schemaVersion)).toBe(DATABASE_SCHEMA_VERSION);
-    expect(agentColumns.some((column) => column.name === 'archived')).toBe(true);
+    expect(agentColumns.some((column) => column.name === 'archived')).toBe(
+      true,
+    );
     expect(migrations).toEqual([
       {
         version: 52,
@@ -2695,9 +2696,9 @@ describe.sequential('schema migrations', () => {
     expect(resolveTurnSessionId('app-pinned', policy)).toBe('app-pinned');
     expect(resolveTurnSessionId(reached[0], policy)).toBe(reached[0]);
     // Without automatic resets nothing expires, so nothing is redirected.
-    expect(
-      resolveTurnSessionId(reached[0], { ...policy, mode: 'none' }),
-    ).toBe(reached[0]);
+    expect(resolveTurnSessionId(reached[0], { ...policy, mode: 'none' })).toBe(
+      reached[0],
+    );
   });
 
   test('stores a collapsed main_session_key for linked DM identities', async () => {
@@ -3020,7 +3021,7 @@ describe('MemoryService', () => {
       },
     ];
     const backend: MemoryBackend = {
-      transaction: operation => operation(),
+      transaction: (operation) => operation(),
       resetSessionIfExpired: () => false,
       getOrCreateSession: (sessionId, guildId, channelId) =>
         makeSession({
@@ -3145,7 +3146,7 @@ describe('MemoryService', () => {
       }),
     );
     const backend: MemoryBackend = {
-      transaction: operation => operation(),
+      transaction: (operation) => operation(),
       resetSessionIfExpired: () => false,
       getOrCreateSession: (sessionId, guildId, channelId) =>
         makeSession({
@@ -3358,7 +3359,7 @@ describe('MemoryService', () => {
     const storedMessages: Array<{ role: string; content: string }> = [];
     let nextMessageId = 100;
     const backend: MemoryBackend = {
-      transaction: operation => operation(),
+      transaction: (operation) => operation(),
       resetSessionIfExpired: () => false,
       getOrCreateSession: (sessionId, guildId, channelId) =>
         makeSession({
@@ -3459,7 +3460,7 @@ describe('MemoryService', () => {
   test('storeMessage does not write semantic memory entries', () => {
     let semanticWrites = 0;
     const backend: MemoryBackend = {
-      transaction: operation => operation(),
+      transaction: (operation) => operation(),
       resetSessionIfExpired: () => false,
       getOrCreateSession: (sessionId, guildId, channelId) =>
         makeSession({
@@ -3528,7 +3529,7 @@ describe('MemoryService', () => {
   test('storeSemanticMemory derives plain array embeddings with the default provider', () => {
     let capturedEmbedding: number[] | null | undefined;
     const backend: MemoryBackend = {
-      transaction: operation => operation(),
+      transaction: (operation) => operation(),
       resetSessionIfExpired: () => false,
       getOrCreateSession: (sessionId, guildId, channelId) =>
         makeSession({
@@ -3671,7 +3672,9 @@ describe('MemoryService', () => {
       session,
       query: 'release codename atlasfox',
     });
-    expect(afterCompaction.semanticMemories.map((memory) => memory.id)).toHaveLength(2);
+    expect(
+      afterCompaction.semanticMemories.map((memory) => memory.id),
+    ).toHaveLength(2);
     expect(
       afterCompaction.semanticMemories.some(
         (memory) => memory.source === 'conversation',
@@ -3696,9 +3699,9 @@ describe('MemoryService', () => {
       session: created,
       query: 'release codename atlasfox',
     });
-    expect(withoutSummary.semanticMemories.map((memory) => memory.id)).toEqual(
-      [compactionId],
-    );
+    expect(withoutSummary.semanticMemories.map((memory) => memory.id)).toEqual([
+      compactionId,
+    ]);
 
     service.updateSessionSummary(
       created.id,
@@ -3888,7 +3891,7 @@ describe('MemoryService', () => {
       ],
     };
     const backend: MemoryBackend = {
-      transaction: operation => operation(),
+      transaction: (operation) => operation(),
       resetSessionIfExpired: () => false,
       getOrCreateSession: (sessionId, guildId, channelId) =>
         makeSession({

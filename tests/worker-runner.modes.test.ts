@@ -190,30 +190,41 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
   });
 
   test.each([
-    { provider: 'openrouter', model: 'openrouter/anthropic/claude-sonnet-4', expected: 64_000 },
-    { provider: 'nebius', model: 'nebius/zai-org/GLM-5.3-Flash', expected: 64_000 },
-  ] as const)('sends the provider output budget for $model', async ({ provider, model, expected }) => {
-    const { runner, workers } = await startRunner(mode, {
-      credentials: async () =>
-        testCredentials({
-          provider,
-          baseUrl: 'https://openrouter.ai/api/v1',
-          chatbotId: '',
-          contextWindow: 200_000,
-          maxTokens: 64_000,
-        }),
-    });
+    {
+      provider: 'openrouter',
+      model: 'openrouter/anthropic/claude-sonnet-4',
+      expected: 64_000,
+    },
+    {
+      provider: 'nebius',
+      model: 'nebius/zai-org/GLM-5.3-Flash',
+      expected: 64_000,
+    },
+  ] as const)(
+    'sends the provider output budget for $model',
+    async ({ provider, model, expected }) => {
+      const { runner, workers } = await startRunner(mode, {
+        credentials: async () =>
+          testCredentials({
+            provider,
+            baseUrl: 'https://openrouter.ai/api/v1',
+            chatbotId: '',
+            contextWindow: 200_000,
+            maxTokens: 64_000,
+          }),
+      });
 
-    await runner.exec({
-      ...baseRequest,
-      sessionId: 'session-openrouter-anthropic-max-tokens',
-      chatbotId: '',
-      model,
-      channelId: 'web',
-    });
+      await runner.exec({
+        ...baseRequest,
+        sessionId: 'session-openrouter-anthropic-max-tokens',
+        chatbotId: '',
+        model,
+        channelId: 'web',
+      });
 
-    expect(firstInput(workers[0]).maxTokens).toBe(expected);
-  });
+      expect(firstInput(workers[0]).maxTokens).toBe(expected);
+    },
+  );
 
   test('surfaces a missing packaged runtime dependency as an immediate error with the mode repair hint', async () => {
     const run = await startRunner(mode, {
@@ -345,7 +356,10 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
     expect(runner.getInFlightSessionCount()).toBe(0);
     expect(runner.getInFlightSessionIds()).toEqual([]);
 
-    const pending = runner.exec({ ...baseRequest, sessionId: 'session-in-flight' });
+    const pending = runner.exec({
+      ...baseRequest,
+      sessionId: 'session-in-flight',
+    });
     await vi.waitFor(() => expect(readOutputMock).toHaveBeenCalledTimes(1));
 
     expect(runner.getInFlightSessionCount()).toBe(1);
@@ -422,8 +436,16 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
     });
     const request = { ...baseRequest, sessionId: 'tui:local', chatbotId: '' };
 
-    await run.runner.exec({ ...request, model: 'lmstudio/qwen', agentId: 'lmstudio' });
-    await run.runner.exec({ ...request, model: 'vllm/mistral', agentId: 'vllm' });
+    await run.runner.exec({
+      ...request,
+      model: 'lmstudio/qwen',
+      agentId: 'lmstudio',
+    });
+    await run.runner.exec({
+      ...request,
+      model: 'vllm/mistral',
+      agentId: 'vllm',
+    });
 
     expect(run.workers).toHaveLength(2);
     expect(mode.wasStopped(run.workers[0], run)).toBe(true);
@@ -478,22 +500,25 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
     expect(JSON.stringify(logged)).not.toContain('region-');
   });
 
-  test.runIf(process.platform !== 'win32')('creates the shared browser profile dir owner-only before spawn', async () => {
-    const run = await startRunner(mode);
-    const profileDir = path.join(
-      run.homeDir,
-      '.hybridclaw',
-      'data',
-      'browser-profiles',
-    );
-    fs.mkdirSync(profileDir, { recursive: true, mode: 0o755 });
-    fs.chmodSync(profileDir, 0o755);
+  test.runIf(process.platform !== 'win32')(
+    'creates the shared browser profile dir owner-only before spawn',
+    async () => {
+      const run = await startRunner(mode);
+      const profileDir = path.join(
+        run.homeDir,
+        '.hybridclaw',
+        'data',
+        'browser-profiles',
+      );
+      fs.mkdirSync(profileDir, { recursive: true, mode: 0o755 });
+      fs.chmodSync(profileDir, 0o755);
 
-    await run.runner.exec({ ...baseRequest, sessionId: 'session-profile' });
+      await run.runner.exec({ ...baseRequest, sessionId: 'session-profile' });
 
-    expect(run.workers).toHaveLength(1);
-    expect(fs.statSync(profileDir).mode & 0o777).toBe(0o700);
-  });
+      expect(run.workers).toHaveLength(1);
+      expect(fs.statSync(profileDir).mode & 0o777).toBe(0o700);
+    },
+  );
 
   test('runs as many concurrent sessions as the pool holds', async () => {
     const { runner, workers } = await startRunner(mode, {
@@ -585,7 +610,11 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
   test('keeps the last worker for a user turn while background runs fill the rest', async () => {
     const { finish, readOutput } = pendingOutputs();
     const { runner, workers } = await startRunner(mode, { readOutput });
-    const run = (sessionId: string, background: boolean, signal?: AbortSignal) =>
+    const run = (
+      sessionId: string,
+      background: boolean,
+      signal?: AbortSignal,
+    ) =>
       runner.exec({
         ...baseRequest,
         sessionId,
@@ -690,7 +719,9 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
       fileWriteGuardSessionId: 'parent-worker',
       fileWriteGuardUserPrompt: 'Preserve the existing notes.',
     });
-    expect(firstInput(workers[1])).toMatchObject({ browserProvider: 'mac-cua' });
+    expect(firstInput(workers[1])).toMatchObject({
+      browserProvider: 'mac-cua',
+    });
     expect(firstInput(workers[1]).fileWriteGuardUserPrompt).toBeUndefined();
   });
 
@@ -786,9 +817,9 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
     });
     await run.runner.exec({ ...baseRequest, sessionId: 'session-url-a' });
     const spare = run.workers[1];
-    expect(
-      mode.spawnEnvValue(run, 1, 'HYBRIDCLAW_GATEWAY_URL'),
-    ).toContain('gateway-a.example.com');
+    expect(mode.spawnEnvValue(run, 1, 'HYBRIDCLAW_GATEWAY_URL')).toContain(
+      'gateway-a.example.com',
+    );
 
     gatewayUrl = 'http://gateway-b.example.com:9090';
     await run.runner.exec({ ...baseRequest, sessionId: 'session-url-b' });
@@ -812,51 +843,52 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
       name: 'scoped',
       runtimeScope: { agentId: 'default', scopeId: 's_0123456789ab' },
     },
-  ])('restarts a $name session worker once when its spawn env goes stale', async ({
-    runtimeScope,
-  }) => {
-    vi.stubEnv('GATEWAY_API_TOKEN', 'gateway-secret');
-    let gatewayUrl = 'http://gateway-a.example.com:9090';
-    const run = await startRunner(mode, {
-      config: {
-        get GATEWAY_CLIENT_BASE_URL() {
-          return gatewayUrl;
+  ])(
+    'restarts a $name session worker once when its spawn env goes stale',
+    async ({ runtimeScope }) => {
+      vi.stubEnv('GATEWAY_API_TOKEN', 'gateway-secret');
+      let gatewayUrl = 'http://gateway-a.example.com:9090';
+      const run = await startRunner(mode, {
+        config: {
+          get GATEWAY_CLIENT_BASE_URL() {
+            return gatewayUrl;
+          },
         },
-      },
-    });
-    const request = {
-      ...baseRequest,
-      sessionId: 'session-env-stale',
-      runtimeScope,
-    };
+      });
+      const request = {
+        ...baseRequest,
+        sessionId: 'session-env-stale',
+        runtimeScope,
+      };
 
-    await run.runner.exec(request);
-    await run.runner.exec(request);
-    expect(run.workers).toHaveLength(1);
-    expect(run.workers[0].stdin.write).toHaveBeenCalledTimes(1);
-    expect(mode.wasStopped(run.workers[0], run)).toBe(false);
+      await run.runner.exec(request);
+      await run.runner.exec(request);
+      expect(run.workers).toHaveLength(1);
+      expect(run.workers[0].stdin.write).toHaveBeenCalledTimes(1);
+      expect(mode.wasStopped(run.workers[0], run)).toBe(false);
 
-    gatewayUrl = 'http://gateway-b.example.com:9090';
-    await run.runner.exec(request);
-    await run.runner.exec(request);
+      gatewayUrl = 'http://gateway-b.example.com:9090';
+      await run.runner.exec(request);
+      await run.runner.exec(request);
 
-    expect(run.workers).toHaveLength(2);
-    expect(mode.wasStopped(run.workers[0], run)).toBe(true);
-    expect(mode.wasStopped(run.workers[1], run)).toBe(false);
-    expect(mode.spawnEnvValue(run, 1, 'HYBRIDCLAW_GATEWAY_URL')).toContain(
-      'gateway-b.example.com',
-    );
-    const { resolveWorkerRuntimeToken } = await import(
-      '../src/security/agent-runtime-token.js'
-    );
-    expect(mode.spawnEnvValue(run, 1, 'HYBRIDCLAW_GATEWAY_TOKEN')).toBe(
-      resolveWorkerRuntimeToken(runtimeScope),
-    );
-    const logged = JSON.stringify(
-      Object.values(run.logger).flatMap((log) => log.mock.calls),
-    );
-    expect(logged).not.toContain(resolveWorkerRuntimeToken(runtimeScope));
-  });
+      expect(run.workers).toHaveLength(2);
+      expect(mode.wasStopped(run.workers[0], run)).toBe(true);
+      expect(mode.wasStopped(run.workers[1], run)).toBe(false);
+      expect(mode.spawnEnvValue(run, 1, 'HYBRIDCLAW_GATEWAY_URL')).toContain(
+        'gateway-b.example.com',
+      );
+      const { resolveWorkerRuntimeToken } = await import(
+        '../src/security/agent-runtime-token.js'
+      );
+      expect(mode.spawnEnvValue(run, 1, 'HYBRIDCLAW_GATEWAY_TOKEN')).toBe(
+        resolveWorkerRuntimeToken(runtimeScope),
+      );
+      const logged = JSON.stringify(
+        Object.values(run.logger).flatMap((log) => log.mock.calls),
+      );
+      expect(logged).not.toContain(resolveWorkerRuntimeToken(runtimeScope));
+    },
+  );
 
   test('turns an exception after dispatch into terminal journal evidence', async () => {
     const params = {
@@ -869,7 +901,9 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
       model: 'test-model',
       channelId: 'web',
     };
-    const { TurnCheckpoint } = await import('@hybridclaw/shared/turn-checkpoint');
+    const { TurnCheckpoint } = await import(
+      '@hybridclaw/shared/turn-checkpoint'
+    );
     const { isRetrySafeRun } = await import('@hybridclaw/shared/retry-safety');
     let stateRoot = '';
     const { runner, workers } = await startRunner(mode, {
@@ -890,7 +924,11 @@ describe.each(RUNNER_MODES)('$mode runner', (mode) => {
           role: 'assistant',
           content: null,
           tool_calls: [
-            { id: 'a', type: 'function', function: { name: 'write', arguments: '{}' } },
+            {
+              id: 'a',
+              type: 'function',
+              function: { name: 'write', arguments: '{}' },
+            },
           ],
         });
         journal.start('a');

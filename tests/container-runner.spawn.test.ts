@@ -38,7 +38,9 @@ test('containerRunner injects the gateway runtime env into the docker launch', a
   const { containerDispatchDir, ensureDispatchDir } = await import(
     '../src/security/dispatch-mode.js'
   );
-  expect(runArgs).toContain(`${ensureDispatchDir()}:${containerDispatchDir}:ro`);
+  expect(runArgs).toContain(
+    `${ensureDispatchDir()}:${containerDispatchDir}:ro`,
+  );
   expect(runArgs).toContain(`HYBRIDCLAW_DISPATCH_DIR=${containerDispatchDir}`);
 });
 

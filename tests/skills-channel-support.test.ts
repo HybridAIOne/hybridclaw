@@ -33,17 +33,17 @@ async function createRuntime() {
 test('loadSkills loads default and explicitly supported skills for Threema', async () => {
   const { skills, workspaceDir } = await createRuntime();
 
-  expect(skills.loadSkills('main', 'threema').map((skill) => skill.name)).toEqual([
-    'default-skill',
-    'threema-only',
-  ]);
   expect(
-    fs.existsSync(path.join(workspaceDir, 'skills', 'default-skill', 'SKILL.md')),
+    skills.loadSkills('main', 'threema').map((skill) => skill.name),
+  ).toEqual(['default-skill', 'threema-only']);
+  expect(
+    fs.existsSync(
+      path.join(workspaceDir, 'skills', 'default-skill', 'SKILL.md'),
+    ),
   ).toBe(true);
-  expect(skills.loadSkills('main', 'slack').map((skill) => skill.name)).toEqual([
-    'default-skill',
-    'slack-only',
-  ]);
+  expect(skills.loadSkills('main', 'slack').map((skill) => skill.name)).toEqual(
+    ['default-skill', 'slack-only'],
+  );
 });
 
 test('iMessage skill disabling persists and affects only iMessage', async () => {
@@ -58,7 +58,7 @@ test('iMessage skill disabling persists and affects only iMessage', async () => 
     'default-skill',
   ]);
   expect(skills.loadSkills('main', 'imessage')).toEqual([]);
-  expect(skills.loadSkills('main', 'threema').map((skill) => skill.name)).toContain(
-    'default-skill',
-  );
+  expect(
+    skills.loadSkills('main', 'threema').map((skill) => skill.name),
+  ).toContain('default-skill');
 });

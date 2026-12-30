@@ -43,7 +43,12 @@ test('cleanupGatewayNoUserChatSessions preserves onboarding sessions and schedul
   );
 
   const taskSession = getOrCreateSession('cleanup-task', null, 'web', 'main');
-  const resultSession = getOrCreateSession('cleanup-result', null, 'web', 'main');
+  const resultSession = getOrCreateSession(
+    'cleanup-result',
+    null,
+    'web',
+    'main',
+  );
   withMemoryDatabase((db) =>
     db
       .prepare(
@@ -52,7 +57,14 @@ test('cleanupGatewayNoUserChatSessions preserves onboarding sessions and schedul
       .run(taskSession.id),
   );
 
-  storeMessage(resultSession.id, 'scheduler', null, 'assistant', 'Report', 'main');
+  storeMessage(
+    resultSession.id,
+    'scheduler',
+    null,
+    'assistant',
+    'Report',
+    'main',
+  );
   storeMessage(
     assistantOnlySession.id,
     'assistant',

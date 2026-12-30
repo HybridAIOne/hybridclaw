@@ -1,9 +1,4 @@
-import {
-  type ChildProcess,
-  execFileSync,
-  spawn,
-  spawnSync,
-} from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,7 +12,11 @@ import {
   getAvailablePort,
   waitForHealth,
 } from './helpers/docker-test-setup.js';
-import { createHostedLaunchForm, HOSTED_TEST_AUDIENCE, HOSTED_TEST_ISSUER } from './helpers/hosted-launch.js';
+import {
+  createHostedLaunchForm,
+  HOSTED_TEST_AUDIENCE,
+  HOSTED_TEST_ISSUER,
+} from './helpers/hosted-launch.js';
 import {
   checkTeamsDownload,
   TEAMS_APP,
@@ -82,11 +81,15 @@ async function startGateway(): Promise<void> {
     WEB_API_TOKEN,
   };
   // The Distill page is served by the install-on-demand distill plugin.
-  execFileSync(process.execPath, [CLI, 'plugin', 'install', './plugins/distill'], {
-    cwd: REPO,
-    env,
-    stdio: 'ignore',
-  });
+  execFileSync(
+    process.execPath,
+    [CLI, 'plugin', 'install', './plugins/distill'],
+    {
+      cwd: REPO,
+      env,
+      stdio: 'ignore',
+    },
+  );
   // CI never builds node-pty; break it locally too so the terminal page
   // renders the same load failure everywhere.
   const broken = brokenNodePty(root);
@@ -571,11 +574,20 @@ describe.skipIf(!RUN)('admin console against a live gateway', () => {
         await page.getByText(hint).waitFor();
 
         const scopedPage = await scopedContext.newPage();
-        const launch = await scopedContext.request.post(`${baseUrl}/auth/callback`, {
-          form: Object.fromEntries(createHostedLaunchForm(AUTH_SECRET, 'admin.distill.read', '/admin/distill')),
-          headers: { origin: HOSTED_TEST_ISSUER },
-          maxRedirects: 0,
-        });
+        const launch = await scopedContext.request.post(
+          `${baseUrl}/auth/callback`,
+          {
+            form: Object.fromEntries(
+              createHostedLaunchForm(
+                AUTH_SECRET,
+                'admin.distill.read',
+                '/admin/distill',
+              ),
+            ),
+            headers: { origin: HOSTED_TEST_ISSUER },
+            maxRedirects: 0,
+          },
+        );
         expect(launch.status()).toBe(303);
         await scopedPage.goto(`${baseUrl}/admin/distill`);
         await scopedPage.getByText(hint).waitFor();
@@ -688,6 +700,5 @@ describe.skipIf(!RUN)('admin console against a live gateway', () => {
         })
         .toBe(!before);
     });
-
   });
 });

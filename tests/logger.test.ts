@@ -375,8 +375,10 @@ describe('logger forced level override', () => {
     vi.doMock('../src/observability/sentry.js', () => ({
       captureSentryException,
     }));
-    const { handleUncaughtExceptionForTests, handleUnhandledRejectionForTests } =
-      await importFreshLogger();
+    const {
+      handleUncaughtExceptionForTests,
+      handleUnhandledRejectionForTests,
+    } = await importFreshLogger();
     vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
 
     const uncaught = new Error('Invariant violation');
@@ -397,8 +399,10 @@ describe('logger forced level override', () => {
     vi.doMock('../src/observability/sentry.js', () => ({
       captureSentryException,
     }));
-    const { handleUncaughtExceptionForTests, handleUnhandledRejectionForTests } =
-      await importFreshLogger();
+    const {
+      handleUncaughtExceptionForTests,
+      handleUnhandledRejectionForTests,
+    } = await importFreshLogger();
 
     handleUncaughtExceptionForTests(
       new Error('Opening handshake has timed out'),

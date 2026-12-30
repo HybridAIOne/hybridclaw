@@ -9,7 +9,12 @@ const { setupHome } = setupGatewayTest({
   tempHomePrefix: 'hybridclaw-chat-ideas-',
 });
 
-const IDEA = { emoji: '📘', title: 'Plan', description: 'Why', prompt: 'Do it' };
+const IDEA = {
+  emoji: '📘',
+  title: 'Plan',
+  description: 'Why',
+  prompt: 'Do it',
+};
 
 async function loadFixture(content: string) {
   const callAuxiliaryModelMock = vi.fn(async () => ({
@@ -149,7 +154,12 @@ test("grounds ideas in the agent's own skills and only the requesting user's too
     await recordAuditEventStrict({
       sessionId: session.id,
       runId: `run-${sessionId}`,
-      event: { type: 'tool.call', toolCallId: 'call-1', toolName, arguments: {} },
+      event: {
+        type: 'tool.call',
+        toolCallId: 'call-1',
+        toolName,
+        arguments: {},
+      },
     });
   }
 
@@ -193,20 +203,23 @@ test.each([
         { ...IDEA, emoji: '👩‍💻' },
       ],
     }),
-    [{ ...IDEA, emoji: '' }, { ...IDEA, emoji: '' }, { ...IDEA, emoji: '👩‍💻' }],
+    [
+      { ...IDEA, emoji: '' },
+      { ...IDEA, emoji: '' },
+      { ...IDEA, emoji: '👩‍💻' },
+    ],
   ],
 ])('parseChatIdeas handles %s', async (_label, content, expected) => {
   const { parseChatIdeas } = await import('../src/gateway/chat-ideas.ts');
   expect(parseChatIdeas(content)).toEqual(expected);
 });
 
-test.each([
-  'no json here',
-  '{"ideas":"nope"}',
-  '[]',
-])('parseChatIdeas fails with 502 on %j', async (content) => {
-  const { parseChatIdeas } = await import('../src/gateway/chat-ideas.ts');
-  expect(() => parseChatIdeas(content)).toThrow(
-    expect.objectContaining({ statusCode: 502 }),
-  );
-});
+test.each(['no json here', '{"ideas":"nope"}', '[]'])(
+  'parseChatIdeas fails with 502 on %j',
+  async (content) => {
+    const { parseChatIdeas } = await import('../src/gateway/chat-ideas.ts');
+    expect(() => parseChatIdeas(content)).toThrow(
+      expect.objectContaining({ statusCode: 502 }),
+    );
+  },
+);

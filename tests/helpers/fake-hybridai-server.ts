@@ -28,7 +28,9 @@ export interface FakeHybridAIServer {
   close(): Promise<void>;
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readJson(
+  req: IncomingMessage,
+): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(Buffer.from(chunk));
   try {
@@ -98,7 +100,10 @@ export async function startFakeHybridAIServer(
     const body = req.method === 'POST' ? await readJson(req) : {};
     if (req.url?.startsWith('/v1/chat/completions')) {
       const model = String(body.model || 'fake-model');
-      state.chatRequests.push({ model, lastUserMessage: lastUserMessage(body) });
+      state.chatRequests.push({
+        model,
+        lastUserMessage: lastUserMessage(body),
+      });
       if (!body.stream) {
         res.setHeader('content-type', 'application/json');
         res.end(
@@ -113,7 +118,11 @@ export async function startFakeHybridAIServer(
                 finish_reason: 'stop',
               },
             ],
-            usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
+            usage: {
+              prompt_tokens: 10,
+              completion_tokens: 10,
+              total_tokens: 20,
+            },
           }),
         );
         return;
@@ -164,7 +173,9 @@ export async function startFakeHybridAIServer(
         }
         if (event.type === 'response.create') {
           const id = `resp_${++responseCount}`;
-          ws.send(JSON.stringify({ type: 'response.created', response: { id } }));
+          ws.send(
+            JSON.stringify({ type: 'response.created', response: { id } }),
+          );
           ws.send(
             JSON.stringify({
               type: 'response.output_audio.delta',

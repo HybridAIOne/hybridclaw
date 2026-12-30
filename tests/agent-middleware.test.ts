@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest';
 import { applyClassifierMiddlewareSync } from '@hybridclaw/shared/middleware-runner';
+import { describe, expect, test } from 'vitest';
 import { createConfidentialLeakMiddlewareSkill } from '../src/agent/confidential-middleware.js';
 import { applyClassifierMiddleware } from '../src/agent/middleware.js';
 import { parseConfidentialYaml } from '../src/security/confidential-rules.js';

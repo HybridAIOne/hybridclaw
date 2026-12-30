@@ -7,17 +7,20 @@ import {
 } from '../src/gateway/openai-compatible-model.js';
 import { mapOpenAICompatibleUsage } from '../src/gateway/openai-compatible-response.js';
 
-test.each([0, 7])('preserves reported reasoning tokens of %i in chat completion usage', (reasoningTokens) => {
-  const usage = {
-    prompt_tokens: 20,
-    completion_tokens: 10,
-    total_tokens: 30,
-    completion_tokens_details: { reasoning_tokens: reasoningTokens },
-  };
-  const stats = mapOpenAICompatibleUsageToTokenStats(usage);
-  expect(stats?.apiReasoningTokens).toBe(reasoningTokens);
-  expect(mapOpenAICompatibleUsage(stats)).toEqual(usage);
-});
+test.each([0, 7])(
+  'preserves reported reasoning tokens of %i in chat completion usage',
+  (reasoningTokens) => {
+    const usage = {
+      prompt_tokens: 20,
+      completion_tokens: 10,
+      total_tokens: 30,
+      completion_tokens_details: { reasoning_tokens: reasoningTokens },
+    };
+    const stats = mapOpenAICompatibleUsageToTokenStats(usage);
+    expect(stats?.apiReasoningTokens).toBe(reasoningTokens);
+    expect(mapOpenAICompatibleUsage(stats)).toEqual(usage);
+  },
+);
 
 function makeEventStreamResponse(chunks: string[]): Response {
   const encoder = new TextEncoder();
@@ -388,50 +391,52 @@ test('openai-compatible non-vLLM Gemma calls use native tools', async () => {
 });
 
 test('openai-compatible vLLM Gemma calls use native tools', async () => {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    expect(input).toBe('http://haigpu2:8000/v1/chat/completions');
-    const body = JSON.parse(String(init?.body || '{}')) as Record<
-      string,
-      unknown
-    >;
-    expect(body.model).toBe('google/gemma-4-e4b-it');
-    expect(body.tools).toEqual(tools);
-    expect(body.tool_choice).toBe('auto');
-    const messages = body.messages as Array<Record<string, unknown>>;
-    expect(messages.some((message) => message.role === 'tool')).toBe(true);
-    expect(messages[1]?.role).toBe('assistant');
-    expect(messages[1]?.tool_calls).toEqual([
-      {
-        id: '',
-        type: 'function',
-        function: {
-          name: 'shell',
-          arguments: '{"command":"pwd"}',
-        },
-      },
-    ]);
-    expect(messages[2]).toMatchObject({
-      role: 'tool',
-      content: '{"ok":true}',
-      tool_call_id: '',
-    });
-    return new Response(
-      JSON.stringify({
-        id: 'resp_1',
-        model: 'google/gemma-4-e4b-it',
-        choices: [
-          {
-            message: { role: 'assistant', content: 'ok' },
-            finish_reason: 'stop',
+  const fetchMock = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(input).toBe('http://haigpu2:8000/v1/chat/completions');
+      const body = JSON.parse(String(init?.body || '{}')) as Record<
+        string,
+        unknown
+      >;
+      expect(body.model).toBe('google/gemma-4-e4b-it');
+      expect(body.tools).toEqual(tools);
+      expect(body.tool_choice).toBe('auto');
+      const messages = body.messages as Array<Record<string, unknown>>;
+      expect(messages.some((message) => message.role === 'tool')).toBe(true);
+      expect(messages[1]?.role).toBe('assistant');
+      expect(messages[1]?.tool_calls).toEqual([
+        {
+          id: '',
+          type: 'function',
+          function: {
+            name: 'shell',
+            arguments: '{"command":"pwd"}',
           },
-        ],
-      }),
-      {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      },
-    );
-  });
+        },
+      ]);
+      expect(messages[2]).toMatchObject({
+        role: 'tool',
+        content: '{"ok":true}',
+        tool_call_id: '',
+      });
+      return new Response(
+        JSON.stringify({
+          id: 'resp_1',
+          model: 'google/gemma-4-e4b-it',
+          choices: [
+            {
+              message: { role: 'assistant', content: 'ok' },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      );
+    },
+  );
   vi.stubGlobal('fetch', fetchMock);
 
   const params = {
@@ -568,21 +573,23 @@ test('openai-compatible vLLM surfaces native tool config errors without retry', 
 
 test('openai-compatible vLLM Gemma streams use native tools', async () => {
   const deltas: string[] = [];
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    expect(input).toBe('http://haigpu2-stream:8000/v1/chat/completions');
-    const body = JSON.parse(String(init?.body || '{}')) as Record<
-      string,
-      unknown
-    >;
-    expect(body.model).toBe('google/gemma-4-e4b-it');
-    expect(body.stream).toBe(true);
-    expect(body.tools).toEqual(tools);
-    expect(body.tool_choice).toBe('auto');
-    return makeEventStreamResponse([
-      'data: {"id":"resp_1","model":"google/gemma-4-e4b-it","choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
-      'data: [DONE]\n\n',
-    ]);
-  });
+  const fetchMock = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(input).toBe('http://haigpu2-stream:8000/v1/chat/completions');
+      const body = JSON.parse(String(init?.body || '{}')) as Record<
+        string,
+        unknown
+      >;
+      expect(body.model).toBe('google/gemma-4-e4b-it');
+      expect(body.stream).toBe(true);
+      expect(body.tools).toEqual(tools);
+      expect(body.tool_choice).toBe('auto');
+      return makeEventStreamResponse([
+        'data: {"id":"resp_1","model":"google/gemma-4-e4b-it","choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
+        'data: [DONE]\n\n',
+      ]);
+    },
+  );
   vi.stubGlobal('fetch', fetchMock);
 
   const result = await callOpenAICompatibleModelStream({

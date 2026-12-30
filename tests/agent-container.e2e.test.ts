@@ -7,8 +7,8 @@ import {
 } from './helpers/docker-test-setup.js';
 import {
   pythonImportName,
-  readRuntimeToolInventory,
   RUNTIME_TOOLS_TARGET,
+  readRuntimeToolInventory,
 } from './helpers/runtime-tools-inventory.js';
 
 /**
@@ -123,7 +123,7 @@ describe.skipIf(!DOCKER_E2E)(
 
     test('playwright chromium launches and renders a page', () => {
       const result = exec(
-        'node -e "(async () => { const { chromium } = require(\'playwright\'); const browser = await chromium.launch({ headless: true }); try { const page = await browser.newPage(); await page.setContent(\'<h1>Browser ready</h1>\'); console.log(await page.locator(\'h1\').textContent()); } finally { await browser.close(); } })().catch(error => { console.error(error); process.exitCode = 1; });"',
+        "node -e \"(async () => { const { chromium } = require('playwright'); const browser = await chromium.launch({ headless: true }); try { const page = await browser.newPage(); await page.setContent('<h1>Browser ready</h1>'); console.log(await page.locator('h1').textContent()); } finally { await browser.close(); } })().catch(error => { console.error(error); process.exitCode = 1; });\"",
       );
       expect(result).toBe('Browser ready');
     });

@@ -26,16 +26,18 @@ function installGatewayFetch(
   }),
 ): FetchCall[] {
   const calls: FetchCall[] = [];
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const call = { url: String(input), init: init ?? {} };
-    calls.push(call);
-    const outcome = respond(call);
-    if (outcome instanceof Error) throw outcome;
-    return new Response(JSON.stringify(outcome.body), {
-      status: outcome.status ?? 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }) as typeof fetch;
+  globalThis.fetch = vi.fn(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const call = { url: String(input), init: init ?? {} };
+      calls.push(call);
+      const outcome = respond(call);
+      if (outcome instanceof Error) throw outcome;
+      return new Response(JSON.stringify(outcome.body), {
+        status: outcome.status ?? 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    },
+  ) as typeof fetch;
   return calls;
 }
 
@@ -149,7 +151,9 @@ describe.sequential('container cron tool', () => {
       }),
     );
 
-    expect(result).toContain('Error: scheduled task creation failed (HTTP 404)');
+    expect(result).toContain(
+      'Error: scheduled task creation failed (HTTP 404)',
+    );
     expect(result).toContain('Unknown session: session-cron');
   });
 
@@ -297,7 +301,12 @@ describe.sequential('container cron tool', () => {
 
   test('rejects malformed cron expressions before calling the gateway', async () => {
     const calls = installGatewayFetch();
-    for (const cron of ['9:00 daily', '0 0 9 * * *', '0 9 * * ?', '60 9 * * *']) {
+    for (const cron of [
+      '9:00 daily',
+      '0 0 9 * * *',
+      '0 9 * * ?',
+      '60 9 * * *',
+    ]) {
       const result = await executeTool(
         'cron',
         JSON.stringify({ action: 'add', cron, prompt: 'Send the briefing.' }),
@@ -383,7 +392,11 @@ describe.sequential('container cron tool', () => {
       vi.stubEnv('HYBRIDCLAW_AGENT_WORKSPACE_ROOT', workspaceRoot);
       vi.resetModules();
       const tools = await import('../container/src/tools.js');
-      tools.setGatewayContext(GATEWAY_URL, 'gateway-token', '1234567890123456789');
+      tools.setGatewayContext(
+        GATEWAY_URL,
+        'gateway-token',
+        '1234567890123456789',
+      );
       tools.setSessionContext('session-cron');
 
       const result = await tools.executeTool(
@@ -445,7 +458,14 @@ describe.sequential('container cron tool', () => {
   test('schedules web reminders in the originating channel without an override', async () => {
     const calls = installGatewayFetch();
     setGatewayContext(GATEWAY_URL, 'gateway-token', 'web');
-    const result = await executeTool('cron', JSON.stringify({ action: 'add', at_seconds: 60, prompt: 'Remind me to check the report.' }));
+    const result = await executeTool(
+      'cron',
+      JSON.stringify({
+        action: 'add',
+        at_seconds: 60,
+        prompt: 'Remind me to check the report.',
+      }),
+    );
     expect(result).not.toContain('Error:');
     expect(calls).toHaveLength(1);
     expect(readRequestBody(calls[0])).toMatchObject({ channelId: 'web' });
@@ -458,6 +478,8 @@ describe.sequential('container cron tool', () => {
     expect(validateCronExpression('0 9 * jan-dec mon')).toBeNull();
     expect(validateCronExpression('0 25 * * *')).toContain('out of range');
     expect(validateCronExpression('0 9 * mon *')).toContain('not allowed');
-    expect(validateCronExpression('0 9 * * *  extra')).toContain('exactly 5 fields');
+    expect(validateCronExpression('0 9 * * *  extra')).toContain(
+      'exactly 5 fields',
+    );
   });
 });

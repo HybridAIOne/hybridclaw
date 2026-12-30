@@ -12,6 +12,7 @@ type MacCuaEnvironmentState = {
   activeSpaceId: number;
 };
 type MacCuaDriver = Record<string, unknown>;
+
 import type { BrowserSession } from '../src/browser/provider.js';
 
 const ORIGINAL_HOME = process.env.HOME;
@@ -239,7 +240,10 @@ test('mac-cua provider supports safe key presses for form submission', async () 
     '../plugins/mac-cua/src/provider.js'
   );
   const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await session.press?.('Enter');
@@ -342,7 +346,10 @@ test('mac-cua back and forward press the toolbar buttons instead of Cmd+[ and Cm
     '../plugins/mac-cua/src/provider.js'
   );
   const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await session.back();
@@ -369,7 +376,9 @@ test('mac-cua reads the page URL from the address field', async () => {
     ),
   ).toBe('https://example.com/a?b=1');
   expect(
-    findMacCuaAddressBarUrl('- [1] AXWindow "Safari"\n  - [9] AXTextField = "hello world"'),
+    findMacCuaAddressBarUrl(
+      '- [1] AXWindow "Safari"\n  - [9] AXTextField = "hello world"',
+    ),
   ).toBeNull();
 });
 
@@ -411,29 +420,38 @@ test.each([
   ['a:has-text("Dashboard")', 'Dashboard'],
   ["getByRole('link', { name: 'Dashboard' })", 'Dashboard'],
   ["a[href*='dashboard']", "a[href*='dashboard']"],
-])('mac-cua provider reads the label out of selector %s', async (selector, query) => {
-  const { MacCuaBrowserProvider } = await import(
-    '../plugins/mac-cua/src/provider.js'
-  );
-  const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
-  const session = await provider.launchSession({});
+])(
+  'mac-cua provider reads the label out of selector %s',
+  async (selector, query) => {
+    const { MacCuaBrowserProvider } = await import(
+      '../plugins/mac-cua/src/provider.js'
+    );
+    const driver = createMockDriver();
+    const provider = new MacCuaBrowserProvider({
+      host: await testHost(),
+      driver,
+    });
+    const session = await provider.launchSession({});
 
-  await session.click(selector);
+    await session.click(selector);
 
-  expect(driver.resolveTarget).toHaveBeenCalledWith(
-    'cua-session-1',
-    { kind: 'query', query },
-    'click',
-  );
-});
+    expect(driver.resolveTarget).toHaveBeenCalledWith(
+      'cua-session-1',
+      { kind: 'query', query },
+      'click',
+    );
+  },
+);
 
 test('mac-cua provider resolves fill queries to editable elements', async () => {
   const { MacCuaBrowserProvider } = await import(
     '../plugins/mac-cua/src/provider.js'
   );
   const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await session.fill('Ask anything', 'hello');
@@ -459,7 +477,10 @@ test('mac-cua provider snapshots the page and frames it without re-probing', asy
       url: 'https://hybridai.one/admin_workspace',
     })),
   };
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   const page = await session.nativeSnapshot?.({ interactiveOnly: true });
@@ -497,7 +518,10 @@ test('mac-cua provider blocks unsupported key presses', async () => {
     '../plugins/mac-cua/src/provider.js'
   );
   const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await expect(session.press?.('Meta+Q')).rejects.toThrow(
@@ -510,22 +534,29 @@ test('mac-cua provider blocks unsupported key presses', async () => {
 test.each([
   ['safari' as const, 'com.apple.Safari'],
   ['chrome' as const, 'com.google.Chrome'],
-])('mac-cua provider smoke starts %s in background-safe mode', async (browser, bundleId) => {
-  const { MacCuaBrowserProvider } = await import(
-    '../plugins/mac-cua/src/provider.js'
-  );
-  const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), browser, driver });
-  const session = await provider.launchSession({});
+])(
+  'mac-cua provider smoke starts %s in background-safe mode',
+  async (browser, bundleId) => {
+    const { MacCuaBrowserProvider } = await import(
+      '../plugins/mac-cua/src/provider.js'
+    );
+    const driver = createMockDriver();
+    const provider = new MacCuaBrowserProvider({
+      host: await testHost(),
+      browser,
+      driver,
+    });
+    const session = await provider.launchSession({});
 
-  await session.screenshot();
-  await provider.closeSession(session);
+    await session.screenshot();
+    await provider.closeSession(session);
 
-  expect(driver.startBrowserSession).toHaveBeenCalledWith({
-    bundleId,
-    backgroundSafe: true,
-  });
-});
+    expect(driver.startBrowserSession).toHaveBeenCalledWith({
+      bundleId,
+      backgroundSafe: true,
+    });
+  },
+);
 
 test('mac-cua provider prefers AX element refs and records driver pixel fallback events', async () => {
   const { MacCuaBrowserProvider } = await import(
@@ -542,7 +573,11 @@ test('mac-cua provider prefers AX element refs and records driver pixel fallback
     }
     return { target };
   });
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver, audit });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+    audit,
+  });
   const session = await provider.launchSession({
     metering: {
       sessionId: 'session-cua-fallback',
@@ -614,7 +649,11 @@ test('mac-cua provider authorizes SecretRef fills and forwards refs without clea
   );
   const driver = createMockDriver();
   const audit = vi.fn();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver, audit });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+    audit,
+  });
   const session = await provider.launchSession({
     metering: {
       sessionId: 'session-cua-secret',
@@ -666,7 +705,10 @@ test('mac-cua provider audits and disposes SecretHandle fills', async () => {
     '../plugins/mac-cua/src/provider.js'
   );
   const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({
     metering: {
       sessionId: 'session-cua-handle',
@@ -730,7 +772,10 @@ test('mac-cua provider resumes 2FA through native OTP set_value when AX selector
     detected: true,
     signals: ['one-time-code'],
   });
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
   const handle = createSecretHandle(
     { source: 'store', id: 'OPERATOR_RETURN_test' },
@@ -780,7 +825,11 @@ test('mac-cua provider tolerates the controlled browser becoming frontmost', asy
     detected: true,
     signals: ['one-time-code'],
   });
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), browser: 'safari', driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    browser: 'safari',
+    driver,
+  });
   const session = await provider.launchSession({});
   const handle = createSecretHandle(
     { source: 'store', id: 'OPERATOR_RETURN_test' },
@@ -827,7 +876,11 @@ test('mac-cua provider tolerates the controlled browser becoming frontmost on a 
     detected: true,
     signals: ['one-time-code'],
   });
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), browser: 'safari', driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    browser: 'safari',
+    driver,
+  });
   const session = await provider.launchSession({});
   const handle = createSecretHandle(
     { source: 'store', id: 'OPERATOR_RETURN_test' },
@@ -862,7 +915,10 @@ test('mac-cua provider falls back to focus and type when native OTP set_value ca
     signals: ['one-time-code'],
   });
   driver.fillTwoFactorInput.mockResolvedValueOnce(false);
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
   const handle = createSecretHandle(
     { source: 'store', id: 'OPERATOR_RETURN_test' },
@@ -890,7 +946,10 @@ test('mac-cua provider blocks shell-injection typed payloads before driver input
     '../plugins/mac-cua/src/provider.js'
   );
   const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await expect(
@@ -912,7 +971,11 @@ test.each([
   );
   const driver = createMockDriver();
   const audit = vi.fn();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver, audit });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+    audit,
+  });
   const session = await provider.launchSession({
     metering: {
       sessionId: 'session-cua-unsafe',
@@ -942,7 +1005,10 @@ test('mac-cua provider rejects caller-supplied point selectors', async () => {
     '../plugins/mac-cua/src/provider.js'
   );
   const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await expect(session.click('point:12,34')).rejects.toThrow(
@@ -970,7 +1036,11 @@ test('mac-cua provider rejects background-safe violations', async () => {
       activeSpaceId: 1,
     },
   });
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), browser: 'safari', driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    browser: 'safari',
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await expect(session.click('@e1')).rejects.toThrow(/background-safe/u);
@@ -994,7 +1064,11 @@ test('mac-cua provider rejects unrelated app activation on a different Space', a
       activeSpaceId: 2,
     },
   });
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), browser: 'safari', driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    browser: 'safari',
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await expect(session.click('@e1')).rejects.toThrow(/background-safe/u);
@@ -1018,7 +1092,10 @@ test('mac-cua provider tolerates cursor-only changes in background-safe mode', a
       activeSpaceId: 1,
     },
   });
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await expect(session.screenshot()).resolves.toBeInstanceOf(Buffer);
@@ -1029,7 +1106,10 @@ test('mac-cua provider preserves the background-safe state across a simulated 60
     '../plugins/mac-cua/src/provider.js'
   );
   const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   for (let elapsedMs = 0; elapsedMs < 60_000; elapsedMs += 10_000) {
@@ -1049,7 +1129,10 @@ test('mac-cua provider rejects unsupported navigation waits', async () => {
     '../plugins/mac-cua/src/provider.js'
   );
   const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await expect(
@@ -1068,7 +1151,10 @@ test('mac-cua provider blocks navigation when address-bar AX value is not allowe
   );
   const driver = createMockDriver();
   driver.getAddressBarValue.mockResolvedValueOnce('file:///etc/passwd');
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await expect(session.navigate('https://example.com/login')).rejects.toThrow(
@@ -1088,7 +1174,11 @@ test('mac-cua provider emits F14 waypoint events from AX two-factor detection an
     signals: ['one-time-code'],
   });
   const audit = vi.fn();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver, audit });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+    audit,
+  });
   const session = await provider.launchSession({
     metering: {
       sessionId: 'session-cua-2fa',
@@ -1134,7 +1224,10 @@ test('mac-cua provider exposes AX two-factor detection to gateway parking', asyn
     signals: ['one-time-code'],
     selectors: ['@e24@window:7'],
   });
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await session.navigate('https://example.com/login');
@@ -1156,7 +1249,10 @@ test('mac-cua provider confirms the controlled window before sending navigation 
   );
   const driver = createMockDriver();
   driver.ensureSessionWindow.mockResolvedValueOnce(true);
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await session.navigate('https://example.com/');
@@ -1183,33 +1279,38 @@ test.each([
     run: (session: BrowserSession) => session.screenshot(),
   },
   { action: 'back', run: (session: BrowserSession) => session.back() },
-])('mac-cua provider fails $action once instead of acting on a reopened blank window', async ({
-  run,
-}) => {
-  const { MacCuaBrowserProvider } = await import(
-    '../plugins/mac-cua/src/provider.js'
-  );
-  const driver = createMockDriver();
-  driver.ensureSessionWindow.mockResolvedValueOnce(true);
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), browser: 'safari', driver });
-  const session = await provider.launchSession({});
+])(
+  'mac-cua provider fails $action once instead of acting on a reopened blank window',
+  async ({ run }) => {
+    const { MacCuaBrowserProvider } = await import(
+      '../plugins/mac-cua/src/provider.js'
+    );
+    const driver = createMockDriver();
+    driver.ensureSessionWindow.mockResolvedValueOnce(true);
+    const provider = new MacCuaBrowserProvider({
+      host: await testHost(),
+      browser: 'safari',
+      driver,
+    });
+    const session = await provider.launchSession({});
 
-  await expect(run(session)).rejects.toThrow(
-    /safari window was closed, so a new one was opened; navigate to the page again/u,
-  );
-  for (const input of [
-    driver.resolveTarget,
-    driver.click,
-    driver.keyChord,
-    driver.typeTextChars,
-    driver.pressKey,
-    driver.screenshot,
-  ]) {
-    expect(input).not.toHaveBeenCalled();
-  }
+    await expect(run(session)).rejects.toThrow(
+      /safari window was closed, so a new one was opened; navigate to the page again/u,
+    );
+    for (const input of [
+      driver.resolveTarget,
+      driver.click,
+      driver.keyChord,
+      driver.typeTextChars,
+      driver.pressKey,
+      driver.screenshot,
+    ]) {
+      expect(input).not.toHaveBeenCalled();
+    }
 
-  await run(session);
-});
+    await run(session);
+  },
+);
 
 test.each([
   {
@@ -1236,36 +1337,36 @@ test.each([
     attempts: 1,
     checks: 1,
   },
-])('mac-cua provider retries navigation at most once when the window $window', async ({
-  reopenedBefore,
-  reopenedAfter,
-  outcome,
-  attempts,
-  checks,
-}) => {
-  const { MacCuaBrowserProvider } = await import(
-    '../plugins/mac-cua/src/provider.js'
-  );
-  const driver = createMockDriver();
-  driver.ensureSessionWindow
-    .mockResolvedValueOnce(reopenedBefore)
-    .mockResolvedValueOnce(reopenedAfter);
-  driver.pressKey.mockRejectedValueOnce(
-    new Error('mac-cua driver tool press_key failed'),
-  );
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
-  const session = await provider.launchSession({});
+])(
+  'mac-cua provider retries navigation at most once when the window $window',
+  async ({ reopenedBefore, reopenedAfter, outcome, attempts, checks }) => {
+    const { MacCuaBrowserProvider } = await import(
+      '../plugins/mac-cua/src/provider.js'
+    );
+    const driver = createMockDriver();
+    driver.ensureSessionWindow
+      .mockResolvedValueOnce(reopenedBefore)
+      .mockResolvedValueOnce(reopenedAfter);
+    driver.pressKey.mockRejectedValueOnce(
+      new Error('mac-cua driver tool press_key failed'),
+    );
+    const provider = new MacCuaBrowserProvider({
+      host: await testHost(),
+      driver,
+    });
+    const session = await provider.launchSession({});
 
-  const navigation = session.navigate('https://example.com/');
+    const navigation = session.navigate('https://example.com/');
 
-  if (outcome === 'resolves') {
-    await expect(navigation).resolves.toBeUndefined();
-  } else {
-    await expect(navigation).rejects.toThrow(/press_key failed/u);
-  }
-  expect(driver.keyChord).toHaveBeenCalledTimes(attempts);
-  expect(driver.ensureSessionWindow).toHaveBeenCalledTimes(checks);
-});
+    if (outcome === 'resolves') {
+      await expect(navigation).resolves.toBeUndefined();
+    } else {
+      await expect(navigation).rejects.toThrow(/press_key failed/u);
+    }
+    expect(driver.keyChord).toHaveBeenCalledTimes(attempts);
+    expect(driver.ensureSessionWindow).toHaveBeenCalledTimes(checks);
+  },
+);
 
 test('mac-cua provider does not replay a click in a window reopened mid-action', async () => {
   const { MacCuaBrowserProvider } = await import(
@@ -1278,7 +1379,10 @@ test('mac-cua provider does not replay a click in a window reopened mid-action',
   driver.click.mockRejectedValueOnce(
     new Error('mac-cua driver tool click failed'),
   );
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await expect(session.click('@e9')).rejects.toThrow(
@@ -1292,7 +1396,10 @@ test('mac-cua provider waypoints do not touch the controlled window', async () =
     '../plugins/mac-cua/src/provider.js'
   );
   const driver = createMockDriver();
-  const provider = new MacCuaBrowserProvider({ host: await testHost(), driver });
+  const provider = new MacCuaBrowserProvider({
+    host: await testHost(),
+    driver,
+  });
   const session = await provider.launchSession({});
 
   await session.waypoint?.('browser_await_two_factor', { modality: 'totp' });

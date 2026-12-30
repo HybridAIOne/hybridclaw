@@ -1,10 +1,10 @@
 import type { ChatMessage } from '@hybridclaw/contracts/agent-io';
-import { normalizeOpenAICompatModelName } from '@hybridclaw/shared/provider-wire/model-names';
 import {
   applyChatCompletionsChunk,
   buildChatCompletionsBody,
   createChatCompletionsStreamState,
 } from '@hybridclaw/shared/provider-wire/chat-completions';
+import { normalizeOpenAICompatModelName } from '@hybridclaw/shared/provider-wire/model-names';
 import { collapseSystemMessages } from '@hybridclaw/shared/system-messages';
 import { describe, expect, it } from 'vitest';
 
@@ -16,7 +16,11 @@ function reduce(chunks: Array<Record<string, unknown>>) {
 
 describe('chat-completions model names', () => {
   it.each([
-    ['openrouter', 'openrouter/anthropic/claude-sonnet-4', 'anthropic/claude-sonnet-4'],
+    [
+      'openrouter',
+      'openrouter/anthropic/claude-sonnet-4',
+      'anthropic/claude-sonnet-4',
+    ],
     ['openrouter', 'openrouter/free', 'openrouter/free'],
     ['huggingface', 'huggingface/org/model', 'org/model'],
     ['vllm', 'VLLM/qwen/qwen3', 'qwen/qwen3'],
@@ -53,9 +57,9 @@ describe('chat-completions request body', () => {
       },
     },
   ])('builds a body $label', ({ params, expected }) => {
-    expect(buildChatCompletionsBody({ model: 'm', messages: [], ...params })).toEqual(
-      expected,
-    );
+    expect(
+      buildChatCompletionsBody({ model: 'm', messages: [], ...params }),
+    ).toEqual(expected);
   });
 
   it('collapses system messages into one leading message', () => {
@@ -87,9 +91,7 @@ describe('chat-completions stream reducer', () => {
       label: 'prefers a message snapshot over its duplicate delta',
       chunks: [
         {
-          choices: [
-            { message: { content: 'One' }, delta: { content: 'One' } },
-          ],
+          choices: [{ message: { content: 'One' }, delta: { content: 'One' } }],
         },
         {
           choices: [
@@ -143,7 +145,11 @@ describe('chat-completions stream reducer', () => {
           {
             delta: {
               tool_calls: [
-                { index: 0, id: '1', function: { name: 'ell', arguments: '{"a"' } },
+                {
+                  index: 0,
+                  id: '1',
+                  function: { name: 'ell', arguments: '{"a"' },
+                },
                 { index: 0, function: { arguments: ':1}' } },
               ],
             },

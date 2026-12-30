@@ -93,8 +93,8 @@ test.each(
     const { listAgentTeamStructureRevisions } = await import(
       '../src/agents/team-structure-revisions.js'
     );
-    expect(listAgentTeamStructureRevisions(db.listAgents())[0].changeCount).toBe(
-      1,
-    );
+    expect(
+      listAgentTeamStructureRevisions(db.listAgents())[0].changeCount,
+    ).toBe(1);
   },
 );

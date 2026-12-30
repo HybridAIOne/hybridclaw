@@ -5,8 +5,8 @@ import {
   isMissingAttestationFailure,
   isTransientFailure,
   runAudit,
-  signatureAuditTargets,
   shouldAllowMissingAttestationFailure,
+  signatureAuditTargets,
 } from '../scripts/audit-signatures.mjs';
 import { useCleanMocks } from './test-utils.js';
 

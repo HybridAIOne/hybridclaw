@@ -13,10 +13,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import Database from 'better-sqlite3';
-import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { buildSessionKey } from '@hybridclaw/shared/session-keys';
 import { estimateMessageTokens } from '@hybridclaw/shared/token-estimate';
+import Database from 'better-sqlite3';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import type { ChatMessage } from '../container/src/types.js';
 import { HEARTBEAT_POLL_PROMPT } from '../src/scheduler/heartbeat-prompt.js';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
@@ -112,7 +112,8 @@ async function startGateway() {
       // Only an agent run offers tools: a turn or a memory flush.
       if (!body.tools?.length) return { role: 'assistant', content: SUMMARY };
       const last = body.messages.at(-1);
-      if (last?.role === 'tool') return { role: 'assistant', content: 'Saved.' };
+      if (last?.role === 'tool')
+        return { role: 'assistant', content: 'Saved.' };
       if (
         [USER_TURN, HEARTBEAT_POLL_PROMPT].some((turn) =>
           messageText(last).includes(turn),
@@ -299,7 +300,10 @@ async function startGateway() {
         await vi.waitFor(
           () =>
             expect(
-              platform.batches.reduce((sum, batch) => sum + batch.events.length, 0),
+              platform.batches.reduce(
+                (sum, batch) => sum + batch.events.length,
+                0,
+              ),
             ).toBe(recorded),
           { timeout: 10_000 },
         );
@@ -458,9 +462,7 @@ test(
     gateway.setSummary(sessionId, previousSummary);
 
     prepareFlushModel(false, '', true);
-    await expect(gateway.maybeCompactSession(target)).rejects.toThrow(
-      OUTAGE,
-    );
+    await expect(gateway.maybeCompactSession(target)).rejects.toThrow(OUTAGE);
 
     const failed = gateway.memoryService.getSessionById(sessionId);
     expect(failed?.session_summary).toBe(previousSummary);
@@ -577,7 +579,7 @@ test(
 );
 
 test(
-  'a heartbeat\'s compaction is recorded in the same stream as its turns',
+  "a heartbeat's compaction is recorded in the same stream as its turns",
   async () => {
     const sessionKey = buildSessionKey(
       'main',
@@ -621,7 +623,7 @@ test(
 );
 
 test(
-  'maintenance of another agent\'s session is exported under that agent',
+  "maintenance of another agent's session is exported under that agent",
   async () => {
     // What a channel sends: the conversation's key, which names the peer.
     const sessionKey = buildSessionKey(OTHER_AGENT, 'web', 'dm', 'user_b');

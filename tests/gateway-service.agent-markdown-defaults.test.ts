@@ -25,10 +25,9 @@ test('accounts for every shipped Markdown file exactly once', async () => {
 test('returns shipped defaults without changing workspace content and preserves revisions when saved', async () => {
   setupHome();
   const { agentWorkspaceDir } = await import('../src/infra/ipc.js');
-  const {
-    WORKSPACE_BOOTSTRAP_FILES,
-    WORKSPACE_TEMPLATES_DIR,
-  } = await import('../src/workspace-templates.js');
+  const { WORKSPACE_BOOTSTRAP_FILES, WORKSPACE_TEMPLATES_DIR } = await import(
+    '../src/workspace-templates.js'
+  );
   const {
     getGatewayAdminAgentMarkdownFile,
     getGatewayAdminAgentMarkdownRevision,
@@ -74,7 +73,9 @@ test('returns shipped defaults without changing workspace content and preserves 
 test('has no default for custom or read-only memory files and rejects unsupported paths', async () => {
   setupHome();
   const { agentWorkspaceDir } = await import('../src/infra/ipc.js');
-  const { readWorkspaceTemplate } = await import('../src/workspace-templates.js');
+  const { readWorkspaceTemplate } = await import(
+    '../src/workspace-templates.js'
+  );
   const { getGatewayAdminAgentMarkdownFile } = await import(
     '../src/gateway/gateway-service.js'
   );
@@ -99,12 +100,16 @@ test('has no default for custom or read-only memory files and rejects unsupporte
 
 test('fails explicitly when a shipped template cannot be read', async () => {
   setupHome();
-  const { readWorkspaceTemplate } = await import('../src/workspace-templates.js');
+  const { readWorkspaceTemplate } = await import(
+    '../src/workspace-templates.js'
+  );
   const read = vi.spyOn(fs, 'readFileSync').mockImplementation(() => {
     throw new Error('Template unavailable');
   });
   try {
-    expect(() => readWorkspaceTemplate('SOUL.md')).toThrow('Template unavailable');
+    expect(() => readWorkspaceTemplate('SOUL.md')).toThrow(
+      'Template unavailable',
+    );
     expect(readWorkspaceTemplate('../SOUL.md')).toBeNull();
     expect(read).toHaveBeenCalledTimes(1);
   } finally {

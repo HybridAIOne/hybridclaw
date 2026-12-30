@@ -96,23 +96,22 @@ test.each([
     active: false,
   },
   { voiceEnabled: true, plugin: undefined, active: false },
-])('the voice channel starts active only with the plugin loaded (%#)', async ({
-  voiceEnabled,
-  plugin,
-  active,
-}) => {
-  const warn = vi.fn();
-  vi.doMock('../src/config/config.js', () => ({
-    getConfigSnapshot: () => ({ voice: { enabled: voiceEnabled } }),
-  }));
-  vi.doMock('../src/logger.js', () => ({ logger: { warn } }));
-  vi.doMock('../src/plugins/plugin-manager.js', () => ({
-    getPluginManager: () => ({
-      listPluginSummary: () => (plugin ? [plugin] : []),
-    }),
-  }));
-  const { descriptor } = await import('../src/channels/voice/descriptor.ts');
+])(
+  'the voice channel starts active only with the plugin loaded (%#)',
+  async ({ voiceEnabled, plugin, active }) => {
+    const warn = vi.fn();
+    vi.doMock('../src/config/config.js', () => ({
+      getConfigSnapshot: () => ({ voice: { enabled: voiceEnabled } }),
+    }));
+    vi.doMock('../src/logger.js', () => ({ logger: { warn } }));
+    vi.doMock('../src/plugins/plugin-manager.js', () => ({
+      getPluginManager: () => ({
+        listPluginSummary: () => (plugin ? [plugin] : []),
+      }),
+    }));
+    const { descriptor } = await import('../src/channels/voice/descriptor.ts');
 
-  await expect(descriptor.start()).resolves.toBe(active);
-  expect(warn).not.toHaveBeenCalled();
-});
+    await expect(descriptor.start()).resolves.toBe(active);
+    expect(warn).not.toHaveBeenCalled();
+  },
+);

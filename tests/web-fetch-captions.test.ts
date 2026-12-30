@@ -3,7 +3,10 @@ import { useCleanMocks } from './test-utils.js';
 
 useCleanMocks({ unstubAllGlobals: true, resetModules: true });
 
-const paragraph = 'The field study records seasonal changes across three survey sites. '.repeat(30);
+const paragraph =
+  'The field study records seasonal changes across three survey sites. '.repeat(
+    30,
+  );
 const article = `<html><head><title>Field study</title></head><body><main><article>
 <h1>Field study</h1><p>${paragraph}</p>
 <figure><a href="/survey.png"><img src="/survey.png" /></a>
@@ -23,13 +26,26 @@ test.each([
   'retains textual captions in %s with fallback=%s',
   async (extractMode, fallback) => {
     // The oversized comment selects the bounded fallback without changing visible text.
-    const html = fallback ? article.replace('<body>', `<body><!--${'x'.repeat(1_000_000)}-->`) : article;
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(html, {
-      headers: { 'Content-Type': 'text/html' },
-    })));
+    const html = fallback
+      ? article.replace('<body>', `<body><!--${'x'.repeat(1_000_000)}-->`)
+      : article;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(html, {
+            headers: { 'Content-Type': 'text/html' },
+          }),
+      ),
+    );
     const { webFetch } = await import('../container/src/web-fetch.js');
-    const result = await webFetch({ url: 'https://93.184.216.34/field-study', extractMode });
-    expect(result.text).toContain('Survey sites: northern ridge and southern valley.');
+    const result = await webFetch({
+      url: 'https://93.184.216.34/field-study',
+      extractMode,
+    });
+    expect(result.text).toContain(
+      'Survey sites: northern ridge and southern valley.',
+    );
     expect(result.text).toContain('Observations by season');
     expect(result.text).toContain('The final survey is complete.');
     expect(result.text).not.toContain('non-content marker');

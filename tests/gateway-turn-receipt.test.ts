@@ -42,7 +42,11 @@ async function load() {
     messageId: number,
     executions: Execution[],
   ) => {
-    emitToolExecutionAuditEvents({ sessionId, runId, toolExecutions: executions });
+    emitToolExecutionAuditEvents({
+      sessionId,
+      runId,
+      toolExecutions: executions,
+    });
     recordAuditEvent({
       sessionId,
       runId,
@@ -232,7 +236,8 @@ test('identical reads count once, and a turn with nothing to show has an empty r
 });
 
 test('untargeted read failures reach live and stored receipts with their distinct outcomes', async () => {
-  const { calls, store, turnReceiptForMessage, turnReceiptFromExecutions } = await load();
+  const { calls, store, turnReceiptForMessage, turnReceiptFromExecutions } =
+    await load();
   const readInbox = {
     name: 'message',
     arguments: JSON.stringify({ action: 'read', folder: 'inbox' }),
@@ -247,7 +252,14 @@ test('untargeted read failures reach live and stored receipts with their distinc
   await store('app-main', 'run-failed-reads', 51, executions);
   const live = turnReceiptFromExecutions(executions);
   const stored = turnReceiptForMessage('app-main', 51);
-  expect(live.items.map(({ tool, ok, count, blocked }) => [tool, ok, count, blocked])).toEqual([
+  expect(
+    live.items.map(({ tool, ok, count, blocked }) => [
+      tool,
+      ok,
+      count,
+      blocked,
+    ]),
+  ).toEqual([
     ['message', false, 1, false],
     ['message', false, 1, false],
     ['message', false, 1, true],
@@ -293,7 +305,10 @@ test('a stored reply gets the same receipt from its run in the audit', async () 
     'read',
   ]);
   expect(stored?.items[1]).toEqual(live?.items[1]);
-  expect(stored?.items[2]).toMatchObject({ ok: false, error: 'Error: timeout' });
+  expect(stored?.items[2]).toMatchObject({
+    ok: false,
+    error: 'Error: timeout',
+  });
   expect(turnReceiptForMessage('app-main', 43)?.items).toHaveLength(1);
   // Another chat's message id finds nothing.
   expect(turnReceiptForMessage('app-other', 42)).toBeNull();

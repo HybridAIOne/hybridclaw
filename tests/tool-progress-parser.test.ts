@@ -144,7 +144,9 @@ test('parses browser frame lines and ignores everything else', () => {
     title: 'Pay',
     paymentCard: { host: 'shop.example' },
   });
-  expect(parseBrowserFrameLine('[browser-frame] {"title":"no url"}')).toBeNull();
+  expect(
+    parseBrowserFrameLine('[browser-frame] {"title":"no url"}'),
+  ).toBeNull();
   expect(parseBrowserFrameLine('[browser-frame] not json')).toBeNull();
   expect(parseBrowserFrameLine('[tool] browser_click: {}')).toBeNull();
 });

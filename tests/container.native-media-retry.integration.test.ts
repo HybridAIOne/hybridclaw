@@ -4,10 +4,12 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { afterEach, expect, test } from 'vitest';
 import {
   encodeAuthenticatedInput,
-  generateIpcAuthSecret, IPC_MAC_PURPOSES } from '@hybridclaw/shared/ipc-input-auth';
+  generateIpcAuthSecret,
+  IPC_MAC_PURPOSES,
+} from '@hybridclaw/shared/ipc-input-auth';
+import { afterEach, expect, test } from 'vitest';
 import type {
   ChatMessage,
   ContainerInput,
@@ -106,7 +108,9 @@ function correlationHeaders(
   headers: http.IncomingHttpHeaders,
 ): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(headers).filter(([name]) => name.startsWith('x-hybridclaw-')),
+    Object.entries(headers).filter(([name]) =>
+      name.startsWith('x-hybridclaw-'),
+    ),
   );
 }
 
@@ -217,7 +221,8 @@ async function startWorker(reply: (messages: ChatMessage[]) => ModelReply) {
     mediaRequests: () =>
       requests.filter((request) => !isWarmUp(request.messages)),
     /** Tool-start progress lines, the ones the gateway parses. */
-    toolStarts: () => stderr.match(/^\[tool\] read(?: \[[^\]]*\])*: /gm)?.length ?? 0,
+    toolStarts: () =>
+      stderr.match(/^\[tool\] read(?: \[[^\]]*\])*: /gm)?.length ?? 0,
     runMediaTurn: async (site: RequestSite): Promise<ContainerOutput> => {
       if (site === 'first') {
         child.stdin?.write(
@@ -240,55 +245,57 @@ async function startWorker(reply: (messages: ChatMessage[]) => ModelReply) {
   };
 }
 
-test.each<RequestSite>([
-  'first',
-  'follow-up',
-])('a %s request that ran a tool is not re-run without native media', async (site) => {
-  const worker = await startWorker((messages) => {
-    const toolResult = messages.some((message) => message.role === 'tool');
-    if (!toolResult) return READ_NOTES;
-    return hasImagePart(messages)
-      ? MEDIA_REJECTION
-      : completion({ role: 'assistant', content: 'done' });
-  });
+test.each<RequestSite>(['first', 'follow-up'])(
+  'a %s request that ran a tool is not re-run without native media',
+  async (site) => {
+    const worker = await startWorker((messages) => {
+      const toolResult = messages.some((message) => message.role === 'tool');
+      if (!toolResult) return READ_NOTES;
+      return hasImagePart(messages)
+        ? MEDIA_REJECTION
+        : completion({ role: 'assistant', content: 'done' });
+    });
 
-  const output = await worker.runMediaTurn(site);
+    const output = await worker.runMediaTurn(site);
 
-  expect(output.status).toBe('error');
-  expect(output.error).toContain('image_url');
-  expect(output.toolExecutions?.map((execution) => execution.name)).toEqual([
-    'read',
-  ]);
-  expect(worker.toolStarts()).toBe(1);
-  expect(
-    worker.mediaRequests().map((request) => hasImagePart(request.messages)),
-  ).toEqual([true, true]);
-}, 60_000);
+    expect(output.status).toBe('error');
+    expect(output.error).toContain('image_url');
+    expect(output.toolExecutions?.map((execution) => execution.name)).toEqual([
+      'read',
+    ]);
+    expect(worker.toolStarts()).toBe(1);
+    expect(
+      worker.mediaRequests().map((request) => hasImagePart(request.messages)),
+    ).toEqual([true, true]);
+  },
+  60_000,
+);
 
-test.each<RequestSite>([
-  'first',
-  'follow-up',
-])('a %s request rejected before any tool ran is retried without native media', async (site) => {
-  const worker = await startWorker((messages) =>
-    hasImagePart(messages)
-      ? MEDIA_REJECTION
-      : completion({ role: 'assistant', content: 'described from text' }),
-  );
+test.each<RequestSite>(['first', 'follow-up'])(
+  'a %s request rejected before any tool ran is retried without native media',
+  async (site) => {
+    const worker = await startWorker((messages) =>
+      hasImagePart(messages)
+        ? MEDIA_REJECTION
+        : completion({ role: 'assistant', content: 'described from text' }),
+    );
 
-  const output = await worker.runMediaTurn(site);
+    const output = await worker.runMediaTurn(site);
 
-  expect(output).toMatchObject({
-    status: 'success',
-    result: 'described from text',
-  });
-  const [rejected, retried, ...rest] = worker.mediaRequests();
-  expect(rest).toEqual([]);
-  expect(hasImagePart(rejected.messages)).toBe(true);
-  expect(hasImagePart(retried.messages)).toBe(false);
-  expect(correlationHeaders(rejected.headers)).toMatchObject({
-    'x-hybridclaw-session-id': 'test-session',
-  });
-  expect(correlationHeaders(retried.headers)).toEqual(
-    correlationHeaders(rejected.headers),
-  );
-}, 60_000);
+    expect(output).toMatchObject({
+      status: 'success',
+      result: 'described from text',
+    });
+    const [rejected, retried, ...rest] = worker.mediaRequests();
+    expect(rest).toEqual([]);
+    expect(hasImagePart(rejected.messages)).toBe(true);
+    expect(hasImagePart(retried.messages)).toBe(false);
+    expect(correlationHeaders(rejected.headers)).toMatchObject({
+      'x-hybridclaw-session-id': 'test-session',
+    });
+    expect(correlationHeaders(retried.headers)).toEqual(
+      correlationHeaders(rejected.headers),
+    );
+  },
+  60_000,
+);

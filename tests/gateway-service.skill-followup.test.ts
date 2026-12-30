@@ -123,12 +123,8 @@ test('inherits the previous explicit skill for a short follow-up turn', async ()
   expect(userMessage?.role).toBe('user');
   const userPrompt = promptContentText(userMessage?.content);
   expect(userPrompt).toContain('[Explicit skill invocation]');
-  expect(userPrompt).toContain(
-    'Use the "render-demo" skill for this request.',
-  );
-  expect(userPrompt).toContain(
-    'Skill input: Continue and render the video',
-  );
+  expect(userPrompt).toContain('Use the "render-demo" skill for this request.');
+  expect(userPrompt).toContain('Skill input: Continue and render the video');
 });
 
 test('does not inherit the previous explicit skill for a new slash-style turn', async () => {

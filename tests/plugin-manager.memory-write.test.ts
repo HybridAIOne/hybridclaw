@@ -106,85 +106,85 @@ test.each<{
     args: { action: 'append', content: CONTENT, file_path: NOTE },
     fields: { content: CONTENT },
   },
-])('plugin manager emits a memory_write hook for a native memory $args.action that names $names', async ({
-  args,
-  fields,
-}) => {
-  const homeDir = makeTempDir('hybridclaw-plugin-home-');
-  const cwd = makeTempDir('hybridclaw-plugin-project-');
-  writeMemoryWriteHookPlugin(cwd);
+])(
+  'plugin manager emits a memory_write hook for a native memory $args.action that names $names',
+  async ({ args, fields }) => {
+    const homeDir = makeTempDir('hybridclaw-plugin-home-');
+    const cwd = makeTempDir('hybridclaw-plugin-project-');
+    writeMemoryWriteHookPlugin(cwd);
 
-  const config = loadRuntimeConfig();
-  config.plugins.list = [];
+    const config = loadRuntimeConfig();
+    config.plugins.list = [];
 
-  const { PluginManager } = await import('../src/plugins/plugin-manager.js');
-  const manager = new PluginManager({
-    homeDir,
-    cwd,
-    getRuntimeConfig: () => config,
-  });
+    const { PluginManager } = await import('../src/plugins/plugin-manager.js');
+    const manager = new PluginManager({
+      homeDir,
+      cwd,
+      getRuntimeConfig: () => config,
+    });
 
-  await manager.ensureInitialized();
-  const workspace = makeTempDir('hybridclaw-plugin-workspace-');
-  fs.mkdirSync(path.join(workspace, 'memory'));
-  fs.writeFileSync(path.join(workspace, NOTE), 'Earlier note.\n');
-  const written = await writeWithMemoryTool(workspace, {
-    ...args,
-    file_path: NOTE,
-  });
-  expect(written.isError).toBe(false);
-  await manager.notifyMemoryWrites({
-    sessionId: 'session-1',
-    agentId: 'main',
-    channelId: 'web',
-    toolExecutions: [
-      // Where the call names no file, only the tool's result says which note it wrote.
-      { ...written, arguments: JSON.stringify(args) },
-      {
-        ...written,
-        arguments: JSON.stringify({ action: args.action }),
-        result: `${written.result}\nUnexpected output`,
-      },
-      {
-        name: 'memory',
-        arguments: '{"action":"search","query":"Clerk"}',
-        result: 'memory/2026-04-08.md:1: Clerk',
-        durationMs: 1,
-      },
-      {
-        name: 'memory',
-        arguments:
-          '{"action":"write","file_path":"memory/2026-04-08.md","content":"ignored"}',
-        result: 'Error: write failed',
-        durationMs: 1,
-        isError: true,
-      },
-      {
-        name: 'bash',
-        arguments: '{"command":"pwd"}',
-        result: '/workspace',
-        durationMs: 1,
-      },
-    ],
-  });
-
-  const command = manager.findCommand('memory_events');
-  expect(command).toBeDefined();
-  const rawEvents = await Promise.resolve(
-    command?.handler([], {
-      sessionId: 'session-1',
-      channelId: 'web',
-    }),
-  );
-  expect(JSON.parse(String(rawEvents))).toEqual([
-    expect.objectContaining({
+    await manager.ensureInitialized();
+    const workspace = makeTempDir('hybridclaw-plugin-workspace-');
+    fs.mkdirSync(path.join(workspace, 'memory'));
+    fs.writeFileSync(path.join(workspace, NOTE), 'Earlier note.\n');
+    const written = await writeWithMemoryTool(workspace, {
+      ...args,
+      file_path: NOTE,
+    });
+    expect(written.isError).toBe(false);
+    await manager.notifyMemoryWrites({
       sessionId: 'session-1',
       agentId: 'main',
       channelId: 'web',
-      action: args.action,
-      memoryFilePath: NOTE,
-      ...fields,
-      result: written.result,
-    }),
-  ]);
-});
+      toolExecutions: [
+        // Where the call names no file, only the tool's result says which note it wrote.
+        { ...written, arguments: JSON.stringify(args) },
+        {
+          ...written,
+          arguments: JSON.stringify({ action: args.action }),
+          result: `${written.result}\nUnexpected output`,
+        },
+        {
+          name: 'memory',
+          arguments: '{"action":"search","query":"Clerk"}',
+          result: 'memory/2026-04-08.md:1: Clerk',
+          durationMs: 1,
+        },
+        {
+          name: 'memory',
+          arguments:
+            '{"action":"write","file_path":"memory/2026-04-08.md","content":"ignored"}',
+          result: 'Error: write failed',
+          durationMs: 1,
+          isError: true,
+        },
+        {
+          name: 'bash',
+          arguments: '{"command":"pwd"}',
+          result: '/workspace',
+          durationMs: 1,
+        },
+      ],
+    });
+
+    const command = manager.findCommand('memory_events');
+    expect(command).toBeDefined();
+    const rawEvents = await Promise.resolve(
+      command?.handler([], {
+        sessionId: 'session-1',
+        channelId: 'web',
+      }),
+    );
+    expect(JSON.parse(String(rawEvents))).toEqual([
+      expect.objectContaining({
+        sessionId: 'session-1',
+        agentId: 'main',
+        channelId: 'web',
+        action: args.action,
+        memoryFilePath: NOTE,
+        ...fields,
+        result: written.result,
+      }),
+    ]);
+  },
+);

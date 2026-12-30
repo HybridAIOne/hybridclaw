@@ -1,8 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import {
-  muLawToPcm16,
-  pcm16ToMuLaw,
-} from '../src/voice/audio-codec.js';
+import { muLawToPcm16, pcm16ToMuLaw } from '../src/voice/audio-codec.js';
 import type { RealtimeSocket } from '../src/voice/openai-realtime.js';
 
 const REALTIME_CONFIG = {
@@ -175,9 +172,7 @@ test('caller PCM frames go upstream as µ-law', async () => {
 });
 
 test('creating a session without a realtime credential fails closed', async () => {
-  await expect(createSession({ apiKey: '' })).rejects.toThrow(
-    /OpenAI API key/,
-  );
+  await expect(createSession({ apiKey: '' })).rejects.toThrow(/OpenAI API key/);
 });
 
 function audioDelta(frames: number): Record<string, unknown> {
@@ -277,9 +272,7 @@ test('a sub-frame audio tail is zero-padded out instead of sticking', async () =
   await vi.advanceTimersByTimeAsync(40);
   expect(sentFrames).toHaveLength(1);
   expect(sentFrames[0].length).toBe(320);
-  expect(sentFrames[0].subarray(0, 200).equals(muLawToPcm16(mulaw))).toBe(
-    true,
-  );
+  expect(sentFrames[0].subarray(0, 200).equals(muLawToPcm16(mulaw))).toBe(true);
   expect(sentFrames[0].subarray(200).equals(Buffer.alloc(120))).toBe(true);
   session.close();
 });
@@ -308,9 +301,7 @@ test('a µ-law transport skips companding in both directions', async () => {
     true,
   );
   // µ-law silence is 0xff, not 0x00.
-  expect(sentFrames[2].subarray(40).equals(Buffer.alloc(120, 0xff))).toBe(
-    true,
-  );
+  expect(sentFrames[2].subarray(40).equals(Buffer.alloc(120, 0xff))).toBe(true);
   session.close();
 });
 

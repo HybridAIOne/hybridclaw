@@ -122,7 +122,11 @@ function toolCallMessage(args: string) {
     role: 'assistant',
     content: '',
     tool_calls: [
-      { id: 'call-1', type: 'function', function: { name: 'x', arguments: args } },
+      {
+        id: 'call-1',
+        type: 'function',
+        function: { name: 'x', arguments: args },
+      },
     ],
   };
 }
@@ -167,9 +171,7 @@ describe('confidential round trip (property)', () => {
         {
           role: 'assistant',
           content: '',
-          anthropic_content: [
-            { type: 'tool_use', id: 't', name: 'x', input },
-          ],
+          anthropic_content: [{ type: 'tool_use', id: 't', name: 'x', input }],
         },
       ]);
       const nativeInput = native.anthropic_content?.[0].input;
@@ -217,7 +219,8 @@ describe('invariants audit counterexamples', () => {
       const [call] = ctx.dehydrate([toolCallMessage(args)]);
       const masked = call.tool_calls?.[0].function?.arguments as string;
       const parsed = JSON.parse(masked);
-      for (const text of decodedStrings(parsed)) expect(leakCount(text)).toBe(0);
+      for (const text of decodedStrings(parsed))
+        expect(leakCount(text)).toBe(0);
       const [native] = ctx.dehydrate([
         {
           role: 'assistant',
@@ -233,7 +236,11 @@ describe('invariants audit counterexamples', () => {
 
   it.each([
     ['malformed JSON with an escaped name', '{"user":"CORP\\\\pat', true],
-    ['malformed JSON with a \\u-escaped name', '{"o":"Zo\\u00eb \\u00c5ngstr\\u00f6m', true],
+    [
+      'malformed JSON with a \\u-escaped name',
+      '{"o":"Zo\\u00eb \\u00c5ngstr\\u00f6m',
+      true,
+    ],
     ['malformed JSON without escapes', '{"q":"Nordwind', false],
   ])('S10: %s never shows the name', (_name, args, verbatim) => {
     const mappings = createPlaceholderMap();

@@ -1,11 +1,14 @@
 import { expect, test, vi } from 'vitest';
+
 const audit = vi.hoisted(() => vi.fn());
 vi.mock('../src/audit/audit-events.js', () => ({ recordAuditEvent: audit }));
+
 import {
   approvalReplyContext,
   recordApprovalReply,
 } from '../src/gateway/chat-approval.js';
 import type { GatewayChatRequest } from '../src/gateway/gateway-types.js';
+
 const request: GatewayChatRequest = {
   sessionId: 'session-a',
   guildId: null,

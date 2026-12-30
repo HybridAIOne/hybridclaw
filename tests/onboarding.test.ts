@@ -867,99 +867,97 @@ test('interactive onboarding lets users skip remote auth for local models', asyn
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
-test.each([
-  { mediaTools: true },
-  { mediaTools: false },
-])('interactive onboarding prompts for configured speech-to-text provider credentials only with media-tools (enabled: $mediaTools)', async ({
-  mediaTools,
-}) => {
-  const homeDir = makeTempHome();
-  writeRuntimeConfig(homeDir, (config) => {
-    config.plugins.list = mediaTools
-      ? [{ id: 'media-tools', enabled: true, config: {} }]
-      : [];
-    config.local.backends.ollama.enabled = false;
-    config.local.backends.lmstudio.enabled = true;
-    config.local.backends.lmstudio.baseUrl = 'http://127.0.0.1:1234/v1';
-    config.local.backends.vllm.enabled = false;
-    config.hybridai.defaultModel = 'lmstudio/qwen/qwen3.5-9b';
-    config.skills.speechToText = { defaultProvider: 'deepgram' };
-  });
+test.each([{ mediaTools: true }, { mediaTools: false }])(
+  'interactive onboarding prompts for configured speech-to-text provider credentials only with media-tools (enabled: $mediaTools)',
+  async ({ mediaTools }) => {
+    const homeDir = makeTempHome();
+    writeRuntimeConfig(homeDir, (config) => {
+      config.plugins.list = mediaTools
+        ? [{ id: 'media-tools', enabled: true, config: {} }]
+        : [];
+      config.local.backends.ollama.enabled = false;
+      config.local.backends.lmstudio.enabled = true;
+      config.local.backends.lmstudio.baseUrl = 'http://127.0.0.1:1234/v1';
+      config.local.backends.vllm.enabled = false;
+      config.hybridai.defaultModel = 'lmstudio/qwen/qwen3.5-9b';
+      config.skills.speechToText = { defaultProvider: 'deepgram' };
+    });
 
-  process.env.HOME = homeDir;
-  process.env.HYBRIDCLAW_DISABLE_CONFIG_WATCHER = '1';
-  delete process.env.HYBRIDAI_API_KEY;
-  delete process.env.DEEPGRAM_API_KEY;
-  process.chdir(homeDir);
-  Object.defineProperty(process.stdin, 'isTTY', {
-    value: true,
-    configurable: true,
-  });
-  Object.defineProperty(process.stdout, 'isTTY', {
-    value: true,
-    configurable: true,
-  });
+    process.env.HOME = homeDir;
+    process.env.HYBRIDCLAW_DISABLE_CONFIG_WATCHER = '1';
+    delete process.env.HYBRIDAI_API_KEY;
+    delete process.env.DEEPGRAM_API_KEY;
+    process.chdir(homeDir);
+    Object.defineProperty(process.stdin, 'isTTY', {
+      value: true,
+      configurable: true,
+    });
+    Object.defineProperty(process.stdout, 'isTTY', {
+      value: true,
+      configurable: true,
+    });
 
-  const answers = mediaTools ? ['y'] : [];
-  vi.doMock('node:readline/promises', () => ({
-    default: {
-      createInterface: () => ({
-        question: vi.fn(async (prompt: string) => {
-          const answer = answers.shift();
-          if (answer === undefined) {
-            throw new Error(`Unexpected onboarding prompt: ${prompt}`);
-          }
-          return answer;
+    const answers = mediaTools ? ['y'] : [];
+    vi.doMock('node:readline/promises', () => ({
+      default: {
+        createInterface: () => ({
+          question: vi.fn(async (prompt: string) => {
+            const answer = answers.shift();
+            if (answer === undefined) {
+              throw new Error(`Unexpected onboarding prompt: ${prompt}`);
+            }
+            return answer;
+          }),
+          close: vi.fn(),
         }),
-        close: vi.fn(),
-      }),
-    },
-  }));
-  vi.doMock('../src/utils/secret-prompt.js', () => ({
-    promptForSecretInput: vi.fn(async () => 'dg-test-key'),
-  }));
-  vi.doMock('../src/security/runtime-secrets.ts', async () => {
-    const actual = await vi.importActual<
-      typeof import('../src/security/runtime-secrets.ts')
-    >('../src/security/runtime-secrets.ts');
-    return {
-      ...actual,
-      loadRuntimeSecrets: (targetHomeDir?: string) =>
-        actual.loadRuntimeSecrets(targetHomeDir ?? homeDir, homeDir),
-    };
-  });
-  vi.doMock('../src/security/runtime-secrets-bootstrap.ts', async () => {
-    const actual = await vi.importActual<
-      typeof import('../src/security/runtime-secrets-bootstrap.ts')
-    >('../src/security/runtime-secrets-bootstrap.ts');
-    return {
-      ...actual,
-      bootstrapRuntimeSecrets: (targetHomeDir?: string) =>
-        actual.bootstrapRuntimeSecrets(targetHomeDir ?? homeDir),
-    };
-  });
-  vi.resetModules();
+      },
+    }));
+    vi.doMock('../src/utils/secret-prompt.js', () => ({
+      promptForSecretInput: vi.fn(async () => 'dg-test-key'),
+    }));
+    vi.doMock('../src/security/runtime-secrets.ts', async () => {
+      const actual = await vi.importActual<
+        typeof import('../src/security/runtime-secrets.ts')
+      >('../src/security/runtime-secrets.ts');
+      return {
+        ...actual,
+        loadRuntimeSecrets: (targetHomeDir?: string) =>
+          actual.loadRuntimeSecrets(targetHomeDir ?? homeDir, homeDir),
+      };
+    });
+    vi.doMock('../src/security/runtime-secrets-bootstrap.ts', async () => {
+      const actual = await vi.importActual<
+        typeof import('../src/security/runtime-secrets-bootstrap.ts')
+      >('../src/security/runtime-secrets-bootstrap.ts');
+      return {
+        ...actual,
+        bootstrapRuntimeSecrets: (targetHomeDir?: string) =>
+          actual.bootstrapRuntimeSecrets(targetHomeDir ?? homeDir),
+      };
+    });
+    vi.resetModules();
 
-  const runtimeConfig = await import('../src/config/runtime-config.ts');
-  runtimeConfig.acceptSecurityTrustModel({
-    acceptedAt: '2026-03-10T10:00:00.000Z',
-    acceptedBy: 'test',
-  });
+    const runtimeConfig = await import('../src/config/runtime-config.ts');
+    runtimeConfig.acceptSecurityTrustModel({
+      acceptedAt: '2026-03-10T10:00:00.000Z',
+      acceptedBy: 'test',
+    });
 
-  const lines: string[] = [];
-  vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
-    lines.push(args.map((value) => String(value)).join(' '));
-  });
-  const onboarding = await import('../src/onboarding.ts');
-  await onboarding.ensureRuntimeCredentials({
-    commandName: 'hybridclaw onboarding',
-  });
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+      lines.push(args.map((value) => String(value)).join(' '));
+    });
+    const onboarding = await import('../src/onboarding.ts');
+    await onboarding.ensureRuntimeCredentials({
+      commandName: 'hybridclaw onboarding',
+    });
 
-  const runtimeSecrets = await import('../src/security/runtime-secrets.ts');
-  expect(runtimeSecrets.readStoredRuntimeSecret('DEEPGRAM_API_KEY')).toBe(
-    mediaTools ? 'dg-test-key' : null,
-  );
-});
+    const runtimeSecrets = await import('../src/security/runtime-secrets.ts');
+    expect(runtimeSecrets.readStoredRuntimeSecret('DEEPGRAM_API_KEY')).toBe(
+      mediaTools ? 'dg-test-key' : null,
+    );
+  },
+);
 
 test('interactive HybridAI onboarding signs in with OAuth and stores the access token', async () => {
   const homeDir = makeTempHome();
@@ -1061,7 +1059,10 @@ test('interactive HybridAI onboarding signs in with OAuth and stores the access 
       if (url.includes('/api/v1/bot-management/bots')) {
         return json({
           data: [
-            { id: 'b2878bba-24c1-46ce-89b6-49e860c6502f', name: 'My Assistant' },
+            {
+              id: 'b2878bba-24c1-46ce-89b6-49e860c6502f',
+              name: 'My Assistant',
+            },
           ],
         });
       }
@@ -1091,7 +1092,9 @@ test('interactive HybridAI onboarding signs in with OAuth and stores the access 
     'hao_onboarding-token',
   );
   expect(
-    JSON.parse(runtimeSecrets.readStoredRuntimeSecret('HYBRIDAI_OAUTH') || '{}'),
+    JSON.parse(
+      runtimeSecrets.readStoredRuntimeSecret('HYBRIDAI_OAUTH') || '{}',
+    ),
   ).toMatchObject({
     clientId: 'hac_onboarding',
     refreshToken: 'hor_onboarding-refresh',
@@ -1438,6 +1441,8 @@ test.each(MASKED_PROVIDER_CASES)(
     const runtimeSecrets = await import('../src/security/runtime-secrets.ts');
     const secretPrompt = await import('../src/utils/secret-prompt.js');
     expect(secretPrompt.promptForSecretInput).toHaveBeenCalled();
-    expect(runtimeSecrets.readStoredRuntimeSecret(secretName)).toBe(maskedValue);
+    expect(runtimeSecrets.readStoredRuntimeSecret(secretName)).toBe(
+      maskedValue,
+    );
   },
 );

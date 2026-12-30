@@ -352,9 +352,7 @@ keywords:
       ['audit-order-b', 1],
     ] as const) {
       const own = records.filter((record) => record.sessionId === sessionId);
-      expect(own.map((record) => record.seq)).toEqual(
-        own.map((_, i) => i + 1),
-      );
+      expect(own.map((record) => record.seq)).toEqual(own.map((_, i) => i + 1));
       expect(own.map((record) => record.event.index)).toEqual(
         own.map((_, i) => 2 * i + offset),
       );

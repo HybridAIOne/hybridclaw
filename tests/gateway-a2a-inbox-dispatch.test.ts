@@ -45,10 +45,7 @@ afterEach(() => {
   restoreEnvVar('HYBRIDCLAW_DATA_DIR', ORIGINAL_DATA_DIR);
   restoreEnvVar('HOME', ORIGINAL_HOME);
   restoreEnvVar('HYBRIDCLAW_INSTANCE_ID', ORIGINAL_INSTANCE_ID);
-  restoreEnvVar(
-    'HYBRIDCLAW_DISABLE_CONFIG_WATCHER',
-    ORIGINAL_CONFIG_WATCHER,
-  );
+  restoreEnvVar('HYBRIDCLAW_DISABLE_CONFIG_WATCHER', ORIGINAL_CONFIG_WATCHER);
   vi.resetModules();
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

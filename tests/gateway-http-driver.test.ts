@@ -97,10 +97,7 @@ test.each(['gateway-http-server.test.ts', 'helpers/gateway-http.ts'])(
     const source = parsed.sourceFile;
     const lines: number[] = [];
     function visit(node: Node, inDriver: boolean) {
-      if (
-        inDriver &&
-        (isAsExpression(node) || isTypeAssertion(node))
-      ) {
+      if (inDriver && (isAsExpression(node) || isTypeAssertion(node))) {
         lines.push(
           source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
         );

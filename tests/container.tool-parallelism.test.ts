@@ -100,7 +100,10 @@ describe('leadingParallelRun', () => {
       call('3', 'web_extract', { url: 'https://example.com/docs' }),
       call('4', 'session_search', { query: 'deploy' }),
       call('5', 'skills_list', {}),
-      call('6', 'vision_analyze', { image_url: 'chart.png', question: 'what?' }),
+      call('6', 'vision_analyze', {
+        image_url: 'chart.png',
+        question: 'what?',
+      }),
       call('7', 'read', { path: 'src/index.ts' }),
       call('8', 'glob', { pattern: 'src/**/*.ts' }),
       call('9', 'grep', { pattern: 'TODO' }),
@@ -112,12 +115,18 @@ describe('leadingParallelRun', () => {
   test.each<[string, ToolCall[], string[][]]>([
     [
       'readers of one file share a run',
-      [call('r1', 'read', { path: 'a.txt' }), call('r2', 'read', { path: 'a.txt' })],
+      [
+        call('r1', 'read', { path: 'a.txt' }),
+        call('r2', 'read', { path: 'a.txt' }),
+      ],
       [['r1', 'r2']],
     ],
     [
       'a write after a read of the same file waits for it',
-      [call('r', 'read', { path: 'a.txt' }), call('w', 'write', { path: 'a.txt', contents: 'x' })],
+      [
+        call('r', 'read', { path: 'a.txt' }),
+        call('w', 'write', { path: 'a.txt', contents: 'x' }),
+      ],
       [['r'], ['w']],
     ],
     [
@@ -139,7 +148,10 @@ describe('leadingParallelRun', () => {
     ],
     [
       'a sibling with a common name prefix does not overlap',
-      [call('w', 'write', { path: 'src/a', contents: 'x' }), call('r', 'read', { path: 'src/ab' })],
+      [
+        call('w', 'write', { path: 'src/a', contents: 'x' }),
+        call('r', 'read', { path: 'src/ab' }),
+      ],
       [['w', 'r']],
     ],
     [
@@ -153,7 +165,10 @@ describe('leadingParallelRun', () => {
     ],
     [
       'a grep without a path covers the workspace',
-      [call('w', 'write', { path: 'docs/x.md', contents: 'x' }), call('g', 'grep', { pattern: 'x' })],
+      [
+        call('w', 'write', { path: 'docs/x.md', contents: 'x' }),
+        call('g', 'grep', { pattern: 'x' }),
+      ],
       [['w'], ['g']],
     ],
     [
@@ -173,7 +188,10 @@ describe('leadingParallelRun', () => {
         call('w', 'write', { path: 'a.txt', contents: 'x' }),
         call('r3', 'read', { path: 'c.txt' }),
       ],
-      [['r1', 'r2'], ['w', 'r3']],
+      [
+        ['r1', 'r2'],
+        ['w', 'r3'],
+      ],
     ],
     [
       'tools without a path never conflict with a writer',
@@ -281,13 +299,12 @@ describe('trusted MCP concurrency', () => {
 });
 
 describe('isLoopGuardedToolName', () => {
-  test.each([
-    'read',
-    'glob',
-    'grep',
-  ])('marks %s as loop-guarded', (toolName) => {
-    expect(isLoopGuardedToolName(toolName)).toBe(true);
-  });
+  test.each(['read', 'glob', 'grep'])(
+    'marks %s as loop-guarded',
+    (toolName) => {
+      expect(isLoopGuardedToolName(toolName)).toBe(true);
+    },
+  );
 
   test.each([
     'bash',

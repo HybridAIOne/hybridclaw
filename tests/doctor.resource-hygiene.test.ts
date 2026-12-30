@@ -1,9 +1,9 @@
-import { sessionDirectoryName } from '../src/utils/session-directory.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, expect, test, vi } from 'vitest';
+import { sessionDirectoryName } from '../src/utils/session-directory.js';
 import { cleanupGatewayRuntime } from './helpers/gateway-test-setup.js';
 
 const ORIGINAL_HOME = process.env.HOME;
@@ -274,7 +274,14 @@ test('unstarted session check prunes stale sessions with no user messages', asyn
   );
   db.prepare(
     'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(userSession.id, 'assistant', null, 'assistant', 'Opening message', 'main');
+  ).run(
+    userSession.id,
+    'assistant',
+    null,
+    'assistant',
+    'Opening message',
+    'main',
+  );
   db.prepare(
     'INSERT INTO messages (session_id, user_id, username, role, content, agent_id) VALUES (?, ?, ?, ?, ?, ?)',
   ).run(userSession.id, 'web', 'Web', 'user', 'Hello', 'main');
@@ -354,7 +361,9 @@ test('unstarted session check keeps a chat with a task, its result or a new mess
     "INSERT INTO messages (session_id, user_id, role, content, agent_id) VALUES (?, ?, ?, 'Weekly report', 'main')",
   );
   addMessage.run(ids[1], 'scheduler', 'assistant');
-  db.prepare("UPDATE sessions SET last_active = '2026-04-01T00:00:00.000Z'").run();
+  db.prepare(
+    "UPDATE sessions SET last_active = '2026-04-01T00:00:00.000Z'",
+  ).run();
 
   const { checkEmptySessions } = await import(
     '../src/doctor/checks/resource-hygiene.ts'
@@ -363,13 +372,18 @@ test('unstarted session check keeps a chat with a task, its result or a new mess
   addMessage.run(ids[2], 'user_a', 'user');
   await result.fix?.apply();
 
-  expect(db.prepare('SELECT id FROM sessions ORDER BY id').pluck().all()).toEqual([
+  expect(
+    db.prepare('SELECT id FROM sessions ORDER BY id').pluck().all(),
+  ).toEqual([
     'session-started-later',
     'session-with-result',
     'session-with-task',
   ]);
   expect(
-    db.prepare("SELECT id FROM jobs WHERE kind = 'scheduled_task'").pluck().all(),
+    db
+      .prepare("SELECT id FROM jobs WHERE kind = 'scheduled_task'")
+      .pluck()
+      .all(),
   ).toEqual(['job-1']);
   db.close();
 });

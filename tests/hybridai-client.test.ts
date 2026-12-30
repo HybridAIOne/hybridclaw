@@ -302,9 +302,9 @@ test('callRoutedModelStream parses Codex SSE text deltas and tool calls', async 
     expect(body.tool_choice).toBeUndefined();
     expect(body.parallel_tool_calls).toBeUndefined();
     expect(body.max_output_tokens).toBeUndefined();
-    expect(String((init?.headers as Record<string, string>).Accept)).toContain(
-      'text/event-stream',
-    );
+    expect(
+      String((init?.headers as Record<string, string> | undefined)?.Accept),
+    ).toContain('text/event-stream');
 
     return makeEventStreamResponse([
       'event: response.created\n',
@@ -428,9 +428,9 @@ test('callRoutedModel sends Codex instructions and omits system messages from in
     expect(body.tool_choice).toBeUndefined();
     expect(body.parallel_tool_calls).toBeUndefined();
     expect(body.max_output_tokens).toBeUndefined();
-    expect(String((init?.headers as Record<string, string>).Accept)).toContain(
-      'text/event-stream',
-    );
+    expect(
+      String((init?.headers as Record<string, string> | undefined)?.Accept),
+    ).toContain('text/event-stream');
 
     return new Response(
       JSON.stringify({

@@ -82,7 +82,12 @@ function cookieRequest(csrfHeader: Record<string, unknown>) {
     sessionId: SESSION_ID,
     secretHeaders: [
       { name: 'Cookie', secretName: COOKIE_SECRET, prefix: 'none' },
-      { name: 'csrf', secretName: COOKIE_SECRET, prefix: 'none', ...csrfHeader },
+      {
+        name: 'csrf',
+        secretName: COOKIE_SECRET,
+        prefix: 'none',
+        ...csrfHeader,
+      },
     ],
     json: { item: 'milk' },
   };

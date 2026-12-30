@@ -68,7 +68,13 @@ test('a warm local-spawned worker gates navigation when the request selects camo
       gatewayBrowserCalls.push(JSON.parse(body).toolName);
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, url: 'https://login.example.com/', title: 'Login' }));
+    res.end(
+      JSON.stringify({
+        success: true,
+        url: 'https://login.example.com/',
+        title: 'Login',
+      }),
+    );
   });
   const modelUrl = await listen(async (req, res) => {
     let text = '';
@@ -86,7 +92,9 @@ test('a warm local-spawned worker gates navigation when the request selects camo
                 type: 'function',
                 function: {
                   name: 'browser_navigate',
-                  arguments: JSON.stringify({ url: 'https://login.example.com/' }),
+                  arguments: JSON.stringify({
+                    url: 'https://login.example.com/',
+                  }),
                 },
               },
             ],
@@ -97,22 +105,26 @@ test('a warm local-spawned worker gates navigation when the request selects camo
     res.end(JSON.stringify(reply));
   });
 
-  const worker = spawn(process.execPath, ['--import', 'tsx', 'container/src/index.ts'], {
-    cwd: process.cwd(),
-    env: {
-      ...process.env,
-      HOME: dir,
-      HYBRIDCLAW_DATA_DIR: dir,
-      HYBRIDCLAW_AGENT_WORKSPACE_ROOT: dir,
-      HYBRIDCLAW_AGENT_WORKSPACE_DISPLAY_ROOT: dir,
-      HYBRIDCLAW_AGENT_IPC_DIR: ipc,
-      HYBRIDCLAW_RETRY_ENABLED: 'false',
-      CONTAINER_IDLE_TIMEOUT: '30000',
-      // The provider when the worker was spawned, before the switch.
-      HYBRIDCLAW_BROWSER_PROVIDER: 'local',
+  const worker = spawn(
+    process.execPath,
+    ['--import', 'tsx', 'container/src/index.ts'],
+    {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        HOME: dir,
+        HYBRIDCLAW_DATA_DIR: dir,
+        HYBRIDCLAW_AGENT_WORKSPACE_ROOT: dir,
+        HYBRIDCLAW_AGENT_WORKSPACE_DISPLAY_ROOT: dir,
+        HYBRIDCLAW_AGENT_IPC_DIR: ipc,
+        HYBRIDCLAW_RETRY_ENABLED: 'false',
+        CONTAINER_IDLE_TIMEOUT: '30000',
+        // The provider when the worker was spawned, before the switch.
+        HYBRIDCLAW_BROWSER_PROVIDER: 'local',
+      },
+      stdio: ['pipe', 'ignore', 'pipe'],
     },
-    stdio: ['pipe', 'ignore', 'pipe'],
-  });
+  );
   child = worker;
   let stderr = '';
   worker.stderr?.on('data', (chunk) => {
@@ -145,7 +157,9 @@ test('a warm local-spawned worker gates navigation when the request selects camo
   const deadline = Date.now() + 30_000;
   while (!output && Date.now() < deadline) {
     try {
-      output = JSON.parse(fs.readFileSync(outputPath, 'utf8')) as ContainerOutput;
+      output = JSON.parse(
+        fs.readFileSync(outputPath, 'utf8'),
+      ) as ContainerOutput;
     } catch {
       if (worker.exitCode !== null) break;
       await delay(25);

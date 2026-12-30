@@ -280,8 +280,7 @@ test('list shows the tasks as stored now, with delivery and a failing run', asyn
     taskId: pulse,
   });
   expect(
-    runScheduledTaskToolAction({ action: 'list', sessionId: 'session-1' })
-      .text,
+    runScheduledTaskToolAction({ action: 'list', sessionId: 'session-1' }).text,
   ).not.toContain('Healthy');
 });
 
@@ -485,7 +484,6 @@ test('update rejects a task belonging to a different session', async () => {
   ).toBe(404);
 });
 
-
 test('web chats of the same agent can list, update, and remove prior web tasks', async () => {
   const {
     getAllJobs,
@@ -513,14 +511,21 @@ test('web chats of the same agent can list, update, and remove prior web tasks',
       taskId,
       prompt: 'Check competitors and summarize changes.',
     }),
-  ).toMatchObject({ taskId, prompt: 'Check competitors and summarize changes.' });
+  ).toMatchObject({
+    taskId,
+    prompt: 'Check competitors and summarize changes.',
+  });
   expect(getAllJobs({ kind: 'scheduled_task' })[0]).toMatchObject({
     id: taskId,
     session_id: first.id,
     channel_id: 'ops@example.com',
   });
   expect(
-    runScheduledTaskToolAction({ action: 'remove', sessionId: second.id, taskId }),
+    runScheduledTaskToolAction({
+      action: 'remove',
+      sessionId: second.id,
+      taskId,
+    }),
   ).toMatchObject({ taskId, action: 'remove' });
   expect(getAllJobs({ kind: 'scheduled_task' })).toHaveLength(0);
 });
@@ -605,8 +610,12 @@ test('web cron access excludes other agents and messaging sessions', async () =>
 });
 
 test('rejects A2A delivery targets on add and update without creating jobs', async () => {
-  const { getAllJobs, getOrCreateSession, rearmScheduler, runScheduledTaskToolAction } =
-    await setup();
+  const {
+    getAllJobs,
+    getOrCreateSession,
+    rearmScheduler,
+    runScheduledTaskToolAction,
+  } = await setup();
   const a2aSession = getOrCreateSession('a2a-session-1', null, 'a2a', 'main');
 
   for (const request of [

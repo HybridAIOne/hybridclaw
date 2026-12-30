@@ -88,9 +88,7 @@ test('Microsoft 365 helper escapes mail search phrases', () => {
   expect(result.status).toBe(0);
   const request = JSON.parse(result.stdout).httpRequest;
   const url = new URL(request.url);
-  expect(url.searchParams.get('$search')).toBe(
-    '"path:\\\\docs \\"budget\\""',
-  );
+  expect(url.searchParams.get('$search')).toBe('"path:\\\\docs \\"budget\\""');
 });
 
 test('Microsoft 365 helper builds calendar, drive, and Teams requests', () => {

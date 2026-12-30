@@ -32,14 +32,23 @@ test('a bare web target lands in the default agent main chat with a live notific
   db.initDatabase({ quiet: true });
 
   // Console chats and other agents' main chats are never guessed as targets.
-  const consoleChat = db.getOrCreateSession('console-chat', null, 'web', 'main');
+  const consoleChat = db.getOrCreateSession(
+    'console-chat',
+    null,
+    'web',
+    'main',
+  );
   const otherMain = db.getOrCreateSession(
     `main-${'cd'.repeat(16)}-writer`,
     null,
     'web',
     'writer',
   );
-  const missing = await deliverProactiveMessage('web', 'Disk at 90%', 'heartbeat');
+  const missing = await deliverProactiveMessage(
+    'web',
+    'Disk at 90%',
+    'heartbeat',
+  );
   expect(missing).toMatchObject({ status: 'failed' });
   expect(missing.reason).toContain('no main web chat');
 
@@ -89,7 +98,12 @@ test('a queued web row is never flushed into the default agent main chat', async
   );
   // Full-auto, delegation, and goal fallbacks queue the session's channel, so a
   // `web` row may come from any agent's chat and carries no chat to return to.
-  db.enqueueProactiveMessage('web', 'Another agent chat output', 'fullauto', 100);
+  db.enqueueProactiveMessage(
+    'web',
+    'Another agent chat output',
+    'fullauto',
+    100,
+  );
 
   await flushQueuedProactiveMessages();
 

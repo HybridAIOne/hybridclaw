@@ -19,9 +19,9 @@ describe('local writes', () => {
   });
 
   test('creates nested files and rejects accidental replacement', async () => {
-    await expect(write({ path: 'nested/note.txt', contents: 'café\n' })).resolves.toContain(
-      '6 bytes',
-    );
+    await expect(
+      write({ path: 'nested/note.txt', contents: 'café\n' }),
+    ).resolves.toContain('6 bytes');
     expect(fs.readFileSync(path.join(root, 'nested/note.txt'), 'utf8')).toBe(
       'café\n',
     );

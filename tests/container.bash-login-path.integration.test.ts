@@ -36,9 +36,13 @@ describe.sequential('bash login shells keep the worker PATH', () => {
       `PATH="${PROFILE_PATH}"\nexport PATH\n`,
     );
     fs.writeFileSync(path.join(home, '.bash_logout'), 'false\n');
-    fs.writeFileSync(path.join(workerBin, PROBE), '#!/bin/sh\necho probe-ok\n', {
-      mode: 0o755,
-    });
+    fs.writeFileSync(
+      path.join(workerBin, PROBE),
+      '#!/bin/sh\necho probe-ok\n',
+      {
+        mode: 0o755,
+      },
+    );
     vi.stubEnv('HOME', home);
     vi.stubEnv('PATH', `${workerBin}:${PROFILE_PATH}:${process.env.PATH}`);
     vi.stubEnv('HYBRIDCLAW_AGENT_WORKSPACE_ROOT', workspace);
@@ -50,22 +54,22 @@ describe.sequential('bash login shells keep the worker PATH', () => {
     return { bash, workerBin };
   }
 
-  test.each([
-    false,
-    true,
-  ])('a command resolves a worker PATH entry the profile reset dropped (persistent=%s)', async (persistBashState) => {
-    const { bash, workerBin } = await setup(persistBashState);
-    const output = await bash(`${PROBE} && printf '%s' "$PATH"`);
-    const [probe, shellPath] = output.split('\n');
-    expect(probe).toBe('probe-ok');
-    const entries = shellPath.split(':');
-    // The profile's entries keep their precedence; nothing is duplicated.
-    expect(entries.slice(0, 2)).toEqual(PROFILE_PATH.split(':'));
-    expect(entries.filter((entry) => entry === workerBin)).toHaveLength(1);
-    expect(entries.filter((entry) => entry === '/usr/bin')).toHaveLength(1);
-    expect(entries).not.toContain('');
-    expect(await bash(PROBE)).toBe('probe-ok\n');
-  });
+  test.each([false, true])(
+    'a command resolves a worker PATH entry the profile reset dropped (persistent=%s)',
+    async (persistBashState) => {
+      const { bash, workerBin } = await setup(persistBashState);
+      const output = await bash(`${PROBE} && printf '%s' "$PATH"`);
+      const [probe, shellPath] = output.split('\n');
+      expect(probe).toBe('probe-ok');
+      const entries = shellPath.split(':');
+      // The profile's entries keep their precedence; nothing is duplicated.
+      expect(entries.slice(0, 2)).toEqual(PROFILE_PATH.split(':'));
+      expect(entries.filter((entry) => entry === workerBin)).toHaveLength(1);
+      expect(entries.filter((entry) => entry === '/usr/bin')).toHaveLength(1);
+      expect(entries).not.toContain('');
+      expect(await bash(PROBE)).toBe('probe-ok\n');
+    },
+  );
 
   test('a PATH the agent exports in a persistent shell is kept as set', async () => {
     const { bash } = await setup(true);
@@ -74,12 +78,12 @@ describe.sequential('bash login shells keep the worker PATH', () => {
     expect(await bash(`printf '%s' "$PATH"`)).toBe(PROFILE_PATH);
   });
 
-  test.each([
-    false,
-    true,
-  ])('a first call under set -e keeps the command exit status (persistent=%s)', async (persistBashState) => {
-    const { bash } = await setup(persistBashState);
-    expect(await bash('set -e; echo hi')).toBe('hi\n');
-    expect(await bash('set -e; (exit 3)')).toMatch(/exit code 3\b/);
-  });
+  test.each([false, true])(
+    'a first call under set -e keeps the command exit status (persistent=%s)',
+    async (persistBashState) => {
+      const { bash } = await setup(persistBashState);
+      expect(await bash('set -e; echo hi')).toBe('hi\n');
+      expect(await bash('set -e; (exit 3)')).toMatch(/exit code 3\b/);
+    },
+  );
 });

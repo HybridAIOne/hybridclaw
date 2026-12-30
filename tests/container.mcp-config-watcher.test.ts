@@ -1,7 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
-
-import { McpConfigWatcher } from '../container/src/mcp/config-watcher.js';
 import type { McpClientManager } from '../container/src/mcp/client-manager.js';
+import { McpConfigWatcher } from '../container/src/mcp/config-watcher.js';
 import type { McpServerConfig } from '../container/src/mcp/types.js';
 
 function httpServer(url: string): McpServerConfig {
@@ -107,7 +106,9 @@ describe('McpConfigWatcher connects', () => {
       a: httpServer('https://example.com/a'),
       b: httpServer('https://example.com/b'),
     });
-    await vi.waitFor(() => expect(manager.replaceClient).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(manager.replaceClient).toHaveBeenCalledTimes(2),
+    );
     release();
     await expect(applied).resolves.toBe(true);
   });

@@ -325,7 +325,10 @@ network:
 });
 
 test.each([
-  { name: 'action block', rule: ['    - action: block', '      host: evil.example'] },
+  {
+    name: 'action block',
+    rule: ['    - action: block', '      host: evil.example'],
+  },
   { name: 'no action', rule: ['    - host: evil.example'] },
 ])('a rule with $name is listed as deny and blocks edits', ({ rule }) => {
   const workspacePath = makeWorkspace();

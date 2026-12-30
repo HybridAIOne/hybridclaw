@@ -31,7 +31,9 @@ describe('deliverScheduledWebhook', () => {
       'schedule-job:a',
     );
 
-    expect(mocks.readSecret).toHaveBeenCalledWith(SCHEDULER_WEBHOOK_SECRET_NAME);
+    expect(mocks.readSecret).toHaveBeenCalledWith(
+      SCHEDULER_WEBHOOK_SECRET_NAME,
+    );
     const [url, options] = mocks.fetch.mock.calls[0];
     expect(url).toBe('https://hooks.example.com/job');
     expect(options.method).toBe('POST');

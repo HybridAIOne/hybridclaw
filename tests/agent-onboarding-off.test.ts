@@ -103,7 +103,10 @@ test('a new agent with onboarding false never gets BOOTSTRAP.md, even after a wo
   expect(ctx.getAgentById('hy')?.onboarding).toBe(false);
 
   // Other agents still hatch.
-  await ctx.handleAgentPackageCommand(['config', JSON.stringify({ id: 'writer' })]);
+  await ctx.handleAgentPackageCommand([
+    'config',
+    JSON.stringify({ id: 'writer' }),
+  ]);
   expect(ctx.isBootstrapping('writer')).toBe(true);
 });
 

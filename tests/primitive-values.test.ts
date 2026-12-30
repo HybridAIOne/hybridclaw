@@ -1,11 +1,10 @@
-import { describe, expect, it } from 'vitest';
-
 import {
   asRecord,
   isRecord,
   parseNonNegativeInteger,
   parsePositiveInteger,
 } from '@hybridclaw/shared/primitive-values';
+import { describe, expect, it } from 'vitest';
 
 describe('integer parsers', () => {
   it.each([

@@ -190,7 +190,11 @@ describe('parseProviderErrorBody', () => {
       { error: { message: ' nested ', type: 'server_error' } },
       { message: 'nested', type: 'server_error' },
     ],
-    ['returns null for a blank JSON string', '  ', { message: null, type: null }],
+    [
+      'returns null for a blank JSON string',
+      '  ',
+      { message: null, type: null },
+    ],
     [
       'ignores non-string fields',
       { message: 42, type: {} },

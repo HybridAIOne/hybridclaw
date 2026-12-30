@@ -1,6 +1,5 @@
-import { expect, test } from 'vitest';
-
 import { mergeSystemMessage } from '@hybridclaw/shared/system-messages';
+import { expect, test } from 'vitest';
 
 test('merges volatile instructions into the last system block', () => {
   const messages = mergeSystemMessage(

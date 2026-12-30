@@ -1,10 +1,19 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {
+  DAILY_MEMORY_MAX_CHARS,
+  memoryAction,
+  readDailyMemoryFile,
+  truncateDailyMemoryText,
+} from '@hybridclaw/shared/daily-memory';
 import { afterEach, expect, test } from 'vitest';
-import { DAILY_MEMORY_MAX_CHARS, memoryAction, readDailyMemoryFile, truncateDailyMemoryText } from '@hybridclaw/shared/daily-memory';
+
 const directories: string[] = [];
-afterEach(() => { for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    fs.rmSync(directory, { recursive: true, force: true });
+});
 function writeNote(content: string) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-memory-'));
   directories.push(directory);
@@ -26,7 +35,10 @@ test('oversized external notes retain their head and appended tail within the ca
   expect(content).not.toContain('\uFFFD');
 });
 test('small truncation budgets remain bounded', () => {
-  for (let budget = 0; budget < 30; budget++) expect(truncateDailyMemoryText('x'.repeat(100), budget).length).toBeLessThanOrEqual(budget);
+  for (let budget = 0; budget < 30; budget++)
+    expect(
+      truncateDailyMemoryText('x'.repeat(100), budget).length,
+    ).toBeLessThanOrEqual(budget);
 });
 test.each([
   ['append', 'append'],

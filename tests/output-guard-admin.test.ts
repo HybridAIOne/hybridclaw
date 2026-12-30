@@ -11,7 +11,7 @@ async function importOutputGuardAdmin(
     auxiliaryResult?: AuxiliaryResult;
   } = {},
 ) {
-  let currentConfig = structuredClone(config);
+  const currentConfig = structuredClone(config);
   const updateRuntimeConfig = vi.fn(
     (mutate: (draft: RuntimeConfig) => void) => {
       mutate(currentConfig);

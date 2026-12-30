@@ -1,9 +1,8 @@
-import { describe, expect, test } from 'vitest';
-
 import {
   DEFAULT_ANTHROPIC_PROVIDER_MAX_TOKENS,
   resolveProviderRequestMaxTokens,
 } from '@hybridclaw/shared/request-max-tokens';
+import { describe, expect, test } from 'vitest';
 
 function runSharedContract(
   label: string,
@@ -57,7 +56,14 @@ function runSharedContract(
     });
 
     test('leaves MLX generation admission to the exact native tokenizer', () => {
-      expect(resolve({ provider: 'mlx', model: 'mlx/spark-x2.5-4b', discoveredMaxTokens: 40960, isLocal: true })).toBeUndefined();
+      expect(
+        resolve({
+          provider: 'mlx',
+          model: 'mlx/spark-x2.5-4b',
+          discoveredMaxTokens: 40960,
+          isLocal: true,
+        }),
+      ).toBeUndefined();
     });
 
     test('always sends discovered max tokens for Anthropic models when available', () => {
@@ -114,14 +120,26 @@ test.each([
   [32_768, 32_768],
   [131_072, 131_072],
   [262_144, 262_144],
-])('Nebius reserves bounded reasoning and answer output with limit %s', (discoveredMaxTokens, expected) => {
-  expect(resolveProviderRequestMaxTokens({
-    model: 'nebius/zai-org/GLM-5.3-Flash',
-    discoveredMaxTokens,
-  })).toBe(expected);
-});
+])(
+  'Nebius reserves bounded reasoning and answer output with limit %s',
+  (discoveredMaxTokens, expected) => {
+    expect(
+      resolveProviderRequestMaxTokens({
+        model: 'nebius/zai-org/GLM-5.3-Flash',
+        discoveredMaxTokens,
+      }),
+    ).toBe(expected);
+  },
+);
 
 test('Nebius models outside the verified GLM family retain their provider defaults', () => {
-  expect(resolveProviderRequestMaxTokens({model: 'nebius/google/gemma-3-27b-it'})).toBeUndefined();
-  expect(resolveProviderRequestMaxTokens({model: 'nebius/google/gemma-3-27b-it', discoveredMaxTokens: 8192})).toBe(8192);
+  expect(
+    resolveProviderRequestMaxTokens({ model: 'nebius/google/gemma-3-27b-it' }),
+  ).toBeUndefined();
+  expect(
+    resolveProviderRequestMaxTokens({
+      model: 'nebius/google/gemma-3-27b-it',
+      discoveredMaxTokens: 8192,
+    }),
+  ).toBe(8192);
 });

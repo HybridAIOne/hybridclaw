@@ -3,20 +3,20 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { closeDatabase, initDatabase } from '../src/memory/database.js';
-import { DATABASE_SCHEMA_VERSION } from '../src/memory/schema/migrations.js';
-import { getOrCreateSession } from '../src/memory/sessions.js';
+import { buildSessionIdFromActivity } from '../src/channels/msteams/inbound.js';
 import {
   getChannelUserMapping,
   listChannelUsers,
   observeChannelUser,
   setChannelUserAgent,
 } from '../src/memory/channel-users.js';
+import { closeDatabase, initDatabase } from '../src/memory/database.js';
+import { DATABASE_SCHEMA_VERSION } from '../src/memory/schema/migrations.js';
+import { getOrCreateSession } from '../src/memory/sessions.js';
 import {
   recordUsageEvent,
   recordUsageEventBatch,
 } from '../src/memory/usage.js';
-import { buildSessionIdFromActivity } from '../src/channels/msteams/inbound.js';
 
 const getAgentById = vi.hoisted(() =>
   vi.fn((id: string) => (id === 'sales' ? { id, archived: false } : null)),
@@ -36,6 +36,7 @@ vi.mock('../src/config/config.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/config/config.js')>()),
   MSTEAMS_TENANT_ID: 'tenant-a',
 }));
+
 import { resolveMSTeamsUserAgent } from '../src/channels/msteams/user-routing.js';
 import {
   getAdminMSTeamsUsers,
@@ -186,36 +187,35 @@ describe('Teams user routing and attribution', () => {
     );
   });
 
-  test.each([
-    'personal',
-    'groupChat',
-    'channel',
-  ])('agent mappings isolate %s histories and changing back resumes the earlier key', (conversationType) => {
-    const activity = {
-      conversation: { id: 'conversation-a', conversationType },
-      from: { id: '29:user-a', aadObjectId: 'user-a' },
-    };
-    const originalKey = buildSessionIdFromActivity(activity as never, 'main');
-    const mappedKey = buildSessionIdFromActivity(activity as never, 'sales');
-    expect(mappedKey).not.toBe(originalKey);
-    const original = getOrCreateSession(
-      originalKey,
-      null,
-      'conversation-a',
-      'main',
-    );
-    const mapped = getOrCreateSession(
-      mappedKey,
-      null,
-      'conversation-a',
-      'sales',
-    );
-    expect(mapped.agent_id).toBe('sales');
-    expect(mapped.id).not.toBe(original.id);
-    expect(
-      getOrCreateSession(originalKey, null, 'conversation-a', 'main').id,
-    ).toBe(original.id);
-  });
+  test.each(['personal', 'groupChat', 'channel'])(
+    'agent mappings isolate %s histories and changing back resumes the earlier key',
+    (conversationType) => {
+      const activity = {
+        conversation: { id: 'conversation-a', conversationType },
+        from: { id: '29:user-a', aadObjectId: 'user-a' },
+      };
+      const originalKey = buildSessionIdFromActivity(activity as never, 'main');
+      const mappedKey = buildSessionIdFromActivity(activity as never, 'sales');
+      expect(mappedKey).not.toBe(originalKey);
+      const original = getOrCreateSession(
+        originalKey,
+        null,
+        'conversation-a',
+        'main',
+      );
+      const mapped = getOrCreateSession(
+        mappedKey,
+        null,
+        'conversation-a',
+        'sales',
+      );
+      expect(mapped.agent_id).toBe('sales');
+      expect(mapped.id).not.toBe(original.id);
+      expect(
+        getOrCreateSession(originalKey, null, 'conversation-a', 'main').id,
+      ).toBe(original.id);
+    },
+  );
 
   test('counts each initiating user once across shared sessions, retries, and agent changes', () => {
     observe();
@@ -290,85 +290,90 @@ describe('Teams user routing and attribution', () => {
     }
   });
 
-  test.each([
-    57, 59, 60, 61,
-  ])('migrates a v%s database without attributing historical usage', (version) => {
-    recordUsageEvent({
-      sessionId: 'historical',
-      agentId: 'main',
-      model: 'test-model',
-      inputTokens: 100,
-      outputTokens: 50,
-      cacheReadTokens: 10,
-      cacheWriteTokens: 5,
-    });
-    closeDatabase();
-    const db = new Database(dbPath);
-    db.exec(
-      'DROP TABLE channel_users; DROP INDEX idx_usage_events_channel_user; ALTER TABLE usage_events DROP COLUMN user_id; ALTER TABLE usage_events DROP COLUMN channel_kind; ALTER TABLE usage_events DROP COLUMN tenant_id;',
-    );
-    if (version === 57) {
-      db.exec(
-        'ALTER TABLE jobs DROP COLUMN last_error; ALTER TABLE proactive_message_queue DROP COLUMN failed_at; ALTER TABLE proactive_message_queue DROP COLUMN failure_reason; ALTER TABLE messages DROP COLUMN tool_history_json;',
-      );
-    }
-    if (version < 60) {
-      db.exec('ALTER TABLE messages DROP COLUMN routing_trace_json;');
-    }
-    if (version < 61) {
-      db.exec(
-        'ALTER TABLE usage_events DROP COLUMN cache_read_tokens; ALTER TABLE usage_events DROP COLUMN cache_write_tokens;',
-      );
-    }
-    db.prepare('DELETE FROM migrations WHERE version > ?').run(version);
-    const existingMigrations = db
-      .prepare('SELECT * FROM migrations ORDER BY version')
-      .all();
-    db.pragma(`user_version = ${version}`);
-    db.close();
-    initDatabase({ dbPath, quiet: true });
-    observe();
-    expect(listMSTeamsUsers('tenant-a')[0]).toMatchObject({
-      totalTokens: 0,
-      costUsd: 0,
-    });
-    const migrated = new Database(dbPath, { readonly: true });
-    try {
-      expect(migrated.pragma('user_version', { simple: true })).toBe(
-        DATABASE_SCHEMA_VERSION,
-      );
-      expect(
-        migrated
-          .prepare('SELECT * FROM migrations WHERE version <= ? ORDER BY version')
-          .all(version),
-      ).toEqual(existingMigrations);
-      expect(
-        migrated
-          .prepare('SELECT input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, user_id, tenant_id FROM usage_events')
-          .get(),
-      ).toEqual({
-        input_tokens: 100,
-        output_tokens: 50,
-        cache_read_tokens: version >= 61 ? 10 : 0,
-        cache_write_tokens: version >= 61 ? 5 : 0,
-        user_id: null,
-        tenant_id: null,
+  test.each([57, 59, 60, 61])(
+    'migrates a v%s database without attributing historical usage',
+    (version) => {
+      recordUsageEvent({
+        sessionId: 'historical',
+        agentId: 'main',
+        model: 'test-model',
+        inputTokens: 100,
+        outputTokens: 50,
+        cacheReadTokens: 10,
+        cacheWriteTokens: 5,
       });
-      for (const [table, column] of [
-        ['jobs', 'last_error'],
-        ['proactive_message_queue', 'failed_at'],
-        ['proactive_message_queue', 'failure_reason'],
-        ['messages', 'tool_history_json'],
-        ['messages', 'routing_trace_json'],
-        ['usage_events', 'cache_read_tokens'],
-        ['usage_events', 'cache_write_tokens'],
-      ]) {
-        expect(migrated.pragma(`table_info(${table})`)).toEqual(
-          expect.arrayContaining([expect.objectContaining({ name: column })]),
+      closeDatabase();
+      const db = new Database(dbPath);
+      db.exec(
+        'DROP TABLE channel_users; DROP INDEX idx_usage_events_channel_user; ALTER TABLE usage_events DROP COLUMN user_id; ALTER TABLE usage_events DROP COLUMN channel_kind; ALTER TABLE usage_events DROP COLUMN tenant_id;',
+      );
+      if (version === 57) {
+        db.exec(
+          'ALTER TABLE jobs DROP COLUMN last_error; ALTER TABLE proactive_message_queue DROP COLUMN failed_at; ALTER TABLE proactive_message_queue DROP COLUMN failure_reason; ALTER TABLE messages DROP COLUMN tool_history_json;',
         );
       }
-    } finally {
-      migrated.close();
-    }
-  });
+      if (version < 60) {
+        db.exec('ALTER TABLE messages DROP COLUMN routing_trace_json;');
+      }
+      if (version < 61) {
+        db.exec(
+          'ALTER TABLE usage_events DROP COLUMN cache_read_tokens; ALTER TABLE usage_events DROP COLUMN cache_write_tokens;',
+        );
+      }
+      db.prepare('DELETE FROM migrations WHERE version > ?').run(version);
+      const existingMigrations = db
+        .prepare('SELECT * FROM migrations ORDER BY version')
+        .all();
+      db.pragma(`user_version = ${version}`);
+      db.close();
+      initDatabase({ dbPath, quiet: true });
+      observe();
+      expect(listMSTeamsUsers('tenant-a')[0]).toMatchObject({
+        totalTokens: 0,
+        costUsd: 0,
+      });
+      const migrated = new Database(dbPath, { readonly: true });
+      try {
+        expect(migrated.pragma('user_version', { simple: true })).toBe(
+          DATABASE_SCHEMA_VERSION,
+        );
+        expect(
+          migrated
+            .prepare(
+              'SELECT * FROM migrations WHERE version <= ? ORDER BY version',
+            )
+            .all(version),
+        ).toEqual(existingMigrations);
+        expect(
+          migrated
+            .prepare(
+              'SELECT input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, user_id, tenant_id FROM usage_events',
+            )
+            .get(),
+        ).toEqual({
+          input_tokens: 100,
+          output_tokens: 50,
+          cache_read_tokens: version >= 61 ? 10 : 0,
+          cache_write_tokens: version >= 61 ? 5 : 0,
+          user_id: null,
+          tenant_id: null,
+        });
+        for (const [table, column] of [
+          ['jobs', 'last_error'],
+          ['proactive_message_queue', 'failed_at'],
+          ['proactive_message_queue', 'failure_reason'],
+          ['messages', 'tool_history_json'],
+          ['messages', 'routing_trace_json'],
+          ['usage_events', 'cache_read_tokens'],
+          ['usage_events', 'cache_write_tokens'],
+        ]) {
+          expect(migrated.pragma(`table_info(${table})`)).toEqual(
+            expect.arrayContaining([expect.objectContaining({ name: column })]),
+          );
+        }
+      } finally {
+        migrated.close();
+      }
+    },
+  );
 });

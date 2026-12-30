@@ -95,7 +95,9 @@ test('hostRunner strips ambient credentials from the host agent process env', as
     '../src/security/agent-runtime-token.js'
   );
   expect(env?.HYBRIDCLAW_AGENT_SANDBOX_MODE).toBe('host');
-  const { ensureDispatchDir } = await import('../src/security/dispatch-mode.js');
+  const { ensureDispatchDir } = await import(
+    '../src/security/dispatch-mode.js'
+  );
   expect(env?.HYBRIDCLAW_DISPATCH_DIR).toBe(ensureDispatchDir());
   expect(env?.HYBRIDCLAW_GATEWAY_TOKEN).toBe(
     deriveAgentRuntimeToken('gateway-secret'),
@@ -141,29 +143,43 @@ test('hostRunner strips env vars named like a stored runtime secret', async () =
   expect(env?.HYBRIDCLAW_TEST_VISIBLE).toBe('visible');
 });
 
-test.each(['nested', 'hoisted'] as const)('hostRunner exposes the %s agent-browser binary to host agent processes', async (layout) => {
-  const { runner, workerCalls } = await startRunner(host);
-  const { resolveInstallRoot } = await import('../src/infra/install-root.js');
-  vi.stubEnv('AGENT_BROWSER_BIN', '');
-  const binName =
-    process.platform === 'win32' ? 'agent-browser.cmd' : 'agent-browser';
-  const nested = path.join(resolveInstallRoot(), 'container', 'node_modules', '.bin', binName);
-  const hoisted = path.join(resolveInstallRoot(), 'node_modules', '.bin', binName);
-  const expected = layout === 'nested' ? nested : hoisted;
-  const exists = fs.existsSync;
-  vi.spyOn(fs, 'existsSync').mockImplementation((file) => {
-    if (file === nested || file === hoisted) return file === expected;
-    return exists(file);
-  });
+test.each(['nested', 'hoisted'] as const)(
+  'hostRunner exposes the %s agent-browser binary to host agent processes',
+  async (layout) => {
+    const { runner, workerCalls } = await startRunner(host);
+    const { resolveInstallRoot } = await import('../src/infra/install-root.js');
+    vi.stubEnv('AGENT_BROWSER_BIN', '');
+    const binName =
+      process.platform === 'win32' ? 'agent-browser.cmd' : 'agent-browser';
+    const nested = path.join(
+      resolveInstallRoot(),
+      'container',
+      'node_modules',
+      '.bin',
+      binName,
+    );
+    const hoisted = path.join(
+      resolveInstallRoot(),
+      'node_modules',
+      '.bin',
+      binName,
+    );
+    const expected = layout === 'nested' ? nested : hoisted;
+    const exists = fs.existsSync;
+    vi.spyOn(fs, 'existsSync').mockImplementation((file) => {
+      if (file === nested || file === hoisted) return file === expected;
+      return exists(file);
+    });
 
-  await runner.exec({
-    ...baseRequest,
-    sessionId: 'session-agent-browser-bin',
-    channelId: 'web',
-  });
+    await runner.exec({
+      ...baseRequest,
+      sessionId: 'session-agent-browser-bin',
+      channelId: 'web',
+    });
 
-  expect(spawnEnv(workerCalls[0])?.AGENT_BROWSER_BIN).toBe(expected);
-});
+    expect(spawnEnv(workerCalls[0])?.AGENT_BROWSER_BIN).toBe(expected);
+  },
+);
 
 test('hostRunner gives the stored runtime env at spawn and keeps the host NODE_PATH', async () => {
   const { runner, workers, workerCalls } = await startRunner(host);

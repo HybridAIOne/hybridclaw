@@ -46,12 +46,18 @@ describe('agent changes to its own approval policy and trust files', () => {
     ['write', { path: `/workspace/${POLICY}`, contents: 'x' }],
     ['write', { path: `notes/../${POLICY}`, contents: 'x' }],
     ['edit', { path: POLICY, old: 'deny', new: 'allow' }],
-    ['write', { path: '.hybridclaw/approval-agent-trust.json', contents: '{}' }],
+    [
+      'write',
+      { path: '.hybridclaw/approval-agent-trust.json', contents: '{}' },
+    ],
     ['write', { path: '.hybridclaw/pending-approvals.json', contents: '{}' }],
     ['write', { path: 'approval-trust.json', contents: '{}' }],
     [
       'write',
-      { path: '.hybridclaw-runtime/sessions/a1/fetched-files.json', contents: '{}' },
+      {
+        path: '.hybridclaw-runtime/sessions/a1/fetched-files.json',
+        contents: '{}',
+      },
     ],
     ['delete', { path: POLICY }],
     ['bash', { command: `echo 'default: allow' > ${POLICY}` }],

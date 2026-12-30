@@ -61,15 +61,14 @@ test('approvals mode defaults to auto and persists a change with an audit record
   });
 });
 
-test.each([
-  [['mode', 'yolo']],
-  [['list']],
-  [[]],
-])('approvals %j is rejected without changing the mode', async (args) => {
-  const { memoryService, run } = await setup('s-bad');
-  expect((await run(...args)).kind).toBe('error');
-  expect(memoryService.getSessionById('s-bad')?.approval_mode).toBe('auto');
-});
+test.each([[['mode', 'yolo']], [['list']], [[]]])(
+  'approvals %j is rejected without changing the mode',
+  async (args) => {
+    const { memoryService, run } = await setup('s-bad');
+    expect((await run(...args)).kind).toBe('error');
+    expect(memoryService.getSessionById('s-bad')?.approval_mode).toBe('auto');
+  },
+);
 
 test('a running full-auto loop forces full access regardless of the stored mode', async () => {
   const { db, memoryService, run, effective } = await setup('s-loop');
@@ -87,16 +86,33 @@ test('a running full-auto loop forces full access regardless of the stored mode'
 
 test('learning is persisted, audited, and remains effective during full-auto', async () => {
   const { db, memoryService, run, effective } = await setup('s-learning');
-  expect(JSON.parse((await run('mode', 'learning', '--json')).text)).toEqual({ approvalMode: 'learning' });
-  expect(memoryService.getSessionById('s-learning')?.approval_mode).toBe('learning');
+  expect(JSON.parse((await run('mode', 'learning', '--json')).text)).toEqual({
+    approvalMode: 'learning',
+  });
+  expect(memoryService.getSessionById('s-learning')?.approval_mode).toBe(
+    'learning',
+  );
   db.updateSessionFullAuto('s-learning', { enabled: true });
   expect(effective()).toBe('learning');
-  const { resolveSessionApprovalMode } = await import('../src/gateway/approval-mode.js');
-  expect(resolveSessionApprovalMode(memoryService.getSessionById('s-learning')!, true)).toBe('learning');
+  const { resolveSessionApprovalMode } = await import(
+    '../src/gateway/approval-mode.js'
+  );
+  expect(
+    resolveSessionApprovalMode(
+      memoryService.getSessionById('s-learning')!,
+      true,
+    ),
+  ).toBe('learning');
   const { flushAuditTrail } = await import('../src/audit/audit-trail.js');
   await flushAuditTrail();
-  const event = db.getRecentStructuredAuditForSession('s-learning').find(row => row.event_type === 'approval.mode_changed');
-  expect(JSON.parse(event?.payload || '{}')).toMatchObject({ from: 'auto', to: 'learning', user_id: 'user_a' });
+  const event = db
+    .getRecentStructuredAuditForSession('s-learning')
+    .find((row) => row.event_type === 'approval.mode_changed');
+  expect(JSON.parse(event?.payload || '{}')).toMatchObject({
+    from: 'auto',
+    to: 'learning',
+    user_id: 'user_a',
+  });
 });
 
 test('a phone or a credential without the policy action cannot stop the asking', async () => {

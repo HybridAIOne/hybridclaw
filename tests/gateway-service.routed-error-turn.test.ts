@@ -92,40 +92,45 @@ test.each([
     'return',
     'Container exited before producing output (exit code 1). [tool] delegate result (532ms): Delegation accepted',
   ],
-] as const)('a routed attempt that ran a tool and %s is final and tells the next turn what ran', async (_label, failure, error) => {
-  setupHome();
-  runAgentMock
-    .mockImplementationOnce(async (params: RunAgentParams) => {
-      reportDelegateCall(params);
-      if (failure === 'throw') throw new Error(error);
-      return { status: 'error', result: null, toolsUsed: [], error };
-    })
-    .mockResolvedValue({
-      status: 'success',
-      result: 'No summary is running.',
-      toolsUsed: [],
-      toolExecutions: [],
-    });
-  const gateway = await loadRoutedGateway();
-  const sessionId = 'session-routed-error-turn';
+] as const)(
+  'a routed attempt that ran a tool and %s is final and tells the next turn what ran',
+  async (_label, failure, error) => {
+    setupHome();
+    runAgentMock
+      .mockImplementationOnce(async (params: RunAgentParams) => {
+        reportDelegateCall(params);
+        if (failure === 'throw') throw new Error(error);
+        return { status: 'error', result: null, toolsUsed: [], error };
+      })
+      .mockResolvedValue({
+        status: 'success',
+        result: 'No summary is running.',
+        toolsUsed: [],
+        toolExecutions: [],
+      });
+    const gateway = await loadRoutedGateway();
+    const sessionId = 'session-routed-error-turn';
 
-  const first = await gateway.handleGatewayMessage(
-    chatRequest(sessionId, 'Delegate a summary of the release notes.'),
-  );
-  expect(first.status).toBe('error');
-  // Retrying on another rung would run the tool a second time.
-  expect(runAgentMock).toHaveBeenCalledTimes(1);
+    const first = await gateway.handleGatewayMessage(
+      chatRequest(sessionId, 'Delegate a summary of the release notes.'),
+    );
+    expect(first.status).toBe('error');
+    // Retrying on another rung would run the tool a second time.
+    expect(runAgentMock).toHaveBeenCalledTimes(1);
 
-  await gateway.handleGatewayMessage(
-    chatRequest(sessionId, 'Is the summary ready?'),
-  );
-  const nextTurn = runAgentMock.mock.calls[1]?.[0] as RunAgentParams;
-  expect(nextTurn.model).toBe(CHEAP_MODEL);
-  const placeholder = nextTurn.messages.find(
-    (message) =>
-      message.role === 'assistant' && String(message.content).includes(error),
-  );
-  expect(placeholder?.content).toContain('- delegate: completed');
-  // A failed attempt never hands its queued delegations to the gateway.
-  expect(placeholder?.content).toContain(gateway.INTERRUPTED_DELEGATIONS_NOTE);
-});
+    await gateway.handleGatewayMessage(
+      chatRequest(sessionId, 'Is the summary ready?'),
+    );
+    const nextTurn = runAgentMock.mock.calls[1]?.[0] as RunAgentParams;
+    expect(nextTurn.model).toBe(CHEAP_MODEL);
+    const placeholder = nextTurn.messages.find(
+      (message) =>
+        message.role === 'assistant' && String(message.content).includes(error),
+    );
+    expect(placeholder?.content).toContain('- delegate: completed');
+    // A failed attempt never hands its queued delegations to the gateway.
+    expect(placeholder?.content).toContain(
+      gateway.INTERRUPTED_DELEGATIONS_NOTE,
+    );
+  },
+);

@@ -13,21 +13,24 @@ vi.mock('../src/memory/db.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getAllSessions: () => state.sessions,
 }));
-vi.mock('../src/channels/channel-runtime-loaders.js', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  msteamsRuntimeLoader: {
-    load: async () => ({
-      readStoredConversationReference: (key: string) =>
-        state.references.get(key) ?? null,
-      sendViaConversationReference: state.send,
-    }),
-  },
-  msteamsAttachmentsLoader: {
-    load: async () => ({
-      buildTeamsArtifactAttachments: state.buildAttachments,
-    }),
-  },
-}));
+vi.mock(
+  '../src/channels/channel-runtime-loaders.js',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    msteamsRuntimeLoader: {
+      load: async () => ({
+        readStoredConversationReference: (key: string) =>
+          state.references.get(key) ?? null,
+        sendViaConversationReference: state.send,
+      }),
+    },
+    msteamsAttachmentsLoader: {
+      load: async () => ({
+        buildTeamsArtifactAttachments: state.buildAttachments,
+      }),
+    },
+  }),
+);
 vi.mock('../src/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
@@ -62,12 +65,10 @@ function addTeamsSession(sessionKey: string, conversationId: string): void {
 beforeEach(() => {
   state.sessions = [];
   state.references.clear();
-  state.send
-    .mockReset()
-    .mockImplementation(async (_stored, prepare) => {
-      const prepared = await prepare({ activity: {} });
-      return prepared.attachments?.length ?? 0;
-    });
+  state.send.mockReset().mockImplementation(async (_stored, prepare) => {
+    const prepared = await prepare({ activity: {} });
+    return prepared.attachments?.length ?? 0;
+  });
   state.buildAttachments.mockReset();
 });
 
@@ -105,7 +106,10 @@ describe('Microsoft Teams proactive delivery', () => {
 
   test.each([
     ['an unseen conversation', '19:unseen@thread.v2'],
-    ['a different thread of a seen channel', '19:team@thread.tacv2;messageid=1'],
+    [
+      'a different thread of a seen channel',
+      '19:team@thread.tacv2;messageid=1',
+    ],
   ])('fails without a stored reference for %s', async (_label, target) => {
     const key = 'agent:main:channel:msteams:chat:channel:peer:team-1';
     addTeamsSession(key, '19:team@thread.tacv2;messageid=99');
@@ -140,7 +144,11 @@ describe('Microsoft Teams proactive delivery', () => {
     addTeamsSession(key, 'a:personal-chat');
     state.references.set(key, storedReference('a:personal-chat', true));
     const artifacts = [
-      { path: '/tmp/report.pdf', filename: 'report.pdf', mimeType: 'application/pdf' },
+      {
+        path: '/tmp/report.pdf',
+        filename: 'report.pdf',
+        mimeType: 'application/pdf',
+      },
     ];
     const attachment = { contentType: 'application/pdf', name: 'report.pdf' };
     state.buildAttachments.mockResolvedValueOnce([attachment]);

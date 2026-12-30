@@ -88,7 +88,14 @@ async function runCli(args: string[]): Promise<string> {
 const configFile = () => path.join(root, 'data', 'config.json');
 const readConfig = () => JSON.parse(fs.readFileSync(configFile(), 'utf8'));
 
-function editConfig(edit: (config: Record<string, any>) => void): void {
+function editConfig(
+  edit: (config: {
+    deployment: Record<string, unknown>;
+    ops: { gatewayBaseUrl?: string };
+    voice: { mode?: string };
+    plugins: { list: Array<Record<string, unknown>> };
+  }) => void,
+): void {
   const config = readConfig();
   edit(config);
   fs.writeFileSync(configFile(), JSON.stringify(config, null, 2));
@@ -150,7 +157,8 @@ async function waitFor<T>(
   for (;;) {
     const value = await probe();
     if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}`);
+    if (Date.now() > deadline)
+      throw new Error(`Timed out waiting for ${label}`);
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }
@@ -190,7 +198,9 @@ function twilioPost(
         res.on('data', (chunk) => {
           text += chunk;
         });
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: text }));
+        res.on('end', () =>
+          resolve({ status: res.statusCode ?? 0, body: text }),
+        );
       },
     );
     req.on('error', reject);
@@ -248,7 +258,12 @@ async function relayTurn(ws: WebSocket, callSid: string, prompt: string) {
     });
   });
   ws.send(
-    JSON.stringify({ type: 'setup', callSid, from: '+15550001111', to: '+14155550123' }),
+    JSON.stringify({
+      type: 'setup',
+      callSid,
+      from: '+15550001111',
+      to: '+14155550123',
+    }),
   );
   ws.send(JSON.stringify({ type: 'prompt', voicePrompt: prompt, last: true }));
   await replied;
@@ -347,9 +362,9 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
       expect.objectContaining({ id: 'twilio-voice', enabled: true }),
     ]);
     expect(config.plugins.list[0].path).toBeUndefined();
-    expect(fs.existsSync(path.join(root, 'home', '.hybridclaw', 'plugins'))).toBe(
-      false,
-    );
+    expect(
+      fs.existsSync(path.join(root, 'home', '.hybridclaw', 'plugins')),
+    ).toBe(false);
     expect(currentRunLog()).not.toContain(INSTALL_HINT);
     await waitFor(() => startupVoiceChannel() !== undefined, 'the channel log');
     expect(startupVoiceChannel()).toBe(true);
@@ -392,7 +407,10 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
       'What is the weather today?',
     );
     expect(
-      await twilioPost(`${BASE}/action`, { ...call(callSid), SessionStatus: 'ended' }),
+      await twilioPost(`${BASE}/action`, {
+        ...call(callSid),
+        SessionStatus: 'ended',
+      }),
     ).toEqual({ status: 200, body: EMPTY_TWIML });
   }, 120_000);
 
@@ -403,11 +421,14 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
       const ws = await twilioSocket(
         socketUrlFromTwiml(answer.body, 'ConversationRelay'),
       );
-      expect(await relayTurn(ws, callSid, 'What is the weather today?')).toEqual(
-        AGENT_REPLY,
-      );
+      expect(
+        await relayTurn(ws, callSid, 'What is the weather today?'),
+      ).toEqual(AGENT_REPLY);
       ws.close();
-      await twilioPost(`${BASE}/action`, { ...call(callSid), SessionStatus: 'ended' });
+      await twilioPost(`${BASE}/action`, {
+        ...call(callSid),
+        SessionStatus: 'ended',
+      });
     }
   }, 300_000);
 
@@ -417,7 +438,12 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
     const relayUrl = socketUrlFromTwiml(answer.body, 'ConversationRelay');
     const first = await twilioSocket(relayUrl);
     first.send(
-      JSON.stringify({ type: 'setup', callSid, from: '+15550001111', to: '+14155550123' }),
+      JSON.stringify({
+        type: 'setup',
+        callSid,
+        from: '+15550001111',
+        to: '+14155550123',
+      }),
     );
     await new Promise((resolve) => setTimeout(resolve, 200));
     first.terminate();
@@ -430,7 +456,9 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
 
     const reissued = await twilioPost(`${BASE}/action`, failure);
     expect(reissued.status).toBe(200);
-    expect(socketUrlFromTwiml(reissued.body, 'ConversationRelay')).toBe(relayUrl);
+    expect(socketUrlFromTwiml(reissued.body, 'ConversationRelay')).toBe(
+      relayUrl,
+    );
     const second = await twilioSocket(relayUrl);
     expect(await relayTurn(second, callSid, 'Are you still there?')).toEqual(
       AGENT_REPLY,
@@ -452,7 +480,11 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
         },
         body: JSON.stringify(body),
       });
-      return (await res.json()) as { kind: string; title?: string; text: string };
+      return (await res.json()) as {
+        kind: string;
+        title?: string;
+        text: string;
+      };
     };
 
     await expect(
@@ -465,11 +497,17 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
     ).resolves.toMatchObject({ kind: 'error', title: 'Command Restricted' });
     expect(twilioApi.calls).toHaveLength(0);
     await expect(
-      command({ sessionId: 'e2e-web', channelId: 'web', args: ['voice', 'info'] }),
+      command({
+        sessionId: 'e2e-web',
+        channelId: 'web',
+        args: ['voice', 'info'],
+      }),
     ).resolves.toMatchObject({
       text: expect.stringContaining(`${BASE}/webhook`),
     });
-    expect(await runCli(['gateway', 'voice', 'info'])).toContain(`${BASE}/webhook`);
+    expect(await runCli(['gateway', 'voice', 'info'])).toContain(
+      `${BASE}/webhook`,
+    );
   }, 60_000);
 
   test('A2A local mode hides the Twilio webhooks and sockets from non-loopback hosts', async () => {
@@ -481,8 +519,11 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
       const callSid = `CAlocal${Date.now()}`;
       await waitFor(
         async () =>
-          (await twilioPost(`${BASE}/webhook`, call(callSid), { headers: remote }))
-            .status === 404,
+          (
+            await twilioPost(`${BASE}/webhook`, call(callSid), {
+              headers: remote,
+            })
+          ).status === 404,
         'the config watcher to apply local mode',
       );
       expect(
@@ -548,7 +589,12 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
     ws.on('message', (raw) => frames.push(JSON.parse(String(raw))));
     const closed = new Promise((resolve) => ws.once('close', resolve));
     ws.send(
-      JSON.stringify({ type: 'setup', callSid, from: '+15550001111', to: '+14155550123' }),
+      JSON.stringify({
+        type: 'setup',
+        callSid,
+        from: '+15550001111',
+        to: '+14155550123',
+      }),
     );
     await new Promise((resolve) => setTimeout(resolve, 200));
 
@@ -556,13 +602,17 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
       'Plugin runtime reloaded.',
     );
     await closed;
-    expect(frames).toContainEqual(
-      expect.objectContaining({ type: 'end' }),
-    );
+    expect(frames).toContainEqual(expect.objectContaining({ type: 'end' }));
     expect(
-      await twilioPost(`${BASE}/action`, { ...call(callSid), SessionStatus: 'ended' }),
+      await twilioPost(`${BASE}/action`, {
+        ...call(callSid),
+        SessionStatus: 'ended',
+      }),
     ).toEqual({ status: 200, body: EMPTY_TWIML });
-    const next = await twilioPost(`${BASE}/webhook`, call(`CAafter${Date.now()}`));
+    const next = await twilioPost(
+      `${BASE}/webhook`,
+      call(`CAafter${Date.now()}`),
+    );
     expect(next.status).toBe(200);
     expect(next.body).toContain('<ConversationRelay');
   }, 120_000);
@@ -635,7 +685,11 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
           streamSid,
           callSid,
           customParameters: { callReference: callSid },
-          mediaFormat: { encoding: 'audio/x-mulaw', sampleRate: 8000, channels: 1 },
+          mediaFormat: {
+            encoding: 'audio/x-mulaw',
+            sampleRate: 8000,
+            channels: 1,
+          },
         },
       }),
     );
@@ -697,9 +751,13 @@ describe.skipIf(!RUN)('twilio-voice plugin on a real gateway', () => {
     await startGateway();
     await waitFor(() => currentRunLog().includes(READY_LOG), 'the plugin');
     expect(currentRunLog()).not.toContain(INSTALL_HINT);
-    const answer = await twilioPost(`${BASE}/webhook`, call(`CArestart${Date.now()}`), {
-      signedUrl: `${PUBLIC_BASE}${BASE}/webhook`,
-    });
+    const answer = await twilioPost(
+      `${BASE}/webhook`,
+      call(`CArestart${Date.now()}`),
+      {
+        signedUrl: `${PUBLIC_BASE}${BASE}/webhook`,
+      },
+    );
     expect(answer.status).toBe(200);
     expect(answer.body).toContain('<Stream');
   }, 120_000);

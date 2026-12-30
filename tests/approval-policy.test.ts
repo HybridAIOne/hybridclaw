@@ -1446,7 +1446,10 @@ approval:
 
     test('a write the server marks destructive needs approval', () => {
       const evaluation = evaluate(
-        runtimeFor('update_file', { readOnlyHint: false, destructiveHint: true }),
+        runtimeFor('update_file', {
+          readOnlyHint: false,
+          destructiveHint: true,
+        }),
         'update_file',
       );
 
@@ -1478,18 +1481,21 @@ approval:
     test.each([
       [false, 'green'],
       [undefined, 'green'],
-    ] as const)('an additive write with openWorldHint %s is %s on its second run', (openWorldHint, secondTier) => {
-      const runtime = runtimeFor('execute_sql', {
-        destructiveHint: false,
-        openWorldHint,
-      });
+    ] as const)(
+      'an additive write with openWorldHint %s is %s on its second run',
+      (openWorldHint, secondTier) => {
+        const runtime = runtimeFor('execute_sql', {
+          destructiveHint: false,
+          openWorldHint,
+        });
 
-      const first = evaluate(runtime);
-      expect(first.tier).toBe('yellow');
-      runtime.afterToolExecution(first, true);
+        const first = evaluate(runtime);
+        expect(first.tier).toBe('yellow');
+        runtime.afterToolExecution(first, true);
 
-      expect(evaluate(runtime).tier).toBe(secondTier);
-    });
+        expect(evaluate(runtime).tier).toBe(secondTier);
+      },
+    );
 
     test('the title names the tool in the approval', () => {
       const evaluation = evaluate(
@@ -1879,27 +1885,27 @@ approval:
     ).toEqual([]);
   });
 
-  test.each([
-    'no facade',
-    'yes 2024-10-09',
-  ])('"%s" with a pending approval is a message, not an answer', (text) => {
-    const runtime = new TrustedAgentApprovalRuntime(
-      '/tmp/hybridclaw-missing-policy.yaml',
-    );
-    const pending = runtime.evaluateToolCall({
-      toolName: 'bash',
-      argsJson: JSON.stringify({ command: 'rm -rf dist' }),
-      latestUserPrompt: 'Delete dist and rebuild cleanly',
-    });
-    expect(pending.decision).toBe('required');
+  test.each(['no facade', 'yes 2024-10-09'])(
+    '"%s" with a pending approval is a message, not an answer',
+    (text) => {
+      const runtime = new TrustedAgentApprovalRuntime(
+        '/tmp/hybridclaw-missing-policy.yaml',
+      );
+      const pending = runtime.evaluateToolCall({
+        toolName: 'bash',
+        argsJson: JSON.stringify({ command: 'rm -rf dist' }),
+        latestUserPrompt: 'Delete dist and rebuild cleanly',
+      });
+      expect(pending.decision).toBe('required');
 
-    expect(runtime.handleApprovalResponse([userMessage(text)])).toBeNull();
-    expect(
-      runtime.handleApprovalResponse([
-        userMessage(`yes ${pending.requestId}`),
-      ])?.approvalMode,
-    ).toBe('once');
-  });
+      expect(runtime.handleApprovalResponse([userMessage(text)])).toBeNull();
+      expect(
+        runtime.handleApprovalResponse([
+          userMessage(`yes ${pending.requestId}`),
+        ])?.approvalMode,
+      ).toBe('once');
+    },
+  );
 
   test('bare yes without a pending approval is treated as a normal prompt', () => {
     const runtime = new TrustedAgentApprovalRuntime(

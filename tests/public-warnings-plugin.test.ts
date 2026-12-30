@@ -26,7 +26,9 @@ const CELLS = [
 function entry(id: string, provider: string, severity: string) {
   return {
     id,
-    payload: { data: { headline: `Warnung ${id}`, provider, severity, valid: true } },
+    payload: {
+      data: { headline: `Warnung ${id}`, provider, severity, valid: true },
+    },
     sent: '2026-10-15T08:00:00+02:00',
   };
 }
@@ -47,11 +49,16 @@ async function load() {
       if (url.includes('/api31/warnings/'))
         return Response.json({
           info: [
-            { language: 'de', headline: 'Bombenentschärfung', instruction: 'Bereich meiden.' },
+            {
+              language: 'de',
+              headline: 'Bombenentschärfung',
+              instruction: 'Bereich meiden.',
+            },
             {
               language: 'en',
               headline: 'Bomb disposal',
-              instruction: 'Avoid the area.<br/><b>Close</b> windows.<<script>x</script> below < 0 °C',
+              instruction:
+                'Avoid the area.<br/><b>Close</b> windows.<<script>x</script> below < 0 °C',
               onset: '2026-10-15T10:00:00+02:00',
               expires: '2026-10-15T14:00:00+02:00',
             },
@@ -68,27 +75,52 @@ async function load() {
     runtime: { homeDir: home },
     logger: { info: vi.fn(), warn: vi.fn() },
     resolveSessionAgentId: () => 'hy',
-    registerTool: (value: PluginToolDefinition) => { tool = value; },
-    registerAdminRoute: (route: PluginAdminRouteDefinition) => { routes.set(route.method, route); },
-    registerService: (value: PluginService) => { service = value; },
+    registerTool: (value: PluginToolDefinition) => {
+      tool = value;
+    },
+    registerAdminRoute: (route: PluginAdminRouteDefinition) => {
+      routes.set(route.method, route);
+    },
+    registerService: (value: PluginService) => {
+      service = value;
+    },
     postToMainChat,
   } as unknown as HybridClawPluginApi;
-  (await import('../plugins/public-warnings/src/index.js')).default.register(api);
+  (await import('../plugins/public-warnings/src/index.js')).default.register(
+    api,
+  );
   const call = async (args: Record<string, unknown>) =>
-    JSON.parse(String(await tool!.handler(args, { sessionId: 'main-chat' } as never)));
+    JSON.parse(
+      String(await tool!.handler(args, { sessionId: 'main-chat' } as never)),
+    );
   const poll = async () => {
     await service!.start!();
     await service!.stop!();
   };
-  return { call, poll, routes, postToMainChat, setDashboard: (value: unknown[]) => { dashboard = value as never; } };
+  return {
+    call,
+    poll,
+    routes,
+    postToMainChat,
+    setDashboard: (value: unknown[]) => {
+      dashboard = value as never;
+    },
+  };
 }
 
 test('a watched place gets each new warning once, in the user language; yellow weather stays quiet', async () => {
   const { call, poll, postToMainChat, setDashboard } = await load();
 
-  const watched = await call({ action: 'watch', place: 'München', label: 'Home', language: 'en' });
+  const watched = await call({
+    action: 'watch',
+    place: 'München',
+    label: 'Home',
+    language: 'en',
+  });
   expect(watched).toMatchObject({ watching: 'Home', district: '09162' });
-  expect(watched.warnings.map((warning: { id: string }) => warning.id)).toEqual([OLD.id]);
+  expect(watched.warnings.map((warning: { id: string }) => warning.id)).toEqual(
+    [OLD.id],
+  );
   await poll();
   expect(postToMainChat).not.toHaveBeenCalled();
 
@@ -117,13 +149,19 @@ test('ambiguous names list their districts and places outside Germany are refuse
   const { call } = await load();
 
   const neustadt = await call({ action: 'check', place: 'Neustadt' });
-  expect(neustadt.candidates.map((place: { district: string }) => place.district)).toEqual(['06534', '07316']);
-  await expect(call({ action: 'check', place: 'Paris' })).rejects.toThrow(/Only places in Germany/);
+  expect(
+    neustadt.candidates.map((place: { district: string }) => place.district),
+  ).toEqual(['06534', '07316']);
+  await expect(call({ action: 'check', place: 'Paris' })).rejects.toThrow(
+    /Only places in Germany/,
+  );
 });
 
 test('postToMainChat stores the message in the agent main chat', async () => {
   setupHome();
-  const { initDatabase, getRecentMessages } = await import('../src/memory/db.ts');
+  const { initDatabase, getRecentMessages } = await import(
+    '../src/memory/db.ts'
+  );
   const { memoryService } = await import('../src/memory/memory-service.ts');
   const { createPluginApi } = await import('../src/plugins/plugin-api.ts');
   initDatabase({ quiet: true });
@@ -144,29 +182,49 @@ test('postToMainChat stores the message in the agent main chat', async () => {
   expect(api.postToMainChat('main', 'Storm warning', 'w-1')).toBe(false);
   const session = memoryService.getSessionById('main-abc-hy');
   expect(getRecentMessages(session!.id, 5)).toEqual([
-    expect.objectContaining({ role: 'assistant', content: 'Storm warning', source: 'public-warnings:w-1' }),
+    expect.objectContaining({
+      role: 'assistant',
+      content: 'Storm warning',
+      source: 'public-warnings:w-1',
+    }),
   ]);
 });
 
 test('pausing keeps districts saved and resuming delivers active warnings', async () => {
   const { call, poll, postToMainChat, setDashboard } = await load();
-  expect(await call({ action: 'list' })).toEqual({ enabled: false, places: [], maxPlaces: 10 });
+  expect(await call({ action: 'list' })).toEqual({
+    enabled: false,
+    places: [],
+    maxPlaces: 10,
+  });
   await call({ action: 'watch', district: '09162' });
   const paused = await call({ action: 'pause' });
-  expect(paused).toMatchObject({ enabled: false, places: [{ district: '09162' }] });
+  expect(paused).toMatchObject({
+    enabled: false,
+    places: [{ district: '09162' }],
+  });
   setDashboard([NEW]);
   await poll();
   expect(postToMainChat).not.toHaveBeenCalled();
-  expect(await call({ action: 'resume' })).toEqual({ ...paused, enabled: true });
+  expect(await call({ action: 'resume' })).toEqual({
+    ...paused,
+    enabled: true,
+  });
   await poll();
   expect(postToMainChat).toHaveBeenCalledOnce();
   await call({ action: 'unwatch', district: '09162' });
-  expect(await call({ action: 'list' })).toEqual({ enabled: false, places: [], maxPlaces: 10 });
+  expect(await call({ action: 'list' })).toEqual({
+    enabled: false,
+    places: [],
+    maxPlaces: 10,
+  });
 });
 
 test('mobile settings share chat watches and can remove a paused district without contacting NINA', async () => {
   const { routes, call } = await load();
-  const { upsertRegisteredAgent } = await import('../src/agents/agent-registry.js');
+  const { upsertRegisteredAgent } = await import(
+    '../src/agents/agent-registry.js'
+  );
   const { initDatabase } = await import('../src/memory/db.js');
   initDatabase({ quiet: true });
   upsertRegisteredAgent({ id: 'hy' });
@@ -174,7 +232,10 @@ test('mobile settings share chat watches and can remove a paused district withou
   const write = routes.get('POST')!;
   expect(read.path).toBe('/api/admin/public-warnings/settings');
   expect(write.path).toBe(read.path);
-  expect([read.rbacAction, write.rbacAction]).toEqual(['data_controls.read', 'data_controls.write']);
+  expect([read.rbacAction, write.rbacAction]).toEqual([
+    'data_controls.read',
+    'data_controls.write',
+  ]);
   const request = async (query: string, body?: Record<string, string>) => {
     const route = body ? write : read;
     const end = vi.fn();
@@ -189,20 +250,43 @@ test('mobile settings share chat watches and can remove a paused district withou
   const owner = 'agentId=hy';
   expect((await request(owner + '&place=Neustadt')).candidates).toHaveLength(2);
   await expect(request('agentId=unknown')).rejects.toThrow('Unknown agent');
-  await expect(request(owner, { action: 'watch' })).rejects.toThrow('Invalid district');
+  await expect(request(owner, { action: 'watch' })).rejects.toThrow(
+    'Invalid district',
+  );
   const mainSession = 'main-' + 'a'.repeat(32) + '-hy';
-  const saved = await request(owner, { action: 'watch', district: '09162', label: 'Home', language: 'en', mainSession });
-  const { getAgentMainSession } = await import('../src/memory/agent-main-session.js');
+  const saved = await request(owner, {
+    action: 'watch',
+    district: '09162',
+    label: 'Home',
+    language: 'en',
+    mainSession,
+  });
+  const { getAgentMainSession } = await import(
+    '../src/memory/agent-main-session.js'
+  );
   expect(getAgentMainSession('hy')?.session_key).toBe(mainSession);
   upsertRegisteredAgent({ id: 'other' });
-  await expect(request('agentId=other', { action: 'watch', district: '09162', mainSession })).rejects.toThrow('another agent');
+  await expect(
+    request('agentId=other', {
+      action: 'watch',
+      district: '09162',
+      mainSession,
+    }),
+  ).rejects.toThrow('another agent');
   expect(saved.enabled).toBe(true);
   expect(await call({ action: 'list' })).toEqual(saved);
   await call({ action: 'pause' });
   expect(await request(owner)).toEqual({ ...saved, enabled: false });
-  vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
-  expect(await request(owner, { action: 'unwatch', district: '09162' })).toEqual({
-    enabled: false, places: [], maxPlaces: 10,
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.reject(new Error('offline'))),
+  );
+  expect(
+    await request(owner, { action: 'unwatch', district: '09162' }),
+  ).toEqual({
+    enabled: false,
+    places: [],
+    maxPlaces: 10,
   });
   expect(fetch).not.toHaveBeenCalled();
 });

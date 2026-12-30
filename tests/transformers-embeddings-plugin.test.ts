@@ -31,7 +31,11 @@ function loadRuntimeConfig(): RuntimeConfig {
 }
 
 function installBundledPlugin(cwd: string): void {
-  const sourceDir = path.join(process.cwd(), 'plugins', 'transformers-embeddings');
+  const sourceDir = path.join(
+    process.cwd(),
+    'plugins',
+    'transformers-embeddings',
+  );
   const targetDir = path.join(
     cwd,
     '.hybridclaw',
@@ -82,10 +86,7 @@ describe('TransformersJsEmbeddingProvider', () => {
         'title: none | text: Caroline moved to Berlin.',
       ],
     ],
-    [
-      'Xenova/all-MiniLM-L6-v2',
-      ['Find Caroline', 'Caroline moved to Berlin.'],
-    ],
+    ['Xenova/all-MiniLM-L6-v2', ['Find Caroline', 'Caroline moved to Berlin.']],
   ])('formats query and document input for %s', async (model, expected) => {
     const seen: string[] = [];
     const { TransformersJsEmbeddingProvider } = await import(

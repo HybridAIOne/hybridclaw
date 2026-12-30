@@ -88,7 +88,9 @@ async function provide() {
 
 test('the phone can provide a sign-in without adding it to Saved logins', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-  expect(resolveAdminRbacAction(SIGN_IN_ONCE_PATH, 'POST')).toBe('sign_ins.manage');
+  expect(resolveAdminRbacAction(SIGN_IN_ONCE_PATH, 'POST')).toBe(
+    'sign_ins.manage',
+  );
   await provide();
   const listed = response();
   await handleApiSignIns(request({}, 'GET'), listed.res, SIGN_INS_PATH, {});
@@ -149,7 +151,9 @@ test('the phone can provide a sign-in without adding it to Saved logins', async 
   expect(JSON.stringify(vi.mocked(recordAuditEvent).mock.calls)).not.toMatch(
     /synthetic-password|user@example.com/,
   );
-  expect(withResolvedSecretLeakRules(sessionId, emptyRules).rules).toHaveLength(2);
+  expect(withResolvedSecretLeakRules(sessionId, emptyRules).rules).toHaveLength(
+    2,
+  );
   vi.advanceTimersByTime(ONE_TIME_SIGN_IN_TTL_MS);
   expect(withResolvedSecretLeakRules(sessionId, emptyRules).rules).toEqual([]);
 });

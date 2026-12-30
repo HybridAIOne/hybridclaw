@@ -2,9 +2,12 @@ import { MESSAGE_TOOL_ACTIONS } from '@hybridclaw/contracts/message-action';
 import { expect, test } from 'vitest';
 import { normalizeMessageToolAction } from '../container/src/message-tool-actions.js';
 
-test.each(MESSAGE_TOOL_ACTIONS)('canonical action %s maps to itself', (action) => {
-  expect(normalizeMessageToolAction(action)).toBe(action);
-});
+test.each(MESSAGE_TOOL_ACTIONS)(
+  'canonical action %s maps to itself',
+  (action) => {
+    expect(normalizeMessageToolAction(action)).toBe(action);
+  },
+);
 
 test.each([
   ['dm', 'send'],
@@ -23,13 +26,9 @@ test.each([
   expect(normalizeMessageToolAction(raw)).toBe(expected);
 });
 
-test.each([
-  'poll',
-  '',
-  'constructor',
-  'toString',
-  undefined,
-  42,
-])('unknown action %j is refused', (raw) => {
-  expect(normalizeMessageToolAction(raw)).toBeNull();
-});
+test.each(['poll', '', 'constructor', 'toString', undefined, 42])(
+  'unknown action %j is refused',
+  (raw) => {
+    expect(normalizeMessageToolAction(raw)).toBeNull();
+  },
+);

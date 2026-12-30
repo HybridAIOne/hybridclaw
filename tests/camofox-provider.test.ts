@@ -313,13 +313,25 @@ test('camofox launch options keep supported camoufox-js settings', () => {
 });
 
 test.each([
-  [{ stealth_magic: true }, /stealth_magic is not a supported Camofox launch option/u],
+  [
+    { stealth_magic: true },
+    /stealth_magic is not a supported Camofox launch option/u,
+  ],
   [{ timeout: 15_000 }, /timeout is managed by HybridClaw/u],
   [{ user_data_dir: '/tmp/x' }, /user_data_dir is managed by HybridClaw/u],
   [{ os: 'beos' }, /launchOptions\.os must be/u],
-  [{ window: [1366] }, /launchOptions\.window must be a two-item number tuple/u],
-  [{ exclude_addons: ['UBO', 'other'] }, /must be an array containing only "UBO"/u],
-  [{ proxy: { server: '' } }, /launchOptions\.proxy\.server must be a non-empty string/u],
+  [
+    { window: [1366] },
+    /launchOptions\.window must be a two-item number tuple/u,
+  ],
+  [
+    { exclude_addons: ['UBO', 'other'] },
+    /must be an array containing only "UBO"/u,
+  ],
+  [
+    { proxy: { server: '' } },
+    /launchOptions\.proxy\.server must be a non-empty string/u,
+  ],
 ])('camofox launch options reject %j', (launchOptions, error) => {
   expect(() => normalizeCamofoxLaunchOptions(launchOptions)).toThrow(error);
 });

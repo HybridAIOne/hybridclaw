@@ -66,7 +66,10 @@ describe('createPluginMediaHost', () => {
   });
 
   test.each([
-    ['a Discord media-cache path outside the current media', '/discord-media-cache/1/clip.wav'],
+    [
+      'a Discord media-cache path outside the current media',
+      '/discord-media-cache/1/clip.wav',
+    ],
     ['a path outside the allowed roots', '/etc/hosts'],
     ['a workspace path that escapes the root', '/workspace/../../etc/hosts'],
     ['an empty path', '   '],

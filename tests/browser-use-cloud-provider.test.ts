@@ -28,7 +28,10 @@ async function testHost(
   const { createBrowserProviderHost } = await import(
     '../src/browser/provider-host.js'
   );
-  return createBrowserProviderHost({ allowPrivateNetwork: false, ...overrides });
+  return createBrowserProviderHost({
+    allowPrivateNetwork: false,
+    ...overrides,
+  });
 }
 
 function restoreEnvVar(name: string, value: string | undefined): void {
@@ -626,7 +629,11 @@ test('browser-use cloud provider leaves the session lifetime to timeoutMinutes a
   const mock = createMockPlaywright();
   const fetchMock = vi.fn(async () =>
     jsonResponse(
-      { id: 'cloud-session-launch', status: 'active', cdpUrl: 'https://x.test' },
+      {
+        id: 'cloud-session-launch',
+        status: 'active',
+        cdpUrl: 'https://x.test',
+      },
       201,
     ),
   );

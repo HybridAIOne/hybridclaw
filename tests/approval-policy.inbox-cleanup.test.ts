@@ -49,17 +49,17 @@ describe('inbox clean-up approvals', () => {
     }
   });
 
-  test.each([
-    {},
-    { sender: 'shop.example', older_than_days: 14 },
-  ])('planning only reads, with rule %j', (rule) => {
-    const evaluation = evaluate(createRuntime('auto'), 'inbox_cleanup', {
-      action: 'plan',
-      ...rule,
-    });
-    expect(evaluation).toMatchObject({ tier: 'green' });
-    expect(evaluation.decision).not.toBe('required');
-  });
+  test.each([{}, { sender: 'shop.example', older_than_days: 14 }])(
+    'planning only reads, with rule %j',
+    (rule) => {
+      const evaluation = evaluate(createRuntime('auto'), 'inbox_cleanup', {
+        action: 'plan',
+        ...rule,
+      });
+      expect(evaluation).toMatchObject({ tier: 'green' });
+      expect(evaluation.decision).not.toBe('required');
+    },
+  );
 
   test('the model cannot move mail around a plan', () => {
     for (const mode of ['auto', 'full'] as const) {

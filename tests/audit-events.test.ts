@@ -1,4 +1,3 @@
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -268,8 +267,9 @@ test('tool result audit keeps a redacted preview and no full copy by default', a
     expect(payload.resultSummary).not.toContain(leaked);
     expect(payload.resultPreview).not.toContain(leaked);
   }
-  expect(payload.resultPreview.startsWith(payload.resultSummary.slice(0, -1)))
-    .toBe(true);
+  expect(
+    payload.resultPreview.startsWith(payload.resultSummary.slice(0, -1)),
+  ).toBe(true);
 });
 
 test('tool result audit keeps the full redacted result only in full mode', async () => {
@@ -322,31 +322,37 @@ test('tool result audit keeps the full redacted result only in full mode', async
 test.each([
   { version: 41, mode: 'full', expected: 'truncate' },
   { version: 42, mode: 'full', expected: 'full' },
-])('a v$version config with tool results "$mode" loads as "$expected"', async ({
-  version,
-  mode,
-  expected,
-}) => {
-  const homeDir = makeTempHome();
-  process.env.HOME = homeDir;
-  vi.resetModules();
-  const configPath = path.join(homeDir, '.hybridclaw', 'config.json');
-  fs.mkdirSync(path.dirname(configPath), { recursive: true });
-  const config = JSON.parse(
-    fs.readFileSync(path.join(process.cwd(), 'config.example.json'), 'utf-8'),
-  );
-  config.version = version;
-  config.audit.toolResults.mode = mode;
-  config.ops.dbPath = path.join(homeDir, '.hybridclaw', 'data', 'hybridclaw.db');
-  fs.writeFileSync(configPath, JSON.stringify(config));
+])(
+  'a v$version config with tool results "$mode" loads as "$expected"',
+  async ({ version, mode, expected }) => {
+    const homeDir = makeTempHome();
+    process.env.HOME = homeDir;
+    vi.resetModules();
+    const configPath = path.join(homeDir, '.hybridclaw', 'config.json');
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    const config = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), 'config.example.json'), 'utf-8'),
+    );
+    config.version = version;
+    config.audit.toolResults.mode = mode;
+    config.ops.dbPath = path.join(
+      homeDir,
+      '.hybridclaw',
+      'data',
+      'hybridclaw.db',
+    );
+    fs.writeFileSync(configPath, JSON.stringify(config));
 
-  const { getRuntimeConfig } = await import('../src/config/runtime-config.ts');
+    const { getRuntimeConfig } = await import(
+      '../src/config/runtime-config.ts'
+    );
 
-  expect(getRuntimeConfig().audit.toolResults.mode).toBe(expected);
-  expect(
-    JSON.parse(fs.readFileSync(configPath, 'utf-8')).audit.toolResults.mode,
-  ).toBe(expected);
-});
+    expect(getRuntimeConfig().audit.toolResults.mode).toBe(expected);
+    expect(
+      JSON.parse(fs.readFileSync(configPath, 'utf-8')).audit.toolResults.mode,
+    ).toBe(expected);
+  },
+);
 
 test('autonomy audit falls back to internally consistent approval metadata', async () => {
   const homeDir = makeTempHome();

@@ -83,9 +83,7 @@ describe('iMessage runtime config checks', () => {
       enabled: true,
       serverUrl: 'https://bluebubbles.test',
     });
-    const { checkConfigFile } = await import(
-      '../src/doctor/checks/config.js'
-    );
+    const { checkConfigFile } = await import('../src/doctor/checks/config.js');
 
     const results = await checkConfigFile();
 
@@ -99,9 +97,7 @@ describe('iMessage runtime config checks', () => {
 
   test('allows a disabled BlueBubbles backend without a server URL', async () => {
     await writeIMessageConfig({ enabled: false, serverUrl: '' });
-    const { checkConfigFile } = await import(
-      '../src/doctor/checks/config.js'
-    );
+    const { checkConfigFile } = await import('../src/doctor/checks/config.js');
 
     const results = await checkConfigFile();
 

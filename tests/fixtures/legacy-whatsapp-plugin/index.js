@@ -3,7 +3,9 @@ export default {
   register(api) {
     api.registerChannelTransport({
       kind: 'whatsapp',
-      create() { throw new Error('Retired transport must never start'); },
+      create() {
+        throw new Error('Retired transport must never start');
+      },
     });
   },
 };

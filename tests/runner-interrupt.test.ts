@@ -1,13 +1,11 @@
-import { sessionDirectoryName } from '../src/utils/session-directory.js';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-
-import { expect, test, vi } from 'vitest';
-
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
 import { isRetrySafeRun } from '@hybridclaw/shared/retry-safety';
 import { steerInboxDirName } from '@hybridclaw/shared/steer-inbox';
+import { expect, test, vi } from 'vitest';
+import { sessionDirectoryName } from '../src/utils/session-directory.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
 const makeTempDir = useTempDir('hybridclaw-runner-interrupt-');
@@ -121,10 +119,9 @@ async function startRunner({
   });
   // A claimed warm process has its own IPC dir; the race needs the session's.
   vi.doMock('../src/config/config.js', async () => {
-    const actual =
-      await vi.importActual<typeof import('../src/config/config.js')>(
-        '../src/config/config.js',
-      );
+    const actual = await vi.importActual<
+      typeof import('../src/config/config.js')
+    >('../src/config/config.js');
     return {
       ...actual,
       CONTAINER_WARM_POOL: { ...actual.CONTAINER_WARM_POOL, enabled: false },
@@ -155,96 +152,108 @@ async function startRunner({
   return { executor, agents, request, ipcDir };
 }
 
-test.each(RUNNERS)('$runner: a turn started right after an interrupt gets its own reply, not the stopped turn’s late reply', async (runner) => {
-  const { executor, agents, request, ipcDir } = await startRunner(runner);
+test.each(RUNNERS)(
+  '$runner: a turn started right after an interrupt gets its own reply, not the stopped turn’s late reply',
+  async (runner) => {
+    const { executor, agents, request, ipcDir } = await startRunner(runner);
 
-  const controller = new AbortController();
-  const interrupted = executor.exec({
-    ...request,
-    messages: [{ role: 'user', content: 'delegate the research' }],
-    abortSignal: controller.signal,
-  });
-  await vi.waitFor(() => expect(agents[0]?.stdin.write).toHaveBeenCalled());
-  controller.abort();
-  const stopped = await interrupted;
-  expect(stopped).toMatchObject({
-    status: 'error',
-    error: expect.stringContaining('Interrupted by user.'),
-    recovery: { kind: 'refused' },
-  });
-  expect(stopped.pendingApproval).toBeUndefined();
-  expect(stopped.approvalReply).toBeUndefined();
-  expect(stopped.sideEffects).toBeUndefined();
-  expect(isRetrySafeRun(stopped, false)).toBe(false);
-
-  const next = executor.exec({
-    ...request,
-    messages: [{ role: 'user', content: 'what happened?' }],
-  });
-  // The stopped process has not exited yet; the next turn must not reuse it.
-  await vi.waitFor(() => expect(agents[1]?.stdin.write).toHaveBeenCalled());
-  const staleRequestId = stdinRequestId(agents[0]);
-  const requestId = stdinRequestId(agents[1]);
-  expect(requestId).toEqual(expect.any(String));
-  expect(requestId).not.toBe(staleRequestId);
-
-  // The stopped agent's SIGTERM handler answers after the next turn cleaned
-  // the shared IPC dir, carrying the delegation it had queued.
-  fs.writeFileSync(
-    path.join(ipcDir, ipcOutputFileName(staleRequestId)),
-    JSON.stringify({
+    const controller = new AbortController();
+    const interrupted = executor.exec({
+      ...request,
+      messages: [{ role: 'user', content: 'delegate the research' }],
+      abortSignal: controller.signal,
+    });
+    await vi.waitFor(() => expect(agents[0]?.stdin.write).toHaveBeenCalled());
+    controller.abort();
+    const stopped = await interrupted;
+    expect(stopped).toMatchObject({
       status: 'error',
-      result: null,
+      error: expect.stringContaining('Interrupted by user.'),
+      recovery: { kind: 'refused' },
+    });
+    expect(stopped.pendingApproval).toBeUndefined();
+    expect(stopped.approvalReply).toBeUndefined();
+    expect(stopped.sideEffects).toBeUndefined();
+    expect(isRetrySafeRun(stopped, false)).toBe(false);
+
+    const next = executor.exec({
+      ...request,
+      messages: [{ role: 'user', content: 'what happened?' }],
+    });
+    // The stopped process has not exited yet; the next turn must not reuse it.
+    await vi.waitFor(() => expect(agents[1]?.stdin.write).toHaveBeenCalled());
+    const staleRequestId = stdinRequestId(agents[0]);
+    const requestId = stdinRequestId(agents[1]);
+    expect(requestId).toEqual(expect.any(String));
+    expect(requestId).not.toBe(staleRequestId);
+
+    // The stopped agent's SIGTERM handler answers after the next turn cleaned
+    // the shared IPC dir, carrying the delegation it had queued.
+    fs.writeFileSync(
+      path.join(ipcDir, ipcOutputFileName(staleRequestId)),
+      JSON.stringify({
+        status: 'error',
+        result: null,
+        toolsUsed: [],
+        error:
+          'Request interrupted: the agent process received SIGTERM before producing a final response.',
+        sideEffects: {
+          delegations: [
+            { action: 'delegate', mode: 'single', prompt: 'stale' },
+          ],
+        },
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    fs.writeFileSync(
+      path.join(ipcDir, ipcOutputFileName(requestId)),
+      JSON.stringify({
+        status: 'success',
+        result: 'fresh reply',
+        toolsUsed: [],
+      }),
+    );
+
+    await expect(next).resolves.toEqual({
+      status: 'success',
+      result: 'fresh reply',
       toolsUsed: [],
-      error:
-        'Request interrupted: the agent process received SIGTERM before producing a final response.',
-      sideEffects: {
-        delegations: [{ action: 'delegate', mode: 'single', prompt: 'stale' }],
-      },
-    }),
-  );
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  fs.writeFileSync(
-    path.join(ipcDir, ipcOutputFileName(requestId)),
-    JSON.stringify({ status: 'success', result: 'fresh reply', toolsUsed: [] }),
-  );
+    });
+  },
+);
 
-  await expect(next).resolves.toEqual({
-    status: 'success',
-    result: 'fresh reply',
-    toolsUsed: [],
-  });
-});
+test.each(RUNNERS)(
+  '$runner: a running request takes steering notes in its own inbox, and none once it has replied',
+  async (runner) => {
+    const { executor, agents, request, ipcDir } = await startRunner(runner);
+    const { SteerInbox } = await import('../src/infra/steer-inbox.js');
+    const steerInbox = new SteerInbox();
+    expect(steerInbox.deliver('before the request')).toBe(false);
 
-test.each(RUNNERS)('$runner: a running request takes steering notes in its own inbox, and none once it has replied', async (runner) => {
-  const { executor, agents, request, ipcDir } = await startRunner(runner);
-  const { SteerInbox } = await import('../src/infra/steer-inbox.js');
-  const steerInbox = new SteerInbox();
-  expect(steerInbox.deliver('before the request')).toBe(false);
+    const running = executor.exec({
+      ...request,
+      messages: [{ role: 'user', content: 'plan my week' }],
+      steerInbox,
+    });
+    await vi.waitFor(() => expect(agents[0]?.stdin.write).toHaveBeenCalled());
+    const requestId = String(stdinRequestId(agents[0]));
+    expect(steerInbox.deliver('before the agent took it')).toBe(false);
+    // The agent makes its inbox when it takes the request.
+    fs.mkdirSync(path.join(ipcDir, steerInboxDirName(requestId)));
+    expect(steerInbox.deliver('skip Friday')).toBe(true);
+    expect(
+      fs.readdirSync(path.join(ipcDir, steerInboxDirName(requestId))),
+    ).toHaveLength(1);
 
-  const running = executor.exec({
-    ...request,
-    messages: [{ role: 'user', content: 'plan my week' }],
-    steerInbox,
-  });
-  await vi.waitFor(() => expect(agents[0]?.stdin.write).toHaveBeenCalled());
-  const requestId = String(stdinRequestId(agents[0]));
-  expect(steerInbox.deliver('before the agent took it')).toBe(false);
-  // The agent makes its inbox when it takes the request.
-  fs.mkdirSync(path.join(ipcDir, steerInboxDirName(requestId)));
-  expect(steerInbox.deliver('skip Friday')).toBe(true);
-  expect(
-    fs.readdirSync(path.join(ipcDir, steerInboxDirName(requestId))),
-  ).toHaveLength(1);
+    fs.writeFileSync(
+      path.join(ipcDir, ipcOutputFileName(requestId)),
+      JSON.stringify({ status: 'success', result: 'done', toolsUsed: [] }),
+    );
+    await running;
 
-  fs.writeFileSync(
-    path.join(ipcDir, ipcOutputFileName(requestId)),
-    JSON.stringify({ status: 'success', result: 'done', toolsUsed: [] }),
-  );
-  await running;
-
-  expect(steerInbox.deliver('after the reply')).toBe(false);
-  expect(
-    fs.readdirSync(ipcDir).filter((name) => name.startsWith('steer-')),
-  ).toEqual([]);
-});
+    expect(steerInbox.deliver('after the reply')).toBe(false);
+    expect(
+      fs.readdirSync(ipcDir).filter((name) => name.startsWith('steer-')),
+    ).toEqual([]);
+  },
+);

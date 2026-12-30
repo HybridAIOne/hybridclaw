@@ -2,11 +2,9 @@ import type { SpawnOptions } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-
-import { expect, test, vi } from 'vitest';
-
 import { encodeFileWriteGuardContext } from '@hybridclaw/shared/file-write-guard';
 import { readWarmWorkerFrame } from '@hybridclaw/shared/warm-worker-frame';
+import { expect, test, vi } from 'vitest';
 import type { ContainerInput } from '../src/types/container.js';
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
@@ -26,10 +24,14 @@ useCleanMocks({
 // Track the runner's assigned IPC paths; directory names no longer expose IDs.
 const warmIpcPaths = new Set<string>();
 
-function findWarmIpcPath(args: string[] = [], options?: SpawnOptions): string | undefined {
+function findWarmIpcPath(
+  args: string[] = [],
+  options?: SpawnOptions,
+): string | undefined {
   const ipcRefs = [...args, options?.env?.HYBRIDCLAW_AGENT_IPC_DIR ?? ''];
-  return [...warmIpcPaths].find((ipcPath) =>
-    ipcRefs.includes(ipcPath) || ipcRefs.includes(`${ipcPath}:/ipc:rw`),
+  return [...warmIpcPaths].find(
+    (ipcPath) =>
+      ipcRefs.includes(ipcPath) || ipcRefs.includes(`${ipcPath}:/ipc:rw`),
   );
 }
 
@@ -209,7 +211,9 @@ test.each(RUNNERS)(
         return {
           ...structuredClone(turnOutput),
           fileWriteGuardProof: encodeFileWriteGuardContext(
-            input.ipcAuthSecret, input, userPrompt,
+            input.ipcAuthSecret,
+            input,
+            userPrompt,
           ),
         };
       },
@@ -285,7 +289,7 @@ test.each(RUNNERS)(
 );
 
 test.each(RUNNERS)(
-  '$runner keeps a phone agent\'s spare past the traffic window',
+  "$runner keeps a phone agent's spare past the traffic window",
   async ({ createExecutor }) => {
     vi.useFakeTimers({
       toFake: ['setInterval', 'clearInterval', 'Date'],
@@ -330,7 +334,10 @@ test.each(RUNNERS)(
     const servers = readWarmWorkerFrame(frame);
     expect(servers).toHaveProperty('hybridai');
     // Same map as the frame, so the worker has nothing left to connect.
-    expect(request).toMatchObject({ sessionId: 'session-b', mcpServers: servers });
+    expect(request).toMatchObject({
+      sessionId: 'session-b',
+      mcpServers: servers,
+    });
   },
 );
 

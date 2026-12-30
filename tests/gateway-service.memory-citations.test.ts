@@ -16,164 +16,163 @@ const { setupHome } = setupGatewayTest({
   },
 });
 
-test.each([
-  'empty',
-  'deleted',
-  'low-confidence',
-  'other-session',
-])('skips semantic recall and memory activity for %s session memory', async (state) => {
-  setupHome();
-  const db = await import('../src/memory/db.ts');
-  const { memoryService } = await import('../src/memory/memory-service.ts');
-  const { handleGatewayMessage } = await import(
-    '../src/gateway/gateway-chat-service.ts'
-  );
-  db.initDatabase({ quiet: true });
-  const session = memoryService.getOrCreateSession(
-    'session-empty-memory',
-    null,
-    'web',
-  );
-  if (state !== 'empty') {
-    const target =
-      state === 'other-session'
-        ? memoryService.getOrCreateSession('session-other', null, 'web')
-        : session;
-    db.storeSemanticMemory({
-      sessionId: target.id,
-      role: 'assistant',
-      content: 'User prefers concise answers.',
-      confidence: state === 'low-confidence' ? 0.199 : 1,
-      deleted: state === 'deleted',
+test.each(['empty', 'deleted', 'low-confidence', 'other-session'])(
+  'skips semantic recall and memory activity for %s session memory',
+  async (state) => {
+    setupHome();
+    const db = await import('../src/memory/db.ts');
+    const { memoryService } = await import('../src/memory/memory-service.ts');
+    const { handleGatewayMessage } = await import(
+      '../src/gateway/gateway-chat-service.ts'
+    );
+    db.initDatabase({ quiet: true });
+    const session = memoryService.getOrCreateSession(
+      'session-empty-memory',
+      null,
+      'web',
+    );
+    if (state !== 'empty') {
+      const target =
+        state === 'other-session'
+          ? memoryService.getOrCreateSession('session-other', null, 'web')
+          : session;
+      db.storeSemanticMemory({
+        sessionId: target.id,
+        role: 'assistant',
+        content: 'User prefers concise answers.',
+        confidence: state === 'low-confidence' ? 0.199 : 1,
+        deleted: state === 'deleted',
+      });
+    }
+    const recall = vi.spyOn(memoryService, 'recallSemanticMemories');
+    runAgentMock.mockResolvedValue({
+      status: 'success',
+      result: 'Hello.',
+      toolsUsed: [],
+      toolExecutions: [],
     });
-  }
-  const recall = vi.spyOn(memoryService, 'recallSemanticMemories');
-  runAgentMock.mockResolvedValue({
-    status: 'success',
-    result: 'Hello.',
-    toolsUsed: [],
-    toolExecutions: [],
-  });
-  const onToolProgress = vi.fn();
-  const request = {
-    sessionId: 'session-empty-memory',
-    guildId: null,
-    channelId: 'web',
-    userId: 'user_a',
-    content: 'Do you remember my preferences?',
-    model: 'test-model',
-    chatbotId: 'test-bot',
-    onToolProgress,
-  };
-  const result = await handleGatewayMessage(request);
+    const onToolProgress = vi.fn();
+    const request = {
+      sessionId: 'session-empty-memory',
+      guildId: null,
+      channelId: 'web',
+      userId: 'user_a',
+      content: 'Do you remember my preferences?',
+      model: 'test-model',
+      chatbotId: 'test-bot',
+      onToolProgress,
+    };
+    const result = await handleGatewayMessage(request);
 
-  expect(result.status).toBe('success');
-  expect(recall).not.toHaveBeenCalled();
-  expect(result.memoryAccess).toBeUndefined();
-  expect(onToolProgress).not.toHaveBeenCalled();
-
-  if (state === 'empty') {
-    // The first turn's per-turn memory is still verbatim history, so recall
-    // stays skipped until that turn is compacted out of the session log.
-    const verbatim = await handleGatewayMessage(request);
-    expect(verbatim.status).toBe('success');
+    expect(result.status).toBe('success');
     expect(recall).not.toHaveBeenCalled();
-    expect(verbatim.memoryAccess).toBeUndefined();
-
-    const stored = memoryService.getRecentMessages(session.id);
-    memoryService.deleteMessagesBeforeId(
-      session.id,
-      (stored.at(-1)?.id ?? 0) + 1,
-    );
-    const next = await handleGatewayMessage(request);
-    expect(next.status).toBe('success');
-    expect(recall).toHaveBeenCalledOnce();
-    expect(next.memoryAccess?.semanticRecallAttempted).toBe(true);
-    expect(onToolProgress).toHaveBeenCalledTimes(2);
-  }
-});
-
-test.each([
-  false,
-  true,
-])('reports summary-only memory access unless the summary is stale (%s)', async (stale) => {
-  setupHome();
-  const db = await import('../src/memory/db.ts');
-  const { memoryService } = await import('../src/memory/memory-service.ts');
-  const { handleGatewayMessage } = await import(
-    '../src/gateway/gateway-chat-service.ts'
-  );
-  db.initDatabase({ quiet: true });
-  const session = memoryService.getOrCreateSession(
-    'session-summary-memory',
-    null,
-    'web',
-  );
-  const { ensureBootstrapFiles } = await import('../src/workspace.ts');
-  ensureBootstrapFiles('main');
-  db.updateSessionSummary(session.id, 'User prefers concise answers.');
-  if (stale) {
-    db.withMemoryDatabase((database) =>
-      database
-        .prepare(
-          "UPDATE sessions SET summary_updated_at = datetime('now', '-365 days') WHERE id = ?",
-        )
-        .run(session.id),
-    );
-  }
-  const eventOrder: string[] = [];
-  const buildPromptMemoryContext =
-    memoryService.buildPromptMemoryContext.bind(memoryService);
-  vi.spyOn(memoryService, 'buildPromptMemoryContext').mockImplementation(
-    (params) => {
-      const result = buildPromptMemoryContext(params);
-      eventOrder.push('context-built');
-      return result;
-    },
-  );
-  const recall = vi.spyOn(memoryService, 'recallSemanticMemories');
-  runAgentMock.mockResolvedValue({
-    status: 'success',
-    result: 'Hello.',
-    toolsUsed: [],
-    toolExecutions: [],
-  });
-  const onToolProgress = vi.fn((event: { phase: 'start' | 'finish' }) => {
-    eventOrder.push(event.phase);
-  });
-  const result = await handleGatewayMessage({
-    sessionId: 'session-summary-memory',
-    guildId: null,
-    channelId: 'web',
-    userId: 'user_a',
-    content: 'Hello',
-    model: 'test-model',
-    chatbotId: 'test-bot',
-    onToolProgress,
-  });
-
-  expect(result.status).toBe('success');
-  expect(recall).not.toHaveBeenCalled();
-  if (stale) {
     expect(result.memoryAccess).toBeUndefined();
     expect(onToolProgress).not.toHaveBeenCalled();
-    expect(eventOrder).toEqual(['context-built']);
-  } else {
-    expect(eventOrder).toEqual(['start', 'context-built', 'finish']);
-    expect(result.memoryAccess).toEqual({
-      semanticRecallAttempted: false,
-      summaryIncluded: true,
-      recalledMemories: [],
-    });
-    expect(onToolProgress).toHaveBeenCalledTimes(2);
-    expect(onToolProgress).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        phase: 'finish',
-        preview: 'Session summary accessed',
-      }),
+
+    if (state === 'empty') {
+      // The first turn's per-turn memory is still verbatim history, so recall
+      // stays skipped until that turn is compacted out of the session log.
+      const verbatim = await handleGatewayMessage(request);
+      expect(verbatim.status).toBe('success');
+      expect(recall).not.toHaveBeenCalled();
+      expect(verbatim.memoryAccess).toBeUndefined();
+
+      const stored = memoryService.getRecentMessages(session.id);
+      memoryService.deleteMessagesBeforeId(
+        session.id,
+        (stored.at(-1)?.id ?? 0) + 1,
+      );
+      const next = await handleGatewayMessage(request);
+      expect(next.status).toBe('success');
+      expect(recall).toHaveBeenCalledOnce();
+      expect(next.memoryAccess?.semanticRecallAttempted).toBe(true);
+      expect(onToolProgress).toHaveBeenCalledTimes(2);
+    }
+  },
+);
+
+test.each([false, true])(
+  'reports summary-only memory access unless the summary is stale (%s)',
+  async (stale) => {
+    setupHome();
+    const db = await import('../src/memory/db.ts');
+    const { memoryService } = await import('../src/memory/memory-service.ts');
+    const { handleGatewayMessage } = await import(
+      '../src/gateway/gateway-chat-service.ts'
     );
-  }
-});
+    db.initDatabase({ quiet: true });
+    const session = memoryService.getOrCreateSession(
+      'session-summary-memory',
+      null,
+      'web',
+    );
+    const { ensureBootstrapFiles } = await import('../src/workspace.ts');
+    ensureBootstrapFiles('main');
+    db.updateSessionSummary(session.id, 'User prefers concise answers.');
+    if (stale) {
+      db.withMemoryDatabase((database) =>
+        database
+          .prepare(
+            "UPDATE sessions SET summary_updated_at = datetime('now', '-365 days') WHERE id = ?",
+          )
+          .run(session.id),
+      );
+    }
+    const eventOrder: string[] = [];
+    const buildPromptMemoryContext =
+      memoryService.buildPromptMemoryContext.bind(memoryService);
+    vi.spyOn(memoryService, 'buildPromptMemoryContext').mockImplementation(
+      (params) => {
+        const result = buildPromptMemoryContext(params);
+        eventOrder.push('context-built');
+        return result;
+      },
+    );
+    const recall = vi.spyOn(memoryService, 'recallSemanticMemories');
+    runAgentMock.mockResolvedValue({
+      status: 'success',
+      result: 'Hello.',
+      toolsUsed: [],
+      toolExecutions: [],
+    });
+    const onToolProgress = vi.fn((event: { phase: 'start' | 'finish' }) => {
+      eventOrder.push(event.phase);
+    });
+    const result = await handleGatewayMessage({
+      sessionId: 'session-summary-memory',
+      guildId: null,
+      channelId: 'web',
+      userId: 'user_a',
+      username: 'user_a',
+      content: 'Hello',
+      model: 'test-model',
+      chatbotId: 'test-bot',
+      onToolProgress,
+    });
+
+    expect(result.status).toBe('success');
+    expect(recall).not.toHaveBeenCalled();
+    if (stale) {
+      expect(result.memoryAccess).toBeUndefined();
+      expect(onToolProgress).not.toHaveBeenCalled();
+      expect(eventOrder).toEqual(['context-built']);
+    } else {
+      expect(eventOrder).toEqual(['start', 'context-built', 'finish']);
+      expect(result.memoryAccess).toEqual({
+        semanticRecallAttempted: false,
+        summaryIncluded: true,
+        recalledMemories: [],
+      });
+      expect(onToolProgress).toHaveBeenCalledTimes(2);
+      expect(onToolProgress).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          phase: 'finish',
+          preview: 'Session summary accessed',
+        }),
+      );
+    }
+  },
+);
 
 test('handleGatewayMessage extracts cited memory references from the model response', async () => {
   setupHome();

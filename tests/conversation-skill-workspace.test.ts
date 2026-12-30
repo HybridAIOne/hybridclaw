@@ -87,7 +87,9 @@ test('advertised skill reads reach agent-owned assets from a separate execution 
   );
   const prompt = context.messages.map((m) => String(m.content)).join('\n');
   expect(prompt).toContain('- notes [');
-  const location = /^Available skills \(default location: (.+)\):$/m.exec(prompt)?.[1];
+  const location = /^Available skills \(default location: (.+)\):$/m.exec(
+    prompt,
+  )?.[1];
   expect(location?.replace('<name>', 'notes')).toBe(selected.skill.location);
   expect(fs.readdirSync(f.project)).toEqual([]);
 });

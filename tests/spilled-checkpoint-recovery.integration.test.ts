@@ -2,10 +2,10 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { afterEach, expect, test, vi } from 'vitest';
 import { ipcOutputFileName } from '@hybridclaw/shared/ipc-output-files';
 import { toolResultFilePath } from '@hybridclaw/shared/tool-history';
 import { readTurnCheckpoint } from '@hybridclaw/shared/turn-checkpoint';
+import { afterEach, expect, test, vi } from 'vitest';
 import type {
   ChatMessage,
   ContainerInput,

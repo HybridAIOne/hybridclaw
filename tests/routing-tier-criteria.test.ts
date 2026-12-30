@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { routingTierCriteria } from '../src/routing/policy.js';
 
-const criteria = (names: string[]) => routingTierCriteria(names.map(name => ({ name })));
+const criteria = (names: string[]) =>
+  routingTierCriteria(names.map((name) => ({ name })));
 
 describe('routing tier capabilities', () => {
   it.each([
     ['basic', 'economy', 'general', 'advanced'],
     ['small', 'medium', 'large'],
-  ])('gives every configured tier a distinct capability, independent of its name (%s)', (...names) => {
-    const result = criteria(names);
-    expect(Object.keys(result)).toEqual(names);
-    expect(new Set(Object.values(result)).size).toBe(names.length);
-  });
+  ])(
+    'gives every configured tier a distinct capability, independent of its name (%s)',
+    (...names) => {
+      const result = criteria(names);
+      expect(Object.keys(result)).toEqual(names);
+      expect(new Set(Object.values(result)).size).toBe(names.length);
+    },
+  );
 
   it('retains both middle capabilities when collapsing four tiers into three', () => {
     const four = Object.values(criteria(['a', 'b', 'c', 'd']));

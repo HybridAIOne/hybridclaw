@@ -61,14 +61,14 @@ async function loadA2AInstance(params: {
     trust,
     pairing,
   ] = await Promise.all([
-      import('../src/memory/db.ts'),
-      import('../src/config/runtime-config.ts'),
-      import('../src/a2a/runtime.ts'),
-      import('../src/a2a/a2a-inbound.ts'),
-      import('../src/a2a/a2a-outbound.ts'),
-      import('../src/a2a/trust-ledger.ts'),
-      import('../src/a2a/pairing.ts'),
-    ]);
+    import('../src/memory/db.ts'),
+    import('../src/config/runtime-config.ts'),
+    import('../src/a2a/runtime.ts'),
+    import('../src/a2a/a2a-inbound.ts'),
+    import('../src/a2a/a2a-outbound.ts'),
+    import('../src/a2a/trust-ledger.ts'),
+    import('../src/a2a/pairing.ts'),
+  ]);
 
   initDatabase({ quiet: true });
   runtimeConfig.updateRuntimeConfig((draft) => {

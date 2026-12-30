@@ -1,8 +1,8 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,22 +101,31 @@ function connector(
   res: http.ServerResponse,
   body: string,
 ): void {
-  const member = req.url?.match(/\/v3\/conversations\/[^/]+\/members\/([^/?]+)/);
+  const member = req.url?.match(
+    /\/v3\/conversations\/[^/]+\/members\/([^/?]+)/,
+  );
   if (req.method === 'GET' && member) {
     const id = decodeURIComponent(member[1]);
     getMemberCalls.push(id);
-    if (id !== ERIKA.teamsId) return json(res, 404, {});
-    return json(res, 200, {
+    if (id !== ERIKA.teamsId) {
+      json(res, 404, {});
+      return;
+    }
+    json(res, 200, {
       id: ERIKA.teamsId,
       aadObjectId: ERIKA.aadObjectId,
       name: ERIKA.name,
       email: ERIKA.email,
       userPrincipalName: ERIKA.email,
     });
+    return;
   }
   if (/\/activities/.test(req.url ?? '')) {
-    sentTexts.push(String((JSON.parse(body || '{}') as { text?: string }).text));
-    return json(res, 200, { id: `bot-activity-${sentTexts.length}` });
+    sentTexts.push(
+      String((JSON.parse(body || '{}') as { text?: string }).text),
+    );
+    json(res, 200, { id: `bot-activity-${sentTexts.length}` });
+    return;
   }
   json(res, 200, {});
 }
@@ -127,23 +136,34 @@ function model(
   body: string,
 ): void {
   if (req.method === 'GET' && req.url?.endsWith('/models')) {
-    return json(res, 200, { object: 'list', data: [{ id: 'fake-model' }] });
+    json(res, 200, { object: 'list', data: [{ id: 'fake-model' }] });
+    return;
   }
   if (req.method !== 'POST' || !req.url?.endsWith('/chat/completions')) {
-    return json(res, 404, {});
+    json(res, 404, {});
+    return;
   }
-  const usage = { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 };
+  const usage = {
+    prompt_tokens: 120,
+    completion_tokens: 30,
+    total_tokens: 150,
+  };
   const content = 'Hello from the fake model.';
   if (!(JSON.parse(body) as { stream?: boolean }).stream) {
-    return json(res, 200, {
+    json(res, 200, {
       id: 'c1',
       object: 'chat.completion',
       model: 'fake-model',
       choices: [
-        { index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' },
+        {
+          index: 0,
+          message: { role: 'assistant', content },
+          finish_reason: 'stop',
+        },
       ],
       usage,
     });
+    return;
   }
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   for (const chunk of [
@@ -204,9 +224,9 @@ const usageAgents = () =>
 
 async function sendMessage(text: string): Promise<void> {
   const before = usageAgents().length;
-  expect(await sendActivity({ type: 'message', text, textFormat: 'plain' })).toBe(
-    200,
-  );
+  expect(
+    await sendActivity({ type: 'message', text, textFormat: 'plain' }),
+  ).toBe(200);
   await expect
     .poll(() => usageAgents().length, { timeout: TURN_TIMEOUT_MS })
     .toBe(before + 1);
@@ -338,203 +358,217 @@ async function stopGateway(): Promise<void> {
   );
 }
 
-describe.skipIf(!RUN)('Teams senders in channel_users on a live gateway', () => {
-  beforeAll(async () => {
-    expect(fs.existsSync(CLI), 'run `npm run build` first').toBe(true);
-    try {
-      await startGateway();
-    } catch (error) {
-      console.error('--- gateway log ---\n', gatewayLog);
-      throw error;
-    }
-  }, STARTUP_TIMEOUT_MS + 10_000);
+describe.skipIf(!RUN)(
+  'Teams senders in channel_users on a live gateway',
+  () => {
+    beforeAll(async () => {
+      expect(fs.existsSync(CLI), 'run `npm run build` first').toBe(true);
+      try {
+        await startGateway();
+      } catch (error) {
+        console.error('--- gateway log ---\n', gatewayLog);
+        throw error;
+      }
+    }, STARTUP_TIMEOUT_MS + 10_000);
 
-  afterAll(async () => {
-    await stopGateway();
-    cleanupTrackedTempDirs(tempDirs);
-  }, 20_000);
+    afterAll(async () => {
+      await stopGateway();
+      cleanupTrackedTempDirs(tempDirs);
+    }, 20_000);
 
-  test(
-    'a first DM records the sender once and routes it to an auto-created personal agent',
-    async () => {
-      await sendMessage('hello');
-      await sendMessage('hello again');
+    test(
+      'a first DM records the sender once and routes it to an auto-created personal agent',
+      async () => {
+        await sendMessage('hello');
+        await sendMessage('hello again');
 
-      const [personalAgentId, ...rest] = usageAgents();
-      expect(personalAgentId).toMatch(/^main-/);
-      expect(rest).toEqual([personalAgentId]);
-      expect(getMemberCalls).toEqual([ERIKA.teamsId]);
-      expect(
-        query(
-          'SELECT channel_kind, tenant_id, user_id, display_name, email, agent_id, profile_json, message_count FROM channel_users',
-        ),
-      ).toEqual([
-        {
-          channel_kind: 'msteams',
-          tenant_id: TENANT,
-          user_id: ERIKA.aadObjectId,
-          display_name: ERIKA.name,
-          email: ERIKA.email,
-          agent_id: personalAgentId,
-          profile_json: JSON.stringify({
-            teamsUserId: ERIKA.teamsId,
-            entraObjectId: ERIKA.aadObjectId.toLowerCase(),
-          }),
-          message_count: 2,
-        },
-      ]);
-      expect(sentTexts).toContain('Hello from the fake model.');
-    },
-    2 * TURN_TIMEOUT_MS,
-  );
-
-  test('the admin users payload carries exactly the console row fields', async () => {
-    const row = await erikaRow();
-    expect(Object.keys(row).sort()).toEqual(CONSOLE_USER_KEYS);
-    expect(row).toMatchObject({
-      tenantId: TENANT,
-      teamsUserId: ERIKA.teamsId,
-      entraObjectId: ERIKA.aadObjectId.toLowerCase(),
-      displayName: ERIKA.name,
-      agentId: usageAgents()[0],
-      messageCount: 2,
-      sessionCount: 1,
-      totalTokens: 300,
-    });
-    expect(
-      (await admin('GET', '/api/admin/msteams/users', undefined, 'wrong-token'))
-        .status,
-    ).toBe(401);
-  });
-
-  test(
-    'admin routes reassign the sender and create a personal agent that then answers',
-    async () => {
-      const assign = (userId: string, agentId: string | null) =>
-        admin('PUT', '/api/admin/msteams/users', { userId, agentId });
-      expect((await assign('not-a-teams-user', 'main')).status).toBe(404);
-      expect((await assign(ERIKA.aadObjectId, 'main')).status).toBe(200);
-      await sendMessage('who answers now?');
-      expect(usageAgents().at(-1)).toBe('main');
-
-      const created = await admin(
-        'POST',
-        '/api/admin/msteams/users/personal-agent',
-        { userId: ERIKA.aadObjectId, parentAgentId: 'main' },
-      );
-      expect(created.status).toBe(200);
-      const personalAgentId = created.body.agentId as string;
-      expect(personalAgentId).not.toBe(usageAgents()[0]);
-      expect((await erikaRow()).agentId).toBe(personalAgentId);
-      await sendMessage('and now?');
-      expect(usageAgents().at(-1)).toBe(personalAgentId);
-
-      expect((await assign(ERIKA.aadObjectId, null)).status).toBe(200);
-      expect((await erikaRow()).agentId).toBeNull();
-      expect(getMemberCalls).toHaveLength(1);
-    },
-    3 * TURN_TIMEOUT_MS,
-  );
-
-  test(
-    'activating another agent leaves Teams on its agent until Teams is bound',
-    async () => {
-      // Unmapped senders follow the channel's agent instead of getting their own.
-      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      config.msteams.personalAgentParent = '';
-      fs.writeFileSync(configPath, JSON.stringify(config));
-
-      cli('agent', 'create', 'sales', '--activate');
-      await expect
-        .poll(
-          async () => (await admin('GET', '/api/status')).body.defaultAgentId,
-        )
-        .toBe('sales');
-      await sendMessage('who answers after the switch?');
-      expect(usageAgents().at(-1)).toBe('main');
-
-      cli('agent', 'bind', 'sales', 'msteams');
-      await expect
-        .poll(
-          async () =>
-            (await admin('GET', '/api/admin/msteams/users')).body.defaultAgentId,
-        )
-        .toBe('sales');
-      await sendMessage('and after the bind?');
-      expect(usageAgents().at(-1)).toBe('sales');
-    },
-    3 * TURN_TIMEOUT_MS,
-  );
-  test('rejects a substituted reply path before routing the sender', async () => {
-    const before = usageAgents().length;
-    expect(
-      await sendActivity({
-        type: 'message',
-        text: 'hello',
-        serviceUrl: `${connectorUrl}/other/`,
-      }),
-    ).toBe(401);
-    expect(usageAgents()).toHaveLength(before);
-  });
-
-  test('records and clears a reaction to a reply in a canonical session', async () => {
-    await sendMessage('rate this reply');
-    const [reply] = query<{ id: number; session_id: string }>(
-      'SELECT id, session_id FROM messages WHERE role = ? AND content = ? ORDER BY id DESC LIMIT 1',
-      'assistant',
-      'Hello from the fake model.',
+        const [personalAgentId, ...rest] = usageAgents();
+        expect(personalAgentId).toMatch(/^main-/);
+        expect(rest).toEqual([personalAgentId]);
+        expect(getMemberCalls).toEqual([ERIKA.teamsId]);
+        expect(
+          query(
+            'SELECT channel_kind, tenant_id, user_id, display_name, email, agent_id, profile_json, message_count FROM channel_users',
+          ),
+        ).toEqual([
+          {
+            channel_kind: 'msteams',
+            tenant_id: TENANT,
+            user_id: ERIKA.aadObjectId,
+            display_name: ERIKA.name,
+            email: ERIKA.email,
+            agent_id: personalAgentId,
+            profile_json: JSON.stringify({
+              teamsUserId: ERIKA.teamsId,
+              entraObjectId: ERIKA.aadObjectId.toLowerCase(),
+            }),
+            message_count: 2,
+          },
+        ]);
+        expect(sentTexts).toContain('Hello from the fake model.');
+      },
+      2 * TURN_TIMEOUT_MS,
     );
-    expect(reply.session_id).toMatch(/^sess_/);
-    const deliveredActivityId = () =>
-      query<{ id: string }>(
-        `SELECT target.value ->> 'activityId' AS id
+
+    test('the admin users payload carries exactly the console row fields', async () => {
+      const row = await erikaRow();
+      expect(Object.keys(row).sort()).toEqual(CONSOLE_USER_KEYS);
+      expect(row).toMatchObject({
+        tenantId: TENANT,
+        teamsUserId: ERIKA.teamsId,
+        entraObjectId: ERIKA.aadObjectId.toLowerCase(),
+        displayName: ERIKA.name,
+        agentId: usageAgents()[0],
+        messageCount: 2,
+        sessionCount: 1,
+        totalTokens: 300,
+      });
+      expect(
+        (
+          await admin(
+            'GET',
+            '/api/admin/msteams/users',
+            undefined,
+            'wrong-token',
+          )
+        ).status,
+      ).toBe(401);
+    });
+
+    test(
+      'admin routes reassign the sender and create a personal agent that then answers',
+      async () => {
+        const assign = (userId: string, agentId: string | null) =>
+          admin('PUT', '/api/admin/msteams/users', { userId, agentId });
+        expect((await assign('not-a-teams-user', 'main')).status).toBe(404);
+        expect((await assign(ERIKA.aadObjectId, 'main')).status).toBe(200);
+        await sendMessage('who answers now?');
+        expect(usageAgents().at(-1)).toBe('main');
+
+        const created = await admin(
+          'POST',
+          '/api/admin/msteams/users/personal-agent',
+          { userId: ERIKA.aadObjectId, parentAgentId: 'main' },
+        );
+        expect(created.status).toBe(200);
+        const personalAgentId = created.body.agentId as string;
+        expect(personalAgentId).not.toBe(usageAgents()[0]);
+        expect((await erikaRow()).agentId).toBe(personalAgentId);
+        await sendMessage('and now?');
+        expect(usageAgents().at(-1)).toBe(personalAgentId);
+
+        expect((await assign(ERIKA.aadObjectId, null)).status).toBe(200);
+        expect((await erikaRow()).agentId).toBeNull();
+        expect(getMemberCalls).toHaveLength(1);
+      },
+      3 * TURN_TIMEOUT_MS,
+    );
+
+    test(
+      'activating another agent leaves Teams on its agent until Teams is bound',
+      async () => {
+        // Unmapped senders follow the channel's agent instead of getting their own.
+        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+        config.msteams.personalAgentParent = '';
+        fs.writeFileSync(configPath, JSON.stringify(config));
+
+        cli('agent', 'create', 'sales', '--activate');
+        await expect
+          .poll(
+            async () => (await admin('GET', '/api/status')).body.defaultAgentId,
+          )
+          .toBe('sales');
+        await sendMessage('who answers after the switch?');
+        expect(usageAgents().at(-1)).toBe('main');
+
+        cli('agent', 'bind', 'sales', 'msteams');
+        await expect
+          .poll(
+            async () =>
+              (await admin('GET', '/api/admin/msteams/users')).body
+                .defaultAgentId,
+          )
+          .toBe('sales');
+        await sendMessage('and after the bind?');
+        expect(usageAgents().at(-1)).toBe('sales');
+      },
+      3 * TURN_TIMEOUT_MS,
+    );
+    test('rejects a substituted reply path before routing the sender', async () => {
+      const before = usageAgents().length;
+      expect(
+        await sendActivity({
+          type: 'message',
+          text: 'hello',
+          serviceUrl: `${connectorUrl}/other/`,
+        }),
+      ).toBe(401);
+      expect(usageAgents()).toHaveLength(before);
+    });
+
+    test(
+      'records and clears a reaction to a reply in a canonical session',
+      async () => {
+        await sendMessage('rate this reply');
+        const [reply] = query<{ id: number; session_id: string }>(
+          'SELECT id, session_id FROM messages WHERE role = ? AND content = ? ORDER BY id DESC LIMIT 1',
+          'assistant',
+          'Hello from the fake model.',
+        );
+        expect(reply.session_id).toMatch(/^sess_/);
+        const deliveredActivityId = () =>
+          query<{ id: string }>(
+            `SELECT target.value ->> 'activityId' AS id
          FROM kv_store, json_each(CAST(kv_store.value AS TEXT)) AS target
          WHERE kv_store.agent_id = ? AND kv_store.key = ?
            AND target.value ->> 'messageId' = ?
          LIMIT 1`,
-        reply.session_id,
-        MSTEAMS_RATING_TARGETS_KEY,
-        reply.id,
-      )[0]?.id;
-    await expect.poll(deliveredActivityId).toMatch(/^bot-activity-/);
-    const activityId = deliveredActivityId();
-    const ratings = () =>
-      query(
-        'SELECT session_id, message_id, operator_user_id, rating FROM response_ratings',
-      );
+            reply.session_id,
+            MSTEAMS_RATING_TARGETS_KEY,
+            reply.id,
+          )[0]?.id;
+        await expect.poll(deliveredActivityId).toMatch(/^bot-activity-/);
+        const activityId = deliveredActivityId();
+        const ratings = () =>
+          query(
+            'SELECT session_id, message_id, operator_user_id, rating FROM response_ratings',
+          );
 
-    expect(
-      await sendActivity({
-        type: 'messageReaction',
-        replyToId: 'unknown-activity',
-        reactionsAdded: [{ type: 'like' }],
-      }),
-    ).toBe(200);
-    expect(ratings()).toEqual([]);
+        expect(
+          await sendActivity({
+            type: 'messageReaction',
+            replyToId: 'unknown-activity',
+            reactionsAdded: [{ type: 'like' }],
+          }),
+        ).toBe(200);
+        expect(ratings()).toEqual([]);
 
-    expect(
-      await sendActivity({
-        type: 'messageReaction',
-        replyToId: activityId,
-        reactionsAdded: [{ type: 'like' }],
-      }),
-    ).toBe(200);
-    await expect.poll(ratings).toEqual([
-      {
-        session_id: reply.session_id,
-        message_id: reply.id,
-        operator_user_id: ERIKA.aadObjectId,
-        rating: 'up',
+        expect(
+          await sendActivity({
+            type: 'messageReaction',
+            replyToId: activityId,
+            reactionsAdded: [{ type: 'like' }],
+          }),
+        ).toBe(200);
+        await expect.poll(ratings).toEqual([
+          {
+            session_id: reply.session_id,
+            message_id: reply.id,
+            operator_user_id: ERIKA.aadObjectId,
+            rating: 'up',
+          },
+        ]);
+
+        expect(
+          await sendActivity({
+            type: 'messageReaction',
+            replyToId: activityId,
+            reactionsRemoved: [{ type: 'like' }],
+          }),
+        ).toBe(200);
+        await expect.poll(ratings).toEqual([]);
       },
-    ]);
-
-    expect(
-      await sendActivity({
-        type: 'messageReaction',
-        replyToId: activityId,
-        reactionsRemoved: [{ type: 'like' }],
-      }),
-    ).toBe(200);
-    await expect.poll(ratings).toEqual([]);
-  }, TURN_TIMEOUT_MS);
-});
+      TURN_TIMEOUT_MS,
+    );
+  },
+);

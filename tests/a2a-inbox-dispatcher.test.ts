@@ -118,9 +118,7 @@ describe('A2A inbox dispatch processor', () => {
     expect(dispatch.mock.calls[0]?.[0].content).toContain(
       'Dispatch payload msg-dispatch-1',
     );
-    expect(dispatch.mock.calls[0]?.[0].content).toContain(
-      'Intent: chat',
-    );
+    expect(dispatch.mock.calls[0]?.[0].content).toContain('Intent: chat');
     expect(
       dispatchStore.listA2AInboxDispatchItems({ status: 'succeeded' }),
     ).toHaveLength(1);

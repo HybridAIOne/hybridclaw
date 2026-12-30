@@ -15,21 +15,20 @@ async function setup() {
   return { dataDir, secrets, refs };
 }
 
-test.each([
-  ' OPENAI_API_KEY ',
-  'OPENAI_API_KEY\n',
-  '\tOPENAI_API_KEY',
-])('a padded secret name %j is not a secret name', async (name) => {
-  const { secrets, refs } = await setup();
-  expect(secrets.isRuntimeSecretName(name)).toBe(false);
-  expect(() =>
-    secrets.saveNamedRuntimeSecrets({ [name]: 'test-shadow' }),
-  ).toThrow(/Invalid secret name/);
-  expect(refs.parseSecretInput({ source: 'store', id: name }).kind).toBe(
-    'invalid',
-  );
-  expect(secrets.readStoredRuntimeSecret(name)).toBeNull();
-});
+test.each([' OPENAI_API_KEY ', 'OPENAI_API_KEY\n', '\tOPENAI_API_KEY'])(
+  'a padded secret name %j is not a secret name',
+  async (name) => {
+    const { secrets, refs } = await setup();
+    expect(secrets.isRuntimeSecretName(name)).toBe(false);
+    expect(() =>
+      secrets.saveNamedRuntimeSecrets({ [name]: 'test-shadow' }),
+    ).toThrow(/Invalid secret name/);
+    expect(refs.parseSecretInput({ source: 'store', id: name }).kind).toBe(
+      'invalid',
+    );
+    expect(secrets.readStoredRuntimeSecret(name)).toBeNull();
+  },
+);
 
 test('a padded entry in an older store neither shadows nor lists', async () => {
   const { dataDir, secrets } = await setup();

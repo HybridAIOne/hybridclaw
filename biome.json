@@ -12,7 +12,8 @@
       "!docs",
       "!skills",
       "!community-skills",
-      "!tests",
+      "!tests/fixtures/youtube-watch.html",
+      "!tests/fixtures/harness-evolution-v0.39.1",
       "!eval-harness/routing/prompting/validation.json",
       "!plugins/laya-router/runtime/routing-calibration.json",
       "!desktop/icon"
@@ -65,6 +66,19 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["tests/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off"
+          },
+          "suspicious": {
+            "noTemplateCurlyInString": "off"
           }
         }
       }

@@ -1399,9 +1399,7 @@ description: Use for Acme: landing pages.
     );
 
     try {
-      await expect(
-        importSkill(skillDir, { skipGuard: true }),
-      ).rejects.toThrow(
+      await expect(importSkill(skillDir, { skipGuard: true })).rejects.toThrow(
         'Imported skill "bad-frontmatter": Invalid SKILL.md frontmatter',
       );
     } finally {

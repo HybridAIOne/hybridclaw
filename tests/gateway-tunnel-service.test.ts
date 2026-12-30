@@ -339,79 +339,83 @@ test.each([
     publicUrl: '',
     options: { addr: '127.0.0.1:19090', healthCheckIntervalMs: 60_000 },
   },
-] as const)('admin tunnel status creates a managed $provider provider', async ({
-  provider: providerName,
-  publicUrl,
-  options,
-}) => {
-  const provider: TunnelProvider = {
-    status: vi.fn(() => ({
-      ...downStatus,
-      running: true,
-      public_url: 'https://gateway.example.test',
-      state: 'up',
-    })),
-    stop: vi.fn(async () => {}),
-    start: vi.fn(async () => ({ public_url: 'https://gateway.example.test' })),
-  };
-  const service = await importService({
-    config: makeRuntimeConfig(
-      {
+] as const)(
+  'admin tunnel status creates a managed $provider provider',
+  async ({ provider: providerName, publicUrl, options }) => {
+    const provider: TunnelProvider = {
+      status: vi.fn(() => ({
+        ...downStatus,
+        running: true,
+        public_url: 'https://gateway.example.test',
+        state: 'up',
+      })),
+      stop: vi.fn(async () => {}),
+      start: vi.fn(async () => ({
+        public_url: 'https://gateway.example.test',
+      })),
+    };
+    const service = await importService({
+      config: makeRuntimeConfig(
+        {
+          mode: 'local',
+          public_url: publicUrl,
+          a2a_local_mode: false,
+          a2a_e2ee_required: false,
+          tunnel: {
+            provider: providerName,
+            health_check_interval_ms: 60_000,
+          },
+        },
+        { healthPort: 19_090 },
+      ),
+      provider,
+    });
+
+    expect(service.getGatewayAdminTunnelStatus()).toMatchObject({
+      provider: providerName,
+      publicUrl: 'https://gateway.example.test',
+      health: 'healthy',
+      reconnectSupported: true,
+    });
+    for (const [name, factory] of Object.entries(MANAGED_PROVIDER_FACTORIES)) {
+      if (name === providerName) {
+        expect(service[factory]).toHaveBeenCalledExactlyOnceWith(options);
+      } else {
+        expect(service[factory]).not.toHaveBeenCalled();
+      }
+    }
+  },
+);
+
+test.each(['manual', 'ssh', 'localtunnel'] as const)(
+  'admin tunnel status creates no managed provider for %s',
+  async (providerName) => {
+    const service = await importService({
+      config: makeRuntimeConfig({
         mode: 'local',
-        public_url: publicUrl,
+        public_url: '',
+        a2a_local_mode: false,
+        a2a_e2ee_required: false,
         tunnel: {
           provider: providerName,
-          health_check_interval_ms: 60_000,
+          health_check_interval_ms: 30_000,
         },
-      },
-      { healthPort: 19_090 },
-    ),
-    provider,
-  });
+      }),
+    });
 
-  expect(service.getGatewayAdminTunnelStatus()).toMatchObject({
-    provider: providerName,
-    publicUrl: 'https://gateway.example.test',
-    health: 'healthy',
-    reconnectSupported: true,
-  });
-  for (const [name, factory] of Object.entries(MANAGED_PROVIDER_FACTORIES)) {
-    if (name === providerName) {
-      expect(service[factory]).toHaveBeenCalledExactlyOnceWith(options);
-    } else {
+    expect(service.getGatewayAdminTunnelStatus()).toMatchObject({
+      provider: providerName,
+      state: 'down',
+      reconnectSupported: false,
+    });
+    for (const factory of Object.values(MANAGED_PROVIDER_FACTORIES)) {
       expect(service[factory]).not.toHaveBeenCalled();
     }
-  }
-});
-
-test.each([
-  'manual',
-  'ssh',
-  'localtunnel',
-])('admin tunnel status creates no managed provider for %s', async (providerName) => {
-  const service = await importService({
-    config: makeRuntimeConfig({
-      mode: 'local',
-      public_url: '',
-      tunnel: {
-        provider: providerName,
-        health_check_interval_ms: 30_000,
-      },
-    }),
-  });
-
-  expect(service.getGatewayAdminTunnelStatus()).toMatchObject({
-    provider: providerName,
-    state: 'down',
-    reconnectSupported: false,
-  });
-  for (const factory of Object.values(MANAGED_PROVIDER_FACTORIES)) {
-    expect(service[factory]).not.toHaveBeenCalled();
-  }
-  await expect(service.reconnectGatewayAdminTunnel()).rejects.toMatchObject({
-    statusCode: 409,
-  });
-});
+    await expect(service.reconnectGatewayAdminTunnel()).rejects.toMatchObject({
+      statusCode: 409,
+    });
+  },
+);
 
 test('admin tunnel status stops the stale provider when switching managed providers', async () => {
   const config = makeRuntimeConfig({

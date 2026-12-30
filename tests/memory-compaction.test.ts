@@ -428,12 +428,15 @@ describe('a summary the model does not produce', () => {
   test.each([
     ['every message fits a prompt', small, 3],
     ['one message is oversized', [...small, oversized], 4],
-  ])('rejects when the model fails and %s', async (_label, messages, attempts) => {
-    const { promptRunner, summary } = summarize(messages, outage);
+  ])(
+    'rejects when the model fails and %s',
+    async (_label, messages, attempts) => {
+      const { promptRunner, summary } = summarize(messages, outage);
 
-    await expect(summary).rejects.toThrow('Provider API error 502');
-    expect(promptRunner.run).toHaveBeenCalledTimes(attempts);
-  });
+      await expect(summary).rejects.toThrow('Provider API error 502');
+      expect(promptRunner.run).toHaveBeenCalledTimes(attempts);
+    },
+  );
 
   test('summarizes around an oversized message and names it', async () => {
     const { promptRunner, summary } = summarize(
@@ -465,30 +468,33 @@ describe('compaction summary limit', () => {
   test.each([
     ['ascii', 'a'.repeat(200)],
     ['surrogate pairs at the cut', '🏠'.repeat(200)],
-  ])('keeps the truncation marker inside maxSummaryChars (%s)', async (_label, raw) => {
-    const maxSummaryChars = 41;
-    const summary = await summarizeWithFallback({
-      session: makeSession(),
-      promptRunner: { run: async () => raw },
-      messages: [makeMessage(1, 'user', 'hello')],
-      targetTokens: 10_000,
-      stageKind: 'single',
-      stageIndex: 0,
-      stageTotal: 1,
-      config: {
-        keepRecentMessages: 3,
-        compactRatio: 0.7,
-        baseChunkRatio: 0.4,
-        minChunkRatio: 0.15,
-        safetyMargin: 1.2,
-        maxSingleStageTokens: 50_000,
-        minSummaryTokens: 1,
-        maxSummaryTokens: 10_000,
-        maxSummaryChars,
-      },
-    });
-    expect(summary.length).toBeLessThanOrEqual(maxSummaryChars);
-    expect(summary.endsWith('...[truncated]')).toBe(true);
-    expect(summary).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/u);
-  });
+  ])(
+    'keeps the truncation marker inside maxSummaryChars (%s)',
+    async (_label, raw) => {
+      const maxSummaryChars = 41;
+      const summary = await summarizeWithFallback({
+        session: makeSession(),
+        promptRunner: { run: async () => raw },
+        messages: [makeMessage(1, 'user', 'hello')],
+        targetTokens: 10_000,
+        stageKind: 'single',
+        stageIndex: 0,
+        stageTotal: 1,
+        config: {
+          keepRecentMessages: 3,
+          compactRatio: 0.7,
+          baseChunkRatio: 0.4,
+          minChunkRatio: 0.15,
+          safetyMargin: 1.2,
+          maxSingleStageTokens: 50_000,
+          minSummaryTokens: 1,
+          maxSummaryTokens: 10_000,
+          maxSummaryChars,
+        },
+      });
+      expect(summary.length).toBeLessThanOrEqual(maxSummaryChars);
+      expect(summary.endsWith('...[truncated]')).toBe(true);
+      expect(summary).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/u);
+    },
+  );
 });

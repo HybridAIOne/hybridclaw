@@ -28,7 +28,9 @@ vi.mock('node:readline/promises', () => {
 // The version cache lives under the runtime home dir, which is resolved from
 // HYBRIDCLAW_DATA_DIR at module load. Point it at a throwaway dir before any
 // dynamic import of update.js so cache reads/writes stay isolated.
-const TEST_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hybridclaw-data-'));
+const TEST_DATA_DIR = fs.mkdtempSync(
+  path.join(os.tmpdir(), 'hybridclaw-data-'),
+);
 process.env.HYBRIDCLAW_DATA_DIR = TEST_DATA_DIR;
 const CACHE_FILE = path.join(TEST_DATA_DIR, 'version-check.json');
 

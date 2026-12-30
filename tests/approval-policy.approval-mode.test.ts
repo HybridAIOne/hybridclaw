@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { expect, test } from 'vitest';
 import type { ApprovalMode } from '@hybridclaw/contracts/approval-mode';
+import { expect, test } from 'vitest';
 import { TrustedAgentApprovalRuntime } from '../container/src/approval-policy.js';
 import { useTempDir } from './test-utils.js';
 
@@ -52,7 +52,13 @@ test.each([
   expect(Boolean(evaluation.requestId)).toBe(prompts);
 });
 
-test.each(['record', 'get', 'list'])('work %s records local provenance without authorizing an external action', action => {
-  expect(evaluate('ask', 'work', { action }).decision).not.toBe('required');
-  expect(evaluate('ask', 'write', { path: '/outside/example', contents: 'x' }).decision).toBe('required');
-});
+test.each(['record', 'get', 'list'])(
+  'work %s records local provenance without authorizing an external action',
+  (action) => {
+    expect(evaluate('ask', 'work', { action }).decision).not.toBe('required');
+    expect(
+      evaluate('ask', 'write', { path: '/outside/example', contents: 'x' })
+        .decision,
+    ).toBe('required');
+  },
+);

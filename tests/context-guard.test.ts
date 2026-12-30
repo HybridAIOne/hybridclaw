@@ -1,10 +1,9 @@
-import { describe, expect, test } from 'vitest';
-
-import { applyContextGuard } from '../container/src/context-guard.js';
 import {
   createTokenEstimateCache,
   estimateMessageTokens,
 } from '@hybridclaw/shared/token-estimate';
+import { describe, expect, test } from 'vitest';
+import { applyContextGuard } from '../container/src/context-guard.js';
 import type { ChatMessage } from '../container/src/types.js';
 
 function buildHistory(): ChatMessage[] {
@@ -48,7 +47,7 @@ describe('applyContextGuard', () => {
     const history: ChatMessage[] = [
       { role: 'tool', content, tool_call_id: 'a' },
     ];
-    const result = applyContextGuard({ history, contextWindowTokens: 128_000 });
+    applyContextGuard({ history, contextWindowTokens: 128_000 });
     expect(history[0].content).toBe(content);
   });
 

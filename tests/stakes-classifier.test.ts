@@ -319,9 +319,9 @@ describe('stakes classifier', () => {
         args: { command },
       }),
     );
-    expect(
-      result.signals.some((signal) => signal.name === 'production'),
-    ).toBe(production);
+    expect(result.signals.some((signal) => signal.name === 'production')).toBe(
+      production,
+    );
   });
 
   test('large argument inspection does not JSON stringify full args', () => {

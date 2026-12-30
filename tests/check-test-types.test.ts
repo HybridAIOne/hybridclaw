@@ -32,7 +32,8 @@ function project(source: string, baseline: Baseline) {
   const baselineFile = path.join(cwd, 'scripts/test-type-baseline.json');
   const writeBaseline = (entries: Baseline) =>
     writeFileSync(baselineFile, JSON.stringify(entries));
-  const writeSource = (text: string) => writeFileSync(path.join(cwd, file), text);
+  const writeSource = (text: string) =>
+    writeFileSync(path.join(cwd, file), text);
   writeBaseline(baseline);
   writeSource(source);
   return {
@@ -63,7 +64,9 @@ it('prunes only unused occurrences and rejects a reintroduced error', () => {
   const before = fixture.readBaseline();
   const stale = fixture.run('--base', base);
   expect(stale.status).toBe(1);
-  expect(stale.stderr).toContain(`tests/deleted.ts ${other}\n${file} ${missing}`);
+  expect(stale.stderr).toContain(
+    `tests/deleted.ts ${other}\n${file} ${missing}`,
+  );
   expect(fixture.readBaseline()).toBe(before);
 
   expect(fixture.run('--prune', '--base', base).status).toBe(0);

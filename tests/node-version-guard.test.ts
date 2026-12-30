@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
 import { parseNodeRange } from '@hybridclaw/shared/node-version';
+import { expect, test } from 'vitest';
+import { checkNodeVersion, REQUIRED_NODE_RANGE } from '../src/node-version.ts';
 import { enforceNodeVersion } from '../src/node-version-guard.ts';
-import { REQUIRED_NODE_RANGE, checkNodeVersion } from '../src/node-version.ts';
 
 const pkg = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),

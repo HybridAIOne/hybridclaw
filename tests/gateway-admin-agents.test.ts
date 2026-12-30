@@ -147,11 +147,8 @@ test('clearing optional fields on a config-backed agent removes them from config
   setupHome();
 
   const { initDatabase } = await import('../src/memory/db.ts');
-  const {
-    getRuntimeConfig,
-    runtimeConfigPath,
-    updateRuntimeConfig,
-  } = await import('../src/config/runtime-config.ts');
+  const { getRuntimeConfig, runtimeConfigPath, updateRuntimeConfig } =
+    await import('../src/config/runtime-config.ts');
   const { getAgentById, initAgentRegistry } = await import(
     '../src/agents/agent-registry.ts'
   );
@@ -253,11 +250,8 @@ test('preserves empty skill and tool allowlists separately from cleared allowlis
   setupHome();
 
   const { initDatabase } = await import('../src/memory/db.ts');
-  const {
-    getRuntimeConfig,
-    runtimeConfigPath,
-    updateRuntimeConfig,
-  } = await import('../src/config/runtime-config.ts');
+  const { getRuntimeConfig, runtimeConfigPath, updateRuntimeConfig } =
+    await import('../src/config/runtime-config.ts');
   const { getAgentById, initAgentRegistry } = await import(
     '../src/agents/agent-registry.ts'
   );
@@ -297,9 +291,7 @@ test('skips spurious config writes for no-op or archive-only edits and preserves
     runtimeConfigPath,
     updateRuntimeConfig,
   } = await import('../src/config/runtime-config.ts');
-  const { initAgentRegistry } = await import(
-    '../src/agents/agent-registry.ts'
-  );
+  const { initAgentRegistry } = await import('../src/agents/agent-registry.ts');
   const { updateAdminAgentRecord } = await import(
     '../src/gateway/admin-agents.ts'
   );
@@ -452,47 +444,44 @@ test.each([
     agents: { channels: { slack: 'writer' } },
     error: /answers on slack/,
   },
-])('refuses to delete $label instead of moving its traffic', async ({
-  agents,
-  error,
-}) => {
-  setupHome();
+])(
+  'refuses to delete $label instead of moving its traffic',
+  async ({ agents, error }) => {
+    setupHome();
 
-  const { initDatabase } = await import('../src/memory/db.ts');
-  const { getRuntimeConfig, runtimeConfigPath, updateRuntimeConfig } =
-    await import('../src/config/runtime-config.ts');
-  const { getAgentById, initAgentRegistry } = await import(
-    '../src/agents/agent-registry.ts'
-  );
-  const { deleteAdminAgentRecord } = await import(
-    '../src/gateway/admin-agents.ts'
-  );
+    const { initDatabase } = await import('../src/memory/db.ts');
+    const { getRuntimeConfig, runtimeConfigPath, updateRuntimeConfig } =
+      await import('../src/config/runtime-config.ts');
+    const { getAgentById, initAgentRegistry } = await import(
+      '../src/agents/agent-registry.ts'
+    );
+    const { deleteAdminAgentRecord } = await import(
+      '../src/gateway/admin-agents.ts'
+    );
 
-  initDatabase({ quiet: true });
-  updateRuntimeConfig((draft) => {
-    draft.agents = {
-      ...draft.agents,
-      ...agents,
-      list: [{ id: 'main' }, { id: 'writer', name: 'Writer' }],
-    };
-  });
-  initAgentRegistry(getRuntimeConfig().agents);
-  const configBefore = fs.readFileSync(runtimeConfigPath(), 'utf-8');
+    initDatabase({ quiet: true });
+    updateRuntimeConfig((draft) => {
+      draft.agents = {
+        ...draft.agents,
+        ...agents,
+        list: [{ id: 'main' }, { id: 'writer', name: 'Writer' }],
+      };
+    });
+    initAgentRegistry(getRuntimeConfig().agents);
+    const configBefore = fs.readFileSync(runtimeConfigPath(), 'utf-8');
 
-  expect(() => deleteAdminAgentRecord('writer')).toThrow(error);
-  expect(getAgentById('writer')?.name).toBe('Writer');
-  expect(fs.readFileSync(runtimeConfigPath(), 'utf-8')).toBe(configBefore);
-});
+    expect(() => deleteAdminAgentRecord('writer')).toThrow(error);
+    expect(getAgentById('writer')?.name).toBe('Writer');
+    expect(fs.readFileSync(runtimeConfigPath(), 'utf-8')).toBe(configBefore);
+  },
+);
 
 test('keeps config.json valid when a config-backed agent references a DB-only agent', async () => {
   setupHome();
 
   const { initDatabase } = await import('../src/memory/db.ts');
-  const {
-    getRuntimeConfig,
-    runtimeConfigPath,
-    updateRuntimeConfig,
-  } = await import('../src/config/runtime-config.ts');
+  const { getRuntimeConfig, runtimeConfigPath, updateRuntimeConfig } =
+    await import('../src/config/runtime-config.ts');
   const { getAgentById, initAgentRegistry } = await import(
     '../src/agents/agent-registry.ts'
   );
@@ -539,11 +528,8 @@ test('upserting an existing config-backed agent via createGatewayAdminAgent sync
   setupHome();
 
   const { initDatabase } = await import('../src/memory/db.ts');
-  const {
-    getRuntimeConfig,
-    runtimeConfigPath,
-    updateRuntimeConfig,
-  } = await import('../src/config/runtime-config.ts');
+  const { getRuntimeConfig, runtimeConfigPath, updateRuntimeConfig } =
+    await import('../src/config/runtime-config.ts');
   const { getAgentById, initAgentRegistry } = await import(
     '../src/agents/agent-registry.ts'
   );

@@ -47,35 +47,36 @@ function mockHybridAIRuntime(): void {
   }));
 }
 
-test.each([
-  undefined,
-  0,
-  0.1,
-])('auxiliary HybridAI calls send no adaptive thinking (temperature %s)', async (temperature) => {
-  mockHybridAIRuntime();
-  let sentBody: Record<string, unknown> = {};
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      sentBody = JSON.parse(String(init?.body || '{}'));
-      return new Response(
-        JSON.stringify({
-          choices: [{ message: { role: 'assistant', content: 'ok' } }],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
-    }),
-  );
+test.each([undefined, 0, 0.1])(
+  'auxiliary HybridAI calls send no adaptive thinking (temperature %s)',
+  async (temperature) => {
+    mockHybridAIRuntime();
+    let sentBody: Record<string, unknown> = {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        sentBody = JSON.parse(String(init?.body || '{}'));
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { role: 'assistant', content: 'ok' } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
 
-  const { callAuxiliaryModel } = await import('../src/providers/auxiliary.js');
-  await callAuxiliaryModel({
-    task: 'compression',
-    agentId: 'main',
-    model: 'hybridai/anthropic/claude-sonnet-5',
-    messages: [{ role: 'user', content: 'Summarize this.' }],
-    temperature,
-  });
+    const { callAuxiliaryModel } = await import(
+      '../src/providers/auxiliary.js'
+    );
+    await callAuxiliaryModel({
+      task: 'compression',
+      agentId: 'main',
+      model: 'hybridai/anthropic/claude-sonnet-5',
+      messages: [{ role: 'user', content: 'Summarize this.' }],
+      temperature,
+    });
 
-  expect(sentBody).not.toHaveProperty('thinking');
-  expect(sentBody.temperature).toBe(temperature);
-});
+    expect(sentBody).not.toHaveProperty('thinking');
+    expect(sentBody.temperature).toBe(temperature);
+  },
+);

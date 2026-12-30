@@ -659,8 +659,14 @@ test('registers speech as a local slash/text command', async () => {
 });
 
 test('concierge command opens unified routing info', async () => {
- const {parseCanonicalSlashCommandArgs}=await importCommandRegistry();
- expect(parseCanonicalSlashCommandArgs({commandName:'concierge',getSubcommand:()=> 'info',getString:()=>null})).toEqual(['concierge','info']);
+  const { parseCanonicalSlashCommandArgs } = await importCommandRegistry();
+  expect(
+    parseCanonicalSlashCommandArgs({
+      commandName: 'concierge',
+      getSubcommand: () => 'info',
+      getString: () => null,
+    }),
+  ).toEqual(['concierge', 'info']);
 });
 
 test('parses /plugin list into gateway args', async () => {
@@ -740,13 +746,22 @@ test('registers dream as a local slash/text command', async () => {
 
 test.each([
   [['bot'], ['bot', 'info']],
-  [['bot', 'clear'], ['bot', 'clear']],
-  [['bot', 'auto'], ['bot', 'clear']],
+  [
+    ['bot', 'clear'],
+    ['bot', 'clear'],
+  ],
+  [
+    ['bot', 'auto'],
+    ['bot', 'clear'],
+  ],
   [
     ['bot', 'set', 'Research', 'Bot'],
     ['bot', 'set', 'Research', 'Bot'],
   ],
-  [['bot', 'research-bot'], ['bot', 'research-bot']],
+  [
+    ['bot', 'research-bot'],
+    ['bot', 'research-bot'],
+  ],
 ])('maps %j to gateway args %j', async (parts, expected) => {
   const { mapCanonicalCommandToGatewayArgs } = await importCommandRegistry();
 

@@ -375,26 +375,31 @@ describe('config reload integration', () => {
         telegram: { allowFrom: ['42'], botToken: { source: 'unknown' } },
       }),
     ],
-  ])('a settings change leaves a config with %s as it is', async (_name, raw) => {
-    fs.writeFileSync(configPath, raw, 'utf-8');
-    vi.resetModules();
-    const config = await import('../src/config/runtime-config.js');
-    expect(config.getRuntimeConfigLoadError()).not.toBeNull();
+  ])(
+    'a settings change leaves a config with %s as it is',
+    async (_name, raw) => {
+      fs.writeFileSync(configPath, raw, 'utf-8');
+      vi.resetModules();
+      const config = await import('../src/config/runtime-config.js');
+      expect(config.getRuntimeConfigLoadError()).not.toBeNull();
 
-    expect(() =>
-      config.updateRuntimeConfig((draft) => {
-        draft.ops.logLevel = 'debug';
-      }),
-    ).toThrow(configPath);
-    expect(() =>
-      config.setRuntimeConfigSecretInput('telegram.botToken', ''),
-    ).toThrow(configPath);
-    const { setPluginEnabled } = await import('../src/plugins/plugin-config.js');
-    await expect(setPluginEnabled('demo-plugin', false)).rejects.toThrow(
-      configPath,
-    );
-    expect(fs.readFileSync(configPath, 'utf-8')).toBe(raw);
-  });
+      expect(() =>
+        config.updateRuntimeConfig((draft) => {
+          draft.ops.logLevel = 'debug';
+        }),
+      ).toThrow(configPath);
+      expect(() =>
+        config.setRuntimeConfigSecretInput('telegram.botToken', ''),
+      ).toThrow(configPath);
+      const { setPluginEnabled } = await import(
+        '../src/plugins/plugin-config.js'
+      );
+      await expect(setPluginEnabled('demo-plugin', false)).rejects.toThrow(
+        configPath,
+      );
+      expect(fs.readFileSync(configPath, 'utf-8')).toBe(raw);
+    },
+  );
 
   it.each([
     [
@@ -421,28 +426,32 @@ describe('config reload integration', () => {
         },
       },
     ],
-  ])('auth logout %s leaves a config that still loads, or changes nothing', async (channel, secrets, settings) => {
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    const store = await import('../src/security/runtime-secrets.js');
-    const { handleAuthCommand } = await import('../src/cli/auth-command.js');
-    const names = Object.keys(secrets);
-    const stored = () => names.map((name) => store.readStoredRuntimeSecret(name));
-    store.saveRuntimeSecrets(secrets);
+  ])(
+    'auth logout %s leaves a config that still loads, or changes nothing',
+    async (channel, secrets, settings) => {
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      const store = await import('../src/security/runtime-secrets.js');
+      const { handleAuthCommand } = await import('../src/cli/auth-command.js');
+      const names = Object.keys(secrets);
+      const stored = () =>
+        names.map((name) => store.readStoredRuntimeSecret(name));
+      store.saveRuntimeSecrets(secrets);
 
-    const broken = `${JSON.stringify(settings)},`;
-    fs.writeFileSync(configPath, broken, 'utf-8');
-    await expect(handleAuthCommand(['logout', channel])).rejects.toThrow(
-      configPath,
-    );
-    expect(fs.readFileSync(configPath, 'utf-8')).toBe(broken);
-    expect(stored()).toEqual(Object.values(secrets));
+      const broken = `${JSON.stringify(settings)},`;
+      fs.writeFileSync(configPath, broken, 'utf-8');
+      await expect(handleAuthCommand(['logout', channel])).rejects.toThrow(
+        configPath,
+      );
+      expect(fs.readFileSync(configPath, 'utf-8')).toBe(broken);
+      expect(stored()).toEqual(Object.values(secrets));
 
-    writeConfig({ ...settings, ops: { logLevel: 'debug' } });
-    await handleAuthCommand(['logout', channel]);
-    expect(stored()).toEqual(names.map(() => null));
-    expect(configMod.reloadRuntimeConfig('test').ops.logLevel).toBe('debug');
-    vi.restoreAllMocks();
-  });
+      writeConfig({ ...settings, ops: { logLevel: 'debug' } });
+      await handleAuthCommand(['logout', channel]);
+      expect(stored()).toEqual(names.map(() => null));
+      expect(configMod.reloadRuntimeConfig('test').ops.logLevel).toBe('debug');
+      vi.restoreAllMocks();
+    },
+  );
 
   it('updateRuntimeConfig writes changes atomically', () => {
     // Ensure a base config exists.

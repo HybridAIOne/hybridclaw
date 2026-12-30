@@ -61,15 +61,18 @@ test.each([
   ['long s (U+017F) folds to s', '.ſſh'],
   ['Kelvin sign (U+212A) folds to k', '.Kube'],
   ['blocked file name in another case', 'ID_ED25519'],
-])('a directory whose name is a blocked pattern (%s) is refused', (_name, dirName) => {
-  // Each spelling gets its own parent, so a case-insensitive filesystem does
-  // not merge them; the matcher alone must refuse each one.
-  const parent = fs.mkdtempSync(path.join(root, 'p-'));
-  fs.mkdirSync(path.join(parent, dirName));
-  const result = mount(path.join(parent, dirName));
-  expect(result.allowed).toBe(false);
-  expect(result.reason).toContain('blocked pattern');
-});
+])(
+  'a directory whose name is a blocked pattern (%s) is refused',
+  (_name, dirName) => {
+    // Each spelling gets its own parent, so a case-insensitive filesystem does
+    // not merge them; the matcher alone must refuse each one.
+    const parent = fs.mkdtempSync(path.join(root, 'p-'));
+    fs.mkdirSync(path.join(parent, dirName));
+    const result = mount(path.join(parent, dirName));
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toContain('blocked pattern');
+  },
+);
 
 test('a case variant of a blocked directory is refused by its on-disk name', () => {
   fs.mkdirSync(path.join(root, '.ssh'));

@@ -74,17 +74,25 @@ test('order details survive worker progress and the gateway approval event', () 
     changed: true,
   };
   const pending = parseApprovalProgress(
-    `[approval] ${Buffer.from(JSON.stringify({
-      approvalId: 'aabbccdd',
-      prompt: 'Review the updated order.',
-      intent: 'place an order on shop.example',
-      reason: 'Places an order',
-      orderReview,
-    })).toString('base64')}`,
+    `[approval] ${Buffer.from(
+      JSON.stringify({
+        approvalId: 'aabbccdd',
+        prompt: 'Review the updated order.',
+        intent: 'place an order on shop.example',
+        reason: 'Places an order',
+        orderReview,
+      }),
+    ).toString('base64')}`,
   );
   expect(pending?.orderReview).toEqual(orderReview);
-  expect(extractGatewayChatApprovalEvent({ pendingApproval: pending || undefined }))
-    .toMatchObject({ type: 'approval', approvalId: 'aabbccdd', orderReview, allowAgent: false });
+  expect(
+    extractGatewayChatApprovalEvent({ pendingApproval: pending || undefined }),
+  ).toMatchObject({
+    type: 'approval',
+    approvalId: 'aabbccdd',
+    orderReview,
+    allowAgent: false,
+  });
 });
 
 test('a boost question keeps its popup fields from the worker to the app', () => {

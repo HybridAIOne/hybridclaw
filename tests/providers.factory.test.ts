@@ -151,7 +151,6 @@ test('provider factory resolves adapters by model family', async () => {
   expect(factory.resolveModelProvider('kilo/anthropic/claude-sonnet-4.6')).toBe(
     'kilo',
   );
-
 });
 
 test('provider factory rejects unknown provider prefixes', async () => {
@@ -471,38 +470,36 @@ test.each([
     envVar: 'KILO_API_KEY',
     baseUrl: 'https://api.kilo.ai/api/gateway',
   },
-] as const)('provider factory resolves $providerId runtime credentials', async ({
-  providerId,
-  model,
-  envVar,
-  baseUrl,
-}) => {
-  const homeDir = makeTempHome();
-  writeRuntimeConfig(homeDir, (config) => {
-    (config as Record<string, unknown>)[providerId] = {
-      enabled: true,
+] as const)(
+  'provider factory resolves $providerId runtime credentials',
+  async ({ providerId, model, envVar, baseUrl }) => {
+    const homeDir = makeTempHome();
+    writeRuntimeConfig(homeDir, (config) => {
+      (config as Record<string, unknown>)[providerId] = {
+        enabled: true,
+        baseUrl,
+        models: [model],
+      };
+    });
+    process.env[envVar] = `${providerId}-test-key`;
+    const factory = await importFreshFactory(homeDir);
+
+    const credentials = await factory.resolveModelRuntimeCredentials({
+      model,
+      agentId: 'main',
+    });
+
+    expect(credentials).toMatchObject({
+      provider: providerId,
+      apiKey: `${providerId}-test-key`,
       baseUrl,
-      models: [model],
-    };
-  });
-  process.env[envVar] = `${providerId}-test-key`;
-  const factory = await importFreshFactory(homeDir);
-
-  const credentials = await factory.resolveModelRuntimeCredentials({
-    model,
-    agentId: 'main',
-  });
-
-  expect(credentials).toMatchObject({
-    provider: providerId,
-    apiKey: `${providerId}-test-key`,
-    baseUrl,
-    chatbotId: '',
-    enableRag: false,
-    agentId: 'main',
-    isLocal: false,
-  });
-});
+      chatbotId: '',
+      enableRag: false,
+      agentId: 'main',
+      isLocal: false,
+    });
+  },
+);
 
 test('provider factory resolves Anthropic runtime credentials', async () => {
   const homeDir = makeTempHome();

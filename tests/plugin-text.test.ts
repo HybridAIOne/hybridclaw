@@ -53,8 +53,18 @@ test.each([
   {
     name: 'the higher id on a timestamp tie',
     messages: [
-      { role: 'user', content: 'high', created_at: '2026-03-19T10:00:00Z', id: 9 },
-      { role: 'user', content: 'low', created_at: '2026-03-19T10:00:00Z', id: 3 },
+      {
+        role: 'user',
+        content: 'high',
+        created_at: '2026-03-19T10:00:00Z',
+        id: 9,
+      },
+      {
+        role: 'user',
+        content: 'low',
+        created_at: '2026-03-19T10:00:00Z',
+        id: 3,
+      },
     ],
     expected: 'high',
   },

@@ -1,12 +1,12 @@
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, vi } from 'vitest';
 import { lockMemoryFile } from '@hybridclaw/shared/memory-file';
+import { expect, test, vi } from 'vitest';
 import {
   loadSessionPendingApprovals,
-  saveSessionPendingApprovals,
   type PendingApproval,
+  saveSessionPendingApprovals,
 } from '../container/src/pending-approval-store.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
 
@@ -180,10 +180,15 @@ test('a lock abandoned by a dead writer is reclaimed', () => {
   ).href;
   const deadWriter = spawnSync(
     process.execPath,
-    ['--input-type=module', '-e', `
+    [
+      '--input-type=module',
+      '-e',
+      `
     import { lockMemoryFile } from ${JSON.stringify(moduleUrl)};
     lockMemoryFile(process.argv[1]);
-  `, file],
+  `,
+      file,
+    ],
     { encoding: 'utf8', timeout: 5_000 },
   );
   expect(deadWriter.status, deadWriter.stderr).toBe(0);

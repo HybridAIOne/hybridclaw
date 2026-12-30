@@ -134,7 +134,10 @@ async function requestEvents(
   };
 
   try {
-    handler(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+    handler(
+      req as unknown as IncomingMessage,
+      res as unknown as ServerResponse,
+    );
     await new Promise((resolve) => setTimeout(resolve, 25));
   } finally {
     req.emit('close');

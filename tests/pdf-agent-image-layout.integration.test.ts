@@ -2,12 +2,9 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readPdfPages, searchPdfPages } from '@hybridclaw/shared/pdf-reader';
 import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import { expect, test } from 'vitest';
-import {
-  readPdfPages,
-  searchPdfPages,
-} from '@hybridclaw/shared/pdf-reader';
 import { useTempDir } from './test-utils.ts';
 
 /**
@@ -53,9 +50,9 @@ function runScript(workspace: string, script: string, args: string[]) {
 test('bundled pdf scripts create, extract and render in the agent image layout', () => {
   const workspace = agentWorkspace();
   runScript(workspace, 'create_pdf.mjs', ['report.pdf', '--text', PDF_TEXT]);
-  expect(runScript(workspace, 'extract_pdf_text.mjs', ['report.pdf'])).toContain(
-    PDF_TEXT,
-  );
+  expect(
+    runScript(workspace, 'extract_pdf_text.mjs', ['report.pdf']),
+  ).toContain(PDF_TEXT);
   runScript(workspace, 'render_pdf_pages.mjs', ['report.pdf', 'pages']);
   const png = fs.readFileSync(path.join(workspace, 'pages', 'page_1.png'));
   expect(png.subarray(1, 4).toString()).toBe('PNG');

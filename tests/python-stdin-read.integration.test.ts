@@ -27,15 +27,22 @@ test.each(['read', 'execute'] as const)(
         `for n in one; do curl -fsS http://127.0.0.1:${address.port}/page -o "page-$n.html"; done`,
         `python3 - <<'PY'\n${kind === 'read' ? "text = open('page-one.html').read()\nprint(text)" : "exec(open('page-one.html').read())"}\nPY`,
       ];
-      const replies: Record<string, unknown>[] = commands.map((command, index) => ({
-        role: 'assistant',
-        content: null,
-        tool_calls: [{
-          id: `call-${index}`,
-          type: 'function',
-          function: { name: 'bash', arguments: JSON.stringify({ command }) },
-        }],
-      }));
+      const replies: Record<string, unknown>[] = commands.map(
+        (command, index) => ({
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            {
+              id: `call-${index}`,
+              type: 'function',
+              function: {
+                name: 'bash',
+                arguments: JSON.stringify({ command }),
+              },
+            },
+          ],
+        }),
+      );
       replies.push({ role: 'assistant', content: 'Finished permitted work.' });
       const run = await runAgent(replies, { approvalMode: 'full' });
       expect(fetches).toBe(1);
@@ -44,13 +51,15 @@ test.each(['read', 'execute'] as const)(
         expect(run.output.pendingApproval).toBeUndefined();
         expect(run.output.status).toBe('success');
         expect(run.output.toolExecutions?.at(-1)).toMatchObject({
-          name: 'bash', isError: false,
+          name: 'bash',
+          isError: false,
           result: expect.stringContaining(payload),
         });
       } else {
         expect(run.output.pendingApproval).toBeDefined();
-        expect(run.output.toolExecutions?.at(-1)?.approvalActionKey)
-          .toBe('bash:fetched-code');
+        expect(run.output.toolExecutions?.at(-1)?.approvalActionKey).toBe(
+          'bash:fetched-code',
+        );
       }
     } finally {
       await new Promise<void>((resolve) => {

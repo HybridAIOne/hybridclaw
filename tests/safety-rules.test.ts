@@ -1,21 +1,22 @@
-import { afterEach, expect, test } from 'vitest';
+import path from 'node:path';
 import {
-  SAFETY_RULES,
   normalizeDisabledSafetyRules,
+  SAFETY_RULES,
 } from '@hybridclaw/shared/safety-rules';
+import { afterEach, expect, test } from 'vitest';
+import { TrustedAgentApprovalRuntime } from '../container/src/approval-policy.js';
 import {
-  guardCommand,
   evaluateBashSafety,
+  guardCommand,
 } from '../container/src/bash-safety.js';
 import { runBeforeToolHooks } from '../container/src/extensions.js';
 import { configureSafetyRules } from '../container/src/safety-rules.js';
-import { TrustedAgentApprovalRuntime } from '../container/src/approval-policy.js';
 import {
   isAdminActionAllowed,
   resolveAdminRbacAction,
 } from '../src/security/admin-rbac.js';
 import { useTempDir } from './test-utils.js';
-import path from 'node:path';
+
 const temp = useTempDir('safety-rules-');
 afterEach(() => configureSafetyRules(undefined));
 

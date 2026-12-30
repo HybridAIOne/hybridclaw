@@ -334,20 +334,21 @@ describe('browser checkout classification', () => {
     ).toMatchObject({ kind: 'purchase', label: 'Continue' });
   });
 
-  test.each(['Security code', 'Insurance card number', 'Membership card number'])(
-    'a page that asks for the "%s" is no checkout',
-    (name) => {
-      recordBrowserPage({ url: 'https://login.example/challenge' });
-      recordBrowserSnapshotRefs({
-        e1: { role: 'textbox', name },
-        e2: { role: 'button', name: 'Continue' },
-      });
-      expect(classifyBrowserCheckout('browser_click', { ref: 'e2' })).toBeNull();
-      expect(
-        classifyBrowserCheckout('browser_press', { key: 'Enter' }),
-      ).toBeNull();
-    },
-  );
+  test.each([
+    'Security code',
+    'Insurance card number',
+    'Membership card number',
+  ])('a page that asks for the "%s" is no checkout', (name) => {
+    recordBrowserPage({ url: 'https://login.example/challenge' });
+    recordBrowserSnapshotRefs({
+      e1: { role: 'textbox', name },
+      e2: { role: 'button', name: 'Continue' },
+    });
+    expect(classifyBrowserCheckout('browser_click', { ref: 'e2' })).toBeNull();
+    expect(
+      classifyBrowserCheckout('browser_press', { key: 'Enter' }),
+    ).toBeNull();
+  });
 
   test('harmless words in a selector do not stop the question', () => {
     onCheckout();
@@ -367,22 +368,36 @@ describe('browser checkout classification', () => {
   });
 
   test.each([
-    ['a field', () => recordBrowserSnapshotRefs({
-      e1: { role: 'textbox', name: 'Card number' },
-      e2: { role: 'button', name: 'Continue' },
-    })],
-    ['a number field', () => recordBrowserSnapshotRefs({
-      e1: { role: 'spinbutton', name: 'Credit card number' },
-      e2: { role: 'button', name: 'Continue' },
-    })],
-    ['a frame', () => {
-      recordPaymentFields([null, 'Secure payment input frame']);
-      recordBrowserSnapshotRefs({ e2: { role: 'button', name: 'Continue' } });
-    }],
-    ['unlabelled fields', () => {
-      recordPaymentPage();
-      recordBrowserSnapshotRefs({ e2: { role: 'button', name: 'Continue' } });
-    }],
+    [
+      'a field',
+      () =>
+        recordBrowserSnapshotRefs({
+          e1: { role: 'textbox', name: 'Card number' },
+          e2: { role: 'button', name: 'Continue' },
+        }),
+    ],
+    [
+      'a number field',
+      () =>
+        recordBrowserSnapshotRefs({
+          e1: { role: 'spinbutton', name: 'Credit card number' },
+          e2: { role: 'button', name: 'Continue' },
+        }),
+    ],
+    [
+      'a frame',
+      () => {
+        recordPaymentFields([null, 'Secure payment input frame']);
+        recordBrowserSnapshotRefs({ e2: { role: 'button', name: 'Continue' } });
+      },
+    ],
+    [
+      'unlabelled fields',
+      () => {
+        recordPaymentPage();
+        recordBrowserSnapshotRefs({ e2: { role: 'button', name: 'Continue' } });
+      },
+    ],
   ])('a page that takes a card in %s counts as a checkout', (_name, show) => {
     recordBrowserPage({ url: 'https://school.example/enrol' });
     show();
@@ -447,7 +462,9 @@ describe('browser checkout classification', () => {
       url: 'https://www.isp.example/vertraege-kuendigen',
       title: 'Kündigung bestätigen',
     });
-    recordBrowserSnapshotRefs({ e3: { role: 'button', name: 'jetzt kündigen' } });
+    recordBrowserSnapshotRefs({
+      e3: { role: 'button', name: 'jetzt kündigen' },
+    });
     expect(classifyBrowserCheckout('browser_click', { ref: 'e3' })).toEqual({
       kind: 'cancellation',
       host: 'isp.example',
@@ -494,28 +511,49 @@ describe('checkout approvals', () => {
       },
     };
     runtime.setApprovalMode({ mode: 'learning' });
-    const first = runtime.evaluateToolCall({ ...args, checkoutOrder: firstOrder });
+    const first = runtime.evaluateToolCall({
+      ...args,
+      checkoutOrder: firstOrder,
+    });
     expect(first).toMatchObject({ decision: 'required', pinned: true });
     runtime.setApprovalMode({ mode: 'full' });
-    const initialReplay = runtime.handleApprovalResponse([userMessage(`yes ${first.requestId}`)])
-      ?.approvedToolCall;
+    const initialReplay = runtime.handleApprovalResponse([
+      userMessage(`yes ${first.requestId}`),
+    ])?.approvedToolCall;
     expect(initialReplay?.reviewedOrderFingerprint).toBe(first.fingerprint);
 
     const changed = { ...firstOrder, digest: 'second-cart' };
-    const second = runtime.evaluateToolCall({ ...args, ...initialReplay, checkoutOrder: changed });
+    const second = runtime.evaluateToolCall({
+      ...args,
+      ...initialReplay,
+      checkoutOrder: changed,
+    });
     expect(second.decision).toBe('required');
     expect(second.requestId).not.toBe(first.requestId);
-    expect(runtime.evaluateToolCall({ ...args, checkoutOrder: firstOrder }).decision).toBe('required');
+    expect(
+      runtime.evaluateToolCall({ ...args, checkoutOrder: firstOrder }).decision,
+    ).toBe('required');
 
-    const newReplay = runtime.handleApprovalResponse([userMessage(`yes ${second.requestId}`)])
-      ?.approvedToolCall;
-    expect(runtime.evaluateToolCall({
-      ...args, ...newReplay, checkoutOrder: changed,
-    }).decision).toBe('approved_once');
-    expect(runtime.evaluateToolCall({ ...args, checkoutOrder: changed }).decision).toBe('required');
-    expect(runtime.evaluateToolCall({
-      ...args, ...newReplay, checkoutOrder: { status: 'unavailable' },
-    }).decision).toBe('denied');
+    const newReplay = runtime.handleApprovalResponse([
+      userMessage(`yes ${second.requestId}`),
+    ])?.approvedToolCall;
+    expect(
+      runtime.evaluateToolCall({
+        ...args,
+        ...newReplay,
+        checkoutOrder: changed,
+      }).decision,
+    ).toBe('approved_once');
+    expect(
+      runtime.evaluateToolCall({ ...args, checkoutOrder: changed }).decision,
+    ).toBe('required');
+    expect(
+      runtime.evaluateToolCall({
+        ...args,
+        ...newReplay,
+        checkoutOrder: { status: 'unavailable' },
+      }).decision,
+    ).toBe('denied');
   });
 
   test('a purchase click asks, even in full mode', () => {

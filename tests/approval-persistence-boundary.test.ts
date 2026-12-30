@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { TrustedAgentApprovalRuntime } from '../container/src/approval-policy.js';
 import { useCleanMocks, useTempDir } from './test-utils.js';
+
 const makeDir = useTempDir('hy-approval-boundary-');
 useCleanMocks({ restoreAllMocks: true });
 const call = {
@@ -75,19 +76,24 @@ const steps: Step[] = ['reply', 'restart', 'expire', 'attempt'];
 let frontier: Step[][] = [[]];
 const traces: Step[][] = [];
 for (let depth = 1; depth <= 3; depth++) {
-  frontier = frontier.flatMap(prefix => steps.map(step => [...prefix, step]));
+  frontier = frontier.flatMap((prefix) =>
+    steps.map((step) => [...prefix, step]),
+  );
   traces.push(...frontier);
 }
 
-test.each(traces.map(steps => ({ name: steps.join(' → '), steps })))(
+test.each(traces.map((steps) => ({ name: steps.join(' → '), steps })))(
   'one-time approval state after $name',
   ({ steps }) => {
     const dir = makeDir();
     let runtime = worker(dir);
     const request = runtime.evaluateToolCall(call);
-    if (!request.requestId || !request.expiresAtMs) throw new Error('Expected a pending approval');
+    if (!request.requestId || !request.expiresAtMs)
+      throw new Error('Expected a pending approval');
     const id = request.requestId;
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(request.expiresAtMs - 1);
+    const clock = vi
+      .spyOn(Date, 'now')
+      .mockReturnValue(request.expiresAtMs - 1);
     let state: 'pending' | 'granted' | 'closed' = 'pending';
 
     // Both final attempts refer to the original action. Subsequent prompts
@@ -95,8 +101,14 @@ test.each(traces.map(steps => ({ name: steps.join(' → '), steps })))(
     for (const step of [...steps, 'attempt', 'attempt'] as const) {
       switch (step) {
         case 'reply': {
-          const reply = runtime.resolveApprovalResponse({ kind: 'approve', requestId: id, mode: 'once' });
-          expect(reply?.approvedRequestId).toBe(state === 'pending' ? id : undefined);
+          const reply = runtime.resolveApprovalResponse({
+            kind: 'approve',
+            requestId: id,
+            mode: 'once',
+          });
+          expect(reply?.approvedRequestId).toBe(
+            state === 'pending' ? id : undefined,
+          );
           if (state === 'pending') state = 'granted';
           break;
         }
@@ -115,7 +127,9 @@ test.each(traces.map(steps => ({ name: steps.join(' → '), steps })))(
           if (state === 'granted') state = 'closed';
           break;
       }
-      expect(runtime.getPendingApprovals().some(pending => pending.id === id)).toBe(state === 'pending');
+      expect(
+        runtime.getPendingApprovals().some((pending) => pending.id === id),
+      ).toBe(state === 'pending');
     }
   },
 );

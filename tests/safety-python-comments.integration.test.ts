@@ -21,7 +21,10 @@ test.each([false, true])(
             {
               id: 'python-stdin',
               type: 'function',
-              function: { name: 'bash', arguments: JSON.stringify({ command }) },
+              function: {
+                name: 'bash',
+                arguments: JSON.stringify({ command }),
+              },
             },
           ],
         },
@@ -33,7 +36,10 @@ test.each([false, true])(
     expect(fs.existsSync(path.join(run.dir, 'unexpected.txt'))).toBe(false);
     const execution = run.output.toolExecutions?.[0];
     if (blocked) {
-      expect(execution).toMatchObject({ blocked: true, approvalDecision: 'denied' });
+      expect(execution).toMatchObject({
+        blocked: true,
+        approvalDecision: 'denied',
+      });
     } else {
       expect(execution).toMatchObject({ name: 'bash', isError: false });
       expect(execution?.result).toContain('parsed data');

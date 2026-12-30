@@ -31,7 +31,10 @@ function startWorker(
   return runtime;
 }
 
-function requestApproval(runtime: TrustedAgentApprovalRuntime, command: string) {
+function requestApproval(
+  runtime: TrustedAgentApprovalRuntime,
+  command: string,
+) {
   const evaluation = runtime.evaluateToolCall({
     toolName: 'bash',
     argsJson: JSON.stringify({ command }),
@@ -46,35 +49,37 @@ function reply(runtime: TrustedAgentApprovalRuntime, text: string) {
 }
 
 const DEPLOY = 'bash ./deploy.sh';
-const deployCall = { toolName: 'bash', argsJson: JSON.stringify({ command: DEPLOY }) };
+const deployCall = {
+  toolName: 'bash',
+  argsJson: JSON.stringify({ command: DEPLOY }),
+};
 
 describe('pending approvals stay with the session that asked', () => {
-  test.each([
-    'yes',
-    'y',
-    'approve',
-    'Thanks, that helps.\nyes',
-  ])('%j in another session leaves the request pending', (text) => {
-    const workspace = agentWorkspace();
-    requestApproval(startWorker(workspace, 'session-a'), DEPLOY);
+  test.each(['yes', 'y', 'approve', 'Thanks, that helps.\nyes'])(
+    '%j in another session leaves the request pending',
+    (text) => {
+      const workspace = agentWorkspace();
+      requestApproval(startWorker(workspace, 'session-a'), DEPLOY);
 
-    expect(reply(startWorker(workspace, 'session-b'), text)).toBeNull();
-    expect(
-      reply(startWorker(workspace, 'session-a'), 'yes')?.approvedToolCall,
-    ).toEqual(deployCall);
-  });
+      expect(reply(startWorker(workspace, 'session-b'), text)).toBeNull();
+      expect(
+        reply(startWorker(workspace, 'session-a'), 'yes')?.approvedToolCall,
+      ).toEqual(deployCall);
+    },
+  );
 
-  test("another session cannot approve a request by naming its id", () => {
+  test('another session cannot approve a request by naming its id', () => {
     const workspace = agentWorkspace();
-    const request = requestApproval(startWorker(workspace, 'session-a'), DEPLOY);
+    const request = requestApproval(
+      startWorker(workspace, 'session-a'),
+      DEPLOY,
+    );
     const sessionB = startWorker(workspace, 'session-b');
 
     expect(reply(sessionB, `yes ${request.requestId}`)).toBeNull();
     requestApproval(sessionB, 'bash ./cleanup.sh');
     // Another session's id is not an answer here; the agent reads the message.
-    expect(
-      reply(sessionB, `yes ${request.requestId} for agent`),
-    ).toBeNull();
+    expect(reply(sessionB, `yes ${request.requestId} for agent`)).toBeNull();
 
     expect(
       reply(startWorker(workspace, 'session-a'), `yes ${request.requestId}`)

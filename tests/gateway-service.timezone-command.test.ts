@@ -64,7 +64,9 @@ test('an app sets the time zone the runtime reads from USER.md', async () => {
   expect(runtimeZone()).toBe('Europe/Berlin');
   const user = fs.readFileSync(userFile(), 'utf-8');
   expect(user.match(/\*\*Timezone:\*\*/g)).toHaveLength(1);
-  expect(user).toContain('- **Pronouns:** _(optional)_\n- **Timezone:** Europe/Berlin\n');
+  expect(user).toContain(
+    '- **Pronouns:** _(optional)_\n- **Timezone:** Europe/Berlin\n',
+  );
 
   // A zone that isn't one, with the agent's note after it: only the first word
   // is read, and set again, the line is replaced whole.

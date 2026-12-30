@@ -212,7 +212,10 @@ describe('mistral discovery', () => {
           ),
       ),
     );
-    vi.useFakeTimers({ now: new Date('2026-11-08T00:00:00Z'), toFake: ['Date'] });
+    vi.useFakeTimers({
+      now: new Date('2026-11-08T00:00:00Z'),
+      toFake: ['Date'],
+    });
 
     const discovery = await importFreshDiscovery();
     const store = discovery.createMistralDiscoveryStore();

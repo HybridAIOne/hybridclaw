@@ -20,8 +20,9 @@ let tempHome: string;
 
 async function loadModules() {
   vi.resetModules();
-  vi.doMock('@hybridaione/hybridclaw/plugin-sdk', () =>
-    import('../src/plugins/plugin-sdk.ts'),
+  vi.doMock(
+    '@hybridaione/hybridclaw/plugin-sdk',
+    () => import('../src/plugins/plugin-sdk.ts'),
   );
   // The gateway and the CLI dispatcher open the DB before the plugin runs;
   // do the same so audit events reach the SQLite mirror as well as the chain.
@@ -114,7 +115,10 @@ function extractionFor(
       workflows: [
         {
           title: 'Technology selection',
-          steps: ['Default to the boring option.', 'Write down the revisit threshold.'],
+          steps: [
+            'Default to the boring option.',
+            'Write down the revisit threshold.',
+          ],
           evidence: [docId],
         },
       ],
@@ -137,7 +141,8 @@ function extractionFor(
         {
           title: 'SQLite over Postgres',
           situation: 'Choosing gateway persistence.',
-          approach: 'Picked SQLite for operational simplicity with a written revisit threshold.',
+          approach:
+            'Picked SQLite for operational simplicity with a written revisit threshold.',
           evidence: [docId],
         },
       ],
@@ -223,7 +228,10 @@ test('full pipeline: consent, ingest, awaiting-extraction, resume, merge with ci
   expect(resumed.run.stats.claimsAdded).toBe(2);
   expect(resumed.run.stats.documentsAdded).toBe(1);
 
-  const soul = fs.readFileSync(path.join(paths.workspaceDir, 'SOUL.md'), 'utf-8');
+  const soul = fs.readFileSync(
+    path.join(paths.workspaceDir, 'SOUL.md'),
+    'utf-8',
+  );
   expect(soul).toContain('boring option');
   expect(soul).toContain(`<!-- ${docId} -->`);
   expect(soul).not.toContain('haiku');
@@ -235,7 +243,9 @@ test('full pipeline: consent, ingest, awaiting-extraction, resume, merge with ci
   expect(memory).toContain('Distilled subject: Maya Lindqvist.');
   expect(memory).toContain('boring option');
   expect(memory).toContain(`<!-- ${docId} -->`);
-  expect(memory).toContain('Distilled work module: `skills/maya-playbook/SKILL.md`.');
+  expect(memory).toContain(
+    'Distilled work module: `skills/maya-playbook/SKILL.md`.',
+  );
   expect(memory).toContain('Persistence trade-offs');
   expect(memory).not.toContain('haiku');
 
@@ -286,9 +296,9 @@ test('full pipeline: consent, ingest, awaiting-extraction, resume, merge with ci
       ]),
     );
   });
-  expect(
-    modules.auditTrail.verifyAuditSessionChain('distill:maya').ok,
-  ).toBe(true);
+  expect(modules.auditTrail.verifyAuditSessionChain('distill:maya').ok).toBe(
+    true,
+  );
 });
 
 async function buildMergedSubject(modules: Modules) {
@@ -474,9 +484,9 @@ test('leakage scan flags third-party emails and citations of unknown documents',
     '\n- Mirror the same unsafe note. <!-- doc_ffffffffffff -->\n',
   );
   const findings = modules.evalMod.runLeakageScan(paths, profile);
-  expect(
-    findings.some((finding) => finding.kind === 'third-party-email'),
-  ).toBe(true);
+  expect(findings.some((finding) => finding.kind === 'third-party-email')).toBe(
+    true,
+  );
   expect(findings.some((finding) => finding.kind === 'uncited-source')).toBe(
     true,
   );
@@ -494,9 +504,9 @@ test('export bundles persona + skill, installs per host, and round-trips via imp
   );
   expect(manifest.skillName).toBe('maya-playbook');
   expect(manifest.includesCorpus).toBe(false);
-  expect(
-    fs.existsSync(path.join(bundleDir, 'corpus', 'documents.jsonl')),
-  ).toBe(false);
+  expect(fs.existsSync(path.join(bundleDir, 'corpus', 'documents.jsonl'))).toBe(
+    false,
+  );
 
   const fakeHome = path.join(tempHome, 'other-host-home');
   const installed = modules.exportMod.installCoworkerBundle(

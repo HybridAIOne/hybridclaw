@@ -128,9 +128,9 @@ describe('PluginCliCommandRegistry', () => {
     const registry = new PluginCliCommandRegistry();
     const run = vi.fn();
     registry.register('a', { name: 'demo', run }, declared);
-    expect(() => registry.register('b', { name: 'demo', run }, declared)).toThrow(
-      /already registered by "a"/,
-    );
+    expect(() =>
+      registry.register('b', { name: 'demo', run }, declared),
+    ).toThrow(/already registered by "a"/);
     expect(registry.find('demo')?.pluginId).toBe('a');
     expect(registry.find('other')).toBeUndefined();
   });
@@ -176,25 +176,29 @@ describe('gateway plugin admin route dispatch', () => {
     const { getPluginManager } = await import(
       '../src/plugins/plugin-manager.js'
     );
-    const gateway = await import('../src/gateway/gateway-plugin-admin-routes.js');
+    const gateway = await import(
+      '../src/gateway/gateway-plugin-admin-routes.js'
+    );
     getPluginManager().adminRoutes.register(
       'demo',
       route({ path: '/api/admin/demo/items/:id', handler }),
     );
     server = http.createServer((req, res) => {
       const url = new URL(req.url || '/', 'http://localhost');
-      void gateway.handleGatewayPluginAdminRoute(req, res, url, undefined, actorSha256).then(
-        (handled) => {
-          if (!handled) {
-            res.writeHead(404);
-            res.end('core 404');
-          }
-        },
-        (error: Error) => {
-          res.writeHead(500);
-          res.end(error.message);
-        },
-      );
+      void gateway
+        .handleGatewayPluginAdminRoute(req, res, url, undefined, actorSha256)
+        .then(
+          (handled) => {
+            if (!handled) {
+              res.writeHead(404);
+              res.end('core 404');
+            }
+          },
+          (error: Error) => {
+            res.writeHead(500);
+            res.end(error.message);
+          },
+        );
     });
     await new Promise<void>((resolve) =>
       server?.listen(0, '127.0.0.1', resolve),
@@ -256,8 +260,7 @@ describe('gateway plugin admin route dispatch', () => {
       204,
     );
     expect(
-      (await fetch(`${base}/api/admin/demo/items/1`, { method: 'PUT' }))
-        .status,
+      (await fetch(`${base}/api/admin/demo/items/1`, { method: 'PUT' })).status,
     ).toBe(405);
     const unknown = await fetch(`${base}/api/admin/demo/other`);
     expect([unknown.status, await unknown.text()]).toEqual([404, 'core 404']);

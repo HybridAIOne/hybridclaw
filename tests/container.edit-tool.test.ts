@@ -52,9 +52,7 @@ describe.sequential('container edit tool', () => {
 
     expect(result).toBe('Edited USER.md (1 replacement)');
     const updated = fs.readFileSync(userPath, 'utf-8');
-    expect(updated).toContain(
-      '- **Timezone:** CET/CEST (Berlin, UTC+1/+2)',
-    );
+    expect(updated).toContain('- **Timezone:** CET/CEST (Berlin, UTC+1/+2)');
     expect(updated).toContain(
       '- **Preferred working style:** Caveman. Short. Blunt. No fluff. Direct calls to action.',
     );

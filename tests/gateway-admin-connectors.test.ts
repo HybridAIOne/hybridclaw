@@ -79,9 +79,7 @@ async function importFreshConnectors(options?: {
     };
   });
 
-  const connectors = await import(
-    '../src/gateway/gateway-admin-connectors.ts'
-  );
+  const connectors = await import('../src/gateway/gateway-admin-connectors.ts');
   const runtimeSecrets = await import('../src/security/runtime-secrets.ts');
   return {
     connectors,
@@ -116,7 +114,8 @@ describe('gateway admin connectors', () => {
         .connectors.find((entry) => entry.id === 'hybridai'),
     ).toMatchObject({
       state: 'not_connected',
-      loginUrl: 'https://hybridai.one/login?context=hybridclaw&next=/admin_api_keys',
+      loginUrl:
+        'https://hybridai.one/login?context=hybridclaw&next=/admin_api_keys',
     });
 
     const response = connectors.saveGatewayAdminHybridAIConnectorApiKey(
@@ -336,12 +335,10 @@ describe('gateway admin connectors', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, request] = fetchMock.mock.calls[0] || [];
-    expect(String(url)).toBe(
-      'https://hybridai.one/api/v1/bot-management/bots',
-    );
-    expect(new Headers((request as RequestInit).headers).get('Authorization')).toBe(
-      'Bearer hai-test-secret-key',
-    );
+    expect(String(url)).toBe('https://hybridai.one/api/v1/bot-management/bots');
+    expect(
+      new Headers((request as RequestInit).headers).get('Authorization'),
+    ).toBe('Bearer hai-test-secret-key');
   });
 
   test('tests GitHub through the HybridAI connector directory', async () => {
@@ -374,9 +371,9 @@ describe('gateway admin connectors', () => {
     expect(String(url)).toBe(
       'https://hybridai.one/api/v1/connectors/directory',
     );
-    expect(new Headers((request as RequestInit).headers).get('Authorization')).toBe(
-      'Bearer hai-test-secret-key',
-    );
+    expect(
+      new Headers((request as RequestInit).headers).get('Authorization'),
+    ).toBe('Bearer hai-test-secret-key');
   });
 
   test('tests Microsoft 365 through the HybridAI connector directory', async () => {
@@ -409,9 +406,9 @@ describe('gateway admin connectors', () => {
     expect(String(url)).toBe(
       'https://hybridai.one/api/v1/connectors/directory',
     );
-    expect(new Headers((request as RequestInit).headers).get('Authorization')).toBe(
-      'Bearer hai-test-secret-key',
-    );
+    expect(
+      new Headers((request as RequestInit).headers).get('Authorization'),
+    ).toBe('Bearer hai-test-secret-key');
   });
 
   test('marks GitHub connected from the HybridAI connector directory', async () => {
@@ -443,20 +440,20 @@ describe('gateway admin connectors', () => {
         authPayload: null,
       });
 
-    expect(response.connectors.find((entry) => entry.id === 'github')).toMatchObject(
-      {
-        state: 'connected',
-        account: 'HybridAIOne',
-        detail: 'Connected through HybridAI.',
-      },
-    );
+    expect(
+      response.connectors.find((entry) => entry.id === 'github'),
+    ).toMatchObject({
+      state: 'connected',
+      account: 'HybridAIOne',
+      detail: 'Connected through HybridAI.',
+    });
     const [url, request] = fetchMock.mock.calls[0] || [];
     expect(String(url)).toBe(
       'https://hybridai.one/api/v1/connectors/directory',
     );
-    expect(new Headers((request as RequestInit).headers).get('Authorization')).toBe(
-      'Bearer hai-test-secret-key',
-    );
+    expect(
+      new Headers((request as RequestInit).headers).get('Authorization'),
+    ).toBe('Bearer hai-test-secret-key');
   });
 
   test('marks Microsoft 365 connected from the HybridAI connector directory', async () => {
@@ -499,9 +496,9 @@ describe('gateway admin connectors', () => {
     expect(String(url)).toBe(
       'https://hybridai.one/api/v1/connectors/directory',
     );
-    expect(new Headers((request as RequestInit).headers).get('Authorization')).toBe(
-      'Bearer hai-test-secret-key',
-    );
+    expect(
+      new Headers((request as RequestInit).headers).get('Authorization'),
+    ).toBe('Bearer hai-test-secret-key');
   });
 
   test('rejects Google OAuth start when account and client credentials are missing', async () => {

@@ -246,8 +246,7 @@ test('a scheduled reading edition classifies the brief on the small model and es
 });
 
 test('Hy’s OpenAI schedules start on the small model, unless pinned, and escalate after a retry-safe failure', async () => {
-  const { FLAVOUR_MODELS, classify, updateRuntimeConfig } =
-    await fixture();
+  const { FLAVOUR_MODELS, classify, updateRuntimeConfig } = await fixture();
   const { small, large } = FLAVOUR_MODELS.openai;
   const { runIsolatedScheduledTask } = await import(
     '../src/scheduler/scheduled-task-runner.js'

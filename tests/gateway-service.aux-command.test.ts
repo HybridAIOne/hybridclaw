@@ -38,15 +38,7 @@ test('aux command triggers a configured auxiliary text task', async () => {
     sessionId: 'session-aux-command',
     guildId: null,
     channelId: 'web',
-    args: [
-      'aux',
-      'test',
-      'compression',
-      'Say',
-      'pong',
-      '--max-tokens',
-      '64',
-    ],
+    args: ['aux', 'test', 'compression', 'Say', 'pong', '--max-tokens', '64'],
   });
 
   expect(result.kind).toBe('info');

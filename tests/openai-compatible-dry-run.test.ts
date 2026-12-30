@@ -19,7 +19,11 @@ const { setupHome } = setupGatewayTest({
 });
 
 // Usage and audit are the records a dry run keeps.
-const ACCOUNTING_TABLES = new Set(['usage_events', 'audit_events', 'audit_log']);
+const ACCOUNTING_TABLES = new Set([
+  'usage_events',
+  'audit_events',
+  'audit_log',
+]);
 // Counters and full-text index segments, not stored data.
 const isBookkeeping = (name: string, virtualTables: string[]) =>
   name === 'sqlite_sequence' ||
@@ -99,144 +103,149 @@ test.each([
     ask: 'So when does order 42 ship?',
     usedBefore: false,
   },
-])('a dry run ($profile, used before: $usedBefore) answers from the real agent and leaves only usage and audit behind', async ({
-  profile,
-  agentId,
-  ask: lastQuestion,
-  usedBefore,
-}) => {
-  setupHome({ HYBRIDCLAW_LOG_REQUESTS: '1' });
-  const { initDatabase } = await import('../src/memory/db.js');
-  const { withMemoryDatabase } = await import('../src/memory/database.js');
-  const { ensureBootstrapFiles } = await import('../src/workspace.js');
-  const { upsertRegisteredAgent } = await import(
-    '../src/agents/agent-registry.js'
-  );
-  const { agentWorkspaceDir } = await import('../src/infra/ipc.js');
-  const { flushAuditTrail } = await import('../src/audit/audit-trail.js');
-  const { flushTokenUsageBuffer } = await import(
-    '../src/usage/token-usage-buffer.js'
-  );
-  const { getRecentStructuredAuditForSession } = await import(
-    '../src/memory/audit.js'
-  );
-  const { handleOpenAICompatibleChatCompletions } = await import(
-    '../src/gateway/openai-compatible.js'
-  );
-  initDatabase({ quiet: true });
-  runAgentMock.mockResolvedValue({
-    status: 'success',
-    result: 'Order 42 ships on Friday.',
-    toolsUsed: [],
-    toolExecutions: [],
-    tokenUsage: {
-      modelCalls: 1,
-      apiUsageAvailable: true,
-      apiPromptTokens: 120,
-      apiCompletionTokens: 8,
-      apiTotalTokens: 128,
-      estimatedPromptTokens: 120,
-      estimatedCompletionTokens: 8,
-      estimatedTotalTokens: 128,
-    },
-  });
-  const ask = async (headers: Record<string, string>, question: string) => {
-    const res = makeResponse();
-    await handleOpenAICompatibleChatCompletions(
-      makeRequest(
-        {
-          model: 'openai-codex/gpt-5-codex',
-          messages: [
-            { role: 'user', content: 'When does order 42 ship?' },
-            { role: 'assistant', content: 'Let me check.' },
-            { role: 'user', content: question },
-          ],
-        },
-        headers,
-      ) as never,
-      res as never,
+])(
+  'a dry run ($profile, used before: $usedBefore) answers from the real agent and leaves only usage and audit behind',
+  async ({ profile, agentId, ask: lastQuestion, usedBefore }) => {
+    setupHome({ HYBRIDCLAW_LOG_REQUESTS: '1' });
+    const { initDatabase } = await import('../src/memory/db.js');
+    const { withMemoryDatabase } = await import('../src/memory/database.js');
+    const { ensureBootstrapFiles } = await import('../src/workspace.js');
+    const { upsertRegisteredAgent } = await import(
+      '../src/agents/agent-registry.js'
     );
-    return res;
-  };
-  for (const id of ['support-desk', 'billing']) {
-    upsertRegisteredAgent({ id, displayName: id });
-  }
-  for (const id of ['main', 'support-desk', 'billing']) ensureBootstrapFiles(id);
-  const workspace = agentWorkspaceDir(agentId);
-  const agentsRoot = path.dirname(path.dirname(workspace));
-  fs.writeFileSync(path.join(workspace, 'MEMORY.md'), 'Orders ship Fridays.\n');
-  fs.mkdirSync(path.join(workspace, 'memory'), { recursive: true });
-  fs.writeFileSync(
-    path.join(workspace, 'memory', '2026-10-30.md'),
-    '- user_a asked about order 42\n',
-  );
-  const snapshotTables = () =>
-    withMemoryDatabase((db) => {
-      const tables = db
-        .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table'")
-        .all() as Array<{ name: string; sql: string | null }>;
-      const virtualTables = tables
-        .filter(({ sql }) => sql?.startsWith('CREATE VIRTUAL TABLE'))
-        .map(({ name }) => name);
-      return Object.fromEntries(
-        tables
-          .filter(
-            ({ name }) =>
-              !ACCOUNTING_TABLES.has(name) &&
-              !isBookkeeping(name, virtualTables),
-          )
-          .map(({ name }) => [
-            name,
-            db
-              .prepare(`SELECT * FROM "${name}"`)
-              .all()
-              .map((row) => JSON.stringify(row))
-              .sort(),
-          ]),
-      );
+    const { agentWorkspaceDir } = await import('../src/infra/ipc.js');
+    const { flushAuditTrail } = await import('../src/audit/audit-trail.js');
+    const { flushTokenUsageBuffer } = await import(
+      '../src/usage/token-usage-buffer.js'
+    );
+    const { getRecentStructuredAuditForSession } = await import(
+      '../src/memory/audit.js'
+    );
+    const { handleOpenAICompatibleChatCompletions } = await import(
+      '../src/gateway/openai-compatible.js'
+    );
+    initDatabase({ quiet: true });
+    runAgentMock.mockResolvedValue({
+      status: 'success',
+      result: 'Order 42 ships on Friday.',
+      toolsUsed: [],
+      toolExecutions: [],
+      tokenUsage: {
+        modelCalls: 1,
+        apiUsageAvailable: true,
+        apiPromptTokens: 120,
+        apiCompletionTokens: 8,
+        apiTotalTokens: 128,
+        estimatedPromptTokens: 120,
+        estimatedCompletionTokens: 8,
+        estimatedTotalTokens: 128,
+      },
     });
-  if (usedBefore) {
-    await ask(
-      { 'x-hybridclaw-eval-profile': `agent=${agentId}` },
-      'So when does order 42 ship?',
+    const ask = async (headers: Record<string, string>, question: string) => {
+      const res = makeResponse();
+      await handleOpenAICompatibleChatCompletions(
+        makeRequest(
+          {
+            model: 'openai-codex/gpt-5-codex',
+            messages: [
+              { role: 'user', content: 'When does order 42 ship?' },
+              { role: 'assistant', content: 'Let me check.' },
+              { role: 'user', content: question },
+            ],
+          },
+          headers,
+        ) as never,
+        res as never,
+      );
+      return res;
+    };
+    for (const id of ['support-desk', 'billing']) {
+      upsertRegisteredAgent({ id, displayName: id });
+    }
+    for (const id of ['main', 'support-desk', 'billing'])
+      ensureBootstrapFiles(id);
+    const workspace = agentWorkspaceDir(agentId);
+    const agentsRoot = path.dirname(path.dirname(workspace));
+    fs.writeFileSync(
+      path.join(workspace, 'MEMORY.md'),
+      'Orders ship Fridays.\n',
     );
-  }
-  const tablesBefore = snapshotTables();
-  const filesBefore = snapshotFiles(agentsRoot);
+    fs.mkdirSync(path.join(workspace, 'memory'), { recursive: true });
+    fs.writeFileSync(
+      path.join(workspace, 'memory', '2026-10-30.md'),
+      '- user_a asked about order 42\n',
+    );
+    const snapshotTables = () =>
+      withMemoryDatabase((db) => {
+        const tables = db
+          .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table'")
+          .all() as Array<{ name: string; sql: string | null }>;
+        const virtualTables = tables
+          .filter(({ sql }) => sql?.startsWith('CREATE VIRTUAL TABLE'))
+          .map(({ name }) => name);
+        return Object.fromEntries(
+          tables
+            .filter(
+              ({ name }) =>
+                !ACCOUNTING_TABLES.has(name) &&
+                !isBookkeeping(name, virtualTables),
+            )
+            .map(({ name }) => [
+              name,
+              db
+                .prepare(`SELECT * FROM "${name}"`)
+                .all()
+                .map((row) => JSON.stringify(row))
+                .sort(),
+            ]),
+        );
+      });
+    if (usedBefore) {
+      await ask(
+        { 'x-hybridclaw-eval-profile': `agent=${agentId}` },
+        'So when does order 42 ship?',
+      );
+    }
+    const tablesBefore = snapshotTables();
+    const filesBefore = snapshotFiles(agentsRoot);
 
-  runAgentMock.mockClear();
-  const res = await ask({ 'x-hybridclaw-eval-profile': profile }, lastQuestion);
+    runAgentMock.mockClear();
+    const res = await ask(
+      { 'x-hybridclaw-eval-profile': profile },
+      lastQuestion,
+    );
 
-  expect(res.statusCode).toBe(200);
-  expect(JSON.parse(res.body).choices[0].message.content).toBe(
-    'Order 42 ships on Friday.',
-  );
-  const agentRequest = runAgentMock.mock.calls[0][0];
-  expect(agentRequest.dryRun).toBe(true);
-  expect(agentRequest.agentId).toBe(agentId);
-  expect(agentRequest.approvalMode).toBe('auto');
-  expect(JSON.stringify(agentRequest.messages)).toContain('Let me check.');
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).choices[0].message.content).toBe(
+      'Order 42 ships on Friday.',
+    );
+    const agentRequest = runAgentMock.mock.calls[0][0];
+    expect(agentRequest.dryRun).toBe(true);
+    expect(agentRequest.agentId).toBe(agentId);
+    expect(agentRequest.approvalMode).toBe('auto');
+    expect(JSON.stringify(agentRequest.messages)).toContain('Let me check.');
 
-  await flushTokenUsageBuffer();
-  await flushAuditTrail();
-  expect(snapshotTables()).toEqual(tablesBefore);
-  expect(snapshotFiles(agentsRoot)).toEqual(filesBefore);
+    await flushTokenUsageBuffer();
+    await flushAuditTrail();
+    expect(snapshotTables()).toEqual(tablesBefore);
+    expect(snapshotFiles(agentsRoot)).toEqual(filesBefore);
 
-  const sessionId = res.headers['x-hybridclaw-session-id'];
-  expect(
-    withMemoryDatabase((db) =>
-      db
-        .prepare(
-          'SELECT input_tokens, output_tokens FROM usage_events WHERE session_id = ?',
-        )
-        .all(sessionId),
-    ),
-  ).toEqual([{ input_tokens: 120, output_tokens: 8 }]);
-  const turnStart = getRecentStructuredAuditForSession(sessionId, 50).find(
-    (entry) => entry.event_type === 'turn.start',
-  );
-  expect(JSON.parse(turnStart?.payload ?? '{}').dryRun).toBe(true);
-});
+    const sessionId = res.headers['x-hybridclaw-session-id'];
+    expect(
+      withMemoryDatabase((db) =>
+        db
+          .prepare(
+            'SELECT input_tokens, output_tokens FROM usage_events WHERE session_id = ?',
+          )
+          .all(sessionId),
+      ),
+    ).toEqual([{ input_tokens: 120, output_tokens: 8 }]);
+    const turnStart = getRecentStructuredAuditForSession(sessionId, 50).find(
+      (entry) => entry.event_type === 'turn.start',
+    );
+    expect(JSON.parse(turnStart?.payload ?? '{}').dryRun).toBe(true);
+  },
+);
 
 test('a dry run for an agent without a workspace is refused and creates nothing', async () => {
   setupHome();

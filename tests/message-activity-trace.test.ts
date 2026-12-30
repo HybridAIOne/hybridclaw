@@ -131,8 +131,8 @@ describe('message activity trace persistence', () => {
       }),
     ).not.toThrow();
     const page = dbModule.getConversationHistoryPage(session.id, 50);
-    expect(page.history.find((m) => m.role === 'assistant')?.activityTrace).toEqual(
-      { steps: [{ kind: 'thinking', text: 'ok' }] },
-    );
+    expect(
+      page.history.find((m) => m.role === 'assistant')?.activityTrace,
+    ).toEqual({ steps: [{ kind: 'thinking', text: 'ok' }] });
   });
 });

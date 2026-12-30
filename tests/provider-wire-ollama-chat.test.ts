@@ -11,7 +11,10 @@ describe('normalizeOllamaBaseUrl', () => {
     ['http://127.0.0.1:11434/', 'http://127.0.0.1:11434'],
     ['http://127.0.0.1:11434/v1', 'http://127.0.0.1:11434'],
     ['http://127.0.0.1:11434/V1/', 'http://127.0.0.1:11434'],
-    ['  http://ollama.example.com:11434///  ', 'http://ollama.example.com:11434'],
+    [
+      '  http://ollama.example.com:11434///  ',
+      'http://ollama.example.com:11434',
+    ],
   ])('normalizes %s -> %s', (input, expected) => {
     expect(normalizeOllamaBaseUrl(input)).toBe(expected);
   });

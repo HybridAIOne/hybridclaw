@@ -846,7 +846,10 @@ describe('setup-time cursor seeding', () => {
     ]);
 
     const persisted = JSON.parse(fs.readFileSync(cursorStatePath, 'utf8')) as {
-      folders: Record<string, { uidValidity: string; lastProcessedUid: number }>;
+      folders: Record<
+        string,
+        { uidValidity: string; lastProcessedUid: number }
+      >;
     };
     expect(persisted.folders.INBOX).toEqual({
       uidValidity: '2',

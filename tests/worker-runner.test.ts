@@ -4,7 +4,10 @@ import path from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ContainerInput, ContainerOutput } from '../src/types/container.js';
+import type {
+  ContainerInput,
+  ContainerOutput,
+} from '../src/types/container.js';
 import { useCleanMocks, useTempDir } from './test-utils.ts';
 
 type WorkerStrategy = import('../src/infra/worker-runner.js').WorkerStrategy;
@@ -398,7 +401,9 @@ describe('createWorkerRunner strategy seam', () => {
     children[0].emit('close', 1, null);
 
     const output = await run;
-    expect(output.error).toContain('Test worker exited before producing output');
+    expect(output.error).toContain(
+      'Test worker exited before producing output',
+    );
     expect(output.error).toContain('left-pad');
     expect(output.error).toContain('Rebuild the test image.');
     expect(runner.getActiveSessionCount()).toBe(0);

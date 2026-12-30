@@ -204,8 +204,8 @@ describe('chat stream turns on a real socket', () => {
       const wasHandled = new Promise<void>((resolve) => {
         handled = resolve;
       });
-      const body = fetch(url, { method: 'POST', body: '{}' }).then(
-        (response) => response.text(),
+      const body = fetch(url, { method: 'POST', body: '{}' }).then((response) =>
+        response.text(),
       );
       await wasHandled;
       return { body };

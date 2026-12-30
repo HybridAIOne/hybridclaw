@@ -48,9 +48,18 @@ function writeConfig(endpoints: unknown, model = 'mac-mlx/spark-x2.5-4b') {
 
 describe('local model configuration integrity', () => {
   test.each([
-    { endpoints: [{ ...endpoint, baseUrl: 'https://example.com/v1' }], message: 'MLX requires http://127.0.0.1' },
-    { endpoints: [{ ...endpoint, baseUrl: 'http://test-key@example.com/v1' }], message: 'MLX requires http://127.0.0.1' },
-    { endpoints: [{ ...endpoint, zone: 'cloud' }], message: 'MLX endpoint zone must be local' },
+    {
+      endpoints: [{ ...endpoint, baseUrl: 'https://example.com/v1' }],
+      message: 'MLX requires http://127.0.0.1',
+    },
+    {
+      endpoints: [{ ...endpoint, baseUrl: 'http://test-key@example.com/v1' }],
+      message: 'MLX requires http://127.0.0.1',
+    },
+    {
+      endpoints: [{ ...endpoint, zone: 'cloud' }],
+      message: 'MLX endpoint zone must be local',
+    },
     { endpoints: {}, message: 'local.endpoints must be an array' },
     { endpoints: [null], message: 'local.endpoints[0] must be an object' },
     {
@@ -67,11 +76,13 @@ describe('local model configuration integrity', () => {
     },
     {
       endpoints: [{ ...endpoint, type: 'unsupported-backend' }],
-      message: 'local.endpoints[0].type is not supported by this HybridClaw build',
+      message:
+        'local.endpoints[0].type is not supported by this HybridClaw build',
     },
     {
       endpoints: [{ ...endpoint, type: 'unsupported-backend', enabled: false }],
-      message: 'local.endpoints[0].type is not supported by this HybridClaw build',
+      message:
+        'local.endpoints[0].type is not supported by this HybridClaw build',
     },
   ])(
     'preserves invalid endpoint config: $message',
@@ -123,7 +134,9 @@ describe('local model configuration integrity', () => {
     expect(config.getRuntimeConfig().hybridai.defaultModel).toBe(
       'mac-mlx/spark-x2.5-4b',
     );
-    expect(config.getRuntimeConfig().local.endpoints[0]).toMatchObject(endpoint);
+    expect(config.getRuntimeConfig().local.endpoints[0]).toMatchObject(
+      endpoint,
+    );
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -145,10 +158,17 @@ describe('local model configuration integrity', () => {
     vi.stubGlobal('fetch', fetch);
     const config = await import('../src/config/runtime-config.js');
     expect(config.getRuntimeConfigLoadError()).toBeNull();
-    expect(config.getRuntimeConfig().hybridai.defaultModel).toBe('mac-mlx/spark-x2.5-4b');
+    expect(config.getRuntimeConfig().hybridai.defaultModel).toBe(
+      'mac-mlx/spark-x2.5-4b',
+    );
     expect(config.getRuntimeConfig().local.endpoints).toEqual([]);
-    const { resolveModelRuntimeCredentials, UnknownModelProviderError } = await import('../src/providers/factory.js');
-    await expect(resolveModelRuntimeCredentials({ model: config.getRuntimeConfig().hybridai.defaultModel })).rejects.toThrow(UnknownModelProviderError);
+    const { resolveModelRuntimeCredentials, UnknownModelProviderError } =
+      await import('../src/providers/factory.js');
+    await expect(
+      resolveModelRuntimeCredentials({
+        model: config.getRuntimeConfig().hybridai.defaultModel,
+      }),
+    ).rejects.toThrow(UnknownModelProviderError);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -160,14 +180,21 @@ describe('local model configuration integrity', () => {
     const saved = config.saveRuntimeConfig(draft);
     expect(saved.local.endpoints).toEqual([]);
     expect(saved.hybridai.defaultModel).toBe('mac-mlx/spark-x2.5-4b');
-    expect(JSON.parse(fs.readFileSync(configPath, 'utf8')).hybridai.defaultModel).toBe(saved.hybridai.defaultModel);
+    expect(
+      JSON.parse(fs.readFileSync(configPath, 'utf8')).hybridai.defaultModel,
+    ).toBe(saved.hybridai.defaultModel);
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    const { resolveModelRuntimeCredentials, UnknownModelProviderError } = await import('../src/providers/factory.js');
-    await expect(resolveModelRuntimeCredentials({ model: saved.hybridai.defaultModel })).rejects.toThrow(UnknownModelProviderError);
+    const { resolveModelRuntimeCredentials, UnknownModelProviderError } =
+      await import('../src/providers/factory.js');
+    await expect(
+      resolveModelRuntimeCredentials({ model: saved.hybridai.defaultModel }),
+    ).rejects.toThrow(UnknownModelProviderError);
     expect(fetch).not.toHaveBeenCalled();
     draft.hybridai.defaultModel = 'hybridai/gpt-5-nano';
-    expect(config.saveRuntimeConfig(draft).hybridai.defaultModel).toBe('hybridai/gpt-5-nano');
+    expect(config.saveRuntimeConfig(draft).hybridai.defaultModel).toBe(
+      'hybridai/gpt-5-nano',
+    );
   });
 
   test('keeps invalid disk config intact during refresh-based updates and recovers after correction', async () => {
@@ -196,43 +223,62 @@ describe('local model configuration integrity', () => {
     writeConfig([endpoint]);
     config.reloadRuntimeConfig();
     expect(config.getRuntimeConfigLoadError()).toBeNull();
-    expect(config.getRuntimeConfig().local.endpoints[0]).toMatchObject(endpoint);
+    expect(config.getRuntimeConfig().local.endpoints[0]).toMatchObject(
+      endpoint,
+    );
   });
 });
 
 // Full replacement and snapshot recovery deliberately do not reload invalid
 // disk state; incremental updates remain forbidden until the repair validates.
-test.each(['replacement', 'last-known-good'])('repairs invalid local settings through %s without editing the file', async (mode) => {
-  writeConfig([endpoint]);
-  const config = await import('../src/config/runtime-config.js');
-  const good = config.getRuntimeConfig();
-  const invalid = writeConfig([{ ...endpoint, type: 'unsupported-backend' }]);
-  expect(() => config.reloadRuntimeConfig()).toThrow();
-  expect(() => config.updateRuntimeConfig((draft) => { draft.ops.logLevel = 'debug'; })).toThrow();
-  expect(fs.readFileSync(configPath, 'utf8')).toBe(invalid);
-  const repaired = mode === 'replacement' ? config.saveRuntimeConfig(good) : config.restoreLastKnownGoodRuntimeConfig();
-  expect(repaired.local.endpoints[0]).toMatchObject(endpoint);
-  expect(config.getRuntimeConfigLoadError()).toBeNull();
-  expect(config.updateRuntimeConfig((draft) => { draft.ops.logLevel = 'debug'; }).ops.logLevel).toBe('debug');
-});
+test.each(['replacement', 'last-known-good'])(
+  'repairs invalid local settings through %s without editing the file',
+  async (mode) => {
+    writeConfig([endpoint]);
+    const config = await import('../src/config/runtime-config.js');
+    const good = config.getRuntimeConfig();
+    const invalid = writeConfig([{ ...endpoint, type: 'unsupported-backend' }]);
+    expect(() => config.reloadRuntimeConfig()).toThrow();
+    expect(() =>
+      config.updateRuntimeConfig((draft) => {
+        draft.ops.logLevel = 'debug';
+      }),
+    ).toThrow();
+    expect(fs.readFileSync(configPath, 'utf8')).toBe(invalid);
+    const repaired =
+      mode === 'replacement'
+        ? config.saveRuntimeConfig(good)
+        : config.restoreLastKnownGoodRuntimeConfig();
+    expect(repaired.local.endpoints[0]).toMatchObject(endpoint);
+    expect(config.getRuntimeConfigLoadError()).toBeNull();
+    expect(
+      config.updateRuntimeConfig((draft) => {
+        draft.ops.logLevel = 'debug';
+      }).ops.logLevel,
+    ).toBe('debug');
+  },
+);
 
 test.each([
   { ...endpoint, baseUrl: 'https://example.com/v1' },
   { ...endpoint, zone: 'cloud' },
-])('blocks every partial update for invalid MLX transport without overwriting disk', async (invalidEndpoint) => {
-  writeConfig([endpoint]);
-  const config = await import('../src/config/runtime-config.js');
-  const before = writeConfig([invalidEndpoint]);
-  const updates = [
-    () => config.updateRuntimeConfig(() => {}),
-    () => config.migrateLegacySchedulerJobsFromRuntimeConfig(),
-    () => config.setRuntimeConfigSecretInput('ops.webApiToken', ''),
-    () => config.setRuntimeConfigLocalEndpointSecretInput('mac-mlx', ''),
-    () => config.setRuntimeConfigSlackWebhookSecretInput('example', ''),
-    () => config.setRuntimeConfigDiscordWebhookSecretInput('example', ''),
-  ];
-  for (const update of updates) {
-    expect(update).toThrow();
-    expect(fs.readFileSync(configPath, 'utf8')).toBe(before);
-  }
-});
+])(
+  'blocks every partial update for invalid MLX transport without overwriting disk',
+  async (invalidEndpoint) => {
+    writeConfig([endpoint]);
+    const config = await import('../src/config/runtime-config.js');
+    const before = writeConfig([invalidEndpoint]);
+    const updates = [
+      () => config.updateRuntimeConfig(() => {}),
+      () => config.migrateLegacySchedulerJobsFromRuntimeConfig(),
+      () => config.setRuntimeConfigSecretInput('ops.webApiToken', ''),
+      () => config.setRuntimeConfigLocalEndpointSecretInput('mac-mlx', ''),
+      () => config.setRuntimeConfigSlackWebhookSecretInput('example', ''),
+      () => config.setRuntimeConfigDiscordWebhookSecretInput('example', ''),
+    ];
+    for (const update of updates) {
+      expect(update).toThrow();
+      expect(fs.readFileSync(configPath, 'utf8')).toBe(before);
+    }
+  },
+);

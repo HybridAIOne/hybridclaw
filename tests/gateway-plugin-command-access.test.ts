@@ -29,21 +29,30 @@ function run(req: Partial<GatewayCommandRequest>) {
 }
 
 test.each([
-  { surface: 'a Discord channel', req: { guildId: 'guild-1', channelId: 'discord:1' } },
-  { surface: 'a WhatsApp DM', req: { channelId: '15550001111@s.whatsapp.net' } },
+  {
+    surface: 'a Discord channel',
+    req: { guildId: 'guild-1', channelId: 'discord:1' },
+  },
+  {
+    surface: 'a WhatsApp DM',
+    req: { channelId: '15550001111@s.whatsapp.net' },
+  },
   {
     surface: 'a web token without the admin action',
     req: { adminActions: ['voice.session'] },
   },
-])('an adminAction plugin command is refused from $surface', async ({ req }) => {
-  const { handler, result } = run(req);
+])(
+  'an adminAction plugin command is refused from $surface',
+  async ({ req }) => {
+    const { handler, result } = run(req);
 
-  await expect(result).resolves.toMatchObject({
-    kind: 'error',
-    title: 'Command Restricted',
-  });
-  expect(handler).not.toHaveBeenCalled();
-});
+    await expect(result).resolves.toMatchObject({
+      kind: 'error',
+      title: 'Command Restricted',
+    });
+    expect(handler).not.toHaveBeenCalled();
+  },
+);
 
 test('gateway read-only denies even authorized plugin commands and tools across sessions', async () => {
   const { gatewayReadOnlyCommand } = await import(

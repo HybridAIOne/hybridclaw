@@ -45,9 +45,7 @@ describe('web fetch timeout', () => {
 
   it('rejects when the SSRF DNS lookup does not settle', async () => {
     vi.useFakeTimers();
-    const lookupMock = vi.fn(
-      () => new Promise<never>(() => undefined),
-    );
+    const lookupMock = vi.fn(() => new Promise<never>(() => undefined));
     vi.doMock('node:dns/promises', () => ({ lookup: lookupMock }));
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

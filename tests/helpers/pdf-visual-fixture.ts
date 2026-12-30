@@ -1,9 +1,11 @@
 import fs from 'node:fs/promises';
-import path from 'node:path';
 import { createRequire } from 'node:module';
+import path from 'node:path';
+
 const { createCanvas } = createRequire(
   new URL('../../container/package.json', import.meta.url),
 )('@napi-rs/canvas');
+
 import { PDFDocument } from 'pdf-lib';
 
 /** The figure's colors and shapes exist only in pixels, never extracted text. */

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { expect, test } from 'vitest';
 import { useContainerAgentHarness } from './helpers/container-agent.js';
 import { useTempDir } from './test-utils.js';
+
 const runAgent = useContainerAgentHarness();
 const temporary = useTempDir('xml-scratch-');
 function call(id: string, command: string) {

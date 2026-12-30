@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from 'vitest';
 import { MAX_MINI_SKILL_CHARS } from '@hybridclaw/shared/skill-catalog';
+import { expect, test } from 'vitest';
 import {
   runSkillsList,
   setEligibleSkillsCatalog,
@@ -222,27 +222,46 @@ test('a large directory keeps a stable, small prompt with complete required and 
   });
   const pdf = summaries[158];
   pdf.metadata = {
-    hybridclaw: { ...pdf.metadata.hybridclaw, shortDescription: 'PDF\nediting' },
+    hybridclaw: {
+      ...pdf.metadata.hybridclaw,
+      shortDescription: 'PDF\nediting',
+    },
   };
   const skills = [...summaries, mini, always];
-  const context = { agentId: 'main', skills, includePromptParts: ['skills' as const] };
+  const context = {
+    agentId: 'main',
+    skills,
+    includePromptParts: ['skills' as const],
+  };
   const prompt = buildSystemPromptFromHooks(context);
   expect(prompt.length).toBeLessThan(11_000);
   expect(prompt).toContain(requiredBody);
   expect(prompt).toContain(miniBody);
   expect(prompt).toContain('custom/assets/SKILL.md');
   expect(prompt).toContain('- pdf [office]: PDF editing');
-  for (const { name } of summaries) expect(prompt).toContain(`- ${name} [office]`);
-  expect(buildSystemPromptFromHooks({
-    ...context, explicitSkillInvocation: { skill: pdf, args: 'extract page 2' },
-  })).toBe(prompt);
-  const compact = buildSystemPromptFromHooks({ ...context, skillPromptMode: 'compact' });
+  for (const { name } of summaries)
+    expect(prompt).toContain(`- ${name} [office]`);
+  expect(
+    buildSystemPromptFromHooks({
+      ...context,
+      explicitSkillInvocation: { skill: pdf, args: 'extract page 2' },
+    }),
+  ).toBe(prompt);
+  const compact = buildSystemPromptFromHooks({
+    ...context,
+    skillPromptMode: 'compact',
+  });
   expect(compact.length).toBeLessThan(8_500);
   expect(compact).toContain('- workspace-rules [');
   expect(compact).not.toContain(miniBody);
-  const restricted = buildSystemPromptFromHooks({ ...context, blockedTools: ['skills_list'] });
+  const restricted = buildSystemPromptFromHooks({
+    ...context,
+    blockedTools: ['skills_list'],
+  });
   expect(restricted).not.toContain('skills_list');
   expect(restricted.length).toBeGreaterThan(prompt.length);
   setEligibleSkillsCatalog(buildEligibleSkillCatalog(skills));
-  expect(JSON.parse(runSkillsList({ name: 'pdf' })).skill.description).toBe(pdf.description);
+  expect(JSON.parse(runSkillsList({ name: 'pdf' })).skill.description).toBe(
+    pdf.description,
+  );
 });

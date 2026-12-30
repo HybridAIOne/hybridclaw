@@ -19,7 +19,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 let tmpDir: string;
 let initDatabase: typeof import('../src/memory/db.js').initDatabase;
@@ -116,7 +124,10 @@ function writePoisonedWal(dbPath: string, claimedPages: number): void {
   frameHeader.writeUInt32BE(sum[0], 16);
   frameHeader.writeUInt32BE(sum[1], 20);
 
-  fs.writeFileSync(`${dbPath}-wal`, Buffer.concat([header, frameHeader, page1]));
+  fs.writeFileSync(
+    `${dbPath}-wal`,
+    Buffer.concat([header, frameHeader, page1]),
+  );
 }
 
 function listQuarantineFiles(dbPath: string): string[] {

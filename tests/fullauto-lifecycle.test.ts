@@ -71,7 +71,6 @@ test('replaced and cancelled schedules cannot dispatch an old callback', async (
   lifecycle.dispose();
 });
 
-
 test('disposal invalidates a due continuation already queued by completion', async () => {
   vi.useFakeTimers();
   const lifecycle = new FullAutoLifecycle();

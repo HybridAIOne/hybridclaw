@@ -52,26 +52,29 @@ describe('image_generate runner', () => {
       2,
       ['openai', 'gemini'],
     ],
-  ])('lists provider readiness for credentials %j', async (providerCredentials, configuredCount, readyIds) => {
-    const parsed = await run(
-      { action: 'list' },
-      createMediaToolsContext(workspaceRoot, { providerCredentials }),
-    );
+  ])(
+    'lists provider readiness for credentials %j',
+    async (providerCredentials, configuredCount, readyIds) => {
+      const parsed = await run(
+        { action: 'list' },
+        createMediaToolsContext(workspaceRoot, { providerCredentials }),
+      );
 
-    expect(parsed.success).toBe(true);
-    expect(parsed.configured_count).toBe(configuredCount);
-    expect(parsed.providers.map((p: { id: string }) => p.id)).toEqual([
-      'openai',
-      'gemini',
-      'xai',
-      'bfl',
-    ]);
-    expect(
-      parsed.providers
-        .filter((p: { ready: boolean }) => p.ready)
-        .map((p: { id: string }) => p.id),
-    ).toEqual(readyIds);
-  });
+      expect(parsed.success).toBe(true);
+      expect(parsed.configured_count).toBe(configuredCount);
+      expect(parsed.providers.map((p: { id: string }) => p.id)).toEqual([
+        'openai',
+        'gemini',
+        'xai',
+        'bfl',
+      ]);
+      expect(
+        parsed.providers
+          .filter((p: { ready: boolean }) => p.ready)
+          .map((p: { id: string }) => p.id),
+      ).toEqual(readyIds);
+    },
+  );
 
   test('throws a not-configured error when no provider is available', async () => {
     await expect(
@@ -317,29 +320,32 @@ describe('image_generate runner', () => {
   test.each([
     ['fetchRemote throws', 'rejects'],
     ['fetchRemote returns an oversized body', 'oversized'],
-  ])('rejects provider image downloads when %s without persisting', async (_label, mode) => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        jsonResponse({ data: [{ url: 'https://example.com/image.png' }] }),
-      ),
-    );
-    const context = openAiCodexContext();
-    if (mode === 'rejects') {
-      context.fetchRemote.mockRejectedValueOnce(
-        new Error('response exceeds max size'),
+  ])(
+    'rejects provider image downloads when %s without persisting',
+    async (_label, mode) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          jsonResponse({ data: [{ url: 'https://example.com/image.png' }] }),
+        ),
       );
-    } else {
-      context.fetchRemote.mockResolvedValueOnce(
-        remoteResult(Buffer.alloc(20 * 1024 * 1024 + 1), 'image/png'),
-      );
-    }
+      const context = openAiCodexContext();
+      if (mode === 'rejects') {
+        context.fetchRemote.mockRejectedValueOnce(
+          new Error('response exceeds max size'),
+        );
+      } else {
+        context.fetchRemote.mockResolvedValueOnce(
+          remoteResult(Buffer.alloc(20 * 1024 * 1024 + 1), 'image/png'),
+        );
+      }
 
-    await expect(
-      runImageGenerate({ prompt: 'a clean product icon' }, context),
-    ).rejects.toThrow(/exceeds max size/);
-    expect(fs.existsSync(path.join(workspaceRoot, '.generated-images'))).toBe(
-      false,
-    );
-  });
+      await expect(
+        runImageGenerate({ prompt: 'a clean product icon' }, context),
+      ).rejects.toThrow(/exceeds max size/);
+      expect(fs.existsSync(path.join(workspaceRoot, '.generated-images'))).toBe(
+        false,
+      );
+    },
+  );
 });

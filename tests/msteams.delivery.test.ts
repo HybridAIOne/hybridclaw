@@ -38,9 +38,7 @@ test('stripUnusableMSTeamsArtifactLinks keeps artifact names but removes local U
     stripUnusableMSTeamsArtifactLinks(
       'Created [dog_with_image.pdf](sandbox:/workspace/dog_with_image.pdf) and [docs](https://example.com/docs).',
     ),
-  ).toBe(
-    'Created dog_with_image.pdf and [docs](https://example.com/docs).',
-  );
+  ).toBe('Created dog_with_image.pdf and [docs](https://example.com/docs).');
 });
 
 test('prepareChunkedActivities keeps attachment-only Teams sends empty', () => {
@@ -181,7 +179,9 @@ test('sendChunkedReply retries transient Teams transport failures', async () => 
 });
 
 test('buildResponseText appends the memory footer unless disabled', async () => {
-  const { buildResponseText } = await import('../src/channels/msteams/delivery.js');
+  const { buildResponseText } = await import(
+    '../src/channels/msteams/delivery.js'
+  );
   const memoryAccess = {
     semanticRecallAttempted: true,
     summaryIncluded: false,

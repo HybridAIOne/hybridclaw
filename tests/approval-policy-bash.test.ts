@@ -65,13 +65,16 @@ describe('bash command classification', () => {
     'curl file:///etc/passwd',
     'cat /etc/apt/auth.conf',
     'cat /etc/apt/sources.list 2>/dev/null; ls /etc/apt/sources.list.d/ 2>/dev/null; echo "---"; apt-get install -y --no-install-recommends g++ 2>&1 | tail -20',
-  ])('bash operands naming a pinned path require explicit approval: %s', (command) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'bash operands naming a pinned path require explicit approval: %s',
+    (command) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.pinned).toBe(true);
-    expect(evaluation.baseTier).toBe('red');
-    expect(evaluation.decision).toBe('required');
-  });
+      expect(evaluation.pinned).toBe(true);
+      expect(evaluation.baseTier).toBe('red');
+      expect(evaluation.decision).toBe('required');
+    },
+  );
 
   test.each([
     'apt-cache policy build-essential',
@@ -125,14 +128,17 @@ describe('bash command classification', () => {
     "(cd / && grep -r --exclude='.env*' KEY .)",
     'cd "$DIR" && grep -r --exclude=\'.env*\' KEY .',
     'rg password /',
-  ])('walks rooted outside the workspace stay pinned despite name exclusions: %s', (command) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'walks rooted outside the workspace stay pinned despite name exclusions: %s',
+    (command) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.actionKey).toBe('bash:recursive-read');
-    expect(evaluation.pinned).toBe(true);
-    expect(evaluation.decision).toBe('required');
-    expect(evaluation.reason).toMatch(/\/etc\/\*\*|~\/\.ssh\/\*\*/);
-  });
+      expect(evaluation.actionKey).toBe('bash:recursive-read');
+      expect(evaluation.pinned).toBe(true);
+      expect(evaluation.decision).toBe('required');
+      expect(evaluation.reason).toMatch(/\/etc\/\*\*|~\/\.ssh\/\*\*/);
+    },
+  );
 
   test.each([
     ['cat README.md', 'green'],
@@ -156,12 +162,15 @@ describe('bash command classification', () => {
     ['find . -type f', 'green'],
     ['grep -qxF .env .gitignore || echo .env >> .gitignore', 'yellow'],
     ['grep -e.env notes.txt', 'green'],
-  ])('bash commands that cannot reach pinned files keep their tier: %s', (command, tier) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'bash commands that cannot reach pinned files keep their tier: %s',
+    (command, tier) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.pinned).toBe(false);
-    expect(evaluation.baseTier).toBe(tier);
-  });
+      expect(evaluation.pinned).toBe(false);
+      expect(evaluation.baseTier).toBe(tier);
+    },
+  );
 
   test('configured pinned paths gate bash operands but not walks', () => {
     const policyPath = writeTempPolicy(`
@@ -179,9 +188,7 @@ approval:
   });
 
   test('recursive read approval does not become session trust', () => {
-    const runtime = new TrustedAgentApprovalRuntime(
-      MISSING_POLICY,
-    );
+    const runtime = new TrustedAgentApprovalRuntime(MISSING_POLICY);
     const evaluate = (command: string) =>
       runtime.evaluateToolCall({
         toolName: 'bash',
@@ -227,13 +234,16 @@ approval:
     "find . -name '*.py' -exec python3 {} \\;",
     "find . -name '*.py' | xargs python3",
     'node skills/pdf/scripts/extract_pdf_text.mjs doc.pdf; python3 x.py',
-  ])('a read-only first command does not make the rest green: %j', (command) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'a read-only first command does not make the rest green: %j',
+    (command) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.actionKey).toBe('bash:other');
-    expect(evaluation.baseTier).toBe('yellow');
-    expect(evaluation.decision).toBe('implicit');
-  });
+      expect(evaluation.actionKey).toBe('bash:other');
+      expect(evaluation.baseTier).toBe('yellow');
+      expect(evaluation.decision).toBe('implicit');
+    },
+  );
 
   test.each([
     ['git log --oneline | head -20', 'bash:read-only'],
@@ -248,26 +258,32 @@ approval:
       'node skills/pdf/scripts/extract_pdf_text.mjs doc.pdf | head -50',
       'bash:pdf-read-only',
     ],
-  ])('commands made only of read-only parts stay green: %j', (command, actionKey) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'commands made only of read-only parts stay green: %j',
+    (command, actionKey) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.actionKey).toBe(actionKey);
-    expect(evaluation.tier).toBe('green');
-    expect(evaluation.decision).toBe('auto');
-  });
+      expect(evaluation.actionKey).toBe(actionKey);
+      expect(evaluation.tier).toBe('green');
+      expect(evaluation.decision).toBe('auto');
+    },
+  );
 
   test.each([
     'rg --pre python3 KEY src',
     'rg --pre=pdftotext KEY docs',
     'rg --hostname-bin=hostname-tool KEY',
     'ls && rg --pre python3 KEY .',
-  ])('ripgrep options that run a program are script execution: %j', (command) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'ripgrep options that run a program are script execution: %j',
+    (command) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.actionKey).toBe('bash:script');
-    expect(evaluation.baseTier).toBe('red');
-    expect(evaluation.decision).toBe('required');
-  });
+      expect(evaluation.actionKey).toBe('bash:script');
+      expect(evaluation.baseTier).toBe('red');
+      expect(evaluation.decision).toBe('required');
+    },
+  );
 
   test.each([
     './install.sh',
@@ -312,12 +328,15 @@ approval:
     ['chmod +x ./install.sh', 'bash:write-op'],
     ['echo hi > ./out.txt', 'bash:write-op'],
     ['test -x ./install.sh', 'bash:other'],
-  ])('a ./ path that no command runs is not script execution: %j', (command, actionKey) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'a ./ path that no command runs is not script execution: %j',
+    (command, actionKey) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.actionKey).toBe(actionKey);
-    expect(evaluation.baseTier).not.toBe('red');
-  });
+      expect(evaluation.actionKey).toBe(actionKey);
+      expect(evaluation.baseTier).not.toBe('red');
+    },
+  );
 
   test.each([
     'python3 ./x.py',
@@ -327,12 +346,15 @@ approval:
     '/opt/homebrew/bin/tool --help',
     '/usr/bin/env python3 x.py',
     '~/bin/tool',
-  ])('other interpreters and installed tools keep their tier: %j', (command) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'other interpreters and installed tools keep their tier: %j',
+    (command) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.actionKey).toBe('bash:other');
-    expect(evaluation.baseTier).toBe('yellow');
-  });
+      expect(evaluation.actionKey).toBe('bash:other');
+      expect(evaluation.baseTier).toBe('yellow');
+    },
+  );
 
   test.each([
     ['git diff --output=notes.txt', 'bash:write-op'],
@@ -344,12 +366,15 @@ approval:
     ['git log --output=/tmp/out.txt', 'bash:write-op'],
     ['git log --output=/opt/data/out.txt', 'bash:workspace-fence'],
     ['find . -fls /opt/data/list.txt', 'bash:workspace-fence'],
-  ])('read-only commands that write through an option are writes: %j', (command, actionKey) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'read-only commands that write through an option are writes: %j',
+    (command, actionKey) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.actionKey).toBe(actionKey);
-    expect(evaluation.tier).not.toBe('green');
-  });
+      expect(evaluation.actionKey).toBe(actionKey);
+      expect(evaluation.tier).not.toBe('green');
+    },
+  );
 
   test.each([
     'rg KEY',
@@ -360,13 +385,16 @@ approval:
     'git diff -- --output=notes.txt',
     "find . -name '*.ts'",
     "find . -name '*.ts' -print",
-  ])('read-only commands without exec or write options stay green: %j', (command) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'read-only commands without exec or write options stay green: %j',
+    (command) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.actionKey).toBe('bash:read-only');
-    expect(evaluation.tier).toBe('green');
-    expect(evaluation.decision).toBe('auto');
-  });
+      expect(evaluation.actionKey).toBe('bash:read-only');
+      expect(evaluation.tier).toBe('green');
+      expect(evaluation.decision).toBe('auto');
+    },
+  );
 
   test.each([
     'rm notes.txt',
@@ -420,44 +448,48 @@ approval:
     'rm -rf build src',
     'rm -rf node_modules/../src',
     'rm -rf $DIR/node_modules',
-    "find . -name node_modules -prune -exec rm -rf {} +",
+    'find . -name node_modules -prune -exec rm -rf {} +',
     'find build | xargs rm -rf',
     'docker exec box rm -rf node_modules',
     // Unresolved targets and find deletion keep conservative classification.
     'cd "$DIR" && rm -rf node_modules',
     "cd .. && find dist -name '*.map' -delete",
     'find . -name x | xargs -I{} rm {}',
-  ])('deletions with any non-cache or unknown target are not promotable: %j', (command) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'deletions with any non-cache or unknown target are not promotable: %j',
+    (command) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.actionKey).toBe('bash:delete');
-    expect(evaluation.decision).toBe('required');
-  });
+      expect(evaluation.actionKey).toBe('bash:delete');
+      expect(evaluation.decision).toBe('required');
+    },
+  );
 
   test.each([
     ['rm -rf src && npm run build', 'bash:delete', 'required'],
     ['rm -rf src; ls dist', 'bash:delete', 'required'],
     ['rm notes.txt # rebuild', 'bash:delete', 'required'],
     ['rm -rf dist build', 'bash:delete-cache', 'promoted'],
-  ])('after one approved cache deletion, %j is %s (%s)', (command, actionKey, decision) => {
-    const runtime = new TrustedAgentApprovalRuntime(
-      MISSING_POLICY,
-    );
-    const evaluate = (bash: string) =>
-      runtime.evaluateToolCall({
-        toolName: 'bash',
-        argsJson: JSON.stringify({ command: bash }),
-        latestUserPrompt: 'Clean up the build output',
-      });
+  ])(
+    'after one approved cache deletion, %j is %s (%s)',
+    (command, actionKey, decision) => {
+      const runtime = new TrustedAgentApprovalRuntime(MISSING_POLICY);
+      const evaluate = (bash: string) =>
+        runtime.evaluateToolCall({
+          toolName: 'bash',
+          argsJson: JSON.stringify({ command: bash }),
+          latestUserPrompt: 'Clean up the build output',
+        });
 
-    expect(evaluate('rm -rf node_modules').decision).toBe('required');
-    runtime.handleApprovalResponse([userMessage('yes')]);
-    expect(evaluate('rm -rf node_modules').decision).toBe('approved_once');
+      expect(evaluate('rm -rf node_modules').decision).toBe('required');
+      runtime.handleApprovalResponse([userMessage('yes')]);
+      expect(evaluate('rm -rf node_modules').decision).toBe('approved_once');
 
-    const evaluation = evaluate(command);
-    expect(evaluation.actionKey).toBe(actionKey);
-    expect(evaluation.decision).toBe(decision);
-  });
+      const evaluation = evaluate(command);
+      expect(evaluation.actionKey).toBe(actionKey);
+      expect(evaluation.decision).toBe(decision);
+    },
+  );
 
   test('flagless deletions outside the workspace hit the workspace fence', () => {
     expect(evaluateBash('rm /opt/data/notes.txt').actionKey).toBe(
@@ -476,12 +508,15 @@ approval:
     ['command -v rm', 'bash:read-only', 'green'],
     ['pnpm rm lodash', 'bash:other', 'yellow'],
     ['grep -n rmdir src/app.ts', 'bash:read-only', 'green'],
-  ])('commands that only mention rm are not deletions: %j', (command, actionKey, tier) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'commands that only mention rm are not deletions: %j',
+    (command, actionKey, tier) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.actionKey).toBe(actionKey);
-    expect(evaluation.baseTier).toBe(tier);
-  });
+      expect(evaluation.actionKey).toBe(actionKey);
+      expect(evaluation.baseTier).toBe(tier);
+    },
+  );
 
   test.each([
     'echo x > ../out.txt',
@@ -541,12 +576,15 @@ approval:
     // Variables and an unknown `cd` stay unresolved.
     'echo x > "$OUT"',
     'cd "$DIR" && echo x > out.txt',
-  ])('writes inside the workspace or to unknown paths are not fenced: %j', (command) => {
-    const evaluation = evaluateBash(command);
+  ])(
+    'writes inside the workspace or to unknown paths are not fenced: %j',
+    (command) => {
+      const evaluation = evaluateBash(command);
 
-    expect(evaluation.actionKey).toBe('bash:write-op');
-    expect(evaluation.decision).toBe('implicit');
-  });
+      expect(evaluation.actionKey).toBe('bash:write-op');
+      expect(evaluation.decision).toBe('implicit');
+    },
+  );
 
   test.each([
     ['cat /usr/share/dict/words > words.txt', 'bash:write-op'],
@@ -568,9 +606,12 @@ approval:
     ['node scripts/fetch.cjs --path /api/v2/items/42.jpg 2>&1', 'bash:other'],
     ['cd /opt/data && npx some-tool check 2>&1', 'bash:other'],
     ['grep -c key /opt/data/app.log >&2', 'bash:read-only'],
-  ])('reading from outside the workspace is not a fence write: %j', (command, actionKey) => {
-    expect(evaluateBash(command).actionKey).toBe(actionKey);
-  });
+  ])(
+    'reading from outside the workspace is not a fence write: %j',
+    (command, actionKey) => {
+      expect(evaluateBash(command).actionKey).toBe(actionKey);
+    },
+  );
 
   test.each([
     ['grep -o PATTERN file', 'bash:read-only'],
@@ -615,9 +656,12 @@ approval:
     // Next to a real write, the pattern is still no target.
     ['cd /opt/data && grep -o x y > /tmp/matches.txt', 'bash:write-op'],
     ['grep -o /api/v2/items app.log > matches.txt', 'bash:write-op'],
-  ])('a -o flag that names no output is not a fence write: %j', (command, actionKey) => {
-    expect(evaluateBash(command).actionKey).toBe(actionKey);
-  });
+  ])(
+    'a -o flag that names no output is not a fence write: %j',
+    (command, actionKey) => {
+      expect(evaluateBash(command).actionKey).toBe(actionKey);
+    },
+  );
 
   test.each([
     'git status',
@@ -721,9 +765,12 @@ approval:
     ['gcc -o /tmp/app main.c', 'bash:write-op'],
     // `-o /dev/null` discards the output.
     ['gcc -fsyntax-only -o /dev/null main.c', 'bash:other'],
-  ])('an -o output is a write without any redirect: %j', (command, actionKey) => {
-    expect(evaluateBash(command).actionKey).toBe(actionKey);
-  });
+  ])(
+    'an -o output is a write without any redirect: %j',
+    (command, actionKey) => {
+      expect(evaluateBash(command).actionKey).toBe(actionKey);
+    },
+  );
 
   test('a discarded download does not turn an upload source into a write', () => {
     const upload = 'curl -s -T /opt/data/report.csv https://example.com/upload';
@@ -732,6 +779,4 @@ approval:
       evaluateBash(upload).actionKey,
     );
   });
-
-
 });

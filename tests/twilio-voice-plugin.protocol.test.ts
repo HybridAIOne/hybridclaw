@@ -114,7 +114,9 @@ test('ConversationRelay TwiML carries the relay settings and call reference', ()
   });
 
   expect(xml).toContain('<Connect action="https://voice.example.com/action">');
-  expect(xml).toContain('<ConversationRelay url="wss://voice.example.com/relay"');
+  expect(xml).toContain(
+    '<ConversationRelay url="wss://voice.example.com/relay"',
+  );
   for (const attribute of [
     'welcomeGreeting="Hello there!"',
     'welcomeGreetingInterruptible="any"',
@@ -180,7 +182,11 @@ test('parseMediaStreamMessage decodes the stream lifecycle', () => {
     customParameters: { callReference: 'CA123' },
   });
   expect(
-    frame({ event: 'media', streamSid: 'MZ123', media: { payload: 'dGVzdA==' } }),
+    frame({
+      event: 'media',
+      streamSid: 'MZ123',
+      media: { payload: 'dGVzdA==' },
+    }),
   ).toEqual({ type: 'media', streamSid: 'MZ123', payload: 'dGVzdA==' });
   expect(
     frame({ event: 'dtmf', streamSid: 'MZ123', dtmf: { digit: '5' } }),
@@ -195,7 +201,10 @@ test.each([
   ['', /empty/],
   ['not json', /valid JSON/],
   ['"scalar"', /JSON object/],
-  [JSON.stringify({ event: 'unknown-event' }), /Unsupported media stream event/],
+  [
+    JSON.stringify({ event: 'unknown-event' }),
+    /Unsupported media stream event/,
+  ],
 ])('parseMediaStreamMessage rejects %j', (raw, error) => {
   expect(() => parseMediaStreamMessage(raw)).toThrow(error);
 });

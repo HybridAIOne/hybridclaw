@@ -19,7 +19,7 @@ test.each([
   'clang -Xclang -load -Xclang eval.o -c sample.c',
   './custom/cc -o sample eval.o',
   'xargs cc -o sample eval.o',
-  'sh -c \'cc -o sample eval.o\'',
+  "sh -c 'cc -o sample eval.o'",
   'for unit in eval; do "$unit" "$code"; done',
   'for unit in main eval; do eval "$code"; done',
   'for unit in "$(eval "$code")"; do printf "%s" "$unit"; done',

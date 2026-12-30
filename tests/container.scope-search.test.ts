@@ -101,9 +101,14 @@ test("the main chat's session_search covers every scope's transcripts", async ()
 
 test("session_search finds the user's conversations, not the apps' data chats", async () => {
   const root = agentWorkspace();
-  const prompt = 'Write ideas from my work, interests, hobbies and plans. '.repeat(20);
+  const prompt =
+    'Write ideas from my work, interests, hobbies and plans. '.repeat(20);
   for (const sessionId of ['ideas-1', 'ideas-1-now', 'feed-2-ideas'])
-    write(root, `.session-transcripts/${sessionId}.jsonl`, transcript(sessionId, prompt));
+    write(
+      root,
+      `.session-transcripts/${sessionId}.jsonl`,
+      transcript(sessionId, prompt),
+    );
   write(
     root,
     '.session-transcripts/main-b.jsonl',

@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../src/logger.js', () => ({ logger: mocks }));
 vi.mock('../src/providers/task-routing.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/providers/task-routing.js')>()),
+  ...(await importOriginal<
+    typeof import('../src/providers/task-routing.js')
+  >()),
   isAuxiliaryTaskDisabled: () => false,
   resolveDefaultAuxiliaryModelForProvider: () => undefined,
   resolveTaskModelPolicy: async () => ({

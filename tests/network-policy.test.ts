@@ -1,7 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-
-import { expect, test, vi } from 'vitest';
 import {
   doesNetworkHostPatternExpandToSubdomains,
   evaluateNetworkPolicyAccess,
@@ -10,6 +8,7 @@ import {
   normalizeNetworkRule,
   readNetworkPolicyState,
 } from '@hybridclaw/shared/network-policy';
+import { expect, test, vi } from 'vitest';
 import {
   loadPolicyFromDisk,
   TrustedAgentApprovalRuntime,
@@ -155,31 +154,30 @@ test.each([
   { rule: 'example.*', host: 'example.attacker.com', decision: 'prompt' },
   { rule: '*.example.com', host: 'a.b.example.com', decision: 'allow' },
   { rule: '*', host: 'a.b.example.org', decision: 'allow' },
-])('allow rule $rule under default deny: $host gets $decision', ({
-  rule,
-  host,
-  decision,
-}) => {
-  expect(
-    evaluateNetworkPolicyAccess({
-      rules: [
-        {
-          action: 'allow',
-          host: rule,
-          port: '*',
-          methods: ['*'],
-          paths: ['/**'],
-          agent: '*',
-        },
-      ],
-      defaultAction: 'deny',
-      host,
-      port: 443,
-      method: 'GET',
-      path: '/',
-    }).decision,
-  ).toBe(decision);
-});
+])(
+  'allow rule $rule under default deny: $host gets $decision',
+  ({ rule, host, decision }) => {
+    expect(
+      evaluateNetworkPolicyAccess({
+        rules: [
+          {
+            action: 'allow',
+            host: rule,
+            port: '*',
+            methods: ['*'],
+            paths: ['/**'],
+            agent: '*',
+          },
+        ],
+        defaultAction: 'deny',
+        host,
+        port: 443,
+        method: 'GET',
+        path: '/',
+      }).decision,
+    ).toBe(decision);
+  },
+);
 
 test.each([
   { action: 'allow', decision: 'allow' },
@@ -189,12 +187,12 @@ test.each([
   { action: 'denny', decision: 'deny' },
   { action: 'alow', decision: 'deny' },
   { action: undefined, decision: 'deny' },
-])('rule action $action under default deny: $decision', ({
-  action,
-  decision,
-}) => {
-  expect(decide({ action, host: 'evil.example.com' })).toBe(decision);
-});
+])(
+  'rule action $action under default deny: $decision',
+  ({ action, decision }) => {
+    expect(decide({ action, host: 'evil.example.com' })).toBe(decision);
+  },
+);
 
 test.each([
   {
@@ -227,13 +225,12 @@ test.each([
     host: 'evil.example.com',
     decision: 'allow',
   },
-])('$name under default allow: $host gets $decision', ({
-  rule,
-  host,
-  decision,
-}) => {
-  expect(decide(rule, { defaultAction: 'allow', host })).toBe(decision);
-});
+])(
+  '$name under default allow: $host gets $decision',
+  ({ rule, host, decision }) => {
+    expect(decide(rule, { defaultAction: 'allow', host })).toBe(decision);
+  },
+);
 
 test.each([
   { name: 'action block', rule: { action: 'block', host: 'example.com' } },

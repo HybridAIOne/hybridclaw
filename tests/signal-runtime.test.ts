@@ -123,7 +123,9 @@ test('a stopped Signal loop exits and stop/start leaves one live subscription', 
   await runtime.initSignal(async () => {});
   await vi.advanceTimersByTimeAsync(60_000);
   expect(runtime.streamSignalEvents).toHaveBeenCalledTimes(3);
-  expect(runtime.aborts.slice(0, 2).map((abort) => abort.mock.calls.length)).toEqual([1, 1]);
+  expect(
+    runtime.aborts.slice(0, 2).map((abort) => abort.mock.calls.length),
+  ).toEqual([1, 1]);
   expect(runtime.aborts[2]).not.toHaveBeenCalled();
 
   await runtime.shutdownSignal();

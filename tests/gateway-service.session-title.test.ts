@@ -36,12 +36,14 @@ function flushMicrotasks(): Promise<void> {
 /** A title call the test finishes by hand; other auxiliary calls answer empty. */
 function holdTitle(): (title: string) => void {
   let finish: (title: string) => void = () => {};
-  const pending = new Promise<{ provider: string; model: string; content: string }>(
-    (resolve) => {
-      finish = (content) =>
-        resolve({ provider: 'hybridai', model: 'auxiliary/test', content });
-    },
-  );
+  const pending = new Promise<{
+    provider: string;
+    model: string;
+    content: string;
+  }>((resolve) => {
+    finish = (content) =>
+      resolve({ provider: 'hybridai', model: 'auxiliary/test', content });
+  });
   callAuxiliaryModelMock.mockImplementation(async (params: { task: string }) =>
     params.task === 'session_title'
       ? pending

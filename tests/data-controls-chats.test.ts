@@ -17,7 +17,11 @@ async function setup() {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   await handleAgentPackageCommand([
     'config',
-    JSON.stringify({ id: 'hy', displayName: 'Hy', markdown: { 'IDENTITY.md': '# Hy' } }),
+    JSON.stringify({
+      id: 'hy',
+      displayName: 'Hy',
+      markdown: { 'IDENTITY.md': '# Hy' },
+    }),
     '--activate',
   ]);
   const db = await import('../src/memory/db.ts');
@@ -114,7 +118,9 @@ test('deleting a chat removes every session row and what refers to it', async ()
   ctx.db.appendCanonicalMessages({
     agentId: 'hy',
     userId: 'android-notes',
-    newMessages: [{ role: 'user', content: 'Remember the code word', sessionId: side.id }],
+    newMessages: [
+      { role: 'user', content: 'Remember the code word', sessionId: side.id },
+    ],
   });
   const transcripts = path.join(ctx.workspace, '.session-transcripts');
   fs.mkdirSync(transcripts, { recursive: true });
@@ -136,11 +142,14 @@ test('deleting a chat removes every session row and what refers to it', async ()
   });
   expect(deleted.status).toBe(200);
   const result = JSON.parse(String(deleted.payload));
-  expect(result.chats.map((candidate: { id: string }) => candidate.id)).toEqual([
-    'ios-other',
-  ]);
+  expect(result.chats.map((candidate: { id: string }) => candidate.id)).toEqual(
+    ['ios-other'],
+  );
   expect(result.deletedChats).toEqual(['android-notes']);
-  expect(result.deletions[0]).toMatchObject({ id: 'android-notes', lastMessageID: last });
+  expect(result.deletions[0]).toMatchObject({
+    id: 'android-notes',
+    lastMessageID: last,
+  });
   expect(ctx.db.getSessionById(side.id)).toBeUndefined();
   expect(ctx.db.getSessionById(fresh.id)).toBeUndefined();
   expect(fs.existsSync(path.join(transcripts, `${side.id}.jsonl`))).toBe(false);
@@ -184,7 +193,7 @@ test('the export holds chats, memories and workspace documents, not hidden files
   expect(names.some((name) => name.includes('.env'))).toBe(false);
 });
 
-test("deleting a scoped chat removes its transcript from the scope", async () => {
+test('deleting a scoped chat removes its transcript from the scope', async () => {
   const ctx = await setup();
   const { createScope } = await import('../src/scopes/scope-store.ts');
   const { bindRequestedScope } = await import('../src/scopes/scope-session.ts');

@@ -54,7 +54,9 @@ async function load(kinds = 'proactive') {
     await new Promise((resolve) => setTimeout(resolve, 20));
     return relay.mock.calls
       .filter(([url]) => String(url).endsWith('/v1/push'))
-      .map(([, init]) => JSON.parse(String((init as RequestInit).body)).payload);
+      .map(
+        ([, init]) => JSON.parse(String((init as RequestInit).body)).payload,
+      );
   };
   return { run, relay, alerts, deliverWebScheduledMessage, jobs };
 }
@@ -62,7 +64,13 @@ async function load(kinds = 'proactive') {
 test('a task added with --alert rings the phone with the first item its run lists', async () => {
   const { run, alerts, deliverWebScheduledMessage } = await load();
   const added = await run([
-    'schedule', 'add', '--json', '--alert', 'proactive', '"*/30 * * * *"', PROMPT,
+    'schedule',
+    'add',
+    '--json',
+    '--alert',
+    'proactive',
+    '"*/30 * * * *"',
+    PROMPT,
   ]);
   expect(added.task.alert).toBe('proactive');
   const source = `schedule:${added.task.id}`;
@@ -88,7 +96,13 @@ test('a task added with --alert rings the phone with the first item its run list
   // A run that lists nothing says nothing; neither does a task without --alert.
   deliverWebScheduledMessage(APP_CHAT, '[]', source);
   deliverWebScheduledMessage(APP_CHAT, 'Nothing new.', source);
-  const plain = await run(['schedule', 'add', '--json', '"*/30 * * * *"', 'Other']);
+  const plain = await run([
+    'schedule',
+    'add',
+    '--json',
+    '"*/30 * * * *"',
+    'Other',
+  ]);
   expect(plain.task.alert).toBeNull();
   deliverWebScheduledMessage(
     APP_CHAT,
@@ -101,7 +115,13 @@ test('a task added with --alert rings the phone with the first item its run list
 test('an edit keeps the alert, and a bad kind is refused', async () => {
   const { run, jobs } = await load();
   const added = await run([
-    'schedule', 'add', '--json', '--alert', 'proactive', '"*/30 * * * *"', PROMPT,
+    'schedule',
+    'add',
+    '--json',
+    '--alert',
+    'proactive',
+    '"*/30 * * * *"',
+    PROMPT,
   ]);
   jobs.updateScheduledTask(added.task.id, {
     channelId: 'web',
@@ -113,7 +133,14 @@ test('an edit keeps the alert, and a bad kind is refused', async () => {
   );
   const refused = await (async () => {
     try {
-      return await run(['schedule', 'add', '--alert', 'Bad Kind', '"* * * * *"', 'x']);
+      return await run([
+        'schedule',
+        'add',
+        '--alert',
+        'Bad Kind',
+        '"* * * * *"',
+        'x',
+      ]);
     } catch {
       return null;
     }
@@ -122,9 +149,8 @@ test('an edit keeps the alert, and a bad kind is refused', async () => {
 });
 
 test('a reminder rings with the assistant name and its text; an --alert task only with its items', async () => {
-  const { run, alerts, deliverWebScheduledMessage } = await load(
-    'reminder,proactive',
-  );
+  const { run, alerts, deliverWebScheduledMessage } =
+    await load('reminder,proactive');
   deliverWebScheduledMessage(APP_CHAT, 'huhu', 'schedule:7:system');
   const [reminder] = await alerts();
   expect(reminder).toMatchObject({
@@ -136,7 +162,13 @@ test('a reminder rings with the assistant name and its text; an --alert task onl
   expect(reminder.id).toBe(`${APP_CHAT}:reminder:${reminder.messageId}`);
 
   const added = await run([
-    'schedule', 'add', '--json', '--alert', 'proactive', '"*/30 * * * *"', PROMPT,
+    'schedule',
+    'add',
+    '--json',
+    '--alert',
+    'proactive',
+    '"*/30 * * * *"',
+    PROMPT,
   ]);
   deliverWebScheduledMessage(
     APP_CHAT,
@@ -150,19 +182,31 @@ test('a reminder rings with the assistant name and its text; an --alert task onl
 test.each(['feed-example', 'ideas-example'])(
   'a hidden %s chat stores its data without notifying browsers or phones',
   async (sessionId) => {
-    const { run, alerts, deliverWebScheduledMessage } = await load('reminder,proactive');
+    const { run, alerts, deliverWebScheduledMessage } =
+      await load('reminder,proactive');
     const { memoryService } = await import('../src/memory/memory-service.ts');
     const store = await import('../src/gateway/web-notification-store.ts');
     const operator = store.notificationOperatorId('local-operator');
     memoryService.getOrCreateSession(sessionId, null, 'web', 'main');
     store.bindWebNotificationSession(sessionId, operator, 'hy');
-    const text = '[{"title":"A new discovery","summary":"Scientists published their findings."}]';
+    const text =
+      '[{"title":"A new discovery","summary":"Scientists published their findings."}]';
     const added = await run([
-      'schedule', 'add', '--json', '--alert', 'proactive', '"*/30 * * * *"', PROMPT,
+      'schedule',
+      'add',
+      '--json',
+      '--alert',
+      'proactive',
+      '"*/30 * * * *"',
+      PROMPT,
     ]);
     deliverWebScheduledMessage(sessionId, text, `schedule:${added.task.id}`);
     deliverWebScheduledMessage(sessionId, text, 'schedule:7:system');
-    expect(memoryService.getRecentMessages(sessionId).map((message) => message.content)).toEqual([text, text]);
+    expect(
+      memoryService
+        .getRecentMessages(sessionId)
+        .map((message) => message.content),
+    ).toEqual([text, text]);
     expect(store.readWebNotificationState(operator).notifications).toEqual([]);
     expect(await alerts()).toEqual([]);
   },

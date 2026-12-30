@@ -9,13 +9,14 @@ import type {
   PluginAdminRouteDefinition,
   PluginToolDefinition,
 } from '../../src/plugins/plugin-types.js';
-import { fetchPublicHttps } from '../../src/security/public-https-fetch.js';
+import type { fetchPublicHttps } from '../../src/security/public-https-fetch.js';
 import { useTempDir } from '../test-utils.js';
 import {
   actorSha256,
   credentialFor,
   evidencePolicy,
 } from './enterprise-evidence.js';
+
 const temp = useTempDir();
 const host = vi.hoisted(() => ({
   dir: '',

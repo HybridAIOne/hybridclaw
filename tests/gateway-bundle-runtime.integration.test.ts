@@ -220,7 +220,9 @@ export default {
     HYBRIDAI_API_KEY: 'hai-test-placeholder',
     WEB_API_TOKEN: 'test-token',
   };
-  expect(fs.existsSync(path.join(runtime, 'node_modules/@hybridclaw'))).toBe(false);
+  expect(fs.existsSync(path.join(runtime, 'node_modules/@hybridclaw'))).toBe(
+    false,
+  );
   expect(fs.existsSync(path.join(runtime, 'src'))).toBe(false);
 
   const packageJsonPath = path.join(runtime, 'package.json');
@@ -232,7 +234,10 @@ export default {
   ).toEqual([]);
   fs.writeFileSync(
     packageJsonPath,
-    JSON.stringify({ ...JSON.parse(packageJson), engines: { node: '>=99.0.0 <100' } }),
+    JSON.stringify({
+      ...JSON.parse(packageJson),
+      engines: { node: '>=99.0.0 <100' },
+    }),
   );
   try {
     await expect(

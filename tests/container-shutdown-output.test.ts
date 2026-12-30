@@ -22,9 +22,9 @@ test('carries pending delegation side effects through an interrupted shutdown', 
     status: 'error',
     sideEffects,
   });
-  expect(buildInterruptedShutdownOutput('SIGTERM', undefined)).not.toHaveProperty(
-    'sideEffects',
-  );
+  expect(
+    buildInterruptedShutdownOutput('SIGTERM', undefined),
+  ).not.toHaveProperty('sideEffects');
 });
 
 test('keeps the running turn’s tool calls, marking the open one as outcome unknown', () => {
@@ -59,7 +59,11 @@ test('keeps the running turn’s tool calls, marking the open one as outcome unk
     '/uploaded-media-cache/2026-09-26/1-a-Logo.png',
   );
   expect(output.toolHistory?.slice(1)).toEqual([
-    { role: 'tool', tool_call_id: 'done', content: 'A blue wordmark on white.' },
+    {
+      role: 'tool',
+      tool_call_id: 'done',
+      content: 'A blue wordmark on white.',
+    },
     {
       role: 'tool',
       tool_call_id: 'open',

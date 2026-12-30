@@ -42,57 +42,60 @@ const PARENT_APPROVAL: PendingApproval = {
 test.each([
   ['an approval prompt carries the approval', PARENT_APPROVAL, 'appr-1'],
   ['a plain reply carries no approval', undefined, undefined],
-])('delegation parent turn: %s to the channel', async (_name, pendingApproval, expectedId) => {
-  const homeDir = makeTempHome();
-  vi.stubEnv('HOME', homeDir);
-  runAgentMock.mockResolvedValue({
-    status: 'success',
-    result: 'child summary',
-    toolsUsed: [],
-    artifacts: [],
-  });
-  const { enqueueDelegationBatchFromSideEffects } = await import(
-    '../src/gateway/gateway-delegation.ts'
-  );
-  const { getDelegationJob, getOrCreateSession, initDatabase } = await import(
-    '../src/memory/db.ts'
-  );
-  initDatabase({ quiet: true, dbPath: path.join(homeDir, 'hybridclaw.db') });
-  getOrCreateSession('approval-parent', null, 'channel-1', 'test-agent');
-
-  const onProactiveMessage = vi.fn();
-  const descriptor = enqueueDelegationBatchFromSideEffects({
-    plans: [
-      {
-        mode: 'single',
-        label: 'write-file',
-        tasks: [
-          { prompt: 'Write the file.', label: 'write-file', model: 'm' },
-        ],
-      },
-    ],
-    parentSessionId: 'approval-parent',
-    channelId: 'channel-1',
-    chatbotId: 'test-bot',
-    enableRag: false,
-    agentId: 'test-agent',
-    parentModel: 'orchestrator-model',
-    parentDepth: 0,
-    onProactiveMessage,
-    runParentTurn: async () => ({
+])(
+  'delegation parent turn: %s to the channel',
+  async (_name, pendingApproval, expectedId) => {
+    const homeDir = makeTempHome();
+    vi.stubEnv('HOME', homeDir);
+    runAgentMock.mockResolvedValue({
       status: 'success',
-      result: 'parent reply',
-      pendingApproval,
-    }),
-  });
+      result: 'child summary',
+      toolsUsed: [],
+      artifacts: [],
+    });
+    const { enqueueDelegationBatchFromSideEffects } = await import(
+      '../src/gateway/gateway-delegation.ts'
+    );
+    const { getDelegationJob, getOrCreateSession, initDatabase } = await import(
+      '../src/memory/db.ts'
+    );
+    initDatabase({ quiet: true, dbPath: path.join(homeDir, 'hybridclaw.db') });
+    getOrCreateSession('approval-parent', null, 'channel-1', 'test-agent');
 
-  await vi.waitFor(() =>
-    expect(getDelegationJob(descriptor?.publicId || '')?.status).toBe(
-      'completed',
-    ),
-  );
-  const final = onProactiveMessage.mock.calls
-    .map(([message]) => message)
-    .find((message) => message.text === 'parent reply');
-  expect(final?.approval?.approvalId).toBe(expectedId);
-});
+    const onProactiveMessage = vi.fn();
+    const descriptor = enqueueDelegationBatchFromSideEffects({
+      plans: [
+        {
+          mode: 'single',
+          label: 'write-file',
+          tasks: [
+            { prompt: 'Write the file.', label: 'write-file', model: 'm' },
+          ],
+        },
+      ],
+      parentSessionId: 'approval-parent',
+      channelId: 'channel-1',
+      chatbotId: 'test-bot',
+      enableRag: false,
+      agentId: 'test-agent',
+      parentModel: 'orchestrator-model',
+      parentDepth: 0,
+      onProactiveMessage,
+      runParentTurn: async () => ({
+        status: 'success',
+        result: 'parent reply',
+        pendingApproval,
+      }),
+    });
+
+    await vi.waitFor(() =>
+      expect(getDelegationJob(descriptor?.publicId || '')?.status).toBe(
+        'completed',
+      ),
+    );
+    const final = onProactiveMessage.mock.calls
+      .map(([message]) => message)
+      .find((message) => message.text === 'parent reply');
+    expect(final?.approval?.approvalId).toBe(expectedId);
+  },
+);

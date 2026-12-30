@@ -173,42 +173,45 @@ describe('local discovery', () => {
       16_384,
     ],
     ['no metadata', {}, 'default'],
-  ])('an Ollama model with %s runs with the expected num_ctx', async (_label, show, expected) => {
-    const homeDir = makeTempHome();
-    writeRuntimeConfig(homeDir, (config) => {
-      config.local.backends.ollama.enabled = true;
-      config.local.backends.lmstudio.enabled = false;
-      config.local.backends.vllm.enabled = false;
-    });
-    const discovery = await importFreshDiscovery(homeDir);
-    const { parameters, ...modelInfo } = show;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string) => {
-        const body = input.endsWith('/api/tags')
-          ? { models: [{ name: 'qwen3', size: 1 }] }
-          : {
-              model_info: modelInfo,
-              ...(parameters ? { parameters } : {}),
-            };
-        return new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }),
-    );
+  ])(
+    'an Ollama model with %s runs with the expected num_ctx',
+    async (_label, show, expected) => {
+      const homeDir = makeTempHome();
+      writeRuntimeConfig(homeDir, (config) => {
+        config.local.backends.ollama.enabled = true;
+        config.local.backends.lmstudio.enabled = false;
+        config.local.backends.vllm.enabled = false;
+      });
+      const discovery = await importFreshDiscovery(homeDir);
+      const { parameters, ...modelInfo } = show;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string) => {
+          const body = input.endsWith('/api/tags')
+            ? { models: [{ name: 'qwen3', size: 1 }] }
+            : {
+                model_info: modelInfo,
+                ...(parameters ? { parameters } : {}),
+              };
+          return new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }),
+      );
 
-    const [model] = await discovery.discoverAllLocalModels({ force: true });
+      const [model] = await discovery.discoverAllLocalModels({ force: true });
 
-    expect(model?.contextWindow).toBe(
-      expected === 'default'
-        ? discovery.defaultOllamaContextWindow()
-        : expected,
-    );
-    expect(discovery.defaultOllamaContextWindow()).toBe(
-      discovery.OLLAMA_DEFAULT_CONTEXT_WINDOW,
-    );
-  });
+      expect(model?.contextWindow).toBe(
+        expected === 'default'
+          ? discovery.defaultOllamaContextWindow()
+          : expected,
+      );
+      expect(discovery.defaultOllamaContextWindow()).toBe(
+        discovery.OLLAMA_DEFAULT_CONTEXT_WINDOW,
+      );
+    },
+  );
 
   test('discoverLmStudioModels parses LM Studio /api/v1/models output', async () => {
     const homeDir = makeTempHome();
@@ -384,11 +387,11 @@ describe('local discovery', () => {
 
     await discovery.discoverAllLocalModels({ force: true });
 
-    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).headers).toMatchObject(
-      {
-        Authorization: 'Bearer secret',
-      },
-    );
+    expect(
+      (fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.headers,
+    ).toMatchObject({
+      Authorization: 'Bearer secret',
+    });
   });
 
   test('discoverAllLocalModels reloads vLLM discovery after the cache expires', async () => {
@@ -582,7 +585,9 @@ describe('local discovery', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await discovery.discoverAllLocalModels({ force: true });
-    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).headers).toEqual({});
+    expect(
+      (fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.headers,
+    ).toEqual({});
   });
 
   test('discoverAllLocalModels caches discovered names for prefixed selection', async () => {
@@ -636,32 +641,60 @@ describe('local discovery', () => {
   });
 });
 
-
-test.each([true, false])('refreshes invalidated discovery immediately when online=%s, ignoring an older in-flight probe', async (online) => {
-  const homeDir = makeTempHome();
-  writeRuntimeConfig(homeDir, (config) => {
-    config.local.backends.ollama.enabled = false;
-    config.local.backends.lmstudio.enabled = false;
-    config.local.backends.vllm.enabled = false;
-    config.local.endpoints = [{ name: 'mac-mlx', type: 'mlx', enabled: true, baseUrl: 'http://127.0.0.1:8321/v1', apiKey: 'test-key', models: ['spark-x2.5-4b'] }];
-  });
-  const discovery = await importFreshDiscovery(homeDir);
-  const response = (ready: boolean) => new Response(JSON.stringify({ data: ready ? [{ id: 'spark-x2.5-4b', context_length: 40960, max_tokens: 2048 }] : [] }), { status: 200 });
-  let finishOld!: (response: Response) => void;
-  const fetchMock = vi.fn().mockResolvedValueOnce(response(!online))
-    .mockImplementationOnce(() => new Promise<Response>((resolve) => { finishOld = resolve; }))
-    .mockResolvedValueOnce(response(online));
-  vi.stubGlobal('fetch', fetchMock);
-  await discovery.discoverAllLocalModels();
-  const oldProbe = discovery.discoverAllLocalModels({ force: true });
-  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-  discovery.invalidateLocalModelDiscovery();
-  const fresh = await discovery.discoverAllLocalModels();
-  expect(fresh).toHaveLength(online ? 1 : 0);
-  finishOld(response(!online));
-  expect(await oldProbe).toEqual(fresh);
-  expect(await discovery.discoverAllLocalModels()).toEqual(fresh);
-  expect(Boolean(discovery.getLocalModelInfo('mac-mlx/spark-x2.5-4b'))).toBe(online);
-  expect(discovery.getLocalModelInfo('other-mac/spark-x2.5-4b')).toBeNull();
-  expect(fetchMock).toHaveBeenCalledTimes(3);
-});
+test.each([true, false])(
+  'refreshes invalidated discovery immediately when online=%s, ignoring an older in-flight probe',
+  async (online) => {
+    const homeDir = makeTempHome();
+    writeRuntimeConfig(homeDir, (config) => {
+      config.local.backends.ollama.enabled = false;
+      config.local.backends.lmstudio.enabled = false;
+      config.local.backends.vllm.enabled = false;
+      config.local.endpoints = [
+        {
+          name: 'mac-mlx',
+          type: 'mlx',
+          enabled: true,
+          baseUrl: 'http://127.0.0.1:8321/v1',
+          apiKey: 'test-key',
+          models: ['spark-x2.5-4b'],
+        },
+      ];
+    });
+    const discovery = await importFreshDiscovery(homeDir);
+    const response = (ready: boolean) =>
+      new Response(
+        JSON.stringify({
+          data: ready
+            ? [{ id: 'spark-x2.5-4b', context_length: 40960, max_tokens: 2048 }]
+            : [],
+        }),
+        { status: 200 },
+      );
+    let finishOld!: (response: Response) => void;
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(response(!online))
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            finishOld = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(response(online));
+    vi.stubGlobal('fetch', fetchMock);
+    await discovery.discoverAllLocalModels();
+    const oldProbe = discovery.discoverAllLocalModels({ force: true });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    discovery.invalidateLocalModelDiscovery();
+    const fresh = await discovery.discoverAllLocalModels();
+    expect(fresh).toHaveLength(online ? 1 : 0);
+    finishOld(response(!online));
+    expect(await oldProbe).toEqual(fresh);
+    expect(await discovery.discoverAllLocalModels()).toEqual(fresh);
+    expect(Boolean(discovery.getLocalModelInfo('mac-mlx/spark-x2.5-4b'))).toBe(
+      online,
+    );
+    expect(discovery.getLocalModelInfo('other-mac/spark-x2.5-4b')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  },
+);

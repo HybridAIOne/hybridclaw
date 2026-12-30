@@ -69,7 +69,12 @@ beforeEach(() => {
 
 it.each([
   [true, '1234567@s.whatsapp.net', null, '1234567@s.whatsapp.net'],
-  [true, '', 'whatsapp:1234567@s.whatsapp.net', 'whatsapp:1234567@s.whatsapp.net'],
+  [
+    true,
+    '',
+    'whatsapp:1234567@s.whatsapp.net',
+    'whatsapp:1234567@s.whatsapp.net',
+  ],
   [false, '1234567@s.whatsapp.net', '123456-789@g.us', '123456-789@g.us'],
   [true, '  1234567@s.whatsapp.net  ', 'tui', '1234567@s.whatsapp.net'],
 ] as const)(

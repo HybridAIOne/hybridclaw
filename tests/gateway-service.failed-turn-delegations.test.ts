@@ -74,9 +74,7 @@ async function loadGateway() {
   const { getRecentMessages, initDatabase } = await import(
     '../src/memory/db.ts'
   );
-  const { getDelegationJob } = await import(
-    '../src/memory/delegation-jobs.ts'
-  );
+  const { getDelegationJob } = await import('../src/memory/delegation-jobs.ts');
   const { memoryService } = await import('../src/memory/memory-service.ts');
   const { handleGatewayMessage } = await import(
     '../src/gateway/gateway-chat-service.ts'
@@ -134,43 +132,48 @@ test.each<[string, (sessionId: string) => Promise<ContainerOutput>]>([
       sideEffects: { delegations: [{ action: 'delegate', mode: 'single' }] },
     }),
   ],
-])('an error turn that %s tells the next turn its delegation never started', async (label, endTurn) => {
-  setupHome();
-  runAgentMock
-    .mockImplementationOnce(async (params: RunAgentParams) => {
-      reportDelegateCall(params);
-      return endTurn(params.sessionId);
-    })
-    .mockResolvedValueOnce({
-      status: 'success',
-      result: 'No summary is running.',
-      toolsUsed: [],
-      toolExecutions: [],
+])(
+  'an error turn that %s tells the next turn its delegation never started',
+  async (label, endTurn) => {
+    setupHome();
+    runAgentMock
+      .mockImplementationOnce(async (params: RunAgentParams) => {
+        reportDelegateCall(params);
+        return endTurn(params.sessionId);
+      })
+      .mockResolvedValueOnce({
+        status: 'success',
+        result: 'No summary is running.',
+        toolsUsed: [],
+        toolExecutions: [],
+      });
+    const gateway = await loadGateway();
+    const request = chatRequest(`session-${label.replaceAll(' ', '-')}`);
+
+    const first = await gateway.handleGatewayMessage({
+      ...request,
+      delegationPublicId: 'dlg_never_started',
     });
-  const gateway = await loadGateway();
-  const request = chatRequest(`session-${label.replaceAll(' ', '-')}`);
 
-  const first = await gateway.handleGatewayMessage({
-    ...request,
-    delegationPublicId: 'dlg_never_started',
-  });
+    expect(first.status).toBe('error');
+    expect(gateway.getDelegationJob('dlg_never_started')).toBeNull();
 
-  expect(first.status).toBe('error');
-  expect(gateway.getDelegationJob('dlg_never_started')).toBeNull();
-
-  await gateway.handleGatewayMessage({
-    ...request,
-    content: 'Is the summary ready?',
-  });
-  const nextTurn = runAgentMock.mock.calls[1]?.[0] as RunAgentParams;
-  const placeholder = nextTurn.messages.find(
-    (message) =>
-      message.role === 'assistant' &&
-      String(message.content).includes(String(first.error)),
-  );
-  expect(placeholder?.content).toContain('- delegate: completed');
-  expect(placeholder?.content).toContain(gateway.INTERRUPTED_DELEGATIONS_NOTE);
-});
+    await gateway.handleGatewayMessage({
+      ...request,
+      content: 'Is the summary ready?',
+    });
+    const nextTurn = runAgentMock.mock.calls[1]?.[0] as RunAgentParams;
+    const placeholder = nextTurn.messages.find(
+      (message) =>
+        message.role === 'assistant' &&
+        String(message.content).includes(String(first.error)),
+    );
+    expect(placeholder?.content).toContain('- delegate: completed');
+    expect(placeholder?.content).toContain(
+      gateway.INTERRUPTED_DELEGATIONS_NOTE,
+    );
+  },
+);
 
 test('a turn that throws after starting its delegation keeps saying it started', async () => {
   setupHome();

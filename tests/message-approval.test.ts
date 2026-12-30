@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import {
-  setupGatewayTest,
   cleanupGatewayRuntime,
+  setupGatewayTest,
 } from './helpers/gateway-test-setup.js';
 
 const { setupHome } = setupGatewayTest({

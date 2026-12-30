@@ -107,9 +107,9 @@ test.each([
     usageTotals: getSessionUsageTotals(session.id),
   });
   expect(exported).not.toBeNull();
-  const record = JSON.parse(
-    fs.readFileSync(exported?.path ?? '', 'utf-8'),
-  ) as { steps: Array<Record<string, unknown>> };
+  const record = JSON.parse(fs.readFileSync(exported?.path ?? '', 'utf-8')) as {
+    steps: Array<Record<string, unknown>>;
+  };
   const step = record.steps.find((item) => item.role === 'agent');
   if (!step) throw new Error('Expected an exported agent step');
   if (included) {

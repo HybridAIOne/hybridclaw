@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
 import { escapeRegExp } from '@hybridclaw/shared/regex';
+import { expect, test } from 'vitest';
 
 const SYNTAX_CHARACTERS = '^$\\.*+?()[]{}|';
 

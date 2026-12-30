@@ -55,20 +55,20 @@ async function startWorker(workspace: string) {
   };
 }
 
-test.each([
-  false,
-  true,
-])('every call is checked from the workspace root, where the shell starts (worker restarted: %s)', async (restart) => {
-  const workspace = makeTempDir();
-  const worker = await startWorker(workspace);
-  await worker.bash('cd /');
-  const next = restart ? await startWorker(workspace) : worker;
+test.each([false, true])(
+  'every call is checked from the workspace root, where the shell starts (worker restarted: %s)',
+  async (restart) => {
+    const workspace = makeTempDir();
+    const worker = await startWorker(workspace);
+    await worker.bash('cd /');
+    const next = restart ? await startWorker(workspace) : worker;
 
-  expect(next.classify('echo note > notes.txt')).toMatchObject({
-    actionKey: 'bash:write-op',
-  });
-  expect(next.classify('rm -rf node_modules')).toMatchObject({
-    actionKey: 'bash:delete-cache',
-  });
-  expect(await next.bash('pwd -P')).toBe(fs.realpathSync(workspace));
-});
+    expect(next.classify('echo note > notes.txt')).toMatchObject({
+      actionKey: 'bash:write-op',
+    });
+    expect(next.classify('rm -rf node_modules')).toMatchObject({
+      actionKey: 'bash:delete-cache',
+    });
+    expect(await next.bash('pwd -P')).toBe(fs.realpathSync(workspace));
+  },
+);

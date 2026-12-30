@@ -60,7 +60,8 @@ function runGatewayStart(opts: {
   tty: boolean;
   args?: string[];
 }): string {
-  const cliCmd = `exec node ${CLI} gateway start --foreground ${(opts.args ?? []).join(' ')}`.trim();
+  const cliCmd =
+    `exec node ${CLI} gateway start --foreground ${(opts.args ?? []).join(' ')}`.trim();
   const wrapper = path.join(workRoot, `run-${Math.abs(hashString(cliCmd))}.sh`);
   fs.writeFileSync(wrapper, `#!/bin/sh\n${cliCmd}\n`);
   fs.chmodSync(wrapper, 0o755);

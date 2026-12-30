@@ -113,7 +113,10 @@ test('server read-only annotations alone remain serial', async () => {
 test('an exact operator declaration admits reads without trusting annotations', async () => {
   const waitFor = ['a', 'b'];
   const { events } = await run(
-    [call('a', 'lookup', { waitFor }), call('b', 'lookup', { waitFor, startDelay: 100 })],
+    [
+      call('a', 'lookup', { waitFor }),
+      call('b', 'lookup', { waitFor, startDelay: 100 }),
+    ],
     { overrides: { lookup: 'read-only' } },
   );
   expect(Math.max(...events.map((event) => event.active))).toBe(2);

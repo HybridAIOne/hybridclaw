@@ -82,8 +82,7 @@ test('cron tool call persists a job the scheduler later dispatches to the delive
           .writeHead(200, { 'Content-Type': 'application/json' })
           .end(JSON.stringify(result));
       } catch (error) {
-        const statusCode =
-          (error as { statusCode?: number }).statusCode ?? 500;
+        const statusCode = (error as { statusCode?: number }).statusCode ?? 500;
         res
           .writeHead(statusCode, { 'Content-Type': 'application/json' })
           .end(JSON.stringify({ error: (error as Error).message }));
@@ -114,7 +113,10 @@ test('cron tool call persists a job the scheduler later dispatches to the delive
       }),
     );
 
-    const tasks = getAllJobs({ kind: 'scheduled_task', sessionId: 'session-e2e' });
+    const tasks = getAllJobs({
+      kind: 'scheduled_task',
+      sessionId: 'session-e2e',
+    });
     expect(tasks).toHaveLength(1);
     expect(result).toContain(`Scheduled one-shot task #${tasks[0].id}`);
     expect(tasks[0]).toMatchObject({

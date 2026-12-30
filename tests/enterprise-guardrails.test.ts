@@ -3,14 +3,14 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { validatePluginConfig } from '../src/plugins/plugin-config-validation.js';
 import {
-  host,
-  period,
-  load,
   credential,
-  session,
-  invoice,
-  grant,
   draftResponse,
+  grant,
+  host,
+  invoice,
+  load,
+  period,
+  session,
 } from './helpers/enterprise-transactions.js';
 
 test('the installed manifest retains per-currency budgets and keeps writes disabled by default', () => {

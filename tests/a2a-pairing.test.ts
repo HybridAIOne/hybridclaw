@@ -40,16 +40,16 @@ function peerE2EEAdvertisement() {
   } as const;
 }
 
-function makePairingRequest(params: {
-  body: unknown;
-  remoteAddress?: string;
-}) {
-  return Object.assign(Readable.from([Buffer.from(JSON.stringify(params.body))]), {
-    method: 'POST',
-    socket: {
-      remoteAddress: params.remoteAddress || '203.0.113.10',
+function makePairingRequest(params: { body: unknown; remoteAddress?: string }) {
+  return Object.assign(
+    Readable.from([Buffer.from(JSON.stringify(params.body))]),
+    {
+      method: 'POST',
+      socket: {
+        remoteAddress: params.remoteAddress || '203.0.113.10',
+      },
     },
-  });
+  );
 }
 
 function makePairingResponse() {

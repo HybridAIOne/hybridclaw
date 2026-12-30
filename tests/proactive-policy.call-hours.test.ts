@@ -28,16 +28,27 @@ test('with proactive active hours off, unasked calls keep to 08:00–22:00 in th
   const isWithinCallHours = await callHours({ enabled: false });
   expect(isWithinCallHours(EVENING, 'Europe/Berlin')).toBe(true);
   expect(isWithinCallHours(NIGHT, 'Europe/Berlin')).toBe(false);
-  expect(isWithinCallHours(new Date('2026-10-10T05:30:00Z'), 'Europe/Berlin')).toBe(false);
-  expect(isWithinCallHours(new Date('2026-10-10T06:30:00Z'), 'Europe/Berlin')).toBe(true);
+  expect(
+    isWithinCallHours(new Date('2026-10-10T05:30:00Z'), 'Europe/Berlin'),
+  ).toBe(false);
+  expect(
+    isWithinCallHours(new Date('2026-10-10T06:30:00Z'), 'Europe/Berlin'),
+  ).toBe(true);
   // 23:30 in Berlin is 14:30 in Los Angeles.
   expect(isWithinCallHours(NIGHT, 'America/Los_Angeles')).toBe(true);
 });
 
 test('with proactive active hours on, their window applies in the user’s zone', async () => {
-  const isWithinCallHours = await callHours({ enabled: true, start: 9, end: 21, timezone: 'UTC' });
+  const isWithinCallHours = await callHours({
+    enabled: true,
+    start: 9,
+    end: 21,
+    timezone: 'UTC',
+  });
   // 21:30 Berlin is past 21:00, though 19:30 UTC would not be.
   expect(isWithinCallHours(EVENING, 'Europe/Berlin')).toBe(false);
   expect(isWithinCallHours(EVENING, null)).toBe(true);
-  expect(isWithinCallHours(new Date('2026-10-10T08:30:00Z'), 'Europe/Berlin')).toBe(true);
+  expect(
+    isWithinCallHours(new Date('2026-10-10T08:30:00Z'), 'Europe/Berlin'),
+  ).toBe(true);
 });
