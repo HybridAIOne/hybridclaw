@@ -387,10 +387,17 @@ hybridclaw backup restore <archive.zip> [--force]
 `backup` creates a timestamped zip archive of the HybridClaw runtime home
 (`~/.hybridclaw` by default, or `$HYBRIDCLAW_DATA_DIR` when set). SQLite
 databases are copied through the SQLite backup API so WAL-mode databases
-produce consistent snapshots. Ephemeral state — WAL/SHM sidecars, cache
-directories, container image state, evals, migration backups, and PID
-files — is excluded. `backup restore` validates the archive manifest and
-marker files (`config.json`, `credentials.json`) before replacing any data
+produce consistent snapshots. Ephemeral state is left out: WAL/SHM sidecars, PID
+files, `node_modules`, the `cache`, `container-image-state`, `evals`,
+`data/evals`, `migration-backups`, and `.git` folders of the runtime home itself,
+and the browser caches in each workspace's `.hybridclaw-runtime` folder. Symbolic
+links are left out too. The command lists the folders and links it skipped.
+
+The archive holds your secrets and the key to them, so only your user can read
+the file. An existing file at the output path is replaced once the new archive is
+complete. `backup restore` puts back each file's permissions, except that only
+your user can change the files. It validates the archive manifest and the
+`config.json` marker file before replacing any data
 and prompts when the target runtime home already exists; pass `--force` to
 skip the prompt for scripted disaster-recovery restores.
 

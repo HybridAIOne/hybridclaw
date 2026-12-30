@@ -1290,13 +1290,28 @@ describe('.claw archive support', () => {
     );
   });
 
-  test('archive destination validation rejects traversal entries', async () => {
-    const { resolveArchiveEntryDestination } = await import(
+  test('safe extraction rejects an entry outside the output directory', async () => {
+    const dir = makeTempDir('hybridclaw-claw-zip-');
+    const archivePath = path.join(dir, 'traversal.claw');
+    await writeZipArchive(archivePath, [
+      { name: 'in/escape.txt', content: 'escaped\n' },
+    ]);
+    // The ZIP writer refuses such a name, so it is patched in afterwards.
+    fs.writeFileSync(
+      archivePath,
+      fs
+        .readFileSync(archivePath, 'latin1')
+        .replaceAll('in/escape.txt', '../escape.txt'),
+      'latin1',
+    );
+
+    const { safeExtractZip } = await import(
       '../../src/agents/claw-security.js'
     );
-    expect(() =>
-      resolveArchiveEntryDestination('/tmp/hybridclaw-out', '../escape.txt'),
-    ).toThrow(/escapes the output directory/i);
+    await expect(
+      safeExtractZip(archivePath, path.join(dir, 'out')),
+    ).rejects.toThrow(/relative path|escapes the output directory/i);
+    expect(fs.readdirSync(dir)).toEqual(['traversal.claw']);
   });
 
   test('safe extraction strips executable mode bits from ZIP entries', async () => {
