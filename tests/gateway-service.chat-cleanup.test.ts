@@ -6,7 +6,7 @@ const { setupHome } = setupGatewayTest({
   tempHomePrefix: 'hybridclaw-gateway-chat-cleanup-',
 });
 
-test('cleanupGatewayNoUserChatSessions preserves onboarding sessions awaiting a reply', async () => {
+test('cleanupGatewayNoUserChatSessions preserves onboarding sessions and scheduled work', async () => {
   setupHome();
 
   const { initDatabase, getOrCreateSession, getSessionById, storeMessage } =
@@ -14,6 +14,7 @@ test('cleanupGatewayNoUserChatSessions preserves onboarding sessions awaiting a 
   const { cleanupGatewayNoUserChatSessions } = await import(
     '../src/gateway/gateway-service.ts'
   );
+  const { withMemoryDatabase } = await import('../src/memory/database.ts');
   const { ensureBootstrapFiles } = await import('../src/workspace.ts');
 
   initDatabase({ quiet: true });
@@ -41,6 +42,17 @@ test('cleanupGatewayNoUserChatSessions preserves onboarding sessions awaiting a 
     'main',
   );
 
+  const taskSession = getOrCreateSession('cleanup-task', null, 'web', 'main');
+  const resultSession = getOrCreateSession('cleanup-result', null, 'web', 'main');
+  withMemoryDatabase((db) =>
+    db
+      .prepare(
+        "INSERT INTO jobs (id, kind, session_id, schedule, action, delivery) VALUES ('job-1', 'scheduled_task', ?, '{}', '{}', '{}')",
+      )
+      .run(taskSession.id),
+  );
+
+  storeMessage(resultSession.id, 'scheduler', null, 'assistant', 'Report', 'main');
   storeMessage(
     assistantOnlySession.id,
     'assistant',
@@ -75,4 +87,6 @@ test('cleanupGatewayNoUserChatSessions preserves onboarding sessions awaiting a 
   expect(getSessionById(onboardingSession.id)).toBeTruthy();
   expect(getSessionById(userSession.id)).toBeTruthy();
   expect(getSessionById(schedulerSession.id)).toBeTruthy();
+  expect(getSessionById(taskSession.id)).toBeTruthy();
+  expect(getSessionById(resultSession.id)).toBeTruthy();
 });

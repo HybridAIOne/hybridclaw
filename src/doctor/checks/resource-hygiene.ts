@@ -16,7 +16,10 @@ import {
   SESSION_COMPACTION_THRESHOLD,
 } from '../../config/config.js';
 import { deleteSessionData } from '../../memory/db.js';
-import { tableExists } from '../../memory/schema/migrations.js';
+import {
+  listSessionsWithoutContent,
+  sessionHasContent,
+} from '../../memory/session-content.js';
 import { maybeCompactSession } from '../../session/session-maintenance.js';
 import { formatDuration } from '../../utils/text-format.js';
 import type { DiagFix, DiagResult, DoctorCheck } from '../types.js';
@@ -212,31 +215,6 @@ function loadSessionSnapshotFromDatabase(): SessionDatabaseSnapshot {
       .prepare('SELECT id FROM sessions')
       .all() as Array<{ id: string }>;
 
-    // Deleting a session takes its scheduled tasks along, so one that holds a
-    // task stays. `assistant` wrote the opening greeting; a delivered task
-    // result comes from `scheduler` and counts as content. This check runs
-    // before any migration; until schema v34 `tasks` held the tasks.
-    const tasksSql = tableExists(db, 'jobs')
-      ? "SELECT session_id FROM jobs WHERE kind = 'scheduled_task'"
-      : 'SELECT session_id FROM tasks';
-    const unstartedSessionRows = db
-      .prepare(
-        `SELECT id, last_active
-           FROM sessions s
-          WHERE NOT EXISTS (
-            SELECT 1
-              FROM messages m
-             WHERE m.session_id = s.id
-               AND (m.role = 'user' OR m.user_id <> 'assistant')
-          )
-            AND NOT EXISTS (
-            SELECT 1
-              FROM (${tasksSql}) t
-             WHERE t.session_id = s.id
-          )`,
-      )
-      .all() as Array<{ id: string; last_active: string }>;
-
     return {
       currentSessions: currentSessionRows.map((row) => {
         const lastActiveMs = Date.parse(row.last_active);
@@ -255,7 +233,7 @@ function loadSessionSnapshotFromDatabase(): SessionDatabaseSnapshot {
       allSessionKeys: new Set(
         allSessionRows.map((row) => safeFilePart(String(row.id || ''))),
       ),
-      emptySessions: unstartedSessionRows.map((row) => {
+      emptySessions: listSessionsWithoutContent(db).map((row) => {
         const lastActiveMs = Date.parse(row.last_active);
         return {
           id: row.id,
@@ -878,8 +856,9 @@ export async function checkEmptySessions(
         summary: `Delete ${stale.length} unstarted ${pluralize(stale.length, 'session', 'sessions')}`,
         requiresApproval: false,
         apply: async () => {
-          for (const session of stale) {
-            deleteSessionData(session.id);
+          for (const { id } of stale) {
+            // The list can be minutes old: compaction runs before this.
+            if (!sessionHasContent(id)) deleteSessionData(id);
           }
         },
       },

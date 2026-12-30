@@ -332,7 +332,7 @@ test('unstarted session check prunes stale sessions with no user messages', asyn
   });
 });
 
-test('unstarted session check keeps a chat with a scheduled task or its result', async () => {
+test('unstarted session check keeps a chat with a task, its result or a new message', async () => {
   process.env.HOME = makeTempHome();
   vi.resetModules();
   const { initDatabase, getOrCreateSession } = await import(
@@ -340,25 +340,31 @@ test('unstarted session check keeps a chat with a scheduled task or its result',
   );
   const { DB_PATH } = await import('../src/config/config.ts');
   initDatabase({ quiet: true });
-  const ids = ['session-with-task', 'session-with-result', 'session-empty'].map(
-    (id) => getOrCreateSession(id, null, 'web', 'main').id,
-  );
+  const ids = [
+    'session-with-task',
+    'session-with-result',
+    'session-started-later',
+    'session-empty',
+  ].map((id) => getOrCreateSession(id, null, 'web', 'main').id);
   const db = new Database(DB_PATH);
   db.prepare(
     "INSERT INTO jobs (id, kind, session_id, schedule, action, delivery) VALUES ('job-1', 'scheduled_task', ?, '{}', '{}', '{}')",
   ).run(ids[0]);
-  db.prepare(
-    "INSERT INTO messages (session_id, user_id, role, content, agent_id) VALUES (?, 'scheduler', 'assistant', 'Weekly report', 'main')",
-  ).run(ids[1]);
+  const addMessage = db.prepare(
+    "INSERT INTO messages (session_id, user_id, role, content, agent_id) VALUES (?, ?, ?, 'Weekly report', 'main')",
+  );
+  addMessage.run(ids[1], 'scheduler', 'assistant');
   db.prepare("UPDATE sessions SET last_active = '2026-04-01T00:00:00.000Z'").run();
 
   const { checkEmptySessions } = await import(
     '../src/doctor/checks/resource-hygiene.ts'
   );
   const [result] = await checkEmptySessions();
+  addMessage.run(ids[2], 'user_a', 'user');
   await result.fix?.apply();
 
   expect(db.prepare('SELECT id FROM sessions ORDER BY id').pluck().all()).toEqual([
+    'session-started-later',
     'session-with-result',
     'session-with-task',
   ]);
