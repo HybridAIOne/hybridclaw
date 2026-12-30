@@ -22,7 +22,8 @@ export function resolveDiscordLocalFileForSend(params: {
   const workspaceRoot = params.sessionWorkspaceRoot
     ? path.resolve(params.sessionWorkspaceRoot)
     : null;
-  if (!path.posix.isAbsolute(normalized)) {
+  // `C:\\…` is absolute on Windows only.
+  if (!path.posix.isAbsolute(normalized) && !path.isAbsolute(input)) {
     if (!workspaceRoot) return null;
     const filePath = path.resolve(workspaceRoot, normalized);
     return isFileInsideRoot(filePath, workspaceRoot) ? filePath : null;
