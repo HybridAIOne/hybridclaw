@@ -35,7 +35,7 @@ export function scopedCommandAction(args: string[]): AdminRbacAction | null {
       return sub === 'remove' ? 'admin.mcp.delete' : 'admin.mcp.write';
     case 'plugin':
       if (!sub || sub === 'list') return 'admin.plugins.read';
-      return sub === 'config' && !args[4]
+      return sub === 'config' && !args.slice(4).join(' ').trim()
         ? 'admin.config.read'
         : 'admin.config.write';
     case 'reset':

@@ -148,6 +148,7 @@ const BEYOND_OWN_CHAT: Array<
   [['plugin', 'config', 'demo-plugin'], 'admin.config.read'],
   [['plugin', 'config', 'demo-plugin', 'key'], 'admin.config.read'],
   [['plugin', 'config', 'demo-plugin', 'key', 'x'], 'admin.config.write'],
+  [['plugin', 'config', 'demo-plugin', 'key', '', 'x'], 'admin.config.write'],
   [['plugin', 'uninstall', 'demo-plugin'], 'admin.config.write'],
   [['plugin', 'reload'], 'admin.config.write'],
   [['skill', 'runs', 'demo-skill'], 'admin.skills.read'],
