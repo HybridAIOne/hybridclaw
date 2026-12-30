@@ -7158,7 +7158,9 @@ describe('gateway HTTP server', () => {
     // A link may point at any file on the host.
     fs.renameSync(avatarPath, path.join(state.dataDir, 'outside.png'));
     fs.symlinkSync(path.join(state.dataDir, 'outside.png'), avatarPath);
-    const linked = state.handler(req);
+    const linked = state.handler(
+      makeRequest({ url: '/api/agent-avatar?agentId=charly' }),
+    );
     await waitForResponse(linked, (next) => next.writableEnded);
     expect(linked.statusCode).toBe(404);
   });
