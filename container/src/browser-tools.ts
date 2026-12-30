@@ -2761,7 +2761,10 @@ export async function inspectCheckoutOrder(
     selector:
       click && args.selector === '#place_order' && !args.ref && !args.text,
     label,
-    guessed: !!label && !isPurchaseLabel(label),
+    // Space also ticks a box, so it is no sure sign of an order.
+    guessed: label
+      ? !isPurchaseLabel(label)
+      : toolName === 'browser_press' && !/enter|return/i.test(String(args.key)),
     replay: reviewedOrder && click,
   };
   const unavailable: WooCheckout = { status: 'unavailable' };
