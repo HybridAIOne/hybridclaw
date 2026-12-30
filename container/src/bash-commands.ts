@@ -54,10 +54,13 @@ export const DELETE_RE =
 const GIT_VALUE_OPTION_RE =
   /^(?:-[Cc]|--(?:attr-source|config-env|git-dir|namespace|super-prefix|work-tree))$/;
 // git also takes short options in one word (`-uf`) and shortened long ones
-// (`--del`). A lone `:` pushes matching branches without force.
-const GIT_PUSH_OVERWRITE_RE = /^(?:--(?:force|de|m|pru)|-[46nquv]*[df]|\+|:.)/;
+// (`--del`). `git send-pack --stdin` reads the refs, `+ref` too, from a pipe. A
+// lone `:` pushes matching branches without force.
+const GIT_PUSH_OVERWRITE_RE =
+  /^(?:--(?:force|de|m|pru|stdin)|-[46nquv]*[df]|\+|:.)/;
 // `git -c remote.origin.push=+main push` forces without a flag.
-const GIT_PUSH_CONFIG_RE = /^remote\..+\.(?:mirror(?:=|$)|push=)/i;
+const GIT_PUSH_CONFIG_RE =
+  /^(?:--config-env=)?remote\..+\.(?:mirror(?:=|$)|push=)/i;
 const RG_PROGRAM_OPTION_RE = /^--(?:pre|hostname-bin)(?:=|$)/;
 const FIND_WRITE_ACTIONS = new Set(['-fls', '-fprint', '-fprint0', '-fprintf']);
 const OPERAND_DELETERS = new Set(['rm', 'unlink']);
@@ -464,7 +467,10 @@ export function overwritesRemote(words: string[]): boolean {
   const flags = argv.map((word) => GIT_PUSH_OVERWRITE_RE.test(word));
   const lastFlag = flags.lastIndexOf(true);
   return argv.some((word, index) => {
-    const program = path.posix.basename(word).replace(/\.exe$/i, '');
+    const program = path.posix
+      .basename(word)
+      .toLowerCase()
+      .replace(/\.exe$/, '');
     if (/^git-(?:push|send-pack)$/.test(program)) return index < lastFlag;
     if (program !== 'git') return false;
     const args = argv.slice(index + 1);
