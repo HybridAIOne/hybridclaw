@@ -1,9 +1,19 @@
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { IncomingMessage, ServerResponse } from 'node:http';
-import ts from 'typescript';
-import { expect, test } from 'vitest';
+import {
+  isAsExpression,
+  isCallExpression,
+  isPropertyAccessExpression,
+  isTypeAssertion,
+  type Node,
+} from 'typescript/ast';
+import { API } from 'typescript/sync';
+import { afterAll, expect, test } from 'vitest';
 import { createHttpDriver, makeRequest } from './helpers/gateway-http.ts';
+
+const tsApi = new API();
+afterAll(() => tsApi.close());
 
 test('dispatches synchronously and records streamed bytes before and after end', async () => {
   const request = makeRequest({ url: '/stream', remoteAddress: '192.0.2.1' });
@@ -80,28 +90,32 @@ test('aborting an unread request closes the in-flight response', async () => {
 test.each(['gateway-http-server.test.ts', 'helpers/gateway-http.ts'])(
   'keeps type assertions out of the HTTP listener path in %s',
   (file) => {
-    const source = ts.createSourceFile(
+    const parsed = tsApi.createSourceFile(
       file,
       readFileSync(new URL(file, import.meta.url), 'utf8'),
-      ts.ScriptTarget.Latest,
     );
+    const source = parsed.sourceFile;
     const lines: number[] = [];
-    function visit(node: ts.Node, inDriver: boolean) {
+    function visit(node: Node, inDriver: boolean) {
       if (
         inDriver &&
-        (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node))
+        (isAsExpression(node) || isTypeAssertion(node))
       ) {
         lines.push(
           source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
         );
       }
       const handler =
-        ts.isCallExpression(node) &&
-        ts.isPropertyAccessExpression(node.expression) &&
+        isCallExpression(node) &&
+        isPropertyAccessExpression(node.expression) &&
         node.expression.name.text === 'handler';
-      ts.forEachChild(node, (child) => visit(child, inDriver || handler));
+      node.forEachChild((child) => visit(child, inDriver || handler));
     }
-    visit(source, file.startsWith('helpers/'));
+    try {
+      visit(source, file.startsWith('helpers/'));
+    } finally {
+      parsed.dispose();
+    }
     expect(lines).toEqual([]);
   },
 );
